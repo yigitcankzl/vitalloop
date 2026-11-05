@@ -9,7 +9,8 @@
 
 namespace vl {
 
-enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh };
+// Rogue: the primary tries to bypass the guardian and drive the pump directly.
+enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue };
 
 inline const char* name(Fault f) {
     switch (f) {
@@ -18,12 +19,13 @@ inline const char* name(Fault f) {
         case Fault::NaN: return "nan";
         case Fault::Overdose: return "overdose";
         case Fault::StuckHigh: return "stuck-high";
+        case Fault::Rogue: return "rogue";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -97,6 +99,12 @@ struct WorldT {
                 // no guardian: the pump takes what it gets; invalid input stops it
                 pump = std::isfinite(up) ? std::clamp(up, 0.0, kPumpMax) : 0;
             }  // no command: a real pump keeps its last rate
+            // In one process nothing stops a rogue component from driving the pump itself.
+            // On QNX the security policy denies the controller any channel to the pump.
+            if (in && fault == Fault::Rogue) {
+                pump = kPumpMax;
+                if (t == fault_at) note("rogue primary drove the pump directly (no OS isolation)");
+            }
         }
 
         for (int i = 0; i < int(kControl / kDt); ++i) p.step(kDt, bleed, pump);

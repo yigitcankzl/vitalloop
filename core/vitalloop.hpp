@@ -18,7 +18,8 @@ struct Patient {
     double vi = 0;              // crystalloid that leaked into tissue (edema), mL
     double map0 = 90, hr0 = 72, hb0 = 14;  // mmHg, bpm, g/dL
     double map = 90, hr = 72, spo2 = 98;
-    double bleeding = 0, lost = 0;        // current effective bleed mL/min, total blood lost mL
+    double bleeding = 0, lost = 0;
+    bool alive = true;                    // the simplified model never dies; Pulse can        // current effective bleed mL/min, total blood lost mL
 
     double volume() const { return vb + vc; }
     double ratio() const { return volume() / v0; }

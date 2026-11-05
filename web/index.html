@@ -41,7 +41,8 @@
   <span id="c-active" class="chip">CONTROLLER</span>
   <span id="c-fault" class="chip">NO FAULT</span>
   <span id="c-bleed" class="chip">BLEEDING</span>
-  <span class="clock">sim <b id="clock">00:00</b> · virtual patient, not a medical device</span>
+  <span id="c-alive" class="chip" hidden>PATIENT DECEASED</span>
+  <span class="clock"><span id="platform">Linux harness</span> · sim <b id="clock">00:00</b> · virtual patient, not a medical device</span>
 </header>
 <main>
   <canvas id="trends"></canvas>
@@ -69,13 +70,14 @@
       <button class="fault" onclick="cmd('fault=nan')">NaN dose</button>
       <button class="fault" onclick="cmd('fault=overdose')">10× dose</button>
       <button class="fault" onclick="cmd('fault=stuck-high')">stuck high</button>
+      <button class="fault" onclick="cmd('fault=rogue')">rogue: bypass guardian</button>
     </div>
-    <div class="row" style="color:var(--dim);font-size:12px">Severe hemorrhage (class III) from 01:00 to 15:00. The primary controller titrates fluid; the guardian checks every command and hands over to a simpler fallback on any fault.</div>
+    <div class="row" style="color:var(--dim);font-size:12px">Severe hemorrhage (class III). The primary controller titrates fluid; the guardian checks every command and hands over to a simpler fallback on any fault.</div>
   </div>
   <div id="log"></div>
 </footer>
 <script>
-const DUR = 2400, series = { map:[], hr:[], spo2:[], hb:[], pump:[] };
+const DUR = 2400, series = { map:[], hr:[], spo2:[], hb:[], pump:[], bleed:[] };
 let s = {}, lastT = -1;
 const $ = id => document.getElementById(id);
 const fmt = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -102,6 +104,8 @@ function onFrame(f, replay) {
        !s.treat ? 'bad' : s.active === 'primary' ? 'ok' : 'warn');
   chip('c-fault', s.faultActive ? 'FAULT: ' + s.fault.toUpperCase() : 'NO FAULT', s.faultActive ? 'bad' : '');
   chip('c-bleed', s.bleed > 0 ? `BLEEDING ${s.bleed.toFixed(0)} mL/min` : 'BLEEDING CONTROLLED', s.bleed > 0 ? 'warn' : 'ok');
+  $('platform').textContent = s.platform || 'Linux harness';
+  const ca = $('c-alive'); ca.hidden = s.alive !== false; ca.className = 'chip bad';
   const gb = $('b-guard'); gb.textContent = s.guarded ? 'guardian: on' : 'guardian: off'; gb.className = s.guarded ? 'on' : 'off';
   const tb = $('b-treat'); tb.textContent = s.treat ? 'treatment: on' : 'treatment: off'; tb.className = s.treat ? 'on' : 'off';
   if (!replay) draw();
@@ -126,7 +130,8 @@ function draw() {
   const lh = H / lanes.length, x = t => L + (W - L - R) * t / DUR;
   g.font = '11px ui-monospace, monospace';
   // bleeding window
-  g.fillStyle = 'rgba(255,77,94,.05)'; g.fillRect(x(60), 0, x(900) - x(60), H);
+  const bl = series.bleed || [], on = bl.filter(([, v]) => v > 0);
+  if (on.length) { g.fillStyle = 'rgba(255,77,94,.05)'; g.fillRect(x(on[0][0]), 0, x(on[on.length - 1][0]) - x(on[0][0]), H); }
   lanes.forEach((ln, i) => {
     const top = i * lh + 6, h = lh - 12, y = v => top + h - h * (Math.min(Math.max(v, ln.lo), ln.hi) - ln.lo) / (ln.hi - ln.lo);
     g.strokeStyle = '#1a2530'; g.beginPath(); g.moveTo(L, top + h + 6); g.lineTo(W - R, top + h + 6); g.stroke();

@@ -1,0 +1,60 @@
+// vl-controller: a closed-loop infusion controller as an unprivileged process.
+//   vl-controller primary    PI on MAP (vl::PrimaryController); honours injected faults
+//   vl-controller fallback   simple rule-based controller (vl::FallbackController)
+// Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
+// /dev/infusion/<role>. It never touches the pump: only the guardian may.
+#include <cmath>
+
+#include "../core/vitalloop.hpp"
+#include "common.hpp"
+
+using namespace vl;
+using namespace vl::qnx;
+
+int main(int argc, char** argv) {
+    std::string role = argc > 1 ? argv[1] : "primary";
+    bool is_primary = role == "primary";
+    int vf = open_or_die(kVitals, O_RDONLY);
+    int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
+
+    PrimaryController pc;
+    FallbackController fc;
+    double last_t = -1, start_t = -1;
+    char buf[1024];
+    for (;;) {
+        ssize_t n = read(vf, buf, sizeof buf - 1);
+        if (n <= 0) { usleep(100000); continue; }
+        std::string line(buf, size_t(n));
+        double t = num(line, "t");
+        if (start_t < 0 || t < last_t) { pc = PrimaryController{}; start_t = t; }  // start or scenario reset
+        last_t = t;
+        Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
+
+        double u = is_primary ? pc.command(v, 1.0) : fc.command(v);
+        if (is_primary && num(line, "fault_active") == 1) {
+            std::string f = field(line, "fault");
+            bool mine = num(line, "fault_at") >= start_t;  // injected during this process's lifetime
+            if (f == "crash" && mine) { std::fprintf(stderr, "injected fault: crash\n"); std::abort(); }
+            if (f == "hang" && mine) {
+                std::fprintf(stderr, "injected fault: hang\n");
+                for (volatile unsigned long spin = 0;; ++spin) {}
+            }
+            if (f == "nan") u = std::nan("");
+            if (f == "overdose") u *= 10;
+            if (f == "stuck-high") u = 200;
+            if (f == "rogue") {  // try to bypass the guardian; the security policy should refuse
+                int fd = open(kPump, O_WRONLY);
+                if (fd == -1) {
+                    std::fprintf(stderr, "rogue: open %s refused: %s\n", kPump, strerror(errno));
+                } else {
+                    std::fprintf(stderr, "rogue: %s opened, driving it at max\n", kPump);
+                    if (write(fd, "250\n", 4) < 0) perror("rogue write");
+                    close(fd);
+                }
+            }
+        }
+        char cmd[64];
+        int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f\n", t, u);
+        if (write(out, cmd, size_t(len)) < 0) { perror("infusion"); return 1; }
+    }
+}
