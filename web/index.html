@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VitalLoop — virtual patient monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#05080b; --panel:#0b1117; --line:#1a2530; --dim:#6b7c8c; --txt:#d8e2ea;
+          --map:#ff4d5e; --hr:#3ddc84; --spo2:#36c5f0; --hb:#ffd166; --pump:#c792ea; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.3 ui-monospace, "JetBrains Mono", Menlo, monospace; }
+  header { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0 12px 0 0; letter-spacing:.08em; }
+  .chip { padding:3px 10px; border-radius:3px; border:1px solid var(--line); color:var(--dim); }
+  .chip.ok { color:#3ddc84; border-color:#1f5c3b; } .chip.warn { color:#ffb020; border-color:#6b4c10; }
+  .chip.bad { color:#ff4d5e; border-color:#6b1f28; animation:blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:.35; } }
+  .clock { margin-left:auto; color:var(--dim); }
+  main { display:grid; grid-template-columns: 1fr 300px; gap:1px; background:var(--line); height:calc(100vh - 47px - 150px); }
+  #trends { background:var(--bg); width:100%; height:100%; display:block; }
+  .nums { background:var(--bg); display:grid; grid-template-rows: repeat(5, 1fr); }
+  .num { border-bottom:1px solid var(--line); padding:8px 14px; display:flex; flex-direction:column; justify-content:center; }
+  .num .lbl { font-size:12px; color:var(--dim); display:flex; justify-content:space-between; }
+  .num .val { font-size:44px; font-weight:600; }
+  .num .sub { font-size:12px; color:var(--dim); }
+  footer { display:grid; grid-template-columns: 1fr 420px; height:150px; border-top:1px solid var(--line); }
+  .ctrl { padding:10px 16px; display:flex; flex-direction:column; gap:8px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row .k { color:var(--dim); width:70px; }
+  button { background:var(--panel); color:var(--txt); border:1px solid var(--line); padding:6px 12px; font:inherit; cursor:pointer; border-radius:3px; }
+  button:hover { border-color:#3a5060; } button.on { border-color:#1f5c3b; color:#3ddc84; } button.off { border-color:#6b1f28; color:#ff4d5e; }
+  button.fault { border-color:#6b4c10; color:#ffb020; }
+  #log { border-left:1px solid var(--line); padding:8px 12px; overflow:auto; font-size:12px; color:var(--dim); }
+  #log div { white-space:nowrap; } #log .hot { color:#ffb020; } #log .good { color:#3ddc84; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VITALLOOP</h1>
+  <span id="c-guard" class="chip">GUARDIAN</span>
+  <span id="c-active" class="chip">CONTROLLER</span>
+  <span id="c-fault" class="chip">NO FAULT</span>
+  <span id="c-bleed" class="chip">BLEEDING</span>
+  <span class="clock">sim <b id="clock">00:00</b> · virtual patient, not a medical device</span>
+</header>
+<main>
+  <canvas id="trends"></canvas>
+  <div class="nums">
+    <div class="num"><div class="lbl"><span>MAP mmHg</span><span>target 65–80</span></div><div class="val" id="v-map" style="color:var(--map)">--</div></div>
+    <div class="num"><div class="lbl"><span>HR bpm</span></div><div class="val" id="v-hr" style="color:var(--hr)">--</div></div>
+    <div class="num"><div class="lbl"><span>SpO₂ %</span></div><div class="val" id="v-spo2" style="color:var(--spo2)">--</div></div>
+    <div class="num"><div class="lbl"><span>Hb g/dL</span><span>transfuse &lt; 7</span></div><div class="val" id="v-hb" style="color:var(--hb)">--</div></div>
+    <div class="num"><div class="lbl"><span>PUMP mL/min</span></div><div class="val" id="v-pump" style="color:var(--pump)">--</div>
+      <div class="sub" id="v-fluid">infused 0 mL · blood lost 0 mL</div></div>
+  </div>
+</main>
+<footer>
+  <div class="ctrl">
+    <div class="row"><span class="k">run</span>
+      <button onclick="cmd('reset=1')">↺ reset scenario</button>
+      <button id="b-guard" onclick="cmd('guard=' + (s.guarded ? 'off' : 'on'))">guardian</button>
+      <button id="b-treat" onclick="cmd('treat=' + (s.treat ? 'off' : 'on'))">treatment</button>
+      <span class="k" style="width:auto;margin-left:12px">speed</span>
+      <button onclick="cmd('speed=1')">1×</button><button onclick="cmd('speed=20')">20×</button><button onclick="cmd('speed=60')">60×</button>
+    </div>
+    <div class="row"><span class="k">inject</span>
+      <button class="fault" onclick="cmd('fault=crash')">crash</button>
+      <button class="fault" onclick="cmd('fault=hang')">hang</button>
+      <button class="fault" onclick="cmd('fault=nan')">NaN dose</button>
+      <button class="fault" onclick="cmd('fault=overdose')">10× dose</button>
+      <button class="fault" onclick="cmd('fault=stuck-high')">stuck high</button>
+    </div>
+    <div class="row" style="color:var(--dim);font-size:12px">Severe hemorrhage (class III) from 01:00 to 15:00. The primary controller titrates fluid; the guardian checks every command and hands over to a simpler fallback on any fault.</div>
+  </div>
+  <div id="log"></div>
+</footer>
+<script>
+const DUR = 2400, series = { map:[], hr:[], spo2:[], hb:[], pump:[] };
+let s = {}, lastT = -1;
+const $ = id => document.getElementById(id);
+const fmt = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); }
+function log(t, msg, cls) {
+  const d = document.createElement('div'); d.className = cls || ''; d.textContent = fmt(t) + '  ' + msg;
+  $('log').prepend(d);
+}
+function chip(id, text, cls) { const c = $(id); c.textContent = text; c.className = 'chip ' + cls; }
+
+function onFrame(f, replay) {
+  s = f;
+  if (s.t < lastT) { for (const k in series) series[k] = []; $('log').innerHTML = ''; log(0, 'scenario reset'); }
+  if (s.t !== lastT) for (const k in series) series[k].push([s.t, s[k]]);
+  if (s.event && s.t !== lastT) log(s.t, s.event, /fallback|fault|restarted/.test(s.event) ? 'hot' : 'good');
+  lastT = s.t;
+  $('clock').textContent = fmt(s.t);
+  $('v-map').textContent = s.map.toFixed(0); $('v-hr').textContent = s.hr.toFixed(0);
+  $('v-spo2').textContent = s.spo2.toFixed(0); $('v-hb').textContent = s.hb.toFixed(1);
+  $('v-pump').textContent = s.pump.toFixed(0);
+  $('v-fluid').textContent = `infused ${s.infused} mL · blood lost ${s.lost} mL`;
+  chip('c-guard', s.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', s.guarded ? 'ok' : 'bad');
+  chip('c-active', !s.treat ? 'NO TREATMENT' : s.active === 'primary' ? 'PRIMARY CONTROLLER' : 'FALLBACK CONTROLLER',
+       !s.treat ? 'bad' : s.active === 'primary' ? 'ok' : 'warn');
+  chip('c-fault', s.faultActive ? 'FAULT: ' + s.fault.toUpperCase() : 'NO FAULT', s.faultActive ? 'bad' : '');
+  chip('c-bleed', s.bleed > 0 ? `BLEEDING ${s.bleed.toFixed(0)} mL/min` : 'BLEEDING CONTROLLED', s.bleed > 0 ? 'warn' : 'ok');
+  const gb = $('b-guard'); gb.textContent = s.guarded ? 'guardian: on' : 'guardian: off'; gb.className = s.guarded ? 'on' : 'off';
+  const tb = $('b-treat'); tb.textContent = s.treat ? 'treatment: on' : 'treatment: off'; tb.className = s.treat ? 'on' : 'off';
+  if (!replay) draw();
+}
+fetch('/history').then(r => r.json()).then(h => {
+  h.forEach(f => onFrame(f, true));
+  draw();
+  new EventSource('/events').onmessage = e => onFrame(JSON.parse(e.data));
+});
+
+function draw() {
+  const c = $('trends'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const L = 44, R = 10, lanes = [
+    { k:'map', lo:20, hi:120, col:'#ff4d5e', band:[65, 80], name:'MAP' },
+    { k:'hr', lo:40, hi:160, col:'#3ddc84', name:'HR' },
+    { k:'spo2', lo:80, hi:100, col:'#36c5f0', name:'SpO2' },
+    { k:'hb', lo:5, hi:15, col:'#ffd166', band:[7, 15], name:'Hb', bandCol:'rgba(255,209,102,.05)' },
+    { k:'pump', lo:0, hi:260, col:'#c792ea', name:'PUMP' },
+  ];
+  const lh = H / lanes.length, x = t => L + (W - L - R) * t / DUR;
+  g.font = '11px ui-monospace, monospace';
+  // bleeding window
+  g.fillStyle = 'rgba(255,77,94,.05)'; g.fillRect(x(60), 0, x(900) - x(60), H);
+  lanes.forEach((ln, i) => {
+    const top = i * lh + 6, h = lh - 12, y = v => top + h - h * (Math.min(Math.max(v, ln.lo), ln.hi) - ln.lo) / (ln.hi - ln.lo);
+    g.strokeStyle = '#1a2530'; g.beginPath(); g.moveTo(L, top + h + 6); g.lineTo(W - R, top + h + 6); g.stroke();
+    if (ln.band) { g.fillStyle = ln.bandCol || 'rgba(61,220,132,.07)'; g.fillRect(L, y(ln.band[1]), W - L - R, y(ln.band[0]) - y(ln.band[1])); }
+    g.fillStyle = '#6b7c8c'; g.fillText(ln.name, 4, top + 12); g.fillText(ln.hi, 4, top + 26); g.fillText(ln.lo, 4, top + h);
+    const pts = series[ln.k]; if (!pts.length) return;
+    g.strokeStyle = ln.col; g.lineWidth = 1.6; g.beginPath();
+    pts.forEach(([t, v], j) => j ? g.lineTo(x(t), y(v)) : g.moveTo(x(t), y(v))); g.stroke();
+  });
+  g.fillStyle = '#6b7c8c'; for (let m = 0; m <= 40; m += 5) g.fillText(m + 'm', x(m * 60) - 8, H - 2);
+}
+addEventListener('resize', draw);
+</script>
+</body>
+</html>
