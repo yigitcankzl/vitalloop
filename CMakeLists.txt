@@ -13,3 +13,12 @@ target_compile_options(fault_matrix PRIVATE -UNDEBUG)  # asserts must run in eve
 
 enable_testing()
 add_test(NAME fault_matrix COMMAND fault_matrix)
+
+# Optional: Pulse Physiology Engine as the patient. Configure with
+#   -DVITALLOOP_PULSE=ON -DCMAKE_PREFIX_PATH=<pulse install dir>
+option(VITALLOOP_PULSE "Build targets that use the Pulse Physiology Engine" OFF)
+if(VITALLOOP_PULSE)
+  find_package(Pulse REQUIRED)
+  add_executable(pulse_scenario tests/pulse_scenario.cpp)
+  target_link_libraries(pulse_scenario Pulse::Pulse)
+endif()

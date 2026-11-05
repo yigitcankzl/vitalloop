@@ -42,13 +42,15 @@ inline double fault_length(Fault f) {
     }
 }
 
-struct World {
+// P is the patient: vl::Patient (simplified model) or vl::PulsePatient (Pulse engine).
+template <class P = Patient>
+struct WorldT {
     Scenario sc;
     bool treat = true, guarded = true;
     Fault fault = Fault::None;
     double fault_at = -1;
 
-    Patient p;
+    P p;
     PrimaryController pc;
     FallbackController fc;
     Guardian g;
@@ -113,5 +115,7 @@ struct World {
         return buf;
     }
 };
+
+using World = WorldT<>;
 
 }  // namespace vl
