@@ -111,10 +111,11 @@ static void judge_frames() {
         last_t = t;
         if (t == 0) continue;  // nothing to judge yet
 
-        bool got = !primary_lost && primary.seq >= t - 1;  // a command computed on the previous frame
+        auto fresh = [t](const Cmd& c) { return c.seq >= t - 1 && c.seq <= t; };  // stale after a reset otherwise
+        bool got = !primary_lost && fresh(primary);  // a command computed on the previous frame
         bool was_primary = g.active == Source::Primary;
         if (primary_lost && was_primary) g.missed = g.deadline_cycles;  // dead process: no need to wait
-        double uf = fallback.seq >= t - 1 ? fallback.rate : g.last_u;
+        double uf = fresh(fallback) ? fallback.rate : g.last_u;
 
         if (!treat) {
             pump = 0;

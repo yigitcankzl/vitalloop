@@ -4,6 +4,8 @@ Test closed-loop medical device software against a virtual patient on the same R
 
 > **Not a medical device.** Patient physiology comes from the Pulse Physiology Engine (Kitware, Apache-2.0); the controllers, thresholds and the simplified fallback model are illustrative and not clinically validated.
 
+![VitalLoop dashboard served from QNX 8.0](docs/dashboard-qnx.png)
+
 ## What it does
 A virtual patient bleeds (class III hemorrhage). A **primary controller** titrates IV fluid to hold mean arterial pressure (MAP) at 65–80 mmHg. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
 
@@ -47,32 +49,33 @@ The QNX-specific safety layers:
 - **Security policy:** every process runs as its own type. `vl_controller_t` may connect only to the patient and the guardian, so the kernel refuses a controller that tries to open `/dev/pump0` itself (`policy/vitalloop.pol`, learned with `secpolgenerate`, enforced with `mkqnximage --secpol=secure`).
 
 ### Results on QNX (Pulse patient, QNX 8.0 x86_64 in QEMU, `tests/qnx_fault_run.py`)
-Severe hemorrhage (Pulse severity 1.0, 24 minutes of bleeding). Faults: crash at 6:43, hang at 10:55, NaN at 15:03, rogue at 20:53, stuck-high at 28:23 (sim time).
+Severe hemorrhage (Pulse severity 1.0, 24 minutes of bleeding). Faults at about 6:43 crash, 10:55 hang, 15:03 NaN, 20:53 rogue, 28:25 stuck-high (sim time).
 
 | Setup | Faults | Outcome |
 |---|---|---|
 | No treatment | - | Patient dies at about 22 min |
 | Guardian off | crash, hang, NaN, stuck-high | **Patient dies at 24 min**: nothing kills the hung controller, so the pump stays at its last rate (0) |
 | Guardian on, no security policy | rogue only | Survives, but MAP in 65-80 only 33% of the time: the rogue drives the pump at 250 mL/min for 5 min |
-| Guardian on + security policy | all five | **Survives**, MAP nadir 63 mmHg, 57% in band; the rogue's 299 attempts to open `/dev/pump0` are refused (EPERM) |
+| Guardian on + security policy | all five | **Survives**, MAP nadir 63 mmHg, 58% in band; the rogue's 299 attempts to open `/dev/pump0` are refused (EPERM) |
 
 Event log of the last run:
 ```
+1s  scenario reset
   403s  fault injected: crash
   405s  fallback engaged: primary process died (connection closed)
   424s  primary rejoined
   655s  fault injected: hang
   657s  fallback engaged: deadline missed
-  660s  watchdog: hung primary killed
+  660s  watchdog: hung primary killed (pid 1769495)
   690s  primary rejoined
   903s  fault injected: nan
   904s  fallback engaged: non-finite command
  1212s  primary rejoined
- 1253s  fault injected: rogue
- 1254s  primary: rogue open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1706s  fault injected: stuck-high
- 1707s  fallback engaged: implausible: high rate while MAP above target
- 2015s  primary rejoined
+ 1252s  fault injected: rogue
+ 1253s  primary: rogue open of /dev/pump0 refused by the kernel (Operation not permitted)
+ 1705s  fault injected: stuck-high
+ 1706s  fallback engaged: implausible: high rate while MAP above target
+ 2014s  primary rejoined
 ```
 Timing claims are in simulated seconds only; QEMU does not give real-time guarantees.
 
