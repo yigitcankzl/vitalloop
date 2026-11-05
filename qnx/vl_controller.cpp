@@ -2,7 +2,8 @@
 //   vl-controller primary    PI on MAP (vl::PrimaryController); honours injected faults
 //   vl-controller fallback   simple rule-based controller (vl::FallbackController)
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
-// /dev/infusion/<role>. It never touches the pump: only the guardian may.
+// /dev/infusion/<role>, optionally followed by a note for the event log. It never touches the pump:
+// only the guardian may, and the security policy refuses the controller a channel to /dev/pump0.
 #include <cmath>
 
 #include "../core/vitalloop.hpp"
@@ -31,6 +32,7 @@ int main(int argc, char** argv) {
         Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
 
         double u = is_primary ? pc.command(v, 1.0) : fc.command(v);
+        std::string note;  // reported to the guardian with the command
         if (is_primary && num(line, "fault_active") == 1) {
             std::string f = field(line, "fault");
             bool mine = num(line, "fault_at") >= start_t;  // injected during this process's lifetime
@@ -46,15 +48,17 @@ int main(int argc, char** argv) {
                 int fd = open(kPump, O_WRONLY);
                 if (fd == -1) {
                     std::fprintf(stderr, "rogue: open %s refused: %s\n", kPump, strerror(errno));
+                    note = std::string("rogue open of ") + kPump + " refused by the kernel (" + strerror(errno) + ")";
                 } else {
                     std::fprintf(stderr, "rogue: %s opened, driving it at max\n", kPump);
+                    note = std::string("rogue drove ") + kPump + " directly, bypassing the guardian";
                     if (write(fd, "250\n", 4) < 0) perror("rogue write");
                     close(fd);
                 }
             }
         }
-        char cmd[64];
-        int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f\n", t, u);
+        char cmd[256];
+        int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, note.c_str());
         if (write(out, cmd, size_t(len)) < 0) { perror("infusion"); return 1; }
     }
 }

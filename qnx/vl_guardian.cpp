@@ -1,5 +1,5 @@
 // vl-guardian: the only process allowed to drive the pump. Simplex arbitration between controllers.
-//   /dev/infusion/primary    primary controller writes "<frame t> <rate mL/min>" once per frame
+//   /dev/infusion/primary    primary controller writes "<frame t> <rate mL/min> [note]" once per frame
 //   /dev/infusion/fallback   fallback controller, same format
 //   /dev/infusion/ctl        write "guard on|off", "treat on|off"
 //   /dev/infusion/status     read one status line
@@ -28,7 +28,7 @@ static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status;
 static std::mutex mu;  // guards everything below (dispatch thread + vitals thread)
 static Guardian g;
 static bool guarded = true, treat = true, primary_lost = false;
-struct Cmd { double seq = -1, rate = 0; };
+struct Cmd { double seq = -1, rate = 0; std::string note; };
 static Cmd primary, fallback;
 static pid_t primary_pid = 0;
 static iofunc_ocb_t* primary_ocb = nullptr;
@@ -44,7 +44,9 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         Cmd c;
         char* end;
         c.seq = std::strtod(s.c_str(), &end);
-        c.rate = std::strtod(end, nullptr);  // "nan" parses to NaN on purpose
+        c.rate = std::strtod(end, &end);  // "nan" parses to NaN on purpose
+        while (*end == ' ') ++end;
+        c.note.assign(end, std::strcspn(end, "\n"));
         if (ocb->attr == &a_primary) {
             primary = c;
             primary_pid = ctp->info.pid;
@@ -124,6 +126,12 @@ static void judge_frames() {
             }
         } else if (got) {  // unguarded: the pump takes whatever the primary sends
             pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
+        }
+
+        static std::string last_note;  // report each distinct note from the primary once
+        if (got && primary.note != last_note) {
+            if (!primary.note.empty()) note(t, "primary: " + primary.note);
+            last_note = primary.note;
         }
 
         if (guarded && g.missed >= kHangCycles && primary_pid > 0) {
