@@ -1,0 +1,48 @@
+<!-- Same as vitalloop.slm.xml, but every component runs as its own security type (policy/vitalloop.pol).
+     SLM configuration: starts the VitalLoop processes in dependency order and restarts the
+     primary controller whenever it dies. Run on the target with:  slm /data/vitalloop/vitalloop-secpol.slm.xml -->
+<SLM:system>
+    <SLM:component name="vl-pump">
+        <SLM:type>vl_pump_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-pump</SLM:command>
+        <SLM:waitfor wait="pathname">/dev/pump0</SLM:waitfor>
+    </SLM:component>
+    <SLM:component name="vl-patient">
+        <SLM:type>vl_patient_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-patient-pulse</SLM:command>
+        <SLM:args>10</SLM:args>
+        <SLM:cd>/data/vitalloop/pulse</SLM:cd>
+        <SLM:depend>vl-pump</SLM:depend>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/vitals</SLM:waitfor>
+        <SLM:stderr>/data/vitalloop/log/patient.log</SLM:stderr>
+    </SLM:component>
+    <SLM:component name="vl-guardian">
+        <SLM:type>vl_guardian_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
+        <SLM:depend>vl-patient</SLM:depend>
+        <SLM:waitfor wait="pathname">/dev/infusion/status</SLM:waitfor>
+        <SLM:stderr>/data/vitalloop/log/guardian.log</SLM:stderr>
+    </SLM:component>
+    <SLM:component name="vl-fallback">
+        <SLM:type>vl_controller_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>fallback</SLM:args>
+        <SLM:depend>vl-guardian</SLM:depend>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-controller">
+        <SLM:type>vl_controller_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>primary</SLM:args>
+        <SLM:depend>vl-guardian</SLM:depend>
+        <SLM:repair backoff="1">restart</SLM:repair>
+        <SLM:stderr iomode="a">/data/vitalloop/log/controller.log</SLM:stderr>
+    </SLM:component>
+    <SLM:component name="vl-monitor">
+        <SLM:type>vl_monitor_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-monitor</SLM:command>
+        <SLM:args>/data/vitalloop/web 8080</SLM:args>
+        <SLM:depend>vl-guardian</SLM:depend>
+        <SLM:stderr>/data/vitalloop/log/monitor.log</SLM:stderr>
+    </SLM:component>
+</SLM:system>

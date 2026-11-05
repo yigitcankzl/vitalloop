@@ -80,11 +80,12 @@ inline int reply_text(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb, 
     return _RESMGR_NOREPLY;
 }
 
-// Fetch the payload of a write message as a string.
+// Fetch the payload of a write message as a string. With pwrite() an offset header precedes the data.
 inline std::string write_text(resmgr_context_t* ctp, io_write_t* msg) {
     size_t n = std::min<size_t>(_IO_WRITE_GET_NBYTES(msg), 1024);
+    size_t at = sizeof(msg->i) + ((msg->i.xtype & _IO_XTYPE_MASK) == _IO_XTYPE_OFFSET ? sizeof(struct _xtype_offset) : 0);
     std::string s(n, '\0');
-    if (resmgr_msgget(ctp, s.data(), n, sizeof(msg->i)) < 0) return "";
+    if (resmgr_msgget(ctp, s.data(), n, at) < 0) return "";
     _IO_SET_WRITE_NBYTES(ctp, n);
     return s;
 }
