@@ -33,9 +33,11 @@ h = history()
 if OUT: json.dump(h, open(OUT, "w"))
 for f in h:
     if f["event"]: print(f"{int(f['t']):5d}s  {f['event']}")
-band = [f for f in h if f["t"] >= 300]
-inb = sum(65 <= f["map"] <= 80 for f in band) / max(len(band), 1)
-print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} MAP nadir={min(f['map'] for f in band):.1f} "
-      f"peak={max(f['map'] for f in band):.1f} in-band={inb:.0%} blood lost={h[-1]['lost']:.0f} mL")
+bleeding = [f for f in h if f["t"] >= 60]  # from the start of bleeding on
+hypo = sum(f["map"] < 65 for f in bleeding) / max(len(bleeding), 1)
+infusing = [f["map"] for f in bleeding if f["pump"] > 0]
+print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} "
+      f"hypotension (MAP<65)={hypo:.0%} MAP nadir={min(f['map'] for f in bleeding):.1f} "
+      f"peak while infusing={max(infusing, default=0):.1f} infused={h[-1]['infused']:.0f} mL blood lost={h[-1]['lost']:.0f} mL")
 # With the guardian on, the patient must survive the whole fault schedule.
 if GUARD == "on" and TREAT == "on" and not h[-1]["alive"]: sys.exit("FAIL: patient died with the guardian on")

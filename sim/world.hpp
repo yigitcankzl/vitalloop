@@ -52,6 +52,7 @@ template <class P = Patient>
 struct WorldT {
     Scenario sc;
     bool treat = true, guarded = true;
+    bool primary_enabled = true;  // false: the primary never answers (to evaluate the fallback alone)
     Fault fault = Fault::None;
     double fault_at = -1;
 
@@ -80,7 +81,7 @@ struct WorldT {
         if (treat) {
             bool in = fault_active(), got = true;
             double up = 0;
-            if (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog)) {
+            if (!primary_enabled || (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog))) {
                 got = false;
             } else {
                 up = pc.command(v, kControl);

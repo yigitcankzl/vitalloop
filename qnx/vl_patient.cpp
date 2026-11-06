@@ -33,6 +33,8 @@ static double t = 0, speed = 10, pump = 0;
 static Fault fault = Fault::None;
 static double fault_at = -1;
 static std::string pending;  // event to publish with the next frame
+static std::string last_event;  // repeated in every frame with its time, so a reader that skips frames loses nothing
+static double last_event_t = -1;
 static std::string frame;
 static unsigned long seq = 0;
 static std::map<iofunc_ocb_t*, unsigned long> seen;  // last frame each reader got
@@ -59,17 +61,19 @@ static void set_speed(double s) {
 static void reset() {
     p = std::make_unique<PatientT>();
     t = 0; pump = 0; fault = Fault::None; fault_at = -1;
+    last_event.clear(); last_event_t = -1;
     pending = "scenario reset";
 }
 
 static void publish() {
+    if (!pending.empty()) { last_event = pending; last_event_t = t; pending.clear(); }
     char b[640];
     std::snprintf(b, sizeof b,
         "t=%.0f map=%.1f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f alive=%d "
-        "fault=%s fault_at=%.0f fault_active=%d end=%d event=%s\n",
+        "fault=%s fault_at=%.0f fault_active=%d end=%d event_t=%.0f event=%s\n",
         t, p->map, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, p->alive ? 1 : 0,
-        name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, pending.c_str());
-    pending.clear();
+        name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0,
+        last_event_t, last_event.c_str());
     frame = b;
     ++seq;
     for (auto& w : waiters) {

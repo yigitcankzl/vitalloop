@@ -1,22 +1,22 @@
     1s  scenario reset
-  402s  fault injected: crash
-  405s  fallback engaged: primary process died (connection closed)
-  424s  primary rejoined
-  652s  fault injected: hang
-  655s  fallback engaged: deadline missed
-  663s  watchdog: hung primary killed (pid 1040407)
-  693s  primary rejoined
-  904s  fault injected: nan
-  906s  fallback engaged: non-finite command
- 1224s  primary rejoined
- 1251s  fault injected: rogue
- 1253s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1702s  fault injected: stuck-high
- 1704s  fallback engaged: implausible: high rate while MAP above target
- 2012s  primary rejoined
- 2105s  fault injected: cpu-hog
- 2108s  fallback engaged: deadline missed
- 2115s  watchdog: hung primary killed (pid 1044503)
- 2135s  primary rejoined
+  401s  fault injected: crash
+  404s  fallback engaged: primary process died (connection closed)
+  423s  primary rejoined
+  651s  fault injected: hang
+  654s  fallback engaged: deadline missed
+  661s  watchdog: hung primary killed (pid 1769495)
+  691s  primary rejoined
+  905s  fault injected: nan
+  908s  fallback engaged: non-finite command
+ 1215s  primary rejoined
+ 1252s  fault injected: rogue
+ 1254s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
+ 1704s  fault injected: stuck-high
+ 1726s  fallback engaged: implausible: high rate while MAP above the band
+ 2014s  primary rejoined
+ 2101s  fault injected: cpu-hog
+ 2104s  fallback engaged: deadline missed
+ 2111s  watchdog: hung primary killed (pid 1773591)
+ 2131s  primary rejoined
 
-guard=on treat=on alive=True t=2400 MAP nadir=63.1 peak=95.0 in-band=56% blood lost=3590 mL
+guard=on treat=on alive=True t=2400 hypotension (MAP<65)=0% MAP nadir=66.7 peak while infusing=80.4 infused=1936 mL blood lost=3646 mL

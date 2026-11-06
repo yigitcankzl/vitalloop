@@ -23,7 +23,7 @@ int main(int argc, char** argv) {
     std::thread([&hub] {
         int vf = open_or_die(kVitals, O_RDONLY);
         int sf = open_or_die("/dev/infusion/status", O_RDONLY);
-        double last_t = -1, last_event_t = -1;
+        double last_t = -1, last_event_t = -1, last_bench_t = -1;
         char buf[1024];
         for (;;) {
             ssize_t n = read(vf, buf, sizeof buf - 1);
@@ -31,11 +31,14 @@ int main(int argc, char** argv) {
             std::string f(buf, size_t(n)), st = read_dev(sf);
             if (st.empty()) { close(sf); sf = open_or_die("/dev/infusion/status", O_RDONLY); st = read_dev(sf); }
             double t = jnum(f, "t");
-            if (t < last_t) { hub.clear(); last_event_t = -1; }
+            if (t < last_t) { hub.clear(); last_event_t = last_bench_t = -1; }
             last_t = t;
-            std::string ev = field(f, "event"), gev = field(st, "event");
-            double et = num(st, "event_t");
-            if (!gev.empty() && et != last_event_t) { ev += (ev.empty() ? "" : " · ") + gev; last_event_t = et; }
+            // Each event is reported once, by its time; guardian events newer than this frame belong to a run
+            // the guardian has not caught up with yet (e.g. right after a reset), so they wait.
+            std::string ev, bev = field(f, "event"), gev = field(st, "event");
+            double bt = num(f, "event_t"), et = num(st, "event_t");
+            if (!bev.empty() && bt != last_bench_t) { ev = bev; last_bench_t = bt; }
+            if (!gev.empty() && et != last_event_t && et <= t) { ev += (ev.empty() ? "" : " · ") + gev; last_event_t = et; }
             for (char& c : ev) if (c == '"' || c == '\\') c = '\'';
             char j[1024];
             std::snprintf(j, sizeof j,

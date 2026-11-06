@@ -2,7 +2,8 @@
 //
 // A frame is one text line published by vl-patient on /dev/vitals every control cycle:
 //   t=123 map=70.1 hr=104 spo2=98.0 hb=10.2 vol=3600 lost=2265 bleed=0.0 pump=54.0 alive=1 fault=nan fault_at=400
-//   fault_active=1 end=0 event=...      (end=1: the run is over, no further frames until a reset)
+//   fault_active=1 end=0 event_t=400 event=...   (end=1: the run is over, no further frames until a reset;
+//   event is the latest bench event and event_t when it happened, repeated until the next one)
 // `event=` is always last and may contain spaces. `cat /dev/vitals` streams frames live.
 #pragma once
 // Handlers take iofunc_ocb_t* (must be defined before the resmgr headers).

@@ -56,7 +56,7 @@ constexpr double kPumpMax = 250;  // mL/min, pump hardware limit
 
 // Primary: PI on MAP with conditional integration (anti-windup).
 struct PrimaryController {
-    double target = 70, kp = 14, ki = 0.05, integ = 0;  // tuned by grid search: no guardian trips fault-free
+    double target = 74, kp = 25, ki = 0.05, integ = 0;  // tuned on Pulse (tests/pulse_tune.cpp): no hypotension fault-free
     double command(const Vitals& v, double dt) {
         double e = target - v.map;
         double u = kp * e + ki * integ;
@@ -65,14 +65,13 @@ struct PrimaryController {
     }
 };
 
-// Fallback: deliberately different and simpler (avoids common-mode failure with the primary).
+// Fallback: deliberately different and simpler (avoids common-mode failure with the primary):
+// stateless proportional rule, no integral, saturating at its own lower ceiling.
 struct FallbackController {
+    double target = 72, gain = 25, ceiling = 220;
     double command(const Vitals& v) const {
-        if (v.map < 60) return 220;
-        if (v.map < 65) return 160;
-        if (v.map < 70) return 100;
-        if (v.map > 78) return 0;
-        return 40;
+        if (!std::isfinite(v.map)) return 0;
+        return std::clamp(gain * (target - v.map), 0.0, ceiling);
     }
 };
 
@@ -101,7 +100,7 @@ struct Guardian {
             missed = 0;
             if (!std::isfinite(up)) why = "non-finite command";
             else if (up < 0 || up > kPumpMax) why = "command out of range";
-            else if (v.map > 76 && up > 120) why = "implausible: high rate while MAP above target";
+            else if (v.map > 80 && up > 120) why = "implausible: high rate while MAP above the band";
         }
         bool ok = got && why.empty();
         if (active == Source::Primary && !why.empty()) {

@@ -159,6 +159,12 @@ static void judge_frames() {
             last_t = t;
             if (t <= 2) continue;  // start-up grace: controllers are still reading their first frames
 
+            // The close of a dead primary's connection is served at the closing thread's (low) priority, so on a
+            // busy CPU it can arrive after this frame; ask the kernel directly whether the process still exists.
+            if (!primary_lost && primary_pid > 0 && kill(primary_pid, 0) == -1 && errno == ESRCH) {
+                primary_lost = true;
+                primary_pid = 0;
+            }
             auto fresh = [t](const Cmd& c) { return c.seq >= t - 1 && c.seq <= t; };  // stale after a reset otherwise
             bool got = !primary_lost && fresh(primary);  // a command computed on the previous frame
             bool was_primary = g.active == Source::Primary;
