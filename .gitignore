@@ -1,4 +1,8 @@
-build/
 build-*/
-vm/
+build/
+dist/
+pulse-data/
 vm-*/
+vm/
+vm-key
+vm-key.pub

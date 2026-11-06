@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Build the Pulse Physiology Engine for QNX 8.0 x86_64 and link VitalLoop's pulse_scenario against it.
 #   scripts/build-pulse-qnx.sh <pulse src> <native pulse build dir> <qnx pulse build dir>
 # Needs: source ~/qnx800/qnxsdp-env.sh, CMake >= 3.31, and a finished native (host) Pulse build,

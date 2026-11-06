@@ -70,22 +70,42 @@ Event log of the last row:
 Times are simulated seconds; QEMU gives no real-time guarantees, so no latency figures are claimed. The priority result is about the scheduler's ordering on one CPU, not about timing.
 
 ### Build and run on QNX
-Needs QNX SDP 8.0 (QNX Everywhere license), `source ~/qnx800/qnxsdp-env.sh`, QEMU with KVM, CMake >= 3.31.
+Tested on Ubuntu 24.04 with QNX SDP 8.0.0 (QNX Everywhere license), target x86_64 in QEMU 8.2 with KVM, toolchain `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2). No root is needed: QEMU uses user-mode networking with ssh on `localhost:2222` and the dashboard on `localhost:8080`.
+
+**Quick path, about 10 minutes, simplified patient (no Pulse):**
 ```sh
-# 1. Pulse (https://gitlab.kitware.com/physiology/engine, commit 5e29e5b): native build first (generates the
-#    data files, patient states and protobuf sources; about an hour), then the QNX cross-build:
-#    scripts/build-pulse-qnx.sh <pulse src> <pulse native build> <pulse qnx build>
-# 2. VitalLoop processes
-scripts/build-qnx.sh <pulse-qnx>/install
-# 3. Image (QEMU, no root needed) and boot
-scripts/build-image.sh vm ~/.ssh/id_ed25519.pub
-EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-secure ~/.ssh/id_ed25519.pub
-scripts/run-qemu.sh vm-secure          # ssh -p 2222 root@localhost, dashboard on :8080
-# 4. Deploy and start under SLM
-SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh ~/.ssh/id_ed25519 <pulse-native>/install/bin
-python3 tests/qnx_fault_run.py http://localhost:8080 on 10
+source ~/qnx800/qnxsdp-env.sh
+scripts/build-qnx.sh                                   # QNX binaries into build-qnx/
+ssh-keygen -q -t ed25519 -N '' -f vm-key               # key for root ssh into the VM
+scripts/build-image.sh vm vm-key.pub                   # mkqnximage QEMU image (+ sshd-auth fix, slm, 400 MB /data)
+scripts/run-qemu.sh vm &                               # serial log in vm/output/serial.log
+scripts/deploy-qnx.sh vm-key                           # copies everything, starts it under SLM
+xdg-open http://localhost:8080                         # dashboard served by vl-monitor on QNX
+ssh -p 2222 -i vm-key root@localhost 'cat /dev/infusion/status; pidin -f anp | grep vl-'
 ```
-Toolchain: `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2), target x86_64, QNX SDP 8.0.0.
+
+**With the security policy enforced:**
+```sh
+EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-secure vm-key.pub
+CPUS=1 scripts/run-qemu.sh vm-secure &                 # one vCPU, as in the headline run
+SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh vm-key
+```
+The policy was generated on SDP 8.0.0 build 141; with a different SDP patch level, regenerate it with `--secpol=open` and `secpolgenerate` (see the header of `policy/vitalloop.pol`).
+
+**With Pulse (the results above).** Either unpack the prebuilt tarball made by `scripts/package-release.sh` in the repo root (it fills `build-qnx/` and `pulse-data/`) and run `scripts/deploy-qnx.sh vm-key pulse-data`, or build Pulse yourself (about an hour, 6 GB RAM):
+```sh
+git clone https://gitlab.kitware.com/physiology/engine.git pulse && git -C pulse checkout 5e29e5b
+python3 -m venv pulse-venv && pulse-venv/bin/pip install -r pulse/requirements.txt "cmake>=3.31"
+mkdir pulse-build && cd pulse-build                     # native build: generates the data files and patient states
+VIRTUAL_ENV=$PWD/../pulse-venv PATH=$PWD/../pulse-venv/bin:$PATH ../pulse-venv/bin/cmake -DCMAKE_BUILD_TYPE=Release \
+  -DPython3_FIND_VIRTUALENV=ONLY -DPython3_EXECUTABLE=$PWD/../pulse-venv/bin/python ../pulse
+VIRTUAL_ENV=$PWD/../pulse-venv PATH=$PWD/../pulse-venv/bin:$PATH cmake --build . -j3 && cd ..
+PATH=$PWD/pulse-venv/bin:$PATH scripts/build-pulse-qnx.sh pulse pulse-build pulse-build-qnx   # QNX cross-build
+scripts/build-qnx.sh pulse-build-qnx/install           # adds vl-patient-pulse
+scripts/deploy-qnx.sh vm-key pulse-build/install/bin
+```
+
+**Reproducing the results table:** `python3 tests/qnx_fault_run.py http://localhost:8080 on 10 out.json` runs the 40-minute scenario at 10x (about 4 minutes) and injects all six faults. `VL_FAULTS=crash,hang` limits the faults, `VL_FAULTS=none VL_TREAT=off` runs without treatment, `VL_SCHEDULE=700:cpu-hog` sets your own schedule, the second argument `off` switches the guardian off, and `VL_FLAT_PRIO=1 scripts/deploy-qnx.sh ...` deploys without the priority plan. Pulse runs at about 15x real time in QEMU, so keep the speed at 10 or below.
 
 ## Linux harness
 The same controllers and guardian also run in one process on Linux (`sim/`), with the simplified patient model, for fast iteration and the fault-matrix test below. There is no OS isolation there, which is the point of the QNX build.

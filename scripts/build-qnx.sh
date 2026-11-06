@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/bin/bash
 # Cross-build the VitalLoop QNX processes into build-qnx/ (needs: source ~/qnx800/qnxsdp-env.sh).
 #   scripts/build-qnx.sh [pulse qnx install dir]   with a Pulse install, also builds vl-patient-pulse
-set -e
+set -eo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build-qnx
 CXX="q++ -Vgcc_ntox86_64_cxx -std=gnu++17 -O2 -Wall"
