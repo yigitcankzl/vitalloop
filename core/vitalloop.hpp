@@ -112,6 +112,7 @@ struct Guardian {
             if (healthy >= rejoin_cycles) { active = Source::Primary; event = "primary rejoined"; }
         }
 
+        if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state
         double u = active == Source::Fallback ? uf : (got ? up : last_u);
         u = std::clamp(u, last_u - max_step, last_u + max_step);
         if (v.map > map_high || infused >= volume_cap) u = 0;

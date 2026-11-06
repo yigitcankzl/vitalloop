@@ -1,6 +1,8 @@
 // vl-patient: the virtual patient (test bench), paced by a QNX timer pulse.
 //   /dev/vitals    blocking stream: each read returns the next frame (one per control cycle)
-//   /dev/patient   write "reset", "speed N" (sim seconds per wall second), "fault NAME"; read the current frame
+//   /dev/patient   write "reset", "speed N" (sim seconds per wall second), "fault NAME"; read the current frame.
+//                  Test-bench control, served on a separate channel so the security policy can type it apart
+//                  (controllers cannot reach it).
 // Each cycle it reads the infusion rate from /dev/pump0, advances physiology one second and wakes every
 // reader blocked on /dev/vitals by replying to it (replies are deferred until the frame exists).
 //   vl-patient [speed] [severity] [bleed_end_s]
@@ -8,6 +10,8 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include "../sim/world.hpp"
@@ -36,6 +40,10 @@ struct Waiter { rcvid_t rcvid; iofunc_ocb_t* ocb; size_t nbytes; };
 static std::vector<Waiter> waiters;
 static int pump_fd = -1;
 static timer_t timer;
+static std::mutex mu;  // the bench-control channel runs in its own thread
+static double last_tick = 0;
+
+static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
 static bool fault_active() { return fault != Fault::None && t >= fault_at && t < fault_at + fault_length(fault); }
 
@@ -73,8 +81,13 @@ static void publish() {
 }
 
 static int on_tick(message_context_t*, int, unsigned, void*) {
+    std::lock_guard<std::mutex> lk(mu);
+    double w = now();
+    if (w - last_tick < 0.5 / speed) return 0;  // drop pulses queued while a slow reset held the lock
+    last_tick = w;
     if (t >= sc.duration || !p->alive) return 0;  // the run is over: hold the last frame
-    pump = std::strtod(read_dev(pump_fd).c_str(), nullptr);
+    pump = std::strtod(read_dev(pump_fd).c_str(), nullptr);  // first token of "<rate> writer=.. alarm=.."
+    if (!std::isfinite(pump)) pump = 0;
     double bleed = (t >= sc.bleed_start && t < sc.bleed_end) ? sc.bleed_rate : 0;
     for (int i = 0; i < 10; ++i) p->step(0.1, bleed, pump);
     t += 1;
@@ -87,7 +100,9 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int nonblock = 0;
     int st = iofunc_read_verify(ctp, msg, ocb, &nonblock);
     if (st != EOK) return st;
+    std::lock_guard<std::mutex> lk(mu);
     if (ocb->attr == &ctl_attr) return reply_text(ctp, msg, ocb, frame);
+    if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
     auto it = seen.find(ocb);
     if (seq > 0 && (it == seen.end() || it->second != seq)) {  // a frame this reader hasn't seen yet
         size_t n = std::min(frame.size(), size_t(msg->i.nbytes));
@@ -104,7 +119,9 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_write_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
     if (ocb->attr != &ctl_attr) return EBADF;
-    std::string cmd = write_text(ctp, msg);
+    std::string cmd;
+    if ((st = write_text(ctp, msg, cmd)) != EOK) return st;
+    std::lock_guard<std::mutex> lk(mu);
     char arg[64] = "";
     if (cmd.rfind("reset", 0) == 0) reset();
     else if (std::sscanf(cmd.c_str(), "speed %63s", arg) == 1) set_speed(std::atof(arg));
@@ -120,14 +137,18 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
 static int io_unblock(resmgr_context_t* ctp, io_pulse_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_unblock_default(ctp, msg, ocb);
     if (st != _RESMGR_DEFAULT) return st;
+    std::lock_guard<std::mutex> lk(mu);
     for (auto it = waiters.begin(); it != waiters.end(); ++it)
         if (it->rcvid == ctp->rcvid) { MsgError(it->rcvid, EINTR); waiters.erase(it); break; }
     return _RESMGR_NOREPLY;
 }
 
 static int io_close_ocb(resmgr_context_t* ctp, void* reserved, iofunc_ocb_t* ocb) {
-    seen.erase(ocb);
-    for (auto it = waiters.begin(); it != waiters.end();) it = it->ocb == ocb ? waiters.erase(it) : it + 1;
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        seen.erase(ocb);
+        for (auto it = waiters.begin(); it != waiters.end();) it = it->ocb == ocb ? waiters.erase(it) : it + 1;
+    }
     return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
 
@@ -148,7 +169,11 @@ int main(int argc, char** argv) {
     srv.iofuncs.unblock = io_unblock;
     srv.iofuncs.close_ocb = io_close_ocb;
     srv.attach(kVitals, &vitals_attr, 0444);
-    srv.attach(kPatientCtl, &ctl_attr, 0666);
+    static Server bench;  // test-bench control channel
+    bench.iofuncs.read = io_read;
+    bench.iofuncs.write = io_write;
+    bench.attach(kPatientCtl, &ctl_attr, 0666);
+    std::thread([] { bench.run(); }).detach();
 
     // The bench clock: a periodic timer delivering a pulse to our own channel.
     int code = pulse_attach(srv.dpp, MSG_FLAG_ALLOC_PULSE, 0, on_tick, nullptr);
@@ -157,6 +182,6 @@ int main(int argc, char** argv) {
     SIGEV_PULSE_INIT(&ev, coid, SIGEV_PULSE_PRIO_INHERIT, code, 0);
     if (code == -1 || coid == -1 || timer_create(CLOCK_MONOTONIC, &ev, &timer) == -1) { perror("timer"); return 1; }
     set_speed(argc > 1 ? std::atof(argv[1]) : speed);
-    publish();  // frame for t=0
+    { std::lock_guard<std::mutex> lk(mu); publish(); }  // frame for t=0
     srv.run();
 }

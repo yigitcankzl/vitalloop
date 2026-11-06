@@ -1,0 +1,18 @@
+    1s  scenario reset
+  403s  fault injected: crash
+  404s  fallback engaged: primary process died (connection closed)
+  434s  primary rejoined
+  655s  fault injected: hang
+  657s  fallback engaged: deadline missed
+  664s  watchdog: hung primary killed (pid 1368066)
+  694s  primary rejoined
+  903s  fault injected: nan
+  904s  fallback engaged: non-finite command
+ 1212s  primary rejoined
+ 1253s  fault injected: rogue
+ 1254s  primary: rogue drove /dev/pump0 directly, bypassing the guardian
+ 1706s  fault injected: stuck-high
+ 1707s  fallback engaged: implausible: high rate while MAP above target
+ 2015s  primary rejoined
+
+guard=on alive=True t=2400 MAP nadir=63.0 peak=95.0 in-band=28% blood lost=3628 mL

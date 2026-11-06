@@ -1,37 +1,74 @@
 // vl-pump: simulated infusion pump as a resource manager.
 //   echo 120 > /dev/pump0     set rate in mL/min (clamped to the pump's hardware limit)
-//   cat /dev/pump0            current rate
-// Like a real pump it holds its last rate until told otherwise. Only the guardian should write it;
-// the security policy enforces that (see policy/vitalloop.pol).
+//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence>"
+// It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
+// silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
+// Only the guardian should write it; the security policy enforces that (policy/vitalloop.pol).
+#include <time.h>
+
 #include "../core/vitalloop.hpp"
 #include "common.hpp"
 
 using namespace vl::qnx;
 
-static double rate = 0;
+constexpr double kSilence = 2.0;  // seconds of wall time without a command
+
+static double rate = 0, last_write = 0;
+static pid_t writer = 0;
+static bool alarmed = false;
 static iofunc_attr_t attr;
+
+static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
 static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
-    char b[32];
-    std::snprintf(b, sizeof b, "%.3f\n", rate);
+    char b[64];
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s\n", rate, int(writer), alarmed ? "silence" : "none");
     return reply_text(ctp, msg, ocb, b);
 }
 
 static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_write_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
-    std::string s = write_text(ctp, msg);
-    double r = std::strtod(s.c_str(), nullptr);
-    rate = std::isfinite(r) ? std::clamp(r, 0.0, vl::kPumpMax) : 0;  // invalid input stops the pump
+    std::string s;
+    if ((st = write_text(ctp, msg, s)) != EOK) return st;
+    char* end;
+    double r = std::strtod(s.c_str(), &end);
+    if (end == s.c_str() || !std::isfinite(r)) return EINVAL;  // reject the command, keep the current rate
+    rate = std::clamp(r, 0.0, vl::kPumpMax);
+    writer = ctp->info.pid;
+    last_write = now();
+    alarmed = false;
     return EOK;
+}
+
+static int on_check(message_context_t*, int, unsigned, void*) {
+    if (rate > 0 && now() - last_write > kSilence) {
+        std::fprintf(stderr, "vl-pump: no command for %.1f s, stopping (was %.1f mL/min)\n", kSilence, rate);
+        rate = 0;
+        alarmed = true;
+    }
+    return 0;
 }
 
 int main() {
     Server srv;
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;
-    srv.attach(kPump, &attr);
+    srv.attach(kPump, &attr, 0666);
+
+    // Silence watchdog: a 250 ms periodic timer pulse on the pump's own channel.
+    int code = pulse_attach(srv.dpp, MSG_FLAG_ALLOC_PULSE, 0, on_check, nullptr);
+    int coid = message_connect(srv.dpp, MSG_FLAG_SIDE_CHANNEL);
+    sigevent ev;
+    SIGEV_PULSE_INIT(&ev, coid, SIGEV_PULSE_PRIO_INHERIT, code, 0);
+    timer_t timer;
+    itimerspec its{};
+    its.it_value.tv_nsec = its.it_interval.tv_nsec = 250000000;
+    if (code == -1 || coid == -1 || timer_create(CLOCK_MONOTONIC, &ev, &timer) == -1 || timer_settime(timer, 0, &its, nullptr) == -1) {
+        perror("timer");
+        return 1;
+    }
     srv.run();
 }

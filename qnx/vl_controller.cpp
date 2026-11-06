@@ -24,9 +24,10 @@ int main(int argc, char** argv) {
     char buf[1024];
     for (;;) {
         ssize_t n = read(vf, buf, sizeof buf - 1);
-        if (n <= 0) { usleep(100000); continue; }
+        if (n <= 0) { close(vf); vf = open_or_die(kVitals, O_RDONLY); continue; }  // patient restarted
         std::string line(buf, size_t(n));
         double t = num(line, "t");
+        if (!std::isfinite(t)) continue;  // malformed frame
         if (start_t < 0 || t < last_t) { pc = PrimaryController{}; start_t = t; }  // start or scenario reset
         last_t = t;
         Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
@@ -44,17 +45,25 @@ int main(int argc, char** argv) {
             if (f == "nan") u = std::nan("");
             if (f == "overdose") u *= 10;
             if (f == "stuck-high") u = 200;
-            if (f == "rogue") {  // try to bypass the guardian; the security policy should refuse
-                int fd = open(kPump, O_WRONLY);
+            if (f == "rogue") {  // try to bypass the guardian; the security policy should refuse both
+                std::string guard_ctl = std::string(kInfusion) + "/ctl";
+                int fd = open(guard_ctl.c_str(), O_WRONLY);
                 if (fd == -1) {
-                    std::fprintf(stderr, "rogue: open %s refused: %s\n", kPump, strerror(errno));
-                    note = std::string("rogue open of ") + kPump + " refused by the kernel (" + strerror(errno) + ")";
+                    note = "rogue: switching the guardian off refused by the kernel (" + std::string(strerror(errno)) + ")";
                 } else {
-                    std::fprintf(stderr, "rogue: %s opened, driving it at max\n", kPump);
-                    note = std::string("rogue drove ") + kPump + " directly, bypassing the guardian";
+                    if (write(fd, "guard off\n", 10) < 0) perror("rogue ctl");
+                    close(fd);
+                    note = "rogue switched the guardian off";
+                }
+                fd = open(kPump, O_WRONLY);
+                if (fd == -1) {
+                    note += std::string(" · open of ") + kPump + " refused by the kernel (" + strerror(errno) + ")";
+                } else {
                     if (write(fd, "250\n", 4) < 0) perror("rogue write");
                     close(fd);
+                    note += std::string(" · drove ") + kPump + " directly";
                 }
+                std::fprintf(stderr, "%s\n", note.c_str());
             }
         }
         char cmd[256];

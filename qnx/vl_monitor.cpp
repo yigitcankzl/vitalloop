@@ -8,6 +8,12 @@
 using namespace vl;
 using namespace vl::qnx;
 
+// Numeric field for JSON: a missing value is shown as 0 rather than producing invalid JSON.
+static double jnum(const std::string& line, const std::string& key) {
+    double v = num(line, key);
+    return std::isfinite(v) ? v : 0;
+}
+
 int main(int argc, char** argv) {
     std::string web = argc > 1 ? argv[1] : "/data/vitalloop/web";
     int port = argc > 2 ? std::atoi(argv[2]) : 8080;
@@ -20,9 +26,10 @@ int main(int argc, char** argv) {
         char buf[1024];
         for (;;) {
             ssize_t n = read(vf, buf, sizeof buf - 1);
-            if (n <= 0) { usleep(100000); continue; }
+            if (n <= 0) { close(vf); vf = open_or_die(kVitals, O_RDONLY); continue; }  // patient restarted
             std::string f(buf, size_t(n)), st = read_dev(sf);
-            double t = num(f, "t");
+            if (st.empty()) { close(sf); sf = open_or_die("/dev/infusion/status", O_RDONLY); st = read_dev(sf); }
+            double t = jnum(f, "t");
             if (t < last_t) { hub.clear(); last_event_t = -1; }
             last_t = t;
             std::string ev = field(f, "event"), gev = field(st, "event");
@@ -34,23 +41,26 @@ int main(int argc, char** argv) {
                 "{\"t\":%.0f,\"map\":%.1f,\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"
                 "\"pump\":%.1f,\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,"
                 "\"infused\":%.0f,\"alive\":%s,\"platform\":\"QNX 8.0\",\"event\":\"%s\"}",
-                t, num(f, "map"), num(f, "hr"), num(f, "spo2"), num(f, "hb"), num(f, "vol"), num(f, "lost"),
-                num(f, "bleed"), num(st, "pump"), field(st, "active").c_str(), num(st, "guarded") ? "true" : "false",
-                num(st, "treat") ? "true" : "false", field(f, "fault").c_str(), num(f, "fault_active") ? "true" : "false",
-                num(st, "infused"), num(f, "alive") ? "true" : "false", ev.c_str());
+                t, jnum(f, "map"), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
+                jnum(f, "bleed"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
+                jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
+                jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", ev.c_str());
             hub.publish(j);
         }
     }).detach();
 
     int pctl = open_or_die(kPatientCtl, O_WRONLY);
-    int gctl = open_or_die("/dev/infusion/ctl", O_WRONLY);
+    // The guardian's operator channel: refused to this process when the security policy is enforced,
+    // so nobody on the network can switch the safety layer off.
+    int gctl = open_or_die("/dev/infusion/ctl", O_WRONLY, true);
+    if (gctl == -1) std::fprintf(stderr, "vl-monitor: guardian control not permitted; guard/treat buttons disabled\n");
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };
     return http::serve(port, hub, web, [&](const std::string& path) {
         std::string v;
         if (!(v = http::query(path, "fault")).empty()) say(pctl, "fault " + v);
         if (!(v = http::query(path, "speed")).empty()) say(pctl, "speed " + v);
-        if (!(v = http::query(path, "guard")).empty()) say(gctl, "guard " + v);
-        if (!(v = http::query(path, "treat")).empty()) say(gctl, "treat " + v);
+        if (gctl != -1 && !(v = http::query(path, "guard")).empty()) say(gctl, "guard " + v);
+        if (gctl != -1 && !(v = http::query(path, "treat")).empty()) say(gctl, "treat " + v);
         if (!http::query(path, "reset").empty()) say(pctl, "reset");
     });
 }

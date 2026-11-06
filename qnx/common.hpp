@@ -14,6 +14,7 @@
 #include <sys/neutrino.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,20 +27,29 @@ constexpr const char* kPatientCtl = "/dev/patient";      // vl-patient: reset | 
 constexpr const char* kPump = "/dev/pump0";              // vl-pump: write rate, read rate
 constexpr const char* kInfusion = "/dev/infusion";       // vl-guardian: primary, fallback, ctl, status
 
-// Value of key in a frame line ("" if absent). event= returns the rest of the line.
+// Value of key in a frame line ("" if absent). event= is last and returns the rest of the line;
+// other keys are only searched before it, so text inside an event can never be mistaken for a field.
 inline std::string field(const std::string& line, const std::string& key) {
     std::string k = key + "=";
+    size_t end = key == "event" ? line.size() : line.find(" event=");
+    if (end == std::string::npos) end = line.size();
     size_t p = 0;
     if (line.compare(0, k.size(), k) != 0) {
         p = line.find(" " + k);
-        if (p == std::string::npos) return "";
+        if (p == std::string::npos || p >= end) return "";
         ++p;
     }
     p += k.size();
     if (key == "event") { size_t e = line.find('\n', p); return line.substr(p, e == std::string::npos ? e : e - p); }
     return line.substr(p, line.find_first_of(" \n", p) - p);
 }
-inline double num(const std::string& line, const std::string& key) { return std::strtod(field(line, key).c_str(), nullptr); }
+// Numeric field, NaN when missing or unparsable (never a silent 0).
+inline double num(const std::string& line, const std::string& key) {
+    std::string f = field(line, key);
+    char* end;
+    double v = std::strtod(f.c_str(), &end);
+    return f.empty() || *end ? std::nan("") : v;
+}
 
 // Resource-manager setup shared by every server: default POSIX behaviour plus our handlers.
 struct Server {
@@ -72,7 +82,9 @@ struct Server {
 
 // Reply to a read with text, honouring the file offset (so `cat` sees EOF) and pread()'s explicit offset.
 inline int reply_text(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb, const std::string& text) {
-    bool explicit_off = (msg->i.xtype & _IO_XTYPE_MASK) == _IO_XTYPE_OFFSET;
+    int xtype = msg->i.xtype & _IO_XTYPE_MASK;
+    if (xtype != _IO_XTYPE_NONE && xtype != _IO_XTYPE_OFFSET) return ENOSYS;
+    bool explicit_off = xtype == _IO_XTYPE_OFFSET;
     size_t off = explicit_off ? size_t(reinterpret_cast<struct _xtype_offset*>(&msg->i + 1)->offset) : size_t(ocb->offset);
     size_t n = off < text.size() ? std::min(text.size() - off, size_t(msg->i.nbytes)) : 0;
     if (!explicit_off) ocb->offset += n;
@@ -80,14 +92,18 @@ inline int reply_text(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb, 
     return _RESMGR_NOREPLY;
 }
 
-// Fetch the payload of a write message as a string. With pwrite() an offset header precedes the data.
-inline std::string write_text(resmgr_context_t* ctp, io_write_t* msg) {
-    size_t n = std::min<size_t>(_IO_WRITE_GET_NBYTES(msg), 1024);
-    size_t at = sizeof(msg->i) + ((msg->i.xtype & _IO_XTYPE_MASK) == _IO_XTYPE_OFFSET ? sizeof(struct _xtype_offset) : 0);
-    std::string s(n, '\0');
-    if (resmgr_msgget(ctp, s.data(), n, at) < 0) return "";
+// Fetch the payload of a write message into out; returns an errno (EOK on success).
+// With pwrite() an offset header precedes the data.
+inline int write_text(resmgr_context_t* ctp, io_write_t* msg, std::string& out) {
+    int xtype = msg->i.xtype & _IO_XTYPE_MASK;
+    if (xtype != _IO_XTYPE_NONE && xtype != _IO_XTYPE_OFFSET) return ENOSYS;
+    size_t n = _IO_WRITE_GET_NBYTES(msg);
+    if (n == 0 || n > 1024) return EINVAL;
+    size_t at = sizeof(msg->i) + (xtype == _IO_XTYPE_OFFSET ? sizeof(struct _xtype_offset) : 0);
+    out.assign(n, '\0');
+    if (resmgr_msgget(ctp, out.data(), n, at) < 0) return errno;
     _IO_SET_WRITE_NBYTES(ctp, n);
-    return s;
+    return EOK;
 }
 
 // Read the current value of a small text device from offset 0.
@@ -97,10 +113,18 @@ inline std::string read_dev(int fd) {
     return n > 0 ? std::string(buf, size_t(n)) : "";
 }
 
-inline int open_or_die(const char* path, int flags) {
+// Open path, waiting while its server is not up yet. With may_fail, a refusal (EPERM/EACCES, e.g. by the
+// security policy) returns -1 instead of exiting.
+inline int open_or_die(const char* path, int flags, bool may_fail = false) {
     int fd;
+    bool said = false;
     while ((fd = open(path, flags)) == -1) {
-        if (errno != ENOENT) { std::fprintf(stderr, "open %s: %s\n", path, strerror(errno)); std::exit(1); }
+        if (errno != ENOENT) {
+            std::fprintf(stderr, "open %s: %s\n", path, strerror(errno));
+            if (may_fail) return -1;
+            std::exit(1);
+        }
+        if (!said) { std::fprintf(stderr, "waiting for %s\n", path); said = true; }
         usleep(100000);  // server not up yet
     }
     return fd;

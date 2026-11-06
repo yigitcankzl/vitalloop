@@ -1,9 +1,10 @@
-<!-- SLM configuration: starts the VitalLoop processes in dependency order and restarts the
-     primary controller whenever it dies. Run on the target with:  slm /data/vitalloop/vitalloop.slm.xml -->
+<!-- SLM configuration: starts the VitalLoop processes in dependency order and restarts any
+     component that dies (controllers, guardian, patient bench, pump, monitor). Run on the target with:  slm /data/vitalloop/vitalloop.slm.xml -->
 <SLM:system>
     <SLM:component name="vl-pump">
         <SLM:command>/data/vitalloop/bin/vl-pump</SLM:command>
         <SLM:waitfor wait="pathname">/dev/pump0</SLM:waitfor>
+        <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-patient">
         <SLM:command>/data/vitalloop/bin/vl-patient-pulse</SLM:command>
@@ -12,12 +13,14 @@
         <SLM:depend>vl-pump</SLM:depend>
         <SLM:waitfor wait="pathname" polltime="100:30000">/dev/vitals</SLM:waitfor>
         <SLM:stderr>/data/vitalloop/log/patient.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-guardian">
         <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
         <SLM:depend>vl-patient</SLM:depend>
         <SLM:waitfor wait="pathname">/dev/infusion/status</SLM:waitfor>
         <SLM:stderr>/data/vitalloop/log/guardian.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-fallback">
         <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
@@ -37,5 +40,6 @@
         <SLM:args>/data/vitalloop/web 8080</SLM:args>
         <SLM:depend>vl-guardian</SLM:depend>
         <SLM:stderr>/data/vitalloop/log/monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
 </SLM:system>
