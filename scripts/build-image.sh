@@ -4,7 +4,7 @@
 # Adds sshd-auth (the SDP's OpenSSH needs it; the stock template omits it) and slm/slmctl,
 # with a 400 MB /data partition for Pulse. Extra mkqnximage options can be passed in EXTRA_OPTS.
 set -eo pipefail
-DIR=${1:?usage: build-image.sh <image dir> <ssh pubkey>}; KEY=${2:?ssh public key}
+DIR=${1:?usage: build-image.sh <image dir> <ssh pubkey>}; KEY=$(realpath "${2:?ssh public key}")
 mkdir -p "$DIR" && cd "$DIR"
 [ -d local ] || mkqnximage --type=qemu --arch=x86_64 --ssh-ident="$KEY" --build >/dev/null  # creates local/
 grep -q sshd-auth local/snippets/system_files.custom || echo 'bin/sshd-auth=usr/libexec/sshd-auth' >> local/snippets/system_files.custom

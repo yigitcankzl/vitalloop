@@ -9,7 +9,8 @@
 # VL_FLAT_PRIO=1 leaves the device processes at the default priority (to show what the priority plan prevents).
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
-PULSE=${2:--}; PORT=${3:-2222}
+KEY=$(realpath "$KEY"); PULSE=${2:--}; PORT=${3:-2222}
+[ "$PULSE" = - ] || PULSE=$(realpath "$PULSE")
 cd "$(dirname "$0")/.."
 S="-i $KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 R="ssh -p $PORT $S root@127.0.0.1"
