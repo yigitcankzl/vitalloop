@@ -28,40 +28,46 @@ QNX-specific safety layers:
 - **Connection death:** when the primary dies, its connection to the guardian closes and the guardian switches to the fallback on the next frame, without waiting for a deadline (`qnx/vl_guardian.cpp`, `io_close_ocb`).
 - **Watchdog:** a primary that stays silent for 5 frames (and at least 1 s of wall time) is SIGKILLed by the guardian; SLM restarts it (`qnx/vitalloop.slm.xml`).
 - **Pump silence alarm:** if the guardian itself stops commanding, the pump stops after 2 s (`qnx/vl_pump.cpp`, timer pulse).
+- **Priority plan:** pump 45, guardian 40 (SCHED_FIFO) above the fallback (20) and the untrusted primary (10); the simulated body and the observer run above the device (50/49) so physiology never waits for the device's CPU (`qnx/common.hpp`). Requests to the guardian and the pump are served at the sender's priority (QNX priority inheritance).
+- **Vitals timeout:** each read of a frame carries a kernel timeout (`TimerTimeout`); if vitals stop, the guardian holds the pump for 5 s, then stops it, instead of blocking forever.
 - **One owner per role:** a second process writing `/dev/infusion/primary` gets `EBUSY`, so nobody can take over the primary's slot.
 - **Security policy:** each component runs as its own type (primary and fallback share `vl_controller_t`), and every VitalLoop channel has its own type. Controllers may connect only to the vitals and infusion channels: the kernel refuses them `/dev/pump0` and the guardian's operator channel. The network-facing monitor cannot switch the guardian off either; only an operator logged in on the device can (`policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop channel types added by hand, enforced with `mkqnximage --secpol=secure`). The simulated patient reads the pump rate, so `vl_patient_t` can connect to the pump: it is the test bench, not device software.
 
 ### Results on QNX
-Pulse patient, QNX 8.0 x86_64 in QEMU, `tests/qnx_fault_run.py` at 10x. Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). Faults at about 6:43 crash, 10:55 hang, 15:03 NaN, 20:53 rogue, 28:21 stuck-high (sim time). Raw outputs, including every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
+Pulse patient, QNX 8.0 x86_64 in QEMU, `tests/qnx_fault_run.py` at 10x. Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). Faults at about 6:42 crash, 10:52 hang, 15:04 NaN, 20:51 rogue, 28:22 stuck-high, 35:05 cpu-hog (a runaway SCHED_FIFO loop in the primary). Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
 
 | Setup | Faults | Outcome |
 |---|---|---|
 | No treatment | none | Patient dies at 24:00 ([log](docs/qnx-runs/plain-no-treatment.txt)) |
 | Guardian off, no policy | crash, hang (NaN after) | **Patient dies at 24:00**, same as no treatment: nothing kills the hung controller and the pump holds its last rate, 0 ([log](docs/qnx-runs/plain-guard-off.txt)) |
-| Guardian on, no policy (all processes root) | all five | Survives, but MAP in 65-80 only 28% of the time: the rogue drives the pump directly, racing the guardian every frame ([log](docs/qnx-runs/plain-all-faults.txt)) |
-| Guardian on + security policy | all five | **Survives**, MAP nadir 63 mmHg, 58% in band; the rogue's 299 attempts to switch the guardian off and 299 attempts to open `/dev/pump0` are all refused with `EPERM` ([log](docs/qnx-runs/secure-all-faults.txt)) |
+| Guardian on, **flat priorities**, 1 vCPU | cpu-hog during bleeding | **Patient dies at 24:00**: the runaway controller starves the guardian (736 frames without a decision), so no fallback and no watchdog, and the pump stays frozen at 0 ([log](docs/qnx-runs/plain-1cpu-flat-prio-cpu-hog.txt)) |
+| Guardian on, no policy (all root) | crash, hang, NaN, rogue, stuck-high | Survives, but MAP in 65-80 only 28% of the time: the rogue drives the pump directly, racing the guardian every frame ([log](docs/qnx-runs/plain-all-faults.txt)) |
+| **Guardian + security policy + priority plan, 1 vCPU** | all six | **Survives**, MAP nadir 63 mmHg, 56% in band; the guardian never falls more than 3 frames behind; the cpu-hog is killed 10 frames after it starts; the rogue's attempts to switch the guardian off and to open `/dev/pump0` are refused with `EPERM` every time ([log](docs/qnx-runs/secure-1cpu-all-faults.txt)) |
 
 Event log of the last row:
 ```
 1s  scenario reset
-    2s  fallback engaged: deadline missed
-   12s  primary rejoined
-  403s  fault injected: crash
+  402s  fault injected: crash
   405s  fallback engaged: primary process died (connection closed)
   424s  primary rejoined
-  655s  fault injected: hang
-  657s  fallback engaged: deadline missed
-  664s  watchdog: hung primary killed (pid 1130516)
-  694s  primary rejoined
-  903s  fault injected: nan
-  904s  fallback engaged: non-finite command
- 1211s  primary rejoined
- 1253s  fault injected: rogue
- 1255s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1701s  fault injected: stuck-high · fallback engaged: implausible: high rate while MAP above target
- 2010s  primary rejoined
+  652s  fault injected: hang
+  655s  fallback engaged: deadline missed
+  663s  watchdog: hung primary killed (pid 1040407)
+  693s  primary rejoined
+  904s  fault injected: nan
+  906s  fallback engaged: non-finite command
+ 1224s  primary rejoined
+ 1251s  fault injected: rogue
+ 1253s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
+ 1702s  fault injected: stuck-high
+ 1704s  fallback engaged: implausible: high rate while MAP above target
+ 2012s  primary rejoined
+ 2105s  fault injected: cpu-hog
+ 2108s  fallback engaged: deadline missed
+ 2115s  watchdog: hung primary killed (pid 1044503)
+ 2135s  primary rejoined
 ```
-Times are simulated seconds; QEMU gives no real-time guarantees, so no latency claims are made. 58% in band reflects controller gains tuned on the simplified model, not yet on Pulse.
+Times are simulated seconds; QEMU gives no real-time guarantees, so no latency figures are claimed. The priority result is about the scheduler's ordering on one CPU, not about timing. 56% in band reflects controller gains tuned on the simplified model, not yet on Pulse.
 
 ### Build and run on QNX
 Needs QNX SDP 8.0 (QNX Everywhere license), `source ~/qnx800/qnxsdp-env.sh`, QEMU with KVM, CMake >= 3.31.

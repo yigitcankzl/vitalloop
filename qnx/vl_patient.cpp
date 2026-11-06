@@ -66,9 +66,9 @@ static void publish() {
     char b[640];
     std::snprintf(b, sizeof b,
         "t=%.0f map=%.1f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f alive=%d "
-        "fault=%s fault_at=%.0f fault_active=%d event=%s\n",
+        "fault=%s fault_at=%.0f fault_active=%d end=%d event=%s\n",
         t, p->map, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, p->alive ? 1 : 0,
-        name(fault), fault_at, fault_active() ? 1 : 0, pending.c_str());
+        name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, pending.c_str());
     pending.clear();
     frame = b;
     ++seq;
@@ -159,6 +159,7 @@ int main(int argc, char** argv) {
 #endif
     if (argc > 2) sc.bleed_rate = std::atof(argv[2]);
     if (argc > 3) sc.bleed_end = std::atof(argv[3]);
+    set_prio(kPrioPatient, false);  // the simulated body never waits for the device's CPU
     reset();
     pending.clear();
     pump_fd = open_or_die(kPump, O_RDONLY);
@@ -179,7 +180,7 @@ int main(int argc, char** argv) {
     int code = pulse_attach(srv.dpp, MSG_FLAG_ALLOC_PULSE, 0, on_tick, nullptr);
     int coid = message_connect(srv.dpp, MSG_FLAG_SIDE_CHANNEL);
     sigevent ev;
-    SIGEV_PULSE_INIT(&ev, coid, SIGEV_PULSE_PRIO_INHERIT, code, 0);
+    SIGEV_PULSE_INIT(&ev, coid, kPrioPatient, code, 0);
     if (code == -1 || coid == -1 || timer_create(CLOCK_MONOTONIC, &ev, &timer) == -1) { perror("timer"); return 1; }
     set_speed(argc > 1 ? std::atof(argv[1]) : speed);
     { std::lock_guard<std::mutex> lk(mu); publish(); }  // frame for t=0

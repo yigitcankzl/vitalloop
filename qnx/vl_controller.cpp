@@ -15,6 +15,7 @@ using namespace vl::qnx;
 int main(int argc, char** argv) {
     std::string role = argc > 1 ? argv[1] : "primary";
     bool is_primary = role == "primary";
+    set_prio(is_primary ? kPrioPrimary : kPrioFallback, true, SCHED_RR);
     int vf = open_or_die(kVitals, O_RDONLY);
     int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
 
@@ -40,6 +41,13 @@ int main(int argc, char** argv) {
             if (f == "crash" && mine) { std::fprintf(stderr, "injected fault: crash\n"); std::abort(); }
             if (f == "hang" && mine) {
                 std::fprintf(stderr, "injected fault: hang\n");
+                for (volatile unsigned long spin = 0;; ++spin) {}
+            }
+            if (f == "cpu-hog" && mine) {  // a runaway loop that also grabs the CPU: FIFO never yields
+                std::fprintf(stderr, "injected fault: cpu-hog\n");
+                sched_param sp{};
+                sp.sched_priority = kPrioPrimary;
+                pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
                 for (volatile unsigned long spin = 0;; ++spin) {}
             }
             if (f == "nan") u = std::nan("");

@@ -53,6 +53,7 @@ static int on_check(message_context_t*, int, unsigned, void*) {
 }
 
 int main() {
+    set_prio(kPrioPump, true);
     Server srv;
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;
@@ -62,7 +63,7 @@ int main() {
     int code = pulse_attach(srv.dpp, MSG_FLAG_ALLOC_PULSE, 0, on_check, nullptr);
     int coid = message_connect(srv.dpp, MSG_FLAG_SIDE_CHANNEL);
     sigevent ev;
-    SIGEV_PULSE_INIT(&ev, coid, SIGEV_PULSE_PRIO_INHERIT, code, 0);
+    SIGEV_PULSE_INIT(&ev, coid, std::getenv("VL_FLAT_PRIO") ? SIGEV_PULSE_PRIO_INHERIT : kPrioPump, code, 0);
     timer_t timer;
     itimerspec its{};
     its.it_value.tv_nsec = its.it_interval.tv_nsec = 250000000;

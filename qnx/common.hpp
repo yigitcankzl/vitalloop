@@ -1,7 +1,8 @@
 // Shared helpers for the VitalLoop QNX processes: resource-manager boilerplate and the frame format.
 //
 // A frame is one text line published by vl-patient on /dev/vitals every control cycle:
-//   t=123 map=70.1 hr=104 spo2=98.0 hb=10.2 vol=3600 lost=2265 bleed=0.0 pump=54.0 alive=1 fault=nan fault_at=400 fault_active=1 event=...
+//   t=123 map=70.1 hr=104 spo2=98.0 hb=10.2 vol=3600 lost=2265 bleed=0.0 pump=54.0 alive=1 fault=nan fault_at=400
+//   fault_active=1 end=0 event=...      (end=1: the run is over, no further frames until a reset)
 // `event=` is always last and may contain spaces. `cat /dev/vitals` streams frames live.
 #pragma once
 // Handlers take iofunc_ocb_t* (must be defined before the resmgr headers).
@@ -9,6 +10,8 @@
 #define IOFUNC_OCB_T struct _iofunc_ocb
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
 #include <sys/dispatch.h>
 #include <sys/iofunc.h>
 #include <sys/neutrino.h>
@@ -26,6 +29,26 @@ constexpr const char* kVitals = "/dev/vitals";           // vl-patient: blocking
 constexpr const char* kPatientCtl = "/dev/patient";      // vl-patient: reset | speed N | fault NAME
 constexpr const char* kPump = "/dev/pump0";              // vl-pump: write rate, read rate
 constexpr const char* kInfusion = "/dev/infusion";       // vl-guardian: primary, fallback, ctl, status
+
+// Priority plan (SCHED_FIFO unless noted). The test bench (simulated body + observer) sits above the device
+// so that physiology keeps going whatever the device software does. On the device, the pump and the guardian
+// outrank every controller, and the fallback outranks the untrusted primary.
+constexpr int kPrioPatient = 50;   // bench: simulated physiology
+constexpr int kPrioMonitor = 49;   // bench: observer / dashboard
+constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
+constexpr int kPrioGuardian = 40;  // device: safety layer
+constexpr int kPrioFallback = 20;  // device: simple backup controller (round-robin)
+constexpr int kPrioPrimary = 10;   // device: untrusted primary controller (round-robin, the default priority)
+
+// Apply a priority to the calling thread; threads it creates afterwards inherit it. With VL_FLAT_PRIO set in
+// the environment, device processes keep the default priority instead (used to show what the plan prevents).
+inline void set_prio(int prio, bool device, int policy = SCHED_FIFO) {
+    if (device && std::getenv("VL_FLAT_PRIO")) return;
+    sched_param sp{};
+    sp.sched_priority = prio;
+    if (int e = pthread_setschedparam(pthread_self(), policy, &sp))
+        std::fprintf(stderr, "set priority %d: %s\n", prio, strerror(e));
+}
 
 // Value of key in a frame line ("" if absent). event= is last and returns the rest of the line;
 // other keys are only searched before it, so text inside an event can never be mistaken for a field.

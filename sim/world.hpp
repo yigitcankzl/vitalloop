@@ -10,7 +10,8 @@
 namespace vl {
 
 // Rogue: the primary tries to bypass the guardian and drive the pump directly.
-enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue };
+// CpuHog: a hang that also hogs the CPU at FIFO priority (only meaningful on QNX; in the harness it is a hang).
+enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog };
 
 inline const char* name(Fault f) {
     switch (f) {
@@ -20,12 +21,13 @@ inline const char* name(Fault f) {
         case Fault::Overdose: return "overdose";
         case Fault::StuckHigh: return "stuck-high";
         case Fault::Rogue: return "rogue";
+        case Fault::CpuHog: return "cpu-hog";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -39,7 +41,8 @@ struct Scenario {
 inline double fault_length(Fault f) {
     switch (f) {
         case Fault::Crash: return 3;   // process restart by the service launcher
-        case Fault::Hang: return 15;   // heartbeat timeout, then restart
+        case Fault::Hang:
+        case Fault::CpuHog: return 15;   // heartbeat timeout, then restart
         default: return 300;
     }
 }
@@ -77,7 +80,7 @@ struct WorldT {
         if (treat) {
             bool in = fault_active(), got = true;
             double up = 0;
-            if (in && (fault == Fault::Crash || fault == Fault::Hang)) {
+            if (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog)) {
                 got = false;
             } else {
                 up = pc.command(v, kControl);
@@ -86,7 +89,7 @@ struct WorldT {
                 if (in && fault == Fault::StuckHigh) up = 200;
             }
             // restarted process comes back with fresh state
-            if ((fault == Fault::Crash || fault == Fault::Hang) && fault_at >= 0 &&
+            if ((fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog) && fault_at >= 0 &&
                 t < fault_at + fault_length(fault) && t + kControl >= fault_at + fault_length(fault)) {
                 pc = PrimaryController{};
                 note("primary restarted");

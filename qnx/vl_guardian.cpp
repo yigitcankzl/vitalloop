@@ -10,7 +10,10 @@
 //  - when the primary's connection closes (the process died) the switch happens on the next frame,
 //    without waiting for the deadline;
 //  - a primary that stays silent for kHangCycles frames and at least kHangWall seconds of wall time is
-//    hung: the guardian SIGKILLs it and SLM restarts it.
+//    hung: the guardian SIGKILLs it and SLM restarts it;
+//  - the read of each frame carries a kernel timeout (TimerTimeout): if vitals stop arriving the guardian
+//    keeps the pump at its last rate for kVitalsGrace seconds, then stops it, instead of blocking forever;
+//  - it runs at SCHED_FIFO kPrioGuardian, above every controller, so a runaway controller cannot starve it.
 #include <signal.h>
 #include <time.h>
 
@@ -26,6 +29,8 @@ using namespace vl::qnx;
 
 constexpr int kHangCycles = 5;
 constexpr double kHangWall = 1.0;
+constexpr double kVitalsTimeout = 1.0;  // s of wall time per read
+constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before the pump is stopped
 
 static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status;
 static std::mutex mu;  // guards everything below (two dispatch threads + the vitals thread)
@@ -108,16 +113,35 @@ static void judge_frames() {
     int vf = open_or_die(kVitals, O_RDONLY);
     int pf = open_or_die(kPump, O_WRONLY);
     char buf[1024];
+    double lost_since = 0;
+    bool run_over = true;
     for (;;) {
+        uint64_t timeout = uint64_t(kVitalsTimeout * 1e9);
+        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &timeout, nullptr);
         ssize_t n = read(vf, buf, sizeof buf - 1);
+        if (n < 0 && (errno == ETIMEDOUT || errno == EINTR) && !run_over) {  // vitals overdue
+            char out[64];
+            int len;
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                if (lost_since == 0) { lost_since = now(); note(last_t, "vitals lost: holding the pump at its last rate"); }
+                else if (pump > 0 && now() - lost_since >= kVitalsGrace) { pump = 0; note(last_t, "vitals lost for 5 s: pump stopped"); }
+                len = std::snprintf(out, sizeof out, "%.3f\n", pump);  // keeps the pump's own silence alarm quiet
+            }
+            if (pwrite(pf, out, size_t(len), 0) < 0) perror("pump");
+            continue;
+        }
+        if (n < 0 && (errno == ETIMEDOUT || errno == EINTR)) continue;  // run over: nothing is due
         if (n <= 0) {  // the patient process went away: reconnect (SLM restarts it); the pump stops on its own
             close(vf);
             vf = open_or_die(kVitals, O_RDONLY);
             continue;
         }
+        lost_since = 0;
         std::string line(buf, size_t(n));
         double t = num(line, "t");
         if (!std::isfinite(t)) continue;  // malformed frame: judge nothing
+        run_over = num(line, "end") == 1;
         Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
 
         char out[64];
@@ -175,6 +199,7 @@ static void judge_frames() {
 }
 
 int main() {
+    set_prio(kPrioGuardian, true);  // every thread below inherits it
     Server srv;  // controller-facing channel
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;

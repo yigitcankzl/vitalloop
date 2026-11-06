@@ -17,6 +17,7 @@ static double jnum(const std::string& line, const std::string& key) {
 int main(int argc, char** argv) {
     std::string web = argc > 1 ? argv[1] : "/data/vitalloop/web";
     int port = argc > 2 ? std::atoi(argv[2]) : 8080;
+    set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved
     http::Hub hub;
 
     std::thread([&hub] {
@@ -40,11 +41,11 @@ int main(int argc, char** argv) {
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"
                 "\"pump\":%.1f,\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,"
-                "\"infused\":%.0f,\"alive\":%s,\"platform\":\"QNX 8.0\",\"event\":\"%s\"}",
+                "\"infused\":%.0f,\"alive\":%s,\"guardianLag\":%.0f,\"platform\":\"QNX 8.0\",\"event\":\"%s\"}",
                 t, jnum(f, "map"), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
-                jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", ev.c_str());
+                jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", t - jnum(st, "t"), ev.c_str());
             hub.publish(j);
         }
     }).detach();
