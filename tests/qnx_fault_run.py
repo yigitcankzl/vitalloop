@@ -10,13 +10,15 @@ SPEED = sys.argv[3] if len(sys.argv) > 3 else "10"
 OUT = sys.argv[4] if len(sys.argv) > 4 else None
 import os
 SCHEDULE = [(400, "crash"), (650, "hang"), (900, "nan"), (1250, "rogue"), (1700, "stuck-high")]
-# VL_FAULTS=crash,hang limits the schedule (e.g. leave out rogue while learning a security policy)
+# VL_FAULTS=crash,hang limits the schedule (e.g. leave out rogue while learning a security policy);
+# VL_FAULTS=none runs without faults. VL_TREAT=off switches treatment off (no infusion at all).
 if os.environ.get("VL_FAULTS"): SCHEDULE = [x for x in SCHEDULE if x[1] in os.environ["VL_FAULTS"].split(",")]
 
 def cmd(q): urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST"), timeout=5)
 def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=10))
 
-cmd(f"guard={GUARD}"); cmd(f"speed={SPEED}"); cmd("reset=1"); time.sleep(2)
+TREAT = os.environ.get("VL_TREAT", "on")
+cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd("reset=1"); time.sleep(2)
 pending = list(SCHEDULE)
 while True:
     h = history()
@@ -31,7 +33,7 @@ for f in h:
     if f["event"]: print(f"{int(f['t']):5d}s  {f['event']}")
 band = [f for f in h if f["t"] >= 300]
 inb = sum(65 <= f["map"] <= 80 for f in band) / max(len(band), 1)
-print(f"\nguard={GUARD} alive={h[-1]['alive']} t={h[-1]['t']} MAP nadir={min(f['map'] for f in band):.1f} "
+print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} MAP nadir={min(f['map'] for f in band):.1f} "
       f"peak={max(f['map'] for f in band):.1f} in-band={inb:.0%} blood lost={h[-1]['lost']:.0f} mL")
 # With the guardian on, the patient must survive the whole fault schedule.
-if GUARD == "on" and not h[-1]["alive"]: sys.exit("FAIL: patient died with the guardian on")
+if GUARD == "on" and TREAT == "on" and not h[-1]["alive"]: sys.exit("FAIL: patient died with the guardian on")

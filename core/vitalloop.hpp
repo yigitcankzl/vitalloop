@@ -10,7 +10,7 @@ namespace vl {
 struct Vitals { double map, hr, spo2, hb; };
 
 // ponytail: simplified two-pool volume model, NOT clinically validated.
-// It is the fallback patient; Pulse Physiology Engine replaces it on QNX (PLAN Phase 1).
+// Used by the Linux harness and by vl-patient without Pulse; the QNX demo uses Pulse (core/pulse_patient.hpp).
 struct Patient {
     double v0 = 5000;           // normal blood volume, mL
     double vb = 5000;           // native blood still circulating, mL
@@ -18,8 +18,8 @@ struct Patient {
     double vi = 0;              // crystalloid that leaked into tissue (edema), mL
     double map0 = 90, hr0 = 72, hb0 = 14;  // mmHg, bpm, g/dL
     double map = 90, hr = 72, spo2 = 98;
-    double bleeding = 0, lost = 0;
-    bool alive = true;                    // the simplified model never dies; Pulse can        // current effective bleed mL/min, total blood lost mL
+    double bleeding = 0, lost = 0;        // current effective bleed mL/min, total blood lost mL
+    bool alive = true;                    // the simplified model never dies; Pulse can
 
     double volume() const { return vb + vc; }
     double ratio() const { return volume() / v0; }

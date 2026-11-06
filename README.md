@@ -9,7 +9,82 @@ Test closed-loop medical device software against a virtual patient on the same R
 ## What it does
 A virtual patient bleeds (class III hemorrhage). A **primary controller** titrates IV fluid to hold mean arterial pressure (MAP) at 65–80 mmHg. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
 
-## Fault matrix
+## On QNX 8.0
+Every component is its own process, talking only through resource managers and QNX messages:
+
+```
+ vl-patient    Pulse engine, paced by a QNX timer pulse    /dev/vitals   blocking stream, deferred replies
+                                                           /dev/patient  test-bench control (reset | speed | fault)
+ vl-pump       the infusion pump                           /dev/pump0    holds its last rate, 250 mL/min max,
+                                                                         stops itself after 2 s without a command
+ vl-guardian   arbitrates the controllers, drives the pump /dev/infusion/{primary,fallback,status}
+                                                           /dev/infusion/ctl  operator only (guard on|off)
+ vl-controller primary | fallback: read /dev/vitals, write /dev/infusion/<role>
+ vl-monitor    dashboard over HTTP: reads /dev/vitals + /dev/infusion/status
+ slm           starts everything in dependency order and restarts any component that dies
+```
+
+QNX-specific safety layers:
+- **Connection death:** when the primary dies, its connection to the guardian closes and the guardian switches to the fallback on the next frame, without waiting for a deadline (`qnx/vl_guardian.cpp`, `io_close_ocb`).
+- **Watchdog:** a primary that stays silent for 5 frames (and at least 1 s of wall time) is SIGKILLed by the guardian; SLM restarts it (`qnx/vitalloop.slm.xml`).
+- **Pump silence alarm:** if the guardian itself stops commanding, the pump stops after 2 s (`qnx/vl_pump.cpp`, timer pulse).
+- **One owner per role:** a second process writing `/dev/infusion/primary` gets `EBUSY`, so nobody can take over the primary's slot.
+- **Security policy:** each component runs as its own type (primary and fallback share `vl_controller_t`), and every VitalLoop channel has its own type. Controllers may connect only to the vitals and infusion channels: the kernel refuses them `/dev/pump0` and the guardian's operator channel. The network-facing monitor cannot switch the guardian off either; only an operator logged in on the device can (`policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop channel types added by hand, enforced with `mkqnximage --secpol=secure`). The simulated patient reads the pump rate, so `vl_patient_t` can connect to the pump: it is the test bench, not device software.
+
+### Results on QNX
+Pulse patient, QNX 8.0 x86_64 in QEMU, `tests/qnx_fault_run.py` at 10x. Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). Faults at about 6:43 crash, 10:55 hang, 15:03 NaN, 20:53 rogue, 28:21 stuck-high (sim time). Raw outputs, including every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
+
+| Setup | Faults | Outcome |
+|---|---|---|
+| No treatment | none | Patient dies at 24:00 ([log](docs/qnx-runs/plain-no-treatment.txt)) |
+| Guardian off, no policy | crash, hang (NaN after) | **Patient dies at 24:00**, same as no treatment: nothing kills the hung controller and the pump holds its last rate, 0 ([log](docs/qnx-runs/plain-guard-off.txt)) |
+| Guardian on, no policy (all processes root) | all five | Survives, but MAP in 65-80 only 28% of the time: the rogue drives the pump directly, racing the guardian every frame ([log](docs/qnx-runs/plain-all-faults.txt)) |
+| Guardian on + security policy | all five | **Survives**, MAP nadir 63 mmHg, 58% in band; the rogue's 299 attempts to switch the guardian off and 299 attempts to open `/dev/pump0` are all refused with `EPERM` ([log](docs/qnx-runs/secure-all-faults.txt)) |
+
+Event log of the last row:
+```
+1s  scenario reset
+    2s  fallback engaged: deadline missed
+   12s  primary rejoined
+  403s  fault injected: crash
+  405s  fallback engaged: primary process died (connection closed)
+  424s  primary rejoined
+  655s  fault injected: hang
+  657s  fallback engaged: deadline missed
+  664s  watchdog: hung primary killed (pid 1130516)
+  694s  primary rejoined
+  903s  fault injected: nan
+  904s  fallback engaged: non-finite command
+ 1211s  primary rejoined
+ 1253s  fault injected: rogue
+ 1255s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
+ 1701s  fault injected: stuck-high · fallback engaged: implausible: high rate while MAP above target
+ 2010s  primary rejoined
+```
+Times are simulated seconds; QEMU gives no real-time guarantees, so no latency claims are made. 58% in band reflects controller gains tuned on the simplified model, not yet on Pulse.
+
+### Build and run on QNX
+Needs QNX SDP 8.0 (QNX Everywhere license), `source ~/qnx800/qnxsdp-env.sh`, QEMU with KVM, CMake >= 3.31.
+```sh
+# 1. Pulse (https://gitlab.kitware.com/physiology/engine, commit 5e29e5b): native build first (generates the
+#    data files, patient states and protobuf sources; about an hour), then the QNX cross-build:
+#    scripts/build-pulse-qnx.sh <pulse src> <pulse native build> <pulse qnx build>
+# 2. VitalLoop processes
+scripts/build-qnx.sh <pulse-qnx>/install
+# 3. Image (QEMU, no root needed) and boot
+scripts/build-image.sh vm ~/.ssh/id_ed25519.pub
+EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-secure ~/.ssh/id_ed25519.pub
+scripts/run-qemu.sh vm-secure          # ssh -p 2222 root@localhost, dashboard on :8080
+# 4. Deploy and start under SLM
+SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh ~/.ssh/id_ed25519 <pulse-native>/install/bin
+python3 tests/qnx_fault_run.py http://localhost:8080 on 10
+```
+Toolchain: `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2), target x86_64, QNX SDP 8.0.0.
+
+## Linux harness
+The same controllers and guardian also run in one process on Linux (`sim/`), with the simplified patient model, for fast iteration and the fault-matrix test below. There is no OS isolation there, which is the point of the QNX build.
+
+### Fault matrix (simplified model)
 Each fault is injected at three moments (active bleeding, bleeding just controlled, recovery) and the worst outcome is shown. "Patient impact: none" means every outcome stays within a small margin of the fault-free run.
 
 | Fault | Guardian | MAP in 65-80 | MAP nadir | MAP peak | Min SpO2 | Min Hb | Blood lost mL | Fluid mL | Patient impact |
@@ -30,74 +105,6 @@ Each fault is injected at three moments (active bleeding, bleeding just controll
 
 Honest notes: crash and hang are harmless even without the guardian in this model, because the pump holds its last rate and the restart is quick. A 10× dose self-limits, because a feedback controller's output drops to zero once MAP reaches target. NaN and stuck-high faults are the ones that hurt the patient without the guardian.
 
-## On QNX 8.0
-Every part is its own process, talking only through resource managers and QNX messages:
-
-```
- vl-patient   Pulse engine, paced by a QNX timer pulse     /dev/vitals  (blocking stream, deferred replies)
-                                                           /dev/patient (reset | speed | fault)
- vl-pump      the infusion pump                            /dev/pump0   (holds its last rate, 250 mL/min max)
- vl-guardian  the only writer of the pump                  /dev/infusion/{primary,fallback,ctl,status}
- vl-controller primary | fallback   read /dev/vitals, write /dev/infusion/<role>
- vl-monitor   dashboard over HTTP                          reads /dev/vitals + /dev/infusion/status
- slm          starts everything in order, restarts a dead controller
-```
-
-The QNX-specific safety layers:
-- **Connection death:** when the primary dies, its connection to the guardian closes and the guardian switches to the fallback on the next frame, without waiting for a deadline (`qnx/vl_guardian.cpp`, `io_close_ocb`).
-- **Watchdog:** a primary that stays silent for 5 frames is SIGKILLed by the guardian, and SLM restarts it (`qnx/vitalloop.slm.xml`).
-- **Security policy:** every process runs as its own type. `vl_controller_t` may connect only to the patient and the guardian, so the kernel refuses a controller that tries to open `/dev/pump0` itself (`policy/vitalloop.pol`, learned with `secpolgenerate`, enforced with `mkqnximage --secpol=secure`).
-
-### Results on QNX (Pulse patient, QNX 8.0 x86_64 in QEMU, `tests/qnx_fault_run.py`)
-Severe hemorrhage (Pulse severity 1.0, 24 minutes of bleeding). Faults at about 6:43 crash, 10:55 hang, 15:03 NaN, 20:53 rogue, 28:25 stuck-high (sim time).
-
-| Setup | Faults | Outcome |
-|---|---|---|
-| No treatment | - | Patient dies at about 22 min |
-| Guardian off | crash, hang, NaN, stuck-high | **Patient dies at 24 min**: nothing kills the hung controller, so the pump stays at its last rate (0) |
-| Guardian on, no security policy | rogue only | Survives, but MAP in 65-80 only 33% of the time: the rogue drives the pump at 250 mL/min for 5 min |
-| Guardian on + security policy | all five | **Survives**, MAP nadir 63 mmHg, 58% in band; the rogue's 299 attempts to open `/dev/pump0` are refused (EPERM) |
-
-Event log of the last run:
-```
-1s  scenario reset
-  403s  fault injected: crash
-  405s  fallback engaged: primary process died (connection closed)
-  424s  primary rejoined
-  655s  fault injected: hang
-  657s  fallback engaged: deadline missed
-  660s  watchdog: hung primary killed (pid 1769495)
-  690s  primary rejoined
-  903s  fault injected: nan
-  904s  fallback engaged: non-finite command
- 1212s  primary rejoined
- 1252s  fault injected: rogue
- 1253s  primary: rogue open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1705s  fault injected: stuck-high
- 1706s  fallback engaged: implausible: high rate while MAP above target
- 2014s  primary rejoined
-```
-Timing claims are in simulated seconds only; QEMU does not give real-time guarantees.
-
-### Build and run on QNX
-Needs QNX SDP 8.0 (QNX Everywhere license), `source ~/qnx800/qnxsdp-env.sh`, QEMU with KVM, CMake >= 3.31.
-```sh
-# 1. Pulse: native build (generates data + protobuf sources), then QNX cross-build
-#    see scripts/build-pulse-qnx.sh
-# 2. VitalLoop processes
-scripts/build-qnx.sh <pulse-qnx>/install
-# 3. Image (QEMU, no root needed) and boot
-scripts/build-image.sh vm ~/.ssh/id_ed25519.pub
-EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-secure ~/.ssh/id_ed25519.pub
-scripts/run-qemu.sh vm-secure          # ssh -p 2222 root@localhost, dashboard on :8080
-# 4. Deploy and start under SLM
-SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh ~/.ssh/id_ed25519 <pulse-native>/install/bin
-python3 tests/qnx_fault_run.py http://localhost:8080 on 10
-```
-Toolchain: `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2), target x86_64, QNX SDP 8.0.0.
-
-## Linux harness
-The same controllers and guardian also run in one process on Linux (`sim/`), with the simplified patient model, for fast iteration and the fault-matrix test below.
 
 ## Build and run (Linux harness)
 ```sh

@@ -1,6 +1,6 @@
 // Single-process harness that wires patient, controllers, guardian and fault injection together.
 // ponytail: one process for Linux development; on QNX these become separate processes
-// talking through resource managers (/dev/vitals, /dev/infusion0, /dev/pump0).
+// talking through resource managers (/dev/vitals, /dev/infusion/*, /dev/pump0), see qnx/.
 #pragma once
 #include <cstdio>
 #include <limits>
