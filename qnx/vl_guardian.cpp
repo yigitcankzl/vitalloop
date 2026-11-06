@@ -38,7 +38,8 @@ static Guardian g;
 static bool guarded = true, treat = true, primary_lost = false;
 struct Cmd { double seq = -1, rate = 0; std::string note; };
 static Cmd primary, fallback;
-static pid_t primary_pid = 0;
+static pid_t primary_pid = 0, fallback_pid = 0, last_primary_pid = 0;
+static int primary_starts = 0, kills = 0, refusals = 0;  // since the last scenario reset
 static iofunc_ocb_t *primary_ocb = nullptr, *fallback_ocb = nullptr;
 static double pump = 0, last_t = -1, event_t = -1, primary_wall = 0;
 static std::string status, event, last_note;
@@ -65,11 +66,13 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         owner = ocb;
         if (is_primary) {
             primary = c;
+            if (ctp->info.pid != last_primary_pid) { ++primary_starts; last_primary_pid = ctp->info.pid; }
             primary_pid = ctp->info.pid;
             primary_lost = false;
             primary_wall = now();
         } else {
             fallback = c;
+            fallback_pid = ctp->info.pid;
         }
     } else if (ocb->attr == &a_ctl) {
         char what[16], val[16];
@@ -155,6 +158,8 @@ static void judge_frames() {
                 event.clear();
                 event_t = -1;
                 last_note.clear();
+                primary_starts = primary_pid ? 1 : 0;
+                kills = refusals = 0;
             }
             last_t = t;
             if (t <= 2) continue;  // start-up grace: controllers are still reading their first frames
@@ -183,20 +188,27 @@ static void judge_frames() {
                 pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
             }
 
+            if (got && primary.note.find("refused") != std::string::npos) ++refusals;
             if (got && primary.note != last_note) {  // report each distinct note from the primary once
                 if (!primary.note.empty()) note(t, "primary: " + primary.note);
                 last_note = primary.note;
             }
 
             if (guarded && g.missed >= kHangCycles && primary_pid > 0 && now() - primary_wall >= kHangWall) {
-                if (kill(primary_pid, SIGKILL) == 0) note(t, "watchdog: hung primary killed (pid " + std::to_string(primary_pid) + ")");
+                if (kill(primary_pid, SIGKILL) == 0) {
+                    ++kills;
+                    note(t, "watchdog: hung primary killed (pid " + std::to_string(primary_pid) + ")");
+                }
                 primary_pid = 0;
             }
 
-            char s[512];
-            std::snprintf(s, sizeof s, "t=%.0f active=%s guarded=%d treat=%d pump=%.1f infused=%.0f missed=%d event_t=%.0f event=%s\n",
+            char s[768];
+            std::snprintf(s, sizeof s,
+                          "t=%.0f active=%s guarded=%d treat=%d pump=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
+                          "fallback_pid=%d primary_starts=%d kills=%d refusals=%d event_t=%.0f event=%s\n",
                           t, g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, g.infused,
-                          g.missed, event_t, event.c_str());
+                          g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
+                          event_t, event.c_str());
             status = s;
             len = std::snprintf(out, sizeof out, "%.3f\n", pump);
         }

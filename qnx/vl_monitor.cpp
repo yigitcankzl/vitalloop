@@ -20,7 +20,13 @@ int main(int argc, char** argv) {
     set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved
     http::Hub hub;
 
-    std::thread([&hub] {
+    // The guardian's operator channel: refused to this process when the security policy is enforced,
+    // so nobody on the network can switch the safety layer off.
+    int gctl = open_or_die("/dev/infusion/ctl", O_WRONLY, true);
+    if (gctl == -1) std::fprintf(stderr, "vl-monitor: guardian control not permitted; guard/treat buttons disabled\n");
+    bool flat = std::getenv("VL_FLAT_PRIO") != nullptr;
+
+    std::thread([&hub, gctl, flat] {
         int vf = open_or_die(kVitals, O_RDONLY);
         int sf = open_or_die("/dev/infusion/status", O_RDONLY);
         double last_t = -1, last_event_t = -1, last_bench_t = -1;
@@ -40,24 +46,26 @@ int main(int argc, char** argv) {
             if (!bev.empty() && bt != last_bench_t) { ev = bev; last_bench_t = bt; }
             if (!gev.empty() && et != last_event_t && et <= t) { ev += (ev.empty() ? "" : " · ") + gev; last_event_t = et; }
             for (char& c : ev) if (c == '"' || c == '\\') c = '\'';
-            char j[1024];
+            char j[1536];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"
                 "\"pump\":%.1f,\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,"
-                "\"infused\":%.0f,\"alive\":%s,\"guardianLag\":%.0f,\"platform\":\"QNX 8.0\",\"event\":\"%s\"}",
+                "\"infused\":%.0f,\"alive\":%s,\"guardianLag\":%.0f,\"platform\":\"QNX 8.0\","
+                "\"qnx\":{\"patientPid\":%.0f,\"pumpPid\":%.0f,\"pumpWriter\":%.0f,\"pumpAlarm\":\"%s\",\"guardianPid\":%.0f,"
+                "\"primaryPid\":%.0f,\"fallbackPid\":%.0f,\"primaryStarts\":%.0f,\"kills\":%.0f,\"refusals\":%.0f,"
+                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"event\":\"%s\"}",
                 t, jnum(f, "map"), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
-                jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", t - jnum(st, "t"), ev.c_str());
+                jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", t - jnum(st, "t"),
+                jnum(f, "pid"), jnum(f, "pump_pid"), jnum(f, "pump_writer"), field(f, "pump_alarm").c_str(), jnum(st, "pid"),
+                jnum(st, "primary_pid"), jnum(st, "fallback_pid"), jnum(st, "primary_starts"), jnum(st, "kills"),
+                jnum(st, "refusals"), int(getpid()), gctl == -1 ? "true" : "false", flat ? "false" : "true", ev.c_str());
             hub.publish(j);
         }
     }).detach();
 
     int pctl = open_or_die(kPatientCtl, O_WRONLY);
-    // The guardian's operator channel: refused to this process when the security policy is enforced,
-    // so nobody on the network can switch the safety layer off.
-    int gctl = open_or_die("/dev/infusion/ctl", O_WRONLY, true);
-    if (gctl == -1) std::fprintf(stderr, "vl-monitor: guardian control not permitted; guard/treat buttons disabled\n");
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };
     return http::serve(port, hub, web, [&](const std::string& path) {
         std::string v;

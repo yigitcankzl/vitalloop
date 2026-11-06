@@ -1,6 +1,6 @@
 // vl-pump: simulated infusion pump as a resource manager.
 //   echo 120 > /dev/pump0     set rate in mL/min (clamped to the pump's hardware limit)
-//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence>"
+//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid>"
 // It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
 // silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
 // Only the guardian should write it; the security policy enforces that (policy/vitalloop.pol).
@@ -24,7 +24,7 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
     char b[64];
-    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s\n", rate, int(writer), alarmed ? "silence" : "none");
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d\n", rate, int(writer), alarmed ? "silence" : "none", int(getpid()));
     return reply_text(ctp, msg, ocb, b);
 }
 

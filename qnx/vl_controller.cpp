@@ -4,6 +4,8 @@
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
 // /dev/infusion/<role>, optionally followed by a note for the event log. It never touches the pump:
 // only the guardian may, and the security policy refuses the controller a channel to /dev/pump0.
+#include <sys/resource.h>
+
 #include <cmath>
 
 #include "../core/vitalloop.hpp"
@@ -16,6 +18,10 @@ int main(int argc, char** argv) {
     std::string role = argc > 1 ? argv[1] : "primary";
     bool is_primary = role == "primary";
     set_prio(is_primary ? kPrioPrimary : kPrioFallback, true, SCHED_RR);
+    // No core dump: a crashed controller should vanish at once, so the guardian sees its connection close
+    // instead of waiting for the deadline while the dumper writes the core file.
+    rlimit no_core{0, 0};
+    setrlimit(RLIMIT_CORE, &no_core);
     int vf = open_or_die(kVitals, O_RDONLY);
     int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
 

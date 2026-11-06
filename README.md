@@ -4,7 +4,7 @@ Test closed-loop medical device software against a virtual patient on the same R
 
 > **Not a medical device.** Patient physiology comes from the Pulse Physiology Engine (Kitware, Apache-2.0); the controllers, thresholds and the simplified fallback model are illustrative and not clinically validated.
 
-![VitalLoop dashboard served from QNX 8.0](docs/dashboard-qnx.png)
+![VitalLoop dashboard served from QNX 8.0 after the six-fault run: every fault marked on the trends, the pump lane tinted by the controller in charge (green primary, amber fallback), and the QNX process strip with pids, priorities, restarts, watchdog kills and kernel refusals](docs/dashboard-qnx.png)
 
 ## What it does
 A virtual patient bleeds (class III hemorrhage). A **primary controller** (PI, tuned on Pulse with `tests/pulse_tune.cpp`) titrates IV fluid to keep mean arterial pressure (MAP) at or above 65 mmHg, aiming at 74. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
@@ -25,7 +25,7 @@ Every component is its own process, talking only through resource managers and Q
 ```
 
 QNX-specific safety layers:
-- **Process death:** when the primary dies, the guardian switches to the fallback without waiting for the deadline: its connection closes (`io_close_ocb`), and the guardian also asks the kernel whether the process still exists, because on a busy CPU the close is served at the dead client's low priority (`qnx/vl_guardian.cpp`).
+- **Process death:** when the primary dies, the guardian switches to the fallback without waiting for the deadline: its connection closes (`io_close_ocb`), and the guardian also asks the kernel whether the process still exists, because on a busy CPU the close is served at the dead client's low priority (`qnx/vl_guardian.cpp`). Controllers run without core dumps so a crashed one disappears at once.
 - **Watchdog:** a primary that stays silent for 5 frames (and at least 1 s of wall time) is SIGKILLed by the guardian; SLM restarts it (`qnx/vitalloop.slm.xml`).
 - **Pump silence alarm:** if the guardian itself stops commanding, the pump stops after 2 s (`qnx/vl_pump.cpp`, timer pulse).
 - **Priority plan:** pump 45, guardian 40 (SCHED_FIFO) above the fallback (20) and the untrusted primary (10); the simulated body and the observer run above the device (50/49) so physiology never waits for the device's CPU (`qnx/common.hpp`). Requests to the guardian and the pump are served at the sender's priority (QNX priority inheritance).
@@ -146,7 +146,7 @@ ctest --test-dir build          # fault matrix with safety assertions
 - `sim/world.hpp`: single-process harness with fault injection.
 - `sim/main.cpp`: simulator and HTTP/SSE dashboard server, written against POSIX sockets.
 - `tests/fault_matrix.cpp`: generates the table above and asserts its claims.
-- `web/index.html`: bedside-monitor dashboard (no dependencies).
+- `web/index.html`: bedside-monitor dashboard (no dependencies): trends with fault markers, controller-tinted pump lane, QNX process strip.
 - `core/pulse_patient.hpp`: Pulse Physiology Engine behind the patient interface.
 - `qnx/`: the QNX processes, SLM configs; `policy/`: security policy; `scripts/`: QNX build, image, boot, deploy.
 

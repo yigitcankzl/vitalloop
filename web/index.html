@@ -2,146 +2,275 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>VitalLoop — virtual patient monitor</title>
+<title>VitalLoop — virtual patient on QNX</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --bg:#05080b; --panel:#0b1117; --line:#1a2530; --dim:#6b7c8c; --txt:#d8e2ea;
-          --map:#ff4d5e; --hr:#3ddc84; --spo2:#36c5f0; --hb:#ffd166; --pump:#c792ea; }
+  :root {
+    --bg:#06090d; --panel:#0c1218; --line:#1b2732; --dim:#7d8e9e; --txt:#e6edf3;
+    --map:#ff5a6a; --hr:#3ddc84; --pump:#c79bff; --ok:#3ddc84; --warn:#ffb020; --bad:#ff4d5e; --info:#4cc9f0;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.3 ui-monospace, "JetBrains Mono", Menlo, monospace; }
-  header { display:flex; gap:12px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0 12px 0 0; letter-spacing:.08em; }
-  .chip { padding:3px 10px; border-radius:3px; border:1px solid var(--line); color:var(--dim); }
-  .chip.ok { color:#3ddc84; border-color:#1f5c3b; } .chip.warn { color:#ffb020; border-color:#6b4c10; }
-  .chip.bad { color:#ff4d5e; border-color:#6b1f28; animation:blink 1s steps(2) infinite; }
-  @keyframes blink { 50% { opacity:.35; } }
-  .clock { margin-left:auto; color:var(--dim); }
-  main { display:grid; grid-template-columns: 1fr 300px; gap:1px; background:var(--line); height:calc(100vh - 47px - 150px); }
-  #trends { background:var(--bg); width:100%; height:100%; display:block; }
-  .nums { background:var(--bg); display:grid; grid-template-rows: repeat(5, 1fr); }
-  .num { border-bottom:1px solid var(--line); padding:8px 14px; display:flex; flex-direction:column; justify-content:center; }
-  .num .lbl { font-size:12px; color:var(--dim); display:flex; justify-content:space-between; }
-  .num .val { font-size:44px; font-weight:600; }
-  .num .sub { font-size:12px; color:var(--dim); }
-  footer { display:grid; grid-template-columns: 1fr 420px; height:150px; border-top:1px solid var(--line); }
-  .ctrl { padding:10px 16px; display:flex; flex-direction:column; gap:8px; }
+  html, body { height:100%; }
+  body { margin:0; height:100vh; background:var(--bg); color:var(--txt); font:16px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+         display:grid; grid-template-rows:64px 58px 1fr 116px 168px; overflow:hidden; }
+  .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+  header { display:flex; align-items:center; gap:12px; padding:0 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:24px; margin:0; letter-spacing:.06em; }
+  header .sub { color:var(--dim); font-size:15px; margin-right:auto; }
+  .chip { padding:5px 12px; border-radius:4px; border:1px solid var(--line); color:var(--dim); font-size:14px; font-weight:600; letter-spacing:.03em; white-space:nowrap; }
+  .chip.ok { color:var(--ok); border-color:#1f5c3b; } .chip.warn { color:var(--warn); border-color:#6b4c10; }
+  .chip.bad { color:var(--bad); border-color:#6b1f28; } .chip.info { color:var(--info); border-color:#1d4f63; }
+  .clock { font-size:20px; margin-left:8px; }
+
+  #banner { display:flex; align-items:center; gap:16px; padding:0 20px; border-bottom:1px solid var(--line); font-size:22px; font-weight:600; transition:background .4s, color .4s; }
+  #banner .t { color:var(--dim); font-size:18px; font-weight:500; }
+  #banner.fresh.bad { background:rgba(255,77,94,.16); color:#ffb3bb; } #banner.fresh.warn { background:rgba(255,176,32,.14); color:#ffd27a; }
+  #banner.fresh.ok { background:rgba(61,220,132,.12); color:#9ff0c4; } #banner.fresh.info { background:rgba(76,201,240,.14); color:#a8e6fa; }
+  #banner.stale { color:var(--dim); }
+
+  main { display:grid; grid-template-columns:1fr 340px; min-height:0; overflow:hidden; }
+  .chart { position:relative; min-height:0; }
+  #trends { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .nums { border-left:1px solid var(--line); display:grid; grid-template-rows:1.6fr 1fr 1.2fr 1fr; min-height:0; }
+  .num { border-bottom:1px solid var(--line); padding:10px 18px; display:flex; flex-direction:column; justify-content:center; min-height:0; }
+  .num .lbl { font-size:14px; color:var(--dim); display:flex; justify-content:space-between; letter-spacing:.04em; }
+  .num .val { font-size:64px; font-weight:700; line-height:1.05; }
+  .num.small .val { font-size:44px; }
+  .num .sub { font-size:15px; color:var(--dim); }
+  .alarm { color:var(--bad) !important; animation:blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:.4; } }
+
+  #procs { display:grid; min-height:0; overflow:hidden; grid-template-columns:repeat(6, 1fr); border-top:1px solid var(--line); }
+  .proc { border-right:1px solid var(--line); padding:10px 14px; min-width:0; }
+  .proc .nm { font-size:15px; font-weight:700; display:flex; justify-content:space-between; gap:8px; }
+  .proc .nm span:last-child { color:var(--dim); font-weight:500; font-size:13px; }
+  .proc .ln { font-size:14px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .proc .st { font-size:16px; font-weight:700; margin-top:4px; }
+  #procs.harness { display:flex; align-items:center; padding:0 20px; color:var(--dim); font-size:16px; }
+
+  footer { display:grid; overflow:hidden; grid-template-columns:1fr 560px; border-top:1px solid var(--line); min-height:0; }
+  .ctrl { padding:12px 20px; display:flex; flex-direction:column; gap:10px; }
   .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .row .k { color:var(--dim); width:70px; }
-  button { background:var(--panel); color:var(--txt); border:1px solid var(--line); padding:6px 12px; font:inherit; cursor:pointer; border-radius:3px; }
-  button:hover { border-color:#3a5060; } button.on { border-color:#1f5c3b; color:#3ddc84; } button.off { border-color:#6b1f28; color:#ff4d5e; }
-  button.fault { border-color:#6b4c10; color:#ffb020; }
-  #log { border-left:1px solid var(--line); padding:8px 12px; overflow:auto; font-size:12px; color:var(--dim); }
-  #log div { white-space:nowrap; } #log .hot { color:#ffb020; } #log .good { color:#3ddc84; }
+  .row .k { color:var(--dim); width:64px; font-size:14px; }
+  button { background:var(--panel); color:var(--txt); border:1px solid var(--line); padding:7px 13px; font:inherit; font-size:15px; cursor:pointer; border-radius:4px; }
+  button:hover:not(:disabled) { border-color:#3a5060; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.on { border-color:#1f5c3b; color:var(--ok); } button.off { border-color:#6b1f28; color:var(--bad); }
+  button.fault { border-color:#6b4c10; color:var(--warn); } button.sel { border-color:var(--info); color:var(--info); }
+  .note { color:var(--dim); font-size:13px; }
+  #log { border-left:1px solid var(--line); padding:8px 14px; overflow:auto; font-size:15px; }
+  #log div { padding:2px 0; border-bottom:1px solid #111a22; }
+  #log .bad { color:#ff8f9b; } #log .warn { color:var(--warn); } #log .ok { color:var(--ok); } #log .info { color:var(--info); }
+  #log .tm { color:var(--dim); margin-right:8px; }
 </style>
 </head>
 <body>
 <header>
   <h1>VITALLOOP</h1>
+  <span class="sub">virtual patient · closed-loop infusion · not a medical device</span>
+  <span id="c-platform" class="chip info">LINUX HARNESS</span>
+  <span id="c-policy" class="chip" hidden></span>
+  <span id="c-prio" class="chip" hidden></span>
   <span id="c-guard" class="chip">GUARDIAN</span>
-  <span id="c-active" class="chip">CONTROLLER</span>
-  <span id="c-fault" class="chip">NO FAULT</span>
-  <span id="c-bleed" class="chip">BLEEDING</span>
-  <span id="c-alive" class="chip" hidden>PATIENT DECEASED</span>
-  <span class="clock"><span id="platform">Linux harness</span> · sim <b id="clock">00:00</b> · virtual patient, not a medical device</span>
+  <span id="c-alive" class="chip bad" hidden>PATIENT DECEASED</span>
+  <span class="clock mono">sim <b id="clock">00:00</b> <span id="speed" class="note"></span></span>
 </header>
+<div id="banner" class="stale"><span class="t mono" id="b-t"></span><span id="b-txt">waiting for the first frame…</span></div>
 <main>
-  <canvas id="trends"></canvas>
+  <div class="chart"><canvas id="trends"></canvas></div>
   <div class="nums">
-    <div class="num"><div class="lbl"><span>MAP mmHg</span><span>target 65–80</span></div><div class="val" id="v-map" style="color:var(--map)">--</div></div>
-    <div class="num"><div class="lbl"><span>HR bpm</span></div><div class="val" id="v-hr" style="color:var(--hr)">--</div></div>
-    <div class="num"><div class="lbl"><span>SpO₂ %</span></div><div class="val" id="v-spo2" style="color:var(--spo2)">--</div></div>
-    <div class="num"><div class="lbl"><span>Hb g/dL</span><span>transfuse &lt; 7</span></div><div class="val" id="v-hb" style="color:var(--hb)">--</div></div>
-    <div class="num"><div class="lbl"><span>PUMP mL/min</span></div><div class="val" id="v-pump" style="color:var(--pump)">--</div>
-      <div class="sub" id="v-fluid">infused 0 mL · blood lost 0 mL</div></div>
+    <div class="num"><div class="lbl"><span>MAP mmHg</span><span>alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
+      <div class="sub" id="v-hypo">hypotensive 0:00</div></div>
+    <div class="num small"><div class="lbl"><span>HEART RATE bpm</span></div><div class="val mono" id="v-hr" style="color:var(--hr)">--</div></div>
+    <div class="num small"><div class="lbl"><span>PUMP mL/min</span><span id="v-src">—</span></div><div class="val mono" id="v-pump" style="color:var(--pump)">--</div>
+      <div class="sub" id="v-fluid">infused 0 mL</div></div>
+    <div class="num small"><div class="lbl"><span>BLOOD LOST mL</span><span id="v-bleed">—</span></div><div class="val mono" id="v-lost">--</div></div>
   </div>
 </main>
+<div id="procs" class="harness">Linux harness: everything runs in one process, so there is no OS isolation, no restart and no security policy.</div>
 <footer>
   <div class="ctrl">
     <div class="row"><span class="k">run</span>
-      <button onclick="cmd('reset=1')">↺ reset scenario</button>
+      <button onclick="cmd('reset=1')">↺ reset</button>
+      <span id="speeds"></span>
       <button id="b-guard" onclick="cmd('guard=' + (s.guarded ? 'off' : 'on'))">guardian</button>
       <button id="b-treat" onclick="cmd('treat=' + (s.treat ? 'off' : 'on'))">treatment</button>
-      <span class="k" style="width:auto;margin-left:12px">speed</span>
-      <button onclick="cmd('speed=1')">1×</button><button onclick="cmd('speed=20')">20×</button><button onclick="cmd('speed=60')">60×</button>
+      <span id="opnote" class="note"></span>
     </div>
     <div class="row"><span class="k">inject</span>
       <button class="fault" onclick="cmd('fault=crash')">crash</button>
       <button class="fault" onclick="cmd('fault=hang')">hang</button>
+      <button class="fault" onclick="cmd('fault=cpu-hog')">cpu hog</button>
       <button class="fault" onclick="cmd('fault=nan')">NaN dose</button>
       <button class="fault" onclick="cmd('fault=overdose')">10× dose</button>
       <button class="fault" onclick="cmd('fault=stuck-high')">stuck high</button>
       <button class="fault" onclick="cmd('fault=rogue')">rogue: bypass guardian</button>
     </div>
-    <div class="row" style="color:var(--dim);font-size:12px">Severe hemorrhage (class III). The primary controller titrates fluid; the guardian checks every command and hands over to a simpler fallback on any fault.</div>
+    <div class="note">Severe hemorrhage. The primary controller titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Faults are injected into the primary only.</div>
   </div>
   <div id="log"></div>
 </footer>
 <script>
-const DUR = 2400, series = { map:[], hr:[], spo2:[], hb:[], pump:[], bleed:[] };
-let s = {}, lastT = -1;
+const DUR = 2400, HYPO = 65, TARGET = 74;
+let s = {}, lastT = -1, frames = [], marks = [], bannerTimer = 0, speedNow = null;
 const $ = id => document.getElementById(id);
-const fmt = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); }
-function log(t, msg, cls) {
-  const d = document.createElement('div'); d.className = cls || ''; d.textContent = fmt(t) + '  ' + msg;
-  $('log').prepend(d);
+const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); if (q.startsWith('speed=')) { speedNow = +q.slice(6); renderSpeeds(); } }
+function kind(e) {
+  if (/refused/.test(e)) return 'info';
+  if (/died|injected|bypass|switched the guardian off|drove|lost for/.test(e)) return 'bad';
+  if (/fallback|watchdog|lost|stopped|deadline/.test(e)) return 'warn';
+  return 'ok';
 }
-function chip(id, text, cls) { const c = $(id); c.textContent = text; c.className = 'chip ' + cls; }
+function chip(id, text, cls, show = true) { const c = $(id); c.hidden = !show; c.textContent = text; c.className = 'chip ' + cls; }
+
+function onEvent(t, ev, live) {
+  ev.split(' · ').forEach(part => {
+    const k = kind(part);
+    const d = document.createElement('div'); d.className = k;
+    d.innerHTML = `<span class="tm mono">${fmt2(t)}</span>`; d.append(part);
+    $('log').prepend(d);
+    const m = part.match(/fault injected: (\S+)/);
+    if (m) marks.push({ t, label: m[1], cls: 'fault' });
+    else if (/watchdog|died|refused|engaged/.test(part)) marks.push({ t, label: part.includes('refused') ? 'EPERM' : part.includes('watchdog') ? 'SIGKILL' : part.includes('died') ? 'died' : 'fallback', cls: k });
+  });
+  if (!live) return;
+  $('b-t').textContent = fmt2(t); $('b-txt').textContent = ev;
+  const b = $('banner'); b.className = 'fresh ' + kind(ev);
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.className = 'stale', 5000);
+}
+
+function renderSpeeds() {
+  const opts = s.platform ? [1, 5, 10] : [1, 20, 60];
+  $('speeds').innerHTML = opts.map(v => `<button class="${speedNow === v ? 'sel' : ''}" onclick="cmd('speed=${v}')">${v}×</button>`).join(' ');
+  $('speed').textContent = speedNow ? '· ' + speedNow + '× real time' : '';
+}
+
+function renderProcs() {
+  const q = s.qnx, P = $('procs');
+  if (!q) return;
+  P.className = '';
+  const lag = s.guardianLag || 0, starved = lag > 5;
+  const writerOk = !q.pumpWriter || q.pumpWriter === q.guardianPid;
+  const card = (nm, meta, lines, st, stCls) => `<div class="proc"><div class="nm"><span>${nm}</span><span>${meta}</span></div>` +
+    lines.map(l => `<div class="ln mono">${l}</div>`).join('') + `<div class="st ${stCls || ''}">${st}</div></div>`;
+  const pr = q.priorityPlan;
+  P.innerHTML =
+    card('vl-patient', 'bench' + (pr ? ' · prio 50' : ''), [`pid ${q.patientPid}`, 'Pulse physiology, timer pulse'], s.alive === false ? 'DECEASED' : 'running', s.alive === false ? 'alarm' : '') +
+    card('vl-pump', pr ? 'prio 45' : 'default prio', [`pid ${q.pumpPid}`, `last writer ${q.pumpWriter || '—'}${writerOk ? ' (guardian)' : ''}`],
+         q.pumpAlarm === 'silence' ? 'ALARM: no command' : writerOk ? 'commanded by guardian' : 'WRITTEN BY pid ' + q.pumpWriter, q.pumpAlarm === 'silence' || !writerOk ? 'alarm' : '') +
+    card('vl-guardian', pr ? 'prio 40 FIFO' : 'default prio', [`pid ${q.guardianPid}`, `lag ${lag} frame${lag === 1 ? '' : 's'} · ${s.guarded ? 'guarding' : 'OFF'}`],
+         starved ? 'STARVED' : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'alarm' : '') +
+    card('primary', pr ? 'prio 10' : 'default prio', [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)} · watchdog kills ${q.kills || 0}`],
+         s.active === 'primary' ? 'in control' : q.primaryPid ? 'standby' : 'down', s.active === 'primary' ? '' : 'warn-t') +
+    card('fallback', pr ? 'prio 20' : 'default prio', [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready') +
+    card('security', q.policyEnforced ? 'secpol: secure' : 'no policy', [q.policyEnforced ? 'controllers: vitals + infusion only' : 'all processes unrestricted', `kernel refusals ${q.refusals || 0}`],
+         q.policyEnforced ? 'enforced' : 'not enforced', q.policyEnforced ? '' : 'alarm');
+  P.querySelectorAll('.warn-t').forEach(e => e.style.color = 'var(--warn)');
+}
 
 function onFrame(f, replay) {
   s = f;
-  if (s.t < lastT) { for (const k in series) series[k] = []; $('log').innerHTML = ''; log(0, 'scenario reset'); }
-  if (s.t !== lastT) for (const k in series) series[k].push([s.t, s[k]]);
-  if (s.event && s.t !== lastT) log(s.t, s.event, /fallback|fault|restarted/.test(s.event) ? 'hot' : 'good');
+  if (s.t < lastT) { frames = []; marks = []; $('log').innerHTML = ''; }
+  if (s.t !== lastT) { frames.push(f); if (s.event) onEvent(s.t, s.event, !replay); }
   lastT = s.t;
-  $('clock').textContent = fmt(s.t);
-  $('v-map').textContent = s.map.toFixed(0); $('v-hr').textContent = s.hr.toFixed(0);
-  $('v-spo2').textContent = s.spo2.toFixed(0); $('v-hb').textContent = s.hb.toFixed(1);
-  $('v-pump').textContent = s.pump.toFixed(0);
-  $('v-fluid').textContent = `infused ${s.infused} mL · blood lost ${s.lost} mL`;
+  const hypo = s.map < HYPO;
+  const mapEl = $('v-map'); mapEl.textContent = s.map.toFixed(0); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
+  mapEl.style.color = hypo ? '' : 'var(--txt)';
+  const hypoSec = frames.filter(x => x.t >= 60 && x.map < HYPO).length;
+  $('v-hypo').textContent = 'hypotensive ' + fmt(hypoSec) + (frames.length ? ' since bleeding began' : '');
+  $('v-hr').textContent = s.hr.toFixed(0); $('v-pump').textContent = s.pump.toFixed(0);
+  $('v-src').textContent = !s.treat ? 'treatment off' : s.active === 'primary' ? 'from primary' : 'from FALLBACK';
+  $('v-src').style.color = s.active === 'primary' ? 'var(--dim)' : 'var(--warn)';
+  $('v-fluid').textContent = `infused ${s.infused} mL`;
+  $('v-lost').textContent = Math.round(s.lost);
+  $('v-bleed').textContent = s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped';
+  $('v-bleed').style.color = s.bleed > 0 ? 'var(--bad)' : 'var(--ok)';
+  $('clock').textContent = fmt2(s.t);
+  chip('c-platform', s.platform || 'LINUX HARNESS', 'info');
+  if (s.qnx) {
+    chip('c-policy', s.qnx.policyEnforced ? 'SECURITY POLICY ENFORCED' : 'NO SECURITY POLICY', s.qnx.policyEnforced ? 'ok' : 'bad');
+    chip('c-prio', s.qnx.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', s.qnx.priorityPlan ? 'ok' : 'bad');
+  }
   chip('c-guard', s.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', s.guarded ? 'ok' : 'bad');
-  chip('c-active', !s.treat ? 'NO TREATMENT' : s.active === 'primary' ? 'PRIMARY CONTROLLER' : 'FALLBACK CONTROLLER',
-       !s.treat ? 'bad' : s.active === 'primary' ? 'ok' : 'warn');
-  chip('c-fault', s.faultActive ? 'FAULT: ' + s.fault.toUpperCase() : 'NO FAULT', s.faultActive ? 'bad' : '');
-  chip('c-bleed', s.bleed > 0 ? `BLEEDING ${s.bleed.toFixed(0)} mL/min` : 'BLEEDING CONTROLLED', s.bleed > 0 ? 'warn' : 'ok');
-  $('platform').textContent = s.platform || 'Linux harness';
-  const ca = $('c-alive'); ca.hidden = s.alive !== false; ca.className = 'chip bad';
-  const gb = $('b-guard'); gb.textContent = s.guarded ? 'guardian: on' : 'guardian: off'; gb.className = s.guarded ? 'on' : 'off';
-  const tb = $('b-treat'); tb.textContent = s.treat ? 'treatment: on' : 'treatment: off'; tb.className = s.treat ? 'on' : 'off';
-  if (!replay) draw();
+  $('c-alive').hidden = s.alive !== false;
+  const locked = s.qnx && s.qnx.policyEnforced;
+  const gb = $('b-guard'), tb = $('b-treat');
+  gb.textContent = 'guardian: ' + (s.guarded ? 'on' : 'off'); gb.className = s.guarded ? 'on' : 'off'; gb.disabled = locked;
+  tb.textContent = 'treatment: ' + (s.treat ? 'on' : 'off'); tb.className = s.treat ? 'on' : 'off'; tb.disabled = locked;
+  $('opnote').textContent = locked ? 'guardian controls: operator on the device only' : '';
+  if (!replay) { renderProcs(); renderSpeeds(); draw(); }
 }
+
 fetch('/history').then(r => r.json()).then(h => {
   h.forEach(f => onFrame(f, true));
-  draw();
+  const le = [...h].reverse().find(f => f.event);
+  if (le) { $('b-t').textContent = fmt2(le.t); $('b-txt').textContent = le.event; }
+  renderProcs(); renderSpeeds(); draw();
   new EventSource('/events').onmessage = e => onFrame(JSON.parse(e.data));
 });
 
 function draw() {
   const c = $('trends'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
-  if (c.width !== W * dpr) { c.width = W * dpr; c.height = H * dpr; }
+  if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const L = 44, R = 10, lanes = [
-    { k:'map', lo:20, hi:120, col:'#ff4d5e', band:[65, 80], name:'MAP' },
-    { k:'hr', lo:40, hi:160, col:'#3ddc84', name:'HR' },
-    { k:'spo2', lo:80, hi:100, col:'#36c5f0', name:'SpO2' },
-    { k:'hb', lo:5, hi:15, col:'#ffd166', band:[7, 15], name:'Hb', bandCol:'rgba(255,209,102,.05)' },
-    { k:'pump', lo:0, hi:260, col:'#c792ea', name:'PUMP' },
+  const L = 58, R = 14, T = 26, B = 26, x = t => L + (W - L - R) * t / DUR;
+  const lanes = [
+    { k:'map', lo:20, hi:120, col:'#ff5a6a', name:'MAP', frac:.56 },
+    { k:'hr', lo:40, hi:160, col:'#3ddc84', name:'HR', frac:.16 },
+    { k:'pump', lo:0, hi:260, col:'#c79bff', name:'PUMP', frac:.28 },
   ];
-  const lh = H / lanes.length, x = t => L + (W - L - R) * t / DUR;
-  g.font = '11px ui-monospace, monospace';
+  g.font = '14px ui-monospace, Menlo, monospace'; g.textBaseline = 'middle';
   // bleeding window
-  const bl = series.bleed || [], on = bl.filter(([, v]) => v > 0);
-  if (on.length) { g.fillStyle = 'rgba(255,77,94,.05)'; g.fillRect(x(on[0][0]), 0, x(on[on.length - 1][0]) - x(on[0][0]), H); }
-  lanes.forEach((ln, i) => {
-    const top = i * lh + 6, h = lh - 12, y = v => top + h - h * (Math.min(Math.max(v, ln.lo), ln.hi) - ln.lo) / (ln.hi - ln.lo);
-    g.strokeStyle = '#1a2530'; g.beginPath(); g.moveTo(L, top + h + 6); g.lineTo(W - R, top + h + 6); g.stroke();
-    if (ln.band) { g.fillStyle = ln.bandCol || 'rgba(61,220,132,.07)'; g.fillRect(L, y(ln.band[1]), W - L - R, y(ln.band[0]) - y(ln.band[1])); }
-    g.fillStyle = '#6b7c8c'; g.fillText(ln.name, 4, top + 12); g.fillText(ln.hi, 4, top + 26); g.fillText(ln.lo, 4, top + h);
-    const pts = series[ln.k]; if (!pts.length) return;
-    g.strokeStyle = ln.col; g.lineWidth = 1.6; g.beginPath();
-    pts.forEach(([t, v], j) => j ? g.lineTo(x(t), y(v)) : g.moveTo(x(t), y(v))); g.stroke();
+  const bl = frames.filter(f => f.bleed > 0);
+  if (bl.length) {
+    g.fillStyle = 'rgba(255,77,94,.07)'; g.fillRect(x(bl[0].t), T, x(bl[bl.length - 1].t) - x(bl[0].t), H - T - B);
+    g.fillStyle = '#ff8f9b'; g.fillText('BLEEDING', x(bl[0].t) + 6, T - 12);
+  }
+  let top = T;
+  const inner = H - T - B;
+  lanes.forEach(ln => {
+    const h = inner * ln.frac - 10, y = v => top + h - h * (Math.min(Math.max(v, ln.lo), ln.hi) - ln.lo) / (ln.hi - ln.lo);
+    if (ln.k === 'pump') {  // who drove the pump: primary green, fallback amber, unguarded red
+      frames.forEach((f, i) => {
+        const n = frames[i + 1]; if (!n) return;
+        g.fillStyle = !f.guarded ? 'rgba(255,77,94,.13)' : f.active === 'fallback' ? 'rgba(255,176,32,.16)' : 'rgba(61,220,132,.06)';
+        g.fillRect(x(f.t), top, x(n.t) - x(f.t) + .5, h);
+      });
+    }
+    if (ln.k === 'map') {
+      g.fillStyle = 'rgba(255,77,94,.05)'; g.fillRect(L, y(HYPO), W - L - R, y(ln.lo) - y(HYPO));
+      g.setLineDash([6, 5]); g.strokeStyle = '#ff4d5e'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(L, y(HYPO)); g.lineTo(W - R, y(HYPO)); g.stroke();
+      g.setLineDash([2, 5]); g.strokeStyle = '#7d8e9e';
+      g.beginPath(); g.moveTo(L, y(TARGET)); g.lineTo(W - R, y(TARGET)); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ff8f9b'; g.fillText('65 hypotension', W - R - 130, y(HYPO) + 12);
+      g.fillStyle = '#7d8e9e'; g.fillText('74 target', W - R - 90, y(TARGET) - 10);
+    }
+    g.strokeStyle = '#1b2732'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, top + h + 5); g.lineTo(W - R, top + h + 5); g.stroke();
+    g.fillStyle = '#7d8e9e'; g.fillText(ln.name, 6, top + 10); g.fillText(String(ln.hi), 6, top + 28); g.fillText(String(ln.lo), 6, top + h - 4);
+    if (frames.length) {
+      g.strokeStyle = ln.col; g.lineWidth = ln.k === 'map' ? 2.4 : 1.8; g.beginPath();
+      frames.forEach((f, i) => i ? g.lineTo(x(f.t), y(f[ln.k])) : g.moveTo(x(f.t), y(f[ln.k]))); g.stroke();
+    }
+    top += inner * ln.frac;
   });
-  g.fillStyle = '#6b7c8c'; for (let m = 0; m <= 40; m += 5) g.fillText(m + 'm', x(m * 60) - 8, H - 2);
+  // event markers across all lanes
+  const colors = { fault:'#ffb020', bad:'#ff4d5e', warn:'#ffb020', info:'#4cc9f0', ok:'#3ddc84' };
+  let lastLabelX = -1e9, row = 0;
+  marks.forEach(m => {
+    const X = x(m.t);
+    g.strokeStyle = colors[m.cls] || '#7d8e9e'; g.globalAlpha = m.cls === 'fault' ? .9 : .5; g.lineWidth = m.cls === 'fault' ? 1.6 : 1;
+    g.setLineDash(m.cls === 'fault' ? [] : [3, 4]); g.beginPath(); g.moveTo(X, T); g.lineTo(X, H - B); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    if (m.cls === 'fault') {
+      row = X - lastLabelX < 90 ? (row + 1) % 2 : 0; lastLabelX = X;
+      g.fillStyle = colors.fault; g.fillText(m.label, X + 4, T + 12 + row * 16);
+    }
+  });
+  g.fillStyle = '#7d8e9e'; g.textBaseline = 'alphabetic';
+  for (let mnt = 0; mnt <= 40; mnt += 5) g.fillText(mnt + 'm', x(mnt * 60) - 10, H - 6);
 }
 addEventListener('resize', draw);
 </script>
