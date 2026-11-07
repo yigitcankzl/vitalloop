@@ -67,11 +67,16 @@ int main() {
     row("no treatment", "-", untreated);
     assert(untreated.nadir < 40);  // the scenario is lethal without treatment
 
-    for (Fault f : {Fault::None, Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh}) {
+    for (Fault f : {Fault::None, Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh,
+                    Fault::SensorDrift, Fault::SensorArtifact}) {
         Result on = worst(true, true, f), off = worst(true, false, f);
         row(name(f), "on", on);
         row(name(f), "off", off);
-        if (f == Fault::StuckHigh) {
+        if (f == Fault::SensorDrift) {
+            // A wrong-but-plausible a-line is only caught when the next cuff reading (every minute) disagrees,
+            // so the guardian bounds this harm: far better than unguarded, never deeply hypotensive.
+            assert(on.in_band >= off.in_band + 10 && on.nadir >= off.nadir + 10 && on.nadir >= 60);
+        } else if (f == Fault::StuckHigh) {
             // An in-range but wrong rate is only implausible once MAP leaves the band, so the guardian
             // bounds this harm rather than hiding it: clearly better than unguarded, MAP kept near the band.
             assert(on.in_band >= off.in_band + 10 && on.peak <= 85);

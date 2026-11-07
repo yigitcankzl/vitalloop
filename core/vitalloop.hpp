@@ -75,6 +75,46 @@ struct FallbackController {
     }
 };
 
+// Guardian-side plausibility of the arterial line (a-line), cross-checked against a slower independent cuff (NIBP).
+// The controllers only ever see the a-line; when it is not trustworthy the guardian stops letting them drive.
+//  - artifact: a jump faster than physiology (kinked/flushed line) is rejected; after kMaxArtifact frames a
+//    persistent shift is accepted as a level and left to the cuff check;
+//  - drift: whenever a new cuff reading arrives and disagrees with the a-line, the a-line is distrusted and the
+//    guardian runs on the cuff until the two agree again.
+struct SensorCheck {
+    double max_jump = 15, max_disagree = 15;  // mmHg per frame, mmHg a-line vs cuff
+    int max_artifact = 30;                    // frames
+    double last_good = std::nan(""), cuff = std::nan("");
+    bool distrust = false;
+    int artifact = 0;
+    std::string event;
+
+    // Returns true when the a-line may drive the pump this frame.
+    bool update(double aline, double nibp, bool nibp_new) {
+        event.clear();
+        if (!std::isfinite(aline)) { ++artifact; return false; }
+        if (std::isfinite(last_good) && std::fabs(aline - last_good) > max_jump && artifact < max_artifact) {
+            if (artifact++ == 0) event = "a-line artifact rejected (jump of " + std::to_string(int(std::lround(aline - last_good))) + " mmHg)";
+        } else {
+            artifact = 0;
+            last_good = aline;
+        }
+        if (nibp_new && std::isfinite(nibp)) {
+            cuff = nibp;
+            bool off = std::fabs(last_good - nibp) > max_disagree;
+            if (off && !distrust) {
+                distrust = true;
+                event = "a-line reads " + std::to_string(int(std::lround(last_good))) + " but cuff " +
+                        std::to_string(int(std::lround(nibp))) + ": a-line distrusted, cuff-guided safe mode";
+            } else if (!off && distrust) {
+                distrust = false;
+                event = "a-line agrees with the cuff again";
+            }
+        }
+        return artifact == 0 && !distrust;
+    }
+};
+
 enum class Source { Primary, Fallback };
 
 // Simplex-style guardian: checks every primary command, switches to fallback on a fault,
@@ -112,7 +152,11 @@ struct Guardian {
         }
 
         if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state
-        double u = active == Source::Fallback ? uf : (got ? up : last_u);
+        return bound(active == Source::Fallback ? uf : (got ? up : last_u), v, dt);
+    }
+
+    // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
+    double bound(double u, const Vitals& v, double dt) {
         u = std::clamp(u, last_u - max_step, last_u + max_step);
         if (v.map > map_high || infused >= volume_cap) u = 0;
         u = std::clamp(u, 0.0, kPumpMax);

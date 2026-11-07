@@ -80,8 +80,8 @@
 <main>
   <div class="chart"><canvas id="trends"></canvas></div>
   <div class="nums">
-    <div class="num"><div class="lbl"><span>MAP mmHg</span><span>alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
-      <div class="sub" id="v-hypo">hypotensive 0:00</div></div>
+    <div class="num"><div class="lbl"><span>MAP mmHg · patient</span><span>alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
+      <div class="sub" id="v-sens">a-line -- · cuff --</div><div class="sub" id="v-hypo">hypotensive 0:00</div></div>
     <div class="num small"><div class="lbl"><span>HEART RATE bpm</span></div><div class="val mono" id="v-hr" style="color:var(--hr)">--</div></div>
     <div class="num small"><div class="lbl"><span>PUMP mL/min</span><span id="v-src">—</span></div><div class="val mono" id="v-pump" style="color:var(--pump)">--</div>
       <div class="sub" id="v-fluid">infused 0 mL</div></div>
@@ -106,8 +106,10 @@
       <button class="fault" onclick="cmd('fault=overdose')">10× dose</button>
       <button class="fault" onclick="cmd('fault=stuck-high')">stuck high</button>
       <button class="fault" onclick="cmd('fault=rogue')">rogue: bypass guardian</button>
+      <button class="fault" onclick="cmd('fault=sensor-drift')">a-line drift +25</button>
+      <button class="fault" onclick="cmd('fault=sensor-artifact')">a-line artifact</button>
     </div>
-    <div class="note">Severe hemorrhage. The primary controller titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Faults are injected into the primary only.</div>
+    <div class="note">Severe hemorrhage. The primary controller titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Controller faults hit the primary; sensor faults corrupt the arterial line it reads, without telling it.</div>
   </div>
   <div id="log"></div>
 </footer>
@@ -119,7 +121,8 @@ const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); if (q.startsWith('speed=')) { speedNow = +q.slice(6); renderSpeeds(); } }
 function kind(e) {
-  if (/refused/.test(e)) return 'info';
+  if (/refused|rejected/.test(e)) return 'info';
+  if (/agrees with the cuff/.test(e)) return 'ok';
   if (/died|injected|bypass|switched the guardian off|drove|lost for/.test(e)) return 'bad';
   if (/fallback|watchdog|lost|stopped|deadline/.test(e)) return 'warn';
   return 'ok';
@@ -134,7 +137,7 @@ function onEvent(t, ev, live) {
     $('log').prepend(d);
     const m = part.match(/fault injected: (\S+)/);
     if (m) marks.push({ t, label: m[1], cls: 'fault' });
-    else if (/watchdog|died|refused|engaged/.test(part)) marks.push({ t, label: part.includes('refused') ? 'EPERM' : part.includes('watchdog') ? 'SIGKILL' : part.includes('died') ? 'died' : 'fallback', cls: k });
+    else if (/watchdog|died|refused|engaged|distrusted|rejected/.test(part)) marks.push({ t, label: part.includes('refused') ? 'EPERM' : part.includes('watchdog') ? 'SIGKILL' : part.includes('died') ? 'died' : part.includes('distrusted') ? 'cuff mode' : part.includes('rejected') ? 'artifact' : 'fallback', cls: k });
   });
   if (!live) return;
   $('b-t').textContent = fmt2(t); $('b-txt').textContent = ev;
@@ -180,6 +183,11 @@ function onFrame(f, replay) {
   const mapEl = $('v-map'); mapEl.textContent = s.map.toFixed(0); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
   mapEl.style.color = hypo ? '' : 'var(--txt)';
   const hypoSec = frames.filter(x => x.t >= 60 && x.map < HYPO).length;
+  if (s.aline !== undefined) {
+    const vs = $('v-sens'), off = s.sensor && s.sensor !== 'aline';
+    vs.textContent = `a-line ${s.aline.toFixed(0)} · cuff ${s.nibp.toFixed(0)}` + (s.sensor === 'cuff' ? ' · guardian on cuff' : s.sensor === 'artifact' ? ' · artifact held' : '');
+    vs.style.color = off || Math.abs(s.aline - s.map) > 8 ? 'var(--warn)' : 'var(--dim)';
+  }
   $('v-hypo').textContent = 'hypotensive ' + fmt(hypoSec) + (frames.length ? ' since bleeding began' : '');
   $('v-hr').textContent = s.hr.toFixed(0); $('v-pump').textContent = s.pump.toFixed(0);
   $('v-src').textContent = !s.treat ? 'treatment off' : s.active === 'primary' ? 'from primary' : 'from FALLBACK';
@@ -247,6 +255,13 @@ function draw() {
       g.setLineDash([2, 5]); g.strokeStyle = '#7d8e9e';
       g.beginPath(); g.moveTo(L, y(TARGET)); g.lineTo(W - R, y(TARGET)); g.stroke(); g.setLineDash([]);
       g.fillStyle = '#ff8f9b'; g.fillText('65 hypotension', W - R - 130, y(HYPO) + 12);
+      if (frames.length && frames[0].aline !== undefined) {  // what the arterial line told the controllers
+        g.setLineDash([5, 4]); g.strokeStyle = 'rgba(230,237,243,.55)'; g.lineWidth = 1.4; g.beginPath();
+        frames.forEach((f, i) => i ? g.lineTo(x(f.t), y(f.aline)) : g.moveTo(x(f.t), y(f.aline))); g.stroke(); g.setLineDash([]);
+        g.fillStyle = '#4cc9f0';  // cuff readings
+        frames.forEach((f, i) => { if (i && f.nibp !== frames[i - 1].nibp) { g.beginPath(); g.arc(x(f.t), y(f.nibp), 3.5, 0, 7); g.fill(); } });
+        g.fillStyle = '#7d8e9e'; g.fillText('— patient  - - a-line  • cuff', L + 8, top + 12);
+      }
       g.fillStyle = '#7d8e9e'; g.fillText('74 target', W - R - 90, y(TARGET) - 10);
     }
     g.strokeStyle = '#1b2732'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, top + h + 5); g.lineTo(W - R, top + h + 5); g.stroke();

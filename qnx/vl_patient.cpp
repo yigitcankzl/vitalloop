@@ -31,6 +31,7 @@ static iofunc_attr_t vitals_attr, ctl_attr;
 static Scenario sc;
 static std::unique_ptr<PatientT> p;
 static double t = 0, speed = 10, pump = 0;
+static double aline = 0, nibp = std::nan(""), nibp_t = -1;  // sensor readings: arterial line, cuff (every minute)
 static std::string pump_info = "pump_writer=0 pump_alarm=none pump_pid=0";  // from the pump's status line
 static Fault fault = Fault::None;
 static double fault_at = -1;
@@ -63,6 +64,7 @@ static void set_speed(double s) {
 static void reset() {
     p = std::make_unique<PatientT>();
     t = 0; pump = 0; fault = Fault::None; fault_at = -1;
+    aline = p->map; nibp = p->map; nibp_t = 0;
     last_event.clear(); last_event_t = -1;
     pending = "scenario reset";
 }
@@ -71,9 +73,9 @@ static void publish() {
     if (!pending.empty()) { last_event = pending; last_event_t = t; pending.clear(); }
     char b[768];
     std::snprintf(b, sizeof b,
-        "t=%.0f map=%.1f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f alive=%d "
+        "t=%.0f map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f alive=%d "
         "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s event_t=%.0f event=%s\n",
-        t, p->map, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, p->alive ? 1 : 0,
+        t, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),
         pump_info.c_str(), last_event_t, last_event.c_str());
     frame = b;
@@ -103,6 +105,11 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     double bleed = (t >= sc.bleed_start && t < sc.bleed_end) ? sc.bleed_rate : 0;
     for (int i = 0; i < 10; ++i) p->step(0.1, bleed, pump);
     t += 1;
+    // Sensors. Controllers only see the arterial line (map=); sensor faults corrupt it without telling anyone.
+    bool in = fault_active();
+    aline = p->map + (in && fault == Fault::SensorDrift ? 25 : 0);
+    if (in && fault == Fault::SensorArtifact) aline = 25;
+    if (std::fmod(t, 60) == 0) { nibp = p->map; nibp_t = t; }
     if (!p->alive) pending += std::string(pending.empty() ? "" : " · ") + "patient died";
     publish();
     return 0;

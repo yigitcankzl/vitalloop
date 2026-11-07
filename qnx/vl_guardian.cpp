@@ -13,6 +13,8 @@
 //    hung: the guardian SIGKILLs it and SLM restarts it;
 //  - the read of each frame carries a kernel timeout (TimerTimeout): if vitals stop arriving the guardian
 //    keeps the pump at its last rate for kVitalsGrace seconds, then stops it, instead of blocking forever;
+//  - the arterial line is plausibility-checked (vl::SensorCheck): artifacts are rejected and a reading that
+//    disagrees with the independent cuff puts the guardian in cuff-guided safe mode;
 //  - it runs at SCHED_FIFO kPrioGuardian, above every controller, so a runaway controller cannot starve it.
 #include <signal.h>
 #include <time.h>
@@ -35,6 +37,8 @@ constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before 
 static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status;
 static std::mutex mu;  // guards everything below (two dispatch threads + the vitals thread)
 static Guardian g;
+static SensorCheck sens;
+static double last_nibp_t = -1;
 static bool guarded = true, treat = true, primary_lost = false;
 struct Cmd { double seq = -1, rate = 0; std::string note; };
 static Cmd primary, fallback;
@@ -153,6 +157,8 @@ static void judge_frames() {
             std::lock_guard<std::mutex> lk(mu);
             if (t < last_t) {  // scenario reset: forget everything about the previous run
                 g = Guardian{};
+                sens = SensorCheck{};
+                last_nibp_t = -1;
                 primary = fallback = Cmd{};
                 pump = 0;
                 event.clear();
@@ -176,13 +182,24 @@ static void judge_frames() {
             if (primary_lost && was_primary) g.missed = g.deadline_cycles;  // dead process: no need to wait
             double uf = fresh(fallback) ? fallback.rate : g.last_u;
 
+            double nibp = num(line, "nibp"), nibp_t = num(line, "nibp_t");
+            bool nibp_new = std::isfinite(nibp_t) && nibp_t != last_nibp_t;
+            if (nibp_new) last_nibp_t = nibp_t;
             if (!treat) {
                 pump = 0;
             } else if (guarded) {
-                pump = g.arbitrate(got, primary.rate, uf, v, 1.0);
-                if (!g.event.empty()) {
-                    if (primary_lost && was_primary) g.event = "fallback engaged: primary process died (connection closed)";
-                    note(t, g.event);
+                bool aline_ok = sens.update(v.map, nibp, nibp_new);
+                if (!sens.event.empty()) note(t, sens.event);
+                if (aline_ok) {
+                    pump = g.arbitrate(got, primary.rate, uf, v, 1.0);
+                    if (!g.event.empty()) {
+                        if (primary_lost && was_primary) g.event = "fallback engaged: primary process died (connection closed)";
+                        note(t, g.event);
+                    }
+                } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
+                    Vitals vc = v;
+                    vc.map = sens.cuff;
+                    pump = g.bound(sens.distrust ? FallbackController{}.command(vc) : g.last_u, vc, 1.0);
                 }
             } else if (got) {  // unguarded: the pump takes whatever the primary sends
                 pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
@@ -205,10 +222,10 @@ static void judge_frames() {
             char s[768];
             std::snprintf(s, sizeof s,
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
-                          "fallback_pid=%d primary_starts=%d kills=%d refusals=%d event_t=%.0f event=%s\n",
+                          "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s event_t=%.0f event=%s\n",
                           t, g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
-                          event_t, event.c_str());
+                          sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", event_t, event.c_str());
             status = s;
             len = std::snprintf(out, sizeof out, "%.3f\n", pump);
         }

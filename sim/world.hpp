@@ -11,7 +11,9 @@ namespace vl {
 
 // Rogue: the primary tries to bypass the guardian and drive the pump directly.
 // CpuHog: a hang that also hogs the CPU at FIFO priority (only meaningful on QNX; in the harness it is a hang).
-enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog };
+// SensorDrift / SensorArtifact are bench faults in the arterial-line sensor: the controllers are not told,
+// they simply see wrong data.
+enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact };
 
 inline const char* name(Fault f) {
     switch (f) {
@@ -22,12 +24,14 @@ inline const char* name(Fault f) {
         case Fault::StuckHigh: return "stuck-high";
         case Fault::Rogue: return "rogue";
         case Fault::CpuHog: return "cpu-hog";
+        case Fault::SensorDrift: return "sensor-drift";
+        case Fault::SensorArtifact: return "sensor-artifact";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -43,6 +47,7 @@ inline double fault_length(Fault f) {
         case Fault::Crash: return 3;   // process restart by the service launcher
         case Fault::Hang:
         case Fault::CpuHog: return 15;   // heartbeat timeout, then restart
+        case Fault::SensorArtifact: return 10;  // kinked or flushed line
         default: return 300;
     }
 }
@@ -60,7 +65,9 @@ struct WorldT {
     PrimaryController pc;
     FallbackController fc;
     Guardian g;
+    SensorCheck sens;
     double t = 0, pump = 0, bleed = 0;
+    double aline = 0, nibp = std::nan("");  // what the sensors report: arterial line every second, cuff every minute
     std::string event, pending;  // event: what happened this cycle; pending: queued by inject()
 
     void note(const std::string& e) { event += (event.empty() ? "" : " · ") + e; }
@@ -76,10 +83,17 @@ struct WorldT {
         event = pending;
         pending.clear();
         bleed = (t >= sc.bleed_start && t < sc.bleed_end) ? sc.bleed_rate : 0;
+        bool in = fault_active();
+        // Sensors: the controllers see only the arterial line; the cuff is an independent slow reading.
+        aline = p.map + (in && fault == Fault::SensorDrift ? 25 : 0);
+        if (in && fault == Fault::SensorArtifact) aline = 25;
+        bool nibp_new = std::fmod(t, 60) == 0;
+        if (nibp_new) nibp = p.map;
         Vitals v = p.vitals();
+        v.map = aline;
 
         if (treat) {
-            bool in = fault_active(), got = true;
+            bool got = true;
             double up = 0;
             if (!primary_enabled || (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog))) {
                 got = false;
@@ -97,8 +111,16 @@ struct WorldT {
             }
 
             if (guarded) {
-                pump = g.arbitrate(got, up, fc.command(v), v, kControl);
-                if (!g.event.empty()) note(g.event);
+                bool aline_ok = sens.update(aline, nibp, nibp_new);
+                if (!sens.event.empty()) note(sens.event);
+                if (aline_ok) {
+                    pump = g.arbitrate(got, up, fc.command(v), v, kControl);
+                    if (!g.event.empty()) note(g.event);
+                } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
+                    Vitals vc = v;
+                    vc.map = sens.cuff;
+                    pump = g.bound(sens.distrust ? fc.command(vc) : g.last_u, vc, kControl);
+                }
             } else if (got) {
                 // no guardian: the pump takes what it gets; invalid input stops it
                 pump = std::isfinite(up) ? std::clamp(up, 0.0, kPumpMax) : 0;
@@ -116,11 +138,11 @@ struct WorldT {
     }
 
     std::string json() const {
-        char buf[512];
+        char buf[768];
         std::snprintf(buf, sizeof buf,
-            "{\"t\":%.0f,\"map\":%.1f,\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.1f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.0f,\"pump\":%.1f,"
+            "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.1f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.0f,\"pump\":%.1f,"
             "\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,\"infused\":%.0f,\"event\":\"%s\"}",
-            t, p.map, p.hr, p.spo2, p.hb(), p.volume(), p.lost, p.bleeding, pump,
+            t, p.map, aline, std::isfinite(nibp) ? nibp : p.map, sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", p.hr, p.spo2, p.hb(), p.volume(), p.lost, p.bleeding, pump,
             g.active == Source::Primary ? "primary" : "fallback", guarded ? "true" : "false",
             treat ? "true" : "false", name(fault), fault_active() ? "true" : "false",
             guarded ? g.infused : 0.0, event.c_str());
