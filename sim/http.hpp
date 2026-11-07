@@ -1,6 +1,7 @@
 // Tiny dashboard HTTP server shared by the Linux harness and the QNX monitor.
-//   GET /          web/index.html
+//   GET /          web/index.html          GET /twin  web/twin.html (two targets side by side)
 //   GET /history   JSON array of every frame of the current run
+//   GET /latest    the latest frame only (cheap polling)
 //   GET /events    server-sent events, one frame per control cycle
 //   POST /cmd?...  forwarded to the caller's command handler
 // Plain POSIX sockets + std::thread.
@@ -63,7 +64,7 @@ struct Hub {
 };
 
 inline void reply(int fd, const char* type, const std::string& body) {
-    send_all(fd, std::string("HTTP/1.1 200 OK\r\nContent-Type: ") + type + "\r\nContent-Length: " +
+    send_all(fd, std::string("HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: ") + type + "\r\nContent-Length: " +
                      std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
 }
 
@@ -76,8 +77,8 @@ inline void handle(int fd, Hub& hub, const std::string& web_dir, const std::func
     std::string method, path;
     req >> method >> path;
 
-    if (path == "/" || path == "/index.html") {
-        std::ifstream f(web_dir + "/index.html");
+    if (path == "/" || path == "/index.html" || path.rfind("/twin", 0) == 0) {
+        std::ifstream f(web_dir + (path.rfind("/twin", 0) == 0 ? "/twin.html" : "/index.html"));
         std::stringstream body;
         body << f.rdbuf();
         reply(fd, "text/html; charset=utf-8", body.str());
@@ -85,8 +86,12 @@ inline void handle(int fd, Hub& hub, const std::string& web_dir, const std::func
         std::string b;
         { std::lock_guard<std::mutex> lk(hub.mu); b = "[" + hub.history + "]"; }
         reply(fd, "application/json", b);
+    } else if (path == "/latest") {
+        std::string b;
+        { std::lock_guard<std::mutex> lk(hub.mu); b = hub.frame.empty() ? "{}" : hub.frame; }
+        reply(fd, "application/json", b);
     } else if (path == "/events") {
-        send_all(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n\r\n");
+        send_all(fd, "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n\r\n");
         unsigned long seen;
         { std::lock_guard<std::mutex> lk(hub.mu); seen = hub.seq; }
         for (;;) {
@@ -102,7 +107,7 @@ inline void handle(int fd, Hub& hub, const std::string& web_dir, const std::func
         }
     } else if (method == "POST" && path.rfind("/cmd", 0) == 0) {
         on_cmd(path);
-        send_all(fd, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+        send_all(fd, "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
     } else {
         send_all(fd, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     }

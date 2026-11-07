@@ -17,7 +17,6 @@ static double jnum(const std::string& line, const std::string& key) {
 int main(int argc, char** argv) {
     std::string web = argc > 1 ? argv[1] : "/data/vitalloop/web";
     int port = argc > 2 ? std::atoi(argv[2]) : 8080;
-    set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved
     http::Hub hub;
 
     // The guardian's operator channel: refused to this process when the security policy is enforced,
@@ -27,6 +26,7 @@ int main(int argc, char** argv) {
     bool flat = std::getenv("VL_FLAT_PRIO") != nullptr;
 
     std::thread([&hub, gctl, flat] {
+        set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved
         int vf = open_or_die(kVitals, O_RDONLY);
         int sf = open_or_die("/dev/infusion/status", O_RDONLY);
         double last_t = -1, last_event_t = -1, last_bench_t = -1;
@@ -65,6 +65,8 @@ int main(int argc, char** argv) {
         }
     }).detach();
 
+    // Serving the dashboard (history can be megabytes of JSON) must never compete with the device.
+    set_prio(kPrioHttp, false, SCHED_RR);
     int pctl = open_or_die(kPatientCtl, O_WRONLY);
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };
     return http::serve(port, hub, web, [&](const std::string& path) {

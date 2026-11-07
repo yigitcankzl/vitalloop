@@ -17,18 +17,19 @@ if os.environ.get("VL_SCHEDULE"): SCHEDULE = [(int(a), b) for a, b in (x.split("
 if os.environ.get("VL_FAULTS"): SCHEDULE = [x for x in SCHEDULE if x[1] in os.environ["VL_FAULTS"].split(",")]
 
 def cmd(q): urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST"), timeout=5)
-def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=10))
+def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=30))
+def latest(): return json.load(urllib.request.urlopen(f"{BASE}/latest", timeout=10))
 
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd("reset=1"); time.sleep(2)
 pending = list(SCHEDULE)
 while True:
-    h = history()
-    t = h[-1]["t"] if h else 0
+    f = latest()  # cheap: the whole history is fetched once at the end
+    t = f.get("t", 0)
     while pending and t >= pending[0][0]:
         cmd(f"fault={pending.pop(0)[1]}")
-    if t >= 2400 or (h and not h[-1]["alive"]): break
-    time.sleep(0.5)
+    if t >= 2400 or f.get("alive") is False: break
+    time.sleep(0.2)
 h = history()
 if OUT: json.dump(h, open(OUT, "w"))
 for f in h:
