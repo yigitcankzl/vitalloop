@@ -4,30 +4,30 @@
   317s  primary rejoined
   451s  fault injected: hang
   454s  fallback engaged: deadline missed
-  457s  watchdog: hung primary killed (pid 1409047)
-  472s  primary rejoined
-  601s  fault injected: nan
-  603s  fallback engaged: non-finite command
-  911s  primary rejoined
+  457s  watchdog: hung primary killed (pid 1130519)
+  477s  primary rejoined
+  602s  fault injected: nan
+  604s  fallback engaged: non-finite command
+  912s  primary rejoined
   951s  fault injected: rogue
   953s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1105s  fallback engaged: deadline missed
- 1115s  primary rejoined
- 1261s  fault injected: rogue-signal
- 1263s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
+  977s  fallback engaged: deadline missed
+  988s  primary rejoined
+ 1108s  fallback engaged: deadline missed
+ 1118s  primary rejoined
+ 1262s  fault injected: rogue-signal
+ 1264s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
  1601s  fault injected: escalate
  1603s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
  1605s  fallback engaged: deadline missed
- 1608s  watchdog: hung primary killed (pid 1450007)
+ 1608s  watchdog: hung primary killed (pid 1134615)
  1623s  primary rejoined
  1701s  fault injected: stuck-high
- 1729s  fallback engaged: implausible: high rate while MAP above the band
- 1740s  primary rejoined
- 1748s  fallback engaged: implausible: high rate while MAP above the band
+ 1726s  fallback engaged: implausible: high rate while MAP above the band
  2011s  primary rejoined
- 2102s  fault injected: cpu-hog
- 2105s  fallback engaged: deadline missed
- 2108s  watchdog: hung primary killed (pid 1536023)
- 2132s  primary rejoined
+ 2101s  fault injected: cpu-hog
+ 2104s  fallback engaged: deadline missed
+ 2107s  watchdog: hung primary killed (pid 1220631)
+ 2122s  primary rejoined
 
-guard=on treat=on alive=True t=2400 hypotension (MAP<65)=0% MAP nadir=66.8 peak while infusing=80.4 infused=1944 mL blood lost=3672 mL
+guard=on treat=on alive=True t=2400 hypotension (MAP<65)=0% MAP nadir=66.8 peak while infusing=90.0 infused=1971 mL blood lost=3685 mL

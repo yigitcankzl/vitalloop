@@ -156,10 +156,12 @@ struct Guardian {
     double volume_cap = 4000;  // mL total per run
     double map_high = 90;      // no fluid above this MAP
     int deadline_cycles = 2, rejoin_cycles = 10;
+    int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
+    double under_margin = 30;   // mL/min below the fallback's command
 
     Source active = Source::Primary;
     double last_u = 0, infused = 0;
-    int missed = 0, healthy = 0;
+    int missed = 0, healthy = 0, under = 0;
     std::string event;  // set when something noteworthy happened this cycle
 
     // got=false means the primary sent nothing this cycle.
@@ -180,6 +182,13 @@ struct Guardian {
             if (!std::isfinite(up)) why = "non-finite command";
             else if (up < 0 || up > kPumpMax) why = "command out of range";
             else if (v.map > 80 && up > 120) why = "implausible: high rate while MAP above the band";
+            // A learned controller can be confidently wrong in states it never saw (a patient arriving in shock):
+            // hypotensive for under_cycles while asking for clearly less than the simple fallback would give.
+            if (v.map < 65 && std::isfinite(uf) && up < uf - under_margin) {
+                if (++under >= under_cycles && why.empty()) why = "implausible: under-dosing while hypotensive";
+            } else {
+                under = 0;
+            }
         }
         bool ok = got && why.empty();
         if (active == Source::Primary && !why.empty()) {
