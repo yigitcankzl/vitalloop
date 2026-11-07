@@ -38,7 +38,8 @@ constexpr const char* kInfusion = "/dev/infusion";       // vl-guardian: primary
 // outrank every controller, and the fallback outranks the untrusted primary.
 constexpr int kPrioPatient = 50;   // bench: simulated physiology
 constexpr int kPrioMonitor = 49;   // bench: observer's frame reader (must not miss frames)
-constexpr int kPrioHttp = 5;       // bench: dashboard HTTP serving, below every device process (round-robin)
+constexpr int kPrioHttp = 15;      // bench: dashboard HTTP serving (round-robin): above the untrusted primary so a runaway
+                                   // controller cannot blind the observer, below fallback, guardian and pump
 constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
 constexpr int kPrioGuardian = 40;  // device: safety layer
 constexpr int kPrioFallback = 20;  // device: simple backup controller (round-robin)

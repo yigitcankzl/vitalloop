@@ -4,6 +4,10 @@ Test closed-loop medical device software against a virtual patient on the same R
 
 > **Not a medical device.** Patient physiology comes from the Pulse Physiology Engine (Kitware, Apache-2.0); the controllers, thresholds and the simplified fallback model are illustrative and not clinically validated.
 
+![Two patients, one bug: the same Pulse patient, controller and runaway cpu-hog fault on two QNX 8.0 targets. Left, flat priorities and no security policy: the guardian is starved and the patient dies at 24:00. Right, the priority plan and the security policy: the guardian kills the runaway controller within six frames and the patient lives.](docs/twin-cpu-hog.png)
+
+**Two patients, one bug.** Same Pulse patient, same controller code, same fault injected into both at the same moment (a runaway SCHED_FIFO loop in the controller). The only difference is how QNX is configured: on the left the guardian is starved and the patient dies; on the right the priority plan keeps the guardian ahead of the runaway controller, it is killed and restarted, and the patient lives ([`tests/twin_run.py`](tests/twin_run.py), [log](docs/qnx-runs/twin-cpu-hog.txt), `/twin` page of the dashboard).
+
 ![VitalLoop dashboard served from QNX 8.0 after the six-fault run: every fault marked on the trends, the pump lane tinted by the controller in charge (green primary, amber fallback), and the QNX process strip with pids, priorities, restarts, watchdog kills and kernel refusals](docs/dashboard-qnx.png)
 
 ## What it does

@@ -96,10 +96,10 @@ function Side(id, url) {
       [q.policyEnforced ? 'SECURITY POLICY' : 'NO SECURITY POLICY', q.policyEnforced],
       [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
       [f.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', f.guarded]].map(([t, ok]) => `<span class="chip ${ok ? 'ok' : 'bad'}">${t}</span>`).join('');
-    const big = $('.big'); big.textContent = f.map.toFixed(0); big.className = 'big mono' + (f.map < HYPO ? ' alarm' : '');
+    const big = $('.big'); big.textContent = f.map.toFixed(0); big.classList.toggle('alarm', f.map < HYPO);
     $('.pump').textContent = f.pump.toFixed(0);
     const lag = f.guardianLag || 0, g = $('.guard');
-    g.textContent = !f.guarded ? 'OFF' : lag > 5 ? 'STARVED' : f.active; g.className = 'mid mono' + (!f.guarded || lag > 5 ? ' alarm' : '');
+    g.textContent = !f.guarded ? 'OFF' : lag > 5 ? 'STARVED' : f.active; g.classList.toggle('alarm', !f.guarded || lag > 5);
     $('.clock').textContent = fmt2(f.t);
     el.classList.toggle('is-dead', f.alive === false);
     if (f.alive === false) $('.dead small').textContent = 'at ' + fmt2(f.t) + ' sim time';
@@ -130,7 +130,7 @@ function Side(id, url) {
   fetch(url + '/history').then(r => r.json()).then(h => {
     h.forEach(f => onFrame(f, true)); draw();
     new EventSource(url + '/events').onmessage = e => onFrame(JSON.parse(e.data));
-  }).catch(() => { $('.head .chips').innerHTML = `<span class="chip bad">cannot reach ${url}</span>`; });
+  }).catch(e => { $('.head .chips').innerHTML = `<span class="chip bad">${url}: ${e}</span>`; console.error(e); });
   addEventListener('resize', draw);
 }
 Side('L', urls.L); Side('R', urls.R);

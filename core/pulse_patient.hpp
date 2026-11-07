@@ -2,6 +2,7 @@
 // The wound argument is a Pulse hemorrhage severity (0..1); Pulse makes the bleed pressure-dependent.
 // Pulse loads its data relative to the working directory, so run from Pulse's install/bin.
 #pragma once
+#include <cstdlib>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -17,6 +18,7 @@
 #include "cdm/properties/SEScalarTime.h"
 #include "cdm/properties/SEScalarVolume.h"
 #include "cdm/properties/SEScalarVolumePerTime.h"
+#include "cdm/substance/SESubstanceCompound.h"
 #include "cdm/substance/SESubstanceManager.h"
 #include "cdm/system/physiology/SEBloodChemistrySystem.h"
 #include "cdm/system/physiology/SECardiovascularSystem.h"
@@ -37,7 +39,12 @@ struct PulsePatient {
         pe->GetLogger()->LogToConsole(false);
         if (!pe->SerializeFromFile(state)) throw std::runtime_error("cannot load Pulse state " + state);
         hem.SetCompartment(eHemorrhage_Compartment::RightLeg);
-        iv = std::make_unique<SESubstanceCompoundInfusion>(*pe->GetSubstanceManager().GetCompound("Saline"));
+        // Damage-control resuscitation gives blood, not crystalloid, to a bleeding patient. VL_FLUID picks another
+        // Pulse compound (Saline, Ringers, PackedRBC, PlasmaLyte) for comparison.
+        const char* fluid = std::getenv("VL_FLUID") ? std::getenv("VL_FLUID") : "Blood";
+        const SESubstanceCompound* c = pe->GetSubstanceManager().GetCompound(fluid);
+        if (!c) throw std::runtime_error(std::string("unknown Pulse compound ") + fluid);
+        iv = std::make_unique<SESubstanceCompoundInfusion>(*c);
         iv->GetBagVolume().SetValue(100000, VolumeUnit::mL);  // ponytail: effectively endless bag
         read();
         v0 = vol;

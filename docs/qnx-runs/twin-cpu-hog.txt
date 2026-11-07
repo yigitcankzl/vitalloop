@@ -1,0 +1,12 @@
+L: alive=False t=1440 max guardian lag=736 frames
+      1s  scenario reset
+    702s  fault injected: cpu-hog
+   1440s  patient died
+R: alive=True t=2400 max guardian lag=6 frames
+      1s  scenario reset
+    702s  fault injected: cpu-hog
+    705s  fallback engaged: deadline missed
+    708s  watchdog: hung primary killed (pid 1040407)
+    723s  primary rejoined
+   2005s  fallback engaged: deadline missed
+   2015s  primary rejoined
