@@ -1,0 +1,9 @@
+    1s  scenario reset
+  601s  fault injected: sensor-drift
+  602s  a-line artifact rejected (jump of 25 mmHg)
+  614s  a-line shifted by 24 mmHg and stayed: distrusted until the cuff confirms
+  901s  a-line agrees with the cuff again
+ 1301s  fault injected: sensor-artifact
+ 1302s  a-line artifact rejected (jump of -47 mmHg)
+
+guard=on treat=on alive=True t=2400 hypotension (MAP<65)=0% MAP nadir=66.4 peak while infusing=77.2 infused=1759 mL blood lost=3648 mL

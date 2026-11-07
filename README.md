@@ -87,6 +87,11 @@ Event log of the all-faults row:
 ```
 Times are simulated seconds; QEMU gives no real-time guarantees, so no latency figures are claimed. The priority result is about the scheduler's ordering on one CPU, not about timing.
 
+### Known gaps
+- The network-facing monitor connects to the same channel type as the primary's command slot (it reads `/dev/infusion/status` there). The one-owner rule stops it from taking the slot while the primary is connected, but not during a primary restart. The fix is a separate status channel type.
+- Safety and security results come from application event logs plus the kernel-side snapshots and trace linked above; there is no trace of the secured image (tracelogger would need its own policy type there).
+- Faults hit at fixed times. Crash, hang and cpu-hog land while the pump runs at a low rate, so they test the hand-over more than the fallback's dosing.
+
 ### Build and run on QNX
 Tested on Ubuntu 24.04 with QNX SDP 8.0.0 (QNX Everywhere license), target x86_64 in QEMU 8.2 with KVM, toolchain `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2). No root is needed: QEMU uses user-mode networking with ssh on `localhost:2222` and the dashboard on `localhost:8080`.
 
