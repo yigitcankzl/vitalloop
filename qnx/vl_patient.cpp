@@ -102,6 +102,12 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     char info[64];
     std::snprintf(info, sizeof info, "pump_writer=%s pump_alarm=%s pump_pid=%s", wr, al, pp);
     pump_info = info;
+    static bool alarmed = false;  // announce the pump's own silence alarm once per transition
+    if ((std::strcmp(al, "silence") == 0) != alarmed) {
+        alarmed = !alarmed;
+        pending += std::string(pending.empty() ? "" : " · ") +
+                   (alarmed ? "pump stopped itself: no command for 2 s (alarm)" : "pump commanded again");
+    }
     double bleed = (t >= sc.bleed_start && t < sc.bleed_end) ? sc.bleed_rate : 0;
     for (int i = 0; i < 10; ++i) p->step(0.1, bleed, pump);
     t += 1;

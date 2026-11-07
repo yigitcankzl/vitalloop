@@ -1,6 +1,0 @@
-    1s  scenario reset
-  703s  fault injected: cpu-hog
- 1440s  patient died
-
-guard=on treat=on alive=False t=1440 hypotension (MAP<65)=43% MAP nadir=7.3 peak while infusing=0.0 infused=0 mL blood lost=3049 mL
-FAIL: patient died with the guardian on

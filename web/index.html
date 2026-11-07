@@ -106,6 +106,8 @@
       <button class="fault" onclick="cmd('fault=overdose')">10× dose</button>
       <button class="fault" onclick="cmd('fault=stuck-high')">stuck high</button>
       <button class="fault" onclick="cmd('fault=rogue')">rogue: bypass guardian</button>
+      <button class="fault" onclick="cmd('fault=rogue-signal')">rogue: signal guardian</button>
+      <button class="fault" onclick="cmd('fault=escalate')">escalate priority</button>
       <button class="fault" onclick="cmd('fault=sensor-drift')">a-line drift +25</button>
       <button class="fault" onclick="cmd('fault=sensor-artifact')">a-line artifact</button>
     </div>
@@ -123,7 +125,7 @@ function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); if (q.startsWith('speed
 function kind(e) {
   if (/refused|rejected/.test(e)) return 'info';
   if (/agrees with the cuff/.test(e)) return 'ok';
-  if (/died|injected|bypass|switched the guardian off|drove|lost for/.test(e)) return 'bad';
+  if (/died|injected|bypass|switched the guardian off|drove|lost for|stopped itself/.test(e)) return 'bad';
   if (/fallback|watchdog|lost|stopped|deadline/.test(e)) return 'warn';
   return 'ok';
 }

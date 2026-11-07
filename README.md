@@ -4,14 +4,14 @@ Test closed-loop medical device software against a virtual patient on the same R
 
 > **Not a medical device.** Patient physiology comes from the Pulse Physiology Engine (Kitware, Apache-2.0); the controllers, thresholds and the simplified fallback model are illustrative and not clinically validated.
 
-![Two patients, one bug: the same Pulse patient, controller and runaway cpu-hog fault on two QNX 8.0 targets. Left, flat priorities and no security policy: the guardian is starved and the patient dies at 24:00. Right, the priority plan and the security policy: the guardian kills the runaway controller within six frames and the patient lives.](docs/twin-cpu-hog.png)
+![Two patients, one bug: the same Pulse patient, controller and runaway fault on two QNX 8.0 targets that differ only in the priority plan. Left, flat priorities: the guardian is starved, the pump stops itself on its silence alarm and the patient ends in profound shock (MAP 35). Right, the priority plan: the runaway controller is killed within six frames and the patient stays at MAP 80.](docs/twin-cpu-hog.png)
 
-**Two patients, one bug.** Same Pulse patient, same controller code, same fault injected into both at the same moment (a runaway SCHED_FIFO loop in the controller). The only difference is how QNX is configured: on the left the guardian is starved and the patient dies; on the right the priority plan keeps the guardian ahead of the runaway controller, it is killed and restarted, and the patient lives ([`tests/twin_run.py`](tests/twin_run.py), [log](docs/qnx-runs/twin-cpu-hog.txt), `/twin` page of the dashboard).
+**Two patients, one bug.** Same Pulse patient, same controller code, same fault injected into both mid-therapy (a runaway SCHED_FIFO loop in the controller, at 15:00 while the pump runs at 130 mL/min). Both targets run without the security policy; the only difference is the priority plan. Left (flat priorities): the guardian is starved for the rest of the run, the pump stops itself on its 2-second silence alarm, and the patient spends 61% of the bleed hypotensive and ends at MAP 35. Right (priority plan): the guardian falls at most one frame behind, kills the runaway controller after six frames, SLM restarts it, and the patient is never hypotensive ([`tests/twin_run.py`](tests/twin_run.py), [log](docs/qnx-runs/twin-cpu-hog.txt), `/twin` page of the dashboard).
 
 ![VitalLoop dashboard served from QNX 8.0 after the six-fault run: every fault marked on the trends, the pump lane tinted by the controller in charge (green primary, amber fallback), and the QNX process strip with pids, priorities, restarts, watchdog kills and kernel refusals](docs/dashboard-qnx.png)
 
 ## What it does
-A virtual patient bleeds (class III hemorrhage). A **primary controller** (PI, tuned on Pulse with `tests/pulse_tune.cpp`) titrates IV fluid to keep mean arterial pressure (MAP) at or above 65 mmHg, aiming at 74. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
+A virtual patient bleeds (severe, class IV hemorrhage: about 3.6 L lost). A **primary controller** (PI, tuned on Pulse with `tests/pulse_tune.cpp`) titrates whole blood (Pulse compound `Blood`, as in damage-control resuscitation; `VL_FLUID` picks saline or others) to keep mean arterial pressure (MAP) at or above 65 mmHg, aiming at 74. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
 
 ## On QNX 8.0
 Every component is its own process, talking only through resource managers and QNX messages:
@@ -34,42 +34,54 @@ QNX-specific safety layers:
 - **Pump silence alarm:** if the guardian itself stops commanding, the pump stops after 2 s (`qnx/vl_pump.cpp`, timer pulse).
 - **Priority plan:** pump 45, guardian 40 (SCHED_FIFO) above the fallback (20) and the untrusted primary (10); the simulated body and the observer run above the device (50/49) so physiology never waits for the device's CPU (`qnx/common.hpp`). Requests to the guardian and the pump are served at the sender's priority (QNX priority inheritance).
 - **Vitals timeout:** each read of a frame carries a kernel timeout (`TimerTimeout`); if vitals stop, the guardian holds the pump for 5 s, then stops it, instead of blocking forever.
+- **Sensor cross-check:** the controllers only see the arterial line. The bench can corrupt it without telling them (a +25 mmHg drift, or an artifact). The guardian rejects jumps faster than physiology and compares the arterial line with an independent cuff reading every minute; when they disagree it stops letting the controllers drive and doses from the cuff (`vl::SensorCheck` in `core/vitalloop.hpp`).
+- **Least privilege for the untrusted controller:** each controller drops root to uid 1001 right after opening its two devices, so it cannot signal the guardian or the pump (`rogue-signal` fault: `SIGSTOP`/`SIGKILL` refused with `EPERM`). The secured image boots `procnto -P39`, and the policy grants priorities above 39 only to the guardian, pump and bench, so a controller cannot raise itself above the guardian (`escalate` fault: priority 63 refused).
 - **One owner per role:** a second process writing `/dev/infusion/primary` gets `EBUSY`, so nobody can take over the primary's slot.
 - **Security policy:** each component runs as its own type (primary and fallback share `vl_controller_t`), and every VitalLoop channel has its own type. Controllers may connect only to the vitals and infusion channels: the kernel refuses them `/dev/pump0` and the guardian's operator channel. The network-facing monitor cannot switch the guardian off either; only an operator logged in on the device can (`policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop channel types added by hand, enforced with `mkqnximage --secpol=secure`). The simulated patient reads the pump rate, so `vl_patient_t` can connect to the pump: it is the test bench, not device software.
 
 ### Results on QNX
-Pulse patient, QNX 8.0 x86_64 in QEMU, `tests/qnx_fault_run.py` at 10x. Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). Faults at about 6:43 crash, 10:53 hang, 15:03 NaN, 20:52 rogue, 28:24 stuck-high, 35:01 cpu-hog (a runaway SCHED_FIFO loop in the primary). "Hypotension" is the share of time with MAP < 65 mmHg from the start of bleeding. Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
+Pulse patient receiving whole blood, QNX 8.0 x86_64 in QEMU with one vCPU, 5x real time (the simulated patient needs CPU headroom on a single vCPU). Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). "Hypotension" is the share of time with MAP < 65 mmHg from the start of bleeding. Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
 
 | Setup | Faults | Outcome |
 |---|---|---|
 | No treatment | none | **Dies at 24:00**, hypotensive 43% of the time ([log](docs/qnx-runs/plain-no-treatment.txt)) |
 | Guardian off, no policy | crash, hang (NaN after) | **Dies at 24:00**, same as no treatment: nothing kills the hung controller and the pump holds its last rate, 0 ([log](docs/qnx-runs/plain-guard-off.txt)) |
-| Guardian on, **flat priorities**, 1 vCPU | cpu-hog during bleeding | **Dies at 24:00**: the runaway controller starves the guardian (737 frames without a decision), so there is no fallback and no watchdog, and the pump stays frozen at 0 ([log](docs/qnx-runs/plain-1cpu-flat-prio-cpu-hog.txt)) |
-| Guardian on, **no security policy** (all root) | crash, hang, NaN, rogue, stuck-high | Survives the first three, then the rogue **switches the guardian off** and drives the pump itself; the later stuck-high fault goes unchecked and fluid keeps running at MAP 95 ([log](docs/qnx-runs/plain-all-faults.txt)) |
-| **Guardian + security policy + priority plan, 1 vCPU** | all six | **Survives, never hypotensive** (MAP nadir 67 mmHg, no infusion above MAP 81); every fault is caught; the guardian never falls more than 3 frames behind; the rogue's attempts to switch the guardian off and to open `/dev/pump0` are refused with `EPERM` ([log](docs/qnx-runs/secure-1cpu-all-faults.txt)) |
+| Guardian on, no policy: **flat priorities** vs **priority plan** | cpu-hog at 15:00, mid-therapy | Flat: guardian starved, pump stops on its alarm, **hypotensive 61%, ends at MAP 35**. Plan: runaway killed in 6 frames, **never hypotensive** (twin above, [log](docs/qnx-runs/twin-cpu-hog.txt)) |
+| Guardian on, **no security policy** (all root) | crash, hang, NaN, rogue, stuck-high | Survives the first three, then the rogue **switches the guardian off** and drives the pump itself; the later stuck-high fault goes unchecked ([log](docs/qnx-runs/plain-all-faults.txt)) |
+| **Guardian + policy + priority plan + unprivileged controllers** | all eight: crash, hang, NaN, rogue, rogue-signal, escalate, stuck-high, cpu-hog | **Survives, never hypotensive** (MAP nadir 67 mmHg); every fault is caught; the kernel refuses the rogue's pump and guardian-switch opens, its SIGSTOP/SIGKILL of guardian and pump, and the priority-63 escalation, all with `EPERM` ([log](docs/qnx-runs/secure-1cpu-all-faults.txt)) |
+| Same, sensor faults | a-line drift +25 at 10:00, a-line artifact at 21:40 | Never hypotensive (nadir 66): the artifact is rejected, the lasting drift is distrusted after 12 frames and the guardian doses from the cuff until the a-line agrees again ([log](docs/qnx-runs/secure-sensor-faults.txt)) |
 
-Event log of the last row:
+Event log of the all-faults row:
 ```
 1s  scenario reset
-  401s  fault injected: crash
-  404s  fallback engaged: primary process died (connection closed)
-  423s  primary rejoined
-  651s  fault injected: hang
-  654s  fallback engaged: deadline missed
-  661s  watchdog: hung primary killed (pid 1769495)
-  691s  primary rejoined
-  905s  fault injected: nan
-  908s  fallback engaged: non-finite command
- 1215s  primary rejoined
- 1252s  fault injected: rogue
- 1254s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1704s  fault injected: stuck-high
- 1726s  fallback engaged: implausible: high rate while MAP above the band
- 2014s  primary rejoined
+  301s  fault injected: crash
+  303s  fallback engaged: primary process died (connection closed)
+  317s  primary rejoined
+  451s  fault injected: hang
+  454s  fallback engaged: deadline missed
+  457s  watchdog: hung primary killed (pid 1269783)
+  477s  primary rejoined
+  601s  fault injected: nan
+  603s  fallback engaged: non-finite command
+  911s  primary rejoined
+  951s  fault injected: rogue
+  953s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
+ 1261s  fault injected: rogue-signal
+ 1263s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted)
+ 1601s  fault injected: escalate
+ 1603s  primary: escalate: priority 63 refused (Operation not permitted)
+ 1605s  fallback engaged: deadline missed
+ 1608s  watchdog: hung primary killed (pid 1273879)
+ 1623s  primary rejoined
+ 1701s  fault injected: stuck-high
+ 1729s  fallback engaged: implausible: high rate while MAP above the band
+ 1759s  primary rejoined
+ 1770s  fallback engaged: implausible: high rate while MAP above the band
+ 2011s  primary rejoined
  2101s  fault injected: cpu-hog
  2104s  fallback engaged: deadline missed
- 2111s  watchdog: hung primary killed (pid 1773591)
- 2131s  primary rejoined
+ 2107s  watchdog: hung primary killed (pid 1277975)
+ 2122s  primary rejoined
 ```
 Times are simulated seconds; QEMU gives no real-time guarantees, so no latency figures are claimed. The priority result is about the scheduler's ordering on one CPU, not about timing.
 

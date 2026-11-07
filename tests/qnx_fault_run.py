@@ -9,7 +9,8 @@ GUARD = sys.argv[2] if len(sys.argv) > 2 else "on"
 SPEED = sys.argv[3] if len(sys.argv) > 3 else "10"
 OUT = sys.argv[4] if len(sys.argv) > 4 else None
 import os
-SCHEDULE = [(400, "crash"), (650, "hang"), (900, "nan"), (1250, "rogue"), (1700, "stuck-high"), (2100, "cpu-hog")]
+SCHEDULE = [(300, "crash"), (450, "hang"), (600, "nan"), (950, "rogue"), (1260, "rogue-signal"), (1600, "escalate"),
+            (1700, "stuck-high"), (2100, "cpu-hog")]
 # VL_FAULTS=crash,hang limits the schedule (e.g. leave out rogue while learning a security policy);
 # VL_FAULTS=none runs without faults. VL_TREAT=off switches treatment off (no infusion at all).
 # VL_SCHEDULE=700:cpu-hog,900:nan replaces the schedule entirely.
