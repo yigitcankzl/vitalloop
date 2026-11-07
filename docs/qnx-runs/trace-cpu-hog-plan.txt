@@ -1,0 +1,16 @@
+# Kernel trace (tracelogger, instrumented procnto) of a cpu-hog on the priority-plan image (no policy), 1 vCPU, 5x.
+# The primary is made to spin in SCHED_FIFO 10 about 2 s into the 8-second trace. Raw trace: trace-cpu-hog-plan.kev
+# (decode with the SDP's host traceprinter). CPU share per process, per second of the trace (thread RUNNING time):
+
+  0-1 s  idle 68%  vl-patient-pulse 32%
+  1-2 s  idle 64%  vl-patient-pulse 32%  primary (runaway) 3%
+  2-3 s  primary (runaway) 65%  vl-patient-pulse 31%  idle 3%
+  3-4 s  idle 68%  vl-patient-pulse 31%
+  4-5 s  idle 68%  vl-patient-pulse 32%
+  5-6 s  idle 67%  vl-patient-pulse 32%
+  6-7 s  idle 67%  vl-patient-pulse 32%
+  7-8 s  idle 67%  vl-patient-pulse 33%
+
+  runaway primary: spins from 1.98 s, last runs at 2.97 s (then SIGKILLed by the guardian's watchdog, SLM restarts it)
+  in that second of spinning the kernel still dispatches the guardian 22 times and the patient model 29 times:
+  the runaway only ever gets the CPU the higher-priority threads leave idle.

@@ -22,3 +22,7 @@ piddspinfo: introspection_get_proc_info() failed: Operation not permitted
  1732626 data/vitalloop/bin/vl-guardian                                                    40f          0 
  1732632 data/vitalloop/bin/vl-monitor                                                     12r          0 
  1732632 data/vitalloop/bin/vl-monitor                                                     49f          0 
+
+# uid mapping (/etc/passwd)
+user1:x:1001:1001:user1:/data/home/user1:/bin/sh
+user2:x:1002:1002:user2:/data/home/user2:/bin/sh

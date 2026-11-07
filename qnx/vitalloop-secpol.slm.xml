@@ -1,7 +1,7 @@
 <!-- Same as vitalloop.slm.xml, but every component runs as its own security type (policy/vitalloop.pol) and the
      controllers drop to unprivileged uids after opening their devices (primary 1001, fallback 1002, each its own
      type): they cannot signal the root-owned guardian or pump, or each other, and cannot raise their priority above
-     39 (the secured image boots procnto with -P39).
+     38 (the secured image boots procnto with -P39); only the fallback is granted 39.
      SLM configuration: starts the VitalLoop processes in dependency order and restarts any
      component that dies (controllers, guardian, patient bench, pump, monitor). Run on the target with:  slm /data/vitalloop/vitalloop-secpol.slm.xml -->
 <SLM:system>
@@ -35,6 +35,7 @@
         <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
         <SLM:args>fallback</SLM:args>
         <SLM:depend>vl-guardian</SLM:depend>
+        <SLM:stderr>/data/vitalloop/log/fallback.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-controller">

@@ -42,8 +42,8 @@ constexpr int kPrioHttp = 12;      // bench: dashboard HTTP serving (round-robin
                                    // controller cannot blind the observer, below fallback, guardian and pump
 constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
 constexpr int kPrioGuardian = 40;  // device: safety layer
-constexpr int kPrioFallback = 18;  // device: simple backup controller (round-robin); below 39, the ceiling for
-                                   // unprivileged processes (procnto -P39 on the secured image)
+constexpr int kPrioFallback = 39;  // device: simple backup controller (round-robin): above 38, the most an unprivileged
+                                   // (escalating) primary can take on the secured image (procnto -P39), below the guardian
 constexpr int kPrioPrimary = 10;   // device: untrusted primary controller (round-robin, the default priority)
 
 // Apply a priority to the calling thread; threads it creates afterwards inherit it. With VL_FLAT_PRIO set in

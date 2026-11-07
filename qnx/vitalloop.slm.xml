@@ -26,6 +26,7 @@
         <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
         <SLM:args>fallback</SLM:args>
         <SLM:depend>vl-guardian</SLM:depend>
+        <SLM:stderr>/data/vitalloop/log/fallback.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-controller">

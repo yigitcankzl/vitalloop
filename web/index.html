@@ -168,9 +168,9 @@ function renderProcs() {
          q.pumpAlarm === 'silence' ? 'ALARM: no command' : writerOk ? 'commanded by guardian' : 'WRITTEN BY pid ' + q.pumpWriter, q.pumpAlarm === 'silence' || !writerOk ? 'alarm' : '') +
     card('vl-guardian', pr ? 'prio 40 FIFO' : 'default prio', [`pid ${q.guardianPid}`, `lag ${lag} frame${lag === 1 ? '' : 's'} · ${s.guarded ? 'guarding' : 'OFF'}`],
          starved ? 'STARVED' : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'alarm' : '') +
-    card('primary', pr ? 'prio 10' : 'default prio', [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)} · watchdog kills ${q.kills || 0}`],
+    card('primary', (pr ? 'prio 10' : 'default prio') + (q.policyEnforced ? ' · uid 1001' : ''), [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)} · watchdog kills ${q.kills || 0}`],
          s.active === 'primary' ? 'in control' : q.primaryPid ? 'standby' : 'down', s.active === 'primary' ? '' : 'warn-t') +
-    card('fallback', pr ? 'prio 20' : 'default prio', [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready') +
+    card('fallback', (pr ? 'prio 39' : 'default prio') + (q.policyEnforced ? ' · uid 1002' : ''), [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready') +
     card('security', q.policyEnforced ? 'secpol: secure' : 'no policy', [q.policyEnforced ? 'controllers: vitals + infusion only' : 'all processes unrestricted', `kernel refusals ${q.refusals || 0}`],
          q.policyEnforced ? 'enforced' : 'not enforced', q.policyEnforced ? '' : 'alarm');
   P.querySelectorAll('.warn-t').forEach(e => e.style.color = 'var(--warn)');

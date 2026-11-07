@@ -523,6 +523,7 @@ allow vl_controller_t self:ability {
 # The fallback is a separate type and uid (1002): the untrusted primary (uid 1001, vl_controller_t) can neither
 # signal it nor open its command slot (vl_fallback_in_t).
 allow vl_fallback_t self:ability {
+    priority:39
     setuid:1002
     setgid:1002
     prot_exec
