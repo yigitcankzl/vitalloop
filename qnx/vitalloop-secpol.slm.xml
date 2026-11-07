@@ -25,7 +25,7 @@
         <SLM:type>vl_guardian_t</SLM:type>
         <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
         <SLM:depend>vl-patient</SLM:depend>
-        <SLM:waitfor wait="pathname">/dev/infusion/status</SLM:waitfor>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>
         <SLM:stderr>/data/vitalloop/log/guardian.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>

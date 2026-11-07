@@ -1,5 +1,5 @@
 // vl-controller: a closed-loop infusion controller as an unprivileged process.
-//   vl-controller primary    PI on MAP (vl::PrimaryController); honours injected faults
+//   vl-controller primary    neural controller (vl::MlpController; VL_PRIMARY=pi for the PI it imitates); honours injected faults
 //   vl-controller fallback   simple rule-based controller (vl::FallbackController)
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
 // /dev/infusion/<role>, optionally followed by a note for the event log. It never touches the pump:
@@ -33,6 +33,8 @@ int main(int argc, char** argv) {
     }
 
     PrimaryController pc;
+    MlpController nn;
+    const bool use_pi = std::getenv("VL_PRIMARY") && std::string(std::getenv("VL_PRIMARY")) == "pi";
     FallbackController fc;
     double last_t = -1, start_t = -1;
     char buf[1024];
@@ -42,11 +44,11 @@ int main(int argc, char** argv) {
         std::string line(buf, size_t(n));
         double t = num(line, "t");
         if (!std::isfinite(t)) continue;  // malformed frame
-        if (start_t < 0 || t < last_t) { pc = PrimaryController{}; start_t = t; }  // start or scenario reset
+        if (start_t < 0 || t < last_t) { pc = PrimaryController{}; nn = MlpController{}; start_t = t; }  // start or scenario reset
         last_t = t;
         Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
 
-        double u = is_primary ? pc.command(v, 1.0) : fc.command(v);
+        double u = !is_primary ? fc.command(v) : use_pi ? pc.command(v, 1.0) : nn.command(v, 1.0);
         std::string note;  // reported to the guardian with the command
         if (is_primary && num(line, "fault_active") == 1) {
             std::string f = field(line, "fault");

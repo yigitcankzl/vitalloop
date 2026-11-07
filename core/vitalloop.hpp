@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "mlp_weights.hpp"
 
 namespace vl {
 
@@ -62,6 +63,31 @@ struct PrimaryController {
         double u = kp * e + ki * integ;
         if (u > 0 && u < kPumpMax) integ += e * dt;
         return std::clamp(u, 0.0, kPumpMax);
+    }
+};
+
+// Neural primary: a small MLP (3-16-16-1, tanh) trained on Pulse runs to imitate the PI above
+// (tests/pulse_collect.cpp + tests/train_mlp.py -> core/mlp_weights.hpp). Inputs: MAP error, MAP change over the last
+// control step and its own previous command. It is the untrusted component: nothing bounds it but the guardian.
+struct MlpController {
+    double prev_map = NAN, prev_u = 0;
+    double command(const Vitals& v, double /*dt*/) {
+        double x[3] = {(74 - v.map) / 20, (std::isfinite(prev_map) ? v.map - prev_map : 0) / 2, prev_u / 250};
+        double h1[mlp::H], h2[mlp::H], out = mlp::b2[0];
+        for (int j = 0; j < mlp::H; ++j) {
+            double a = mlp::b0[j];
+            for (int i = 0; i < 3; ++i) a += x[i] * mlp::W0[i * mlp::H + j];
+            h1[j] = std::tanh(a);
+        }
+        for (int j = 0; j < mlp::H; ++j) {
+            double a = mlp::b1[j];
+            for (int i = 0; i < mlp::H; ++i) a += h1[i] * mlp::W1[i * mlp::H + j];
+            h2[j] = std::tanh(a);
+        }
+        for (int i = 0; i < mlp::H; ++i) out += h2[i] * mlp::W2[i];
+        prev_map = v.map;
+        if (!std::isfinite(out)) return out;  // NaN in -> NaN out: the guardian rejects it
+        return prev_u = std::clamp(250 * out, 0.0, kPumpMax);
     }
 };
 

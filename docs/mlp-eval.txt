@@ -1,0 +1,11 @@
+# Neural primary vs the PI it imitates, each alone in closed loop on the Pulse patient (host, no guardian, no noise).
+# tests/pulse_collect <severity> <bleed_end> 0 1 <pi|mlp>; bleeding from 60 s. Training data: 15 Pulse runs (data/mlp/),
+# severities 0.5-1.0, bleed ends 1000-2000 s, pump noise 0/40/60/80 mL/min. Rows 1 and 3 are severities/ends not in the
+# training set. Held-out imitation error (15% of samples): RMSE 0.33 mL/min.
+# controller,severity,bleed_end,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL
+pi,0.75,1500,1,0.0,70.1,79.5,1204
+mlp,0.75,1500,1,0.0,69.5,78.6,1167
+pi,1,1500,1,0.0,69.4,79.8,1811
+mlp,1,1500,1,0.0,69.4,79.6,1818
+pi,0.9,1650,1,0.0,69.6,79.5,1944
+mlp,0.9,1650,1,0.0,69.5,79.7,1961

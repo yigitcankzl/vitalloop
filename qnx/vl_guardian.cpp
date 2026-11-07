@@ -245,7 +245,9 @@ int main() {
     srv.iofuncs.write = io_write;
     srv.iofuncs.close_ocb = io_close_ocb;
     srv.attach("/dev/infusion/primary", &a_primary, 0222);
-    srv.attach("/dev/infusion/status", &a_status, 0444);
+    static Server st;  // status channel (read-only): its own security type, so a reader (the network-facing monitor)
+    st.iofuncs.read = io_read;  // gains no route to a controller's command slot
+    st.attach("/dev/infusion/status", &a_status, 0444);
     static Server fb;  // fallback channel: its own security type, so the primary cannot open the fallback's slot
     fb.iofuncs.write = io_write;
     fb.iofuncs.close_ocb = io_close_ocb;
@@ -256,6 +258,7 @@ int main() {
     status = "t=0 active=primary guarded=1 treat=1 pump=0 infused=0 missed=0 event_t=-1 event=\n";
     std::thread([] { ctl.run(); }).detach();
     std::thread([] { fb.run(); }).detach();
+    std::thread([] { st.run(); }).detach();
     std::thread(judge_frames).detach();
     srv.run();
 }

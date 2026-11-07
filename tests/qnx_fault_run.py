@@ -19,7 +19,11 @@ if os.environ.get("VL_FAULTS"): SCHEDULE = [x for x in SCHEDULE if x[1] in os.en
 
 def cmd(q): urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST"), timeout=5)
 def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=30))
-def latest(): return json.load(urllib.request.urlopen(f"{BASE}/latest", timeout=10))
+def latest():
+    for _ in range(30):  # a busy host can stall the VM for a while; keep polling instead of giving up
+        try: return json.load(urllib.request.urlopen(f"{BASE}/latest", timeout=10))
+        except OSError: time.sleep(1)
+    raise SystemExit("target not answering")
 
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd("reset=1"); time.sleep(2)
