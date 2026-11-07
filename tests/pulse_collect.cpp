@@ -1,7 +1,7 @@
 // Training data for the neural primary (tests/train_mlp.py): the tuned PI controller drives a Pulse patient while the
 // pump is perturbed by random noise, so the data covers states the PI alone would never visit.
-//   pulse_collect <severity 0..1> <bleed_end s> <noise mL/min> <seed> [pi|mlp|mlp+guardian]   (run from Pulse's install/bin)
-// With a 5th argument it is an evaluation instead: that controller alone drives the pump (no noise, no guardian) and
+//   pulse_collect <severity 0..1> <bleed_end s> <noise mL/min> <seed> [pi|mlp|fallback|mlp+guardian]   (run from Pulse's install/bin)
+// With a 5th argument it is an evaluation instead: that controller alone drives the pump (no noise; no guardian unless mlp+guardian) and
 // one summary line is printed (VL_STATE picks another Pulse patient, VL_FLUID another fluid): controller,severity,bleed_end,alive,hypo_pct,nadir,peak_after_bleed,fluid_mL
 // Prints CSV: map,dmap,uprev,u  (the PI's command u given MAP, its change over the last second and the PI's own
 // previous command: the same inputs the network gets on the device).
@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
                 double up = nn.command(v, 1.0), uf = fc.command(v);
                 applied = g.arbitrate(true, up, uf, v, 1.0);
                 if (!g.event.empty()) std::fprintf(stderr, "%d %s\n", t, g.event.c_str());
-            } else applied = eval == "mlp" ? nn.command(v, 1.0) : pc.command(v, 1.0);
+            } else applied = eval == "mlp" ? nn.command(v, 1.0) : eval == "fallback" ? fc.command(v) : pc.command(v, 1.0);
             fluid += applied / 60;
             if (t >= 60) { ++n; hypo += v.map < 65; nadir = std::min(nadir, v.map); }
             if (t >= bleed_end) peak = std::max(peak, v.map);

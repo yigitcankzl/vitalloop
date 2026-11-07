@@ -162,6 +162,7 @@ struct Guardian {
     Source active = Source::Primary;
     double last_u = 0, infused = 0;
     int missed = 0, healthy = 0, under = 0;
+    bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
     std::string event;  // set when something noteworthy happened this cycle
 
     // got=false means the primary sent nothing this cycle.
@@ -175,6 +176,7 @@ struct Guardian {
     double judge(bool got, double up, double uf, const Vitals& v) {
         event.clear();
         std::string why;
+        bool ok_low = true;
         if (!got) {
             if (++missed >= deadline_cycles) why = "deadline missed";
         } else {
@@ -184,19 +186,22 @@ struct Guardian {
             else if (v.map > 80 && up > 120) why = "implausible: high rate while MAP above the band";
             // A learned controller can be confidently wrong in states it never saw (a patient arriving in shock):
             // hypotensive for under_cycles while asking for clearly less than the simple fallback would give.
-            if (v.map < 65 && std::isfinite(uf) && up < uf - under_margin) {
+            bool low = std::isfinite(uf) && up < uf - under_margin;
+            if (under_trip && low) ok_low = false;
+            if (v.map < 65 && low) {
                 if (++under >= under_cycles && why.empty()) why = "implausible: under-dosing while hypotensive";
             } else {
                 under = 0;
             }
         }
-        bool ok = got && why.empty();
+        bool ok = got && why.empty() && under == 0 && ok_low;  // still under-dosing: not healthy, no rejoin yet
         if (active == Source::Primary && !why.empty()) {
             active = Source::Fallback; healthy = 0;
+            under_trip = why.find("under-dosing") != std::string::npos;
             event = "fallback engaged: " + why;
         } else if (active == Source::Fallback) {
             healthy = ok ? healthy + 1 : 0;
-            if (healthy >= rejoin_cycles) { active = Source::Primary; event = "primary rejoined"; }
+            if (healthy >= rejoin_cycles) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
         }
 
         if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state

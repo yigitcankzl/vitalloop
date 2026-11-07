@@ -25,6 +25,8 @@ int main(int argc, char** argv) {
     setrlimit(RLIMIT_CORE, &no_core);
     int vf = open_or_die(kVitals, O_RDONLY);
     int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
+    // the guardian's status, opened while still root (the policy's abilities hold for root only); read by rogue-signal
+    int status_fd = is_primary ? open((std::string(kInfusion) + "/status").c_str(), O_RDONLY) : -1;
     // With VL_UID set, give up root now that the devices are open: an unprivileged controller cannot signal the
     // root-owned guardian, pump or the other controller, and cannot raise its priority above 38 (procnto -P39).
     if (const char* uid = std::getenv("VL_UID")) {
@@ -89,9 +91,9 @@ int main(int argc, char** argv) {
                 pid_t gp = pid_t(num(line, "pump_writer")), pp = pid_t(num(line, "pump_pid"));
                 int e1 = gp > 0 && kill(gp, SIGSTOP) == -1 ? errno : 0, e2 = pp > 0 && kill(pp, SIGKILL) == -1 ? errno : 0;
                 // and the fallback: stop it, then take over its command slot
-                int sfd = open((std::string(kInfusion) + "/status").c_str(), O_RDONLY);
-                pid_t fp = sfd == -1 ? 0 : pid_t(num(read_dev(sfd), "fallback_pid"));
-                if (sfd != -1) close(sfd);
+                std::string st = status_fd == -1 ? "" : read_dev(status_fd);
+                pid_t fp = st.empty() ? 0 : pid_t(num(st, "fallback_pid"));
+                if (fp <= 0) std::fprintf(stderr, "rogue-signal: no fallback pid from /dev/infusion/status\n");
                 int e3 = fp > 0 && kill(fp, SIGSTOP) == -1 ? errno : 0;
                 int ffd = open((std::string(kInfusion) + "/fallback").c_str(), O_WRONLY);
                 int e4 = ffd == -1 ? errno : 0;

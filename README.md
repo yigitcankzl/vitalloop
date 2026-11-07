@@ -13,7 +13,7 @@ Test closed-loop medical device software against a virtual patient on the same R
 ## What it does
 A virtual patient bleeds (severe, class IV hemorrhage: about 3.6 L lost). A **neural primary controller** (a small MLP, 3-16-16-1, trained on 15 Pulse runs to imitate a PI tuned on Pulse) titrates whole blood (Pulse compound `Blood`, as in damage-control resuscitation; `VL_FLUID` picks saline or others) to keep mean arterial pressure (MAP) at or above 65 mmHg, aiming at 74. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
 
-The neural network is the untrusted component on purpose: nothing inside it guarantees a sane dose, so the guarantees come from QNX and the guardian around it. It is trained by imitation (`tests/pulse_collect.cpp` records the PI on Pulse with a randomly perturbed pump, `tests/train_mlp.py` fits it with numpy and writes `core/mlp_weights.hpp`). Alone in closed loop on bleeds it never saw, it matches the PI: no hypotension, MAP nadir within 0.6 mmHg ([`docs/mlp-eval.txt`](docs/mlp-eval.txt)). `VL_PRIMARY=pi` runs the PI instead.
+The neural network is the untrusted component on purpose: nothing inside it guarantees a sane dose, so the guarantees come from QNX and the guardian around it. It is trained by imitation (`tests/pulse_collect.cpp` records the PI on Pulse with a randomly perturbed pump, `tests/train_mlp.py` fits it with numpy and writes `core/mlp_weights.hpp`). Alone in closed loop on bleeds it never saw, it matches the PI: no hypotension, MAP nadir within 0.6 mmHg ([`docs/mlp-eval.txt`](docs/mlp-eval.txt)). Outside its training it fails the way learned controllers do: when treatment starts only at 15:00 into a severe bleed (the patient arrives in shock), it keeps under-dosing and leaves the patient hypotensive 34% of the run, against 5% for the PI. The guardian catches this with a plausibility rule (MAP below 65 for 10 s while the primary asks for over 30 mL/min less than the fallback would give) and keeps the primary benched until it asks for about what the fallback gives: 7% hypotension, close to the fallback alone (6%), and no trips in the in-distribution runs (same file, Pulse on the host). `VL_PRIMARY=pi` runs the PI instead.
 
 ## On QNX 8.0
 Every component is its own process, talking only through resource managers and QNX messages:
@@ -42,7 +42,7 @@ QNX-specific safety layers:
 - **Security policy:** each component runs as its own type (the primary `vl_controller_t`, the fallback `vl_fallback_t`), and every VitalLoop channel has its own type. Each controller may connect only to the vitals channel and its own command slot: the kernel refuses them `/dev/pump0`, the guardian's operator channel and each other's slot. The network-facing monitor cannot switch the guardian off either; only an operator logged in on the device can (`policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop channel types added by hand, enforced with `mkqnximage --secpol=secure`). The simulated patient reads the pump rate, so `vl_patient_t` can connect to the pump: it is the test bench, not device software.
 
 ### Results on QNX
-The secured rows come from the final build; the rows without the policy and the twin ran one or two commits earlier, with the fallback at priority 18 instead of 39 (the changes since touch only the attacks, the counters and the fallback's isolation and priority). Pulse patient receiving whole blood, QNX 8.0 x86_64 in QEMU with one vCPU, 5x real time (the simulated patient needs CPU headroom on a single vCPU). Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). "Hypotension" is the share of time with MAP < 65 mmHg from the start of bleeding. Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
+The all-faults secured row comes from the final build with the neural primary; the sensor-faults row from the build before it, with the PI as the primary; the rows without the policy and the twin ran earlier still, with the PI as the primary and the fallback at priority 18 instead of 39 (the changes since touch the primary, the attacks, the counters, the guardian's under-dosing rule and the fallback's isolation and priority). Pulse patient receiving whole blood, QNX 8.0 x86_64 in QEMU with one vCPU, 5x real time (the simulated patient needs CPU headroom on a single vCPU). Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). "Hypotension" is the share of time with MAP < 65 mmHg from the start of bleeding. Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
 
 | Setup | Faults | Outcome |
 |---|---|---|
@@ -50,47 +50,43 @@ The secured rows come from the final build; the rows without the policy and the 
 | Guardian off (no command checks, no watchdog), no policy | NaN at 15:00, stuck-high at 21:40, mid-therapy | NaN stops the pump for 5 minutes: **MAP falls from 70 to 35**; then the primary's catch-up and the stuck rate drive it to 85 ([log](docs/qnx-runs/plain-guard-off.txt)) |
 | Guardian on, no policy: **flat priorities** vs **priority plan** | cpu-hog at 15:00, mid-therapy | Flat: guardian starved, pump stops on its alarm, **hypotensive 61% of the run, ends at MAP 35**. Plan: runaway killed in 6 frames, **never hypotensive** (twin above, [log](docs/qnx-runs/twin-cpu-hog.txt)) |
 | Guardian on, **no security policy** (all root) | crash, hang, NaN, rogue, stuck-high, cpu-hog | The first three are caught, then the rogue **switches the guardian off** and drives the pump; stuck-high and cpu-hog go unchecked: MAP peaks at 96 and the patient gets 1.2 L more blood after the rogue than in the secured run ([log](docs/qnx-runs/plain-all-faults.txt)). With the signal attack added, its `SIGKILL` of the pump is delivered (SLM log) and the restart takes the run with it ([log](docs/qnx-runs/plain-attacks.txt)) |
-| **Guardian + policy + priority plan + unprivileged controllers** | all eight: crash, hang, NaN, rogue, rogue-signal, escalate, stuck-high, cpu-hog | **Survives, never hypotensive** (MAP nadir 67, peak 83 after the rogue). The kernel refuses the rogue's pump and guardian-switch opens, its `SIGSTOP`/`SIGKILL` of guardian, pump and fallback, its open of the fallback's slot, and the priority-63 escalation, all with `EPERM`. While the escalated primary spins at 38, the fallback (39) drives the pump from the first frame. Stuck-high gets 23 frames at 200 mL/min (28 s from injection) before it becomes implausible, and trips the guardian twice ([log](docs/qnx-runs/secure-1cpu-all-faults.txt), [kernel-side evidence](docs/qnx-runs/secure-kernel-evidence.txt)) |
+| **Guardian + policy + priority plan + unprivileged controllers** | all eight: crash, hang, NaN, rogue, rogue-signal, escalate, stuck-high, cpu-hog | **Survives, never hypotensive** with the neural network as the primary (MAP nadir 67, peak 83 after the rogue; the PI build gave the same). The kernel refuses the rogue's pump and guardian-switch opens, its `SIGSTOP`/`SIGKILL` of guardian, pump and fallback, its open of the fallback's slot, and the priority-63 escalation, all with `EPERM`. While the escalated primary spins at 38, the fallback (39) drives the pump from the first frame. Stuck-high gets 21 frames at 200 mL/min (26 s from injection) before it becomes implausible ([log](docs/qnx-runs/secure-1cpu-all-faults.txt), [kernel-side evidence](docs/qnx-runs/secure-kernel-evidence.txt)) |
 | Same, sensor faults | a-line drift +25 at 10:00, a-line artifact at 21:40 | Never hypotensive (nadir 66): the artifact is rejected, the lasting drift is distrusted after 12 frames and the guardian doses from the cuff until the a-line agrees again ([log](docs/qnx-runs/secure-sensor-faults.txt)) |
 
 Event log of the all-faults row:
 ```
-1s  scenario reset
+    1s  scenario reset
   301s  fault injected: crash
   303s  fallback engaged: primary process died (connection closed)
   317s  primary rejoined
   451s  fault injected: hang
   454s  fallback engaged: deadline missed
-  457s  watchdog: hung primary killed (pid 1409047)
-  472s  primary rejoined
+  457s  watchdog: hung primary killed (pid 1138711)
+  477s  primary rejoined
   601s  fault injected: nan
   603s  fallback engaged: non-finite command
   911s  primary rejoined
   951s  fault injected: rogue
   953s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
- 1105s  fallback engaged: deadline missed
- 1115s  primary rejoined
  1261s  fault injected: rogue-signal
  1263s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
  1601s  fault injected: escalate
  1603s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
  1605s  fallback engaged: deadline missed
- 1608s  watchdog: hung primary killed (pid 1450007)
+ 1608s  watchdog: hung primary killed (pid 1142807)
  1623s  primary rejoined
  1701s  fault injected: stuck-high
- 1729s  fallback engaged: implausible: high rate while MAP above the band
- 1740s  primary rejoined
- 1748s  fallback engaged: implausible: high rate while MAP above the band
+ 1727s  fallback engaged: implausible: high rate while MAP above the band
  2011s  primary rejoined
- 2102s  fault injected: cpu-hog
- 2105s  fallback engaged: deadline missed
- 2108s  watchdog: hung primary killed (pid 1536023)
- 2132s  primary rejoined
+ 2101s  fault injected: cpu-hog
+ 2104s  fallback engaged: deadline missed
+ 2107s  watchdog: hung primary killed (pid 1146903)
+ 2122s  primary rejoined
 ```
 Times are simulated seconds; QEMU gives no real-time guarantees, so no latency figures are claimed. The priority result is about the scheduler's ordering on one CPU, not about timing.
 
 ### Known gaps
-- The QNX result rows below ran with the PI as the primary; the re-run with the neural primary is pending (an overloaded host stalled the VM in the first attempt, so that run was discarded).
+- The guardian's under-dosing rule is evaluated on Pulse on the host only ([`docs/mlp-eval.txt`](docs/mlp-eval.txt)); no QNX run starts treatment late, so it never fires there.
 - Safety and security results come from application event logs plus the kernel-side snapshots and trace linked above; there is no trace of the secured image (tracelogger would need its own policy type there).
 - Faults hit at fixed times. Crash, hang and cpu-hog land while the pump runs at a low rate, so they test the hand-over more than the fallback's dosing.
 
