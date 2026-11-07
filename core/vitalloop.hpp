@@ -83,7 +83,7 @@ struct FallbackController {
 //    guardian runs on the cuff until the two agree again.
 struct SensorCheck {
     double max_jump = 15, max_disagree = 15;  // mmHg per frame, mmHg a-line vs cuff
-    int max_artifact = 30;                    // frames
+    int max_artifact = 12;                    // frames a jump may last before it must be explained by the cuff
     double last_good = std::nan(""), cuff = std::nan("");
     bool distrust = false;
     int artifact = 0;
@@ -92,22 +92,28 @@ struct SensorCheck {
     // Returns true when the a-line may drive the pump this frame.
     bool update(double aline, double nibp, bool nibp_new) {
         event.clear();
+        if (nibp_new && std::isfinite(nibp)) cuff = nibp;  // never drop a reading, whatever the a-line does
         if (!std::isfinite(aline)) { ++artifact; return false; }
-        if (std::isfinite(last_good) && std::fabs(aline - last_good) > max_jump && artifact < max_artifact) {
+        bool jump = std::isfinite(last_good) && std::fabs(aline - last_good) > max_jump;
+        if (jump && artifact < max_artifact) {
             if (artifact++ == 0) event = "a-line artifact rejected (jump of " + std::to_string(int(std::lround(aline - last_good))) + " mmHg)";
-        } else {
+        } else if (jump && !distrust) {  // a shift that lasts is not an artifact: do not trust it until the cuff agrees
+            distrust = true;
+            event = "a-line shifted by " + std::to_string(int(std::lround(aline - last_good))) + " mmHg and stayed: distrusted until the cuff confirms";
+        } else if (!jump) {
             artifact = 0;
             last_good = aline;
         }
-        if (nibp_new && std::isfinite(nibp)) {
-            cuff = nibp;
-            bool off = std::fabs(last_good - nibp) > max_disagree;
+        if (nibp_new && std::isfinite(nibp)) {  // judge the raw a-line, not the last accepted value
+            bool off = std::fabs(aline - nibp) > max_disagree;
             if (off && !distrust) {
                 distrust = true;
-                event = "a-line reads " + std::to_string(int(std::lround(last_good))) + " but cuff " +
+                event = "a-line reads " + std::to_string(int(std::lround(aline))) + " but cuff " +
                         std::to_string(int(std::lround(nibp))) + ": a-line distrusted, cuff-guided safe mode";
             } else if (!off && distrust) {
                 distrust = false;
+                artifact = 0;
+                last_good = aline;
                 event = "a-line agrees with the cuff again";
             }
         }
@@ -132,6 +138,13 @@ struct Guardian {
 
     // got=false means the primary sent nothing this cycle.
     double arbitrate(bool got, double up, double uf, const Vitals& v, double dt) {
+        uf = judge(got, up, uf, v);
+        return bound(choose(got, up, uf), v, dt);
+    }
+
+    // Deadline, validity and plausibility of the primary's command; switches between primary and fallback.
+    // Returns the fallback command, sanitised. Runs every cycle, also while something else drives the pump.
+    double judge(bool got, double up, double uf, const Vitals& v) {
         event.clear();
         std::string why;
         if (!got) {
@@ -152,8 +165,11 @@ struct Guardian {
         }
 
         if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state
-        return bound(active == Source::Fallback ? uf : (got ? up : last_u), v, dt);
+        return uf;
     }
+
+    // The command the arbitration picked this cycle (call after judge(), i.e. inside arbitrate()).
+    double choose(bool got, double up, double uf) const { return active == Source::Fallback ? uf : (got ? up : last_u); }
 
     // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
     double bound(double u, const Vitals& v, double dt) {

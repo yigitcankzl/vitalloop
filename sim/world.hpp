@@ -13,7 +13,9 @@ namespace vl {
 // CpuHog: a hang that also hogs the CPU at FIFO priority (only meaningful on QNX; in the harness it is a hang).
 // SensorDrift / SensorArtifact are bench faults in the arterial-line sensor: the controllers are not told,
 // they simply see wrong data.
-enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact };
+// Escalate / RogueSignal: the primary tries to raise its priority above the guardian, or to signal the guardian
+// and the pump; only meaningful on QNX (in the harness they behave like a hang / nothing).
+enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal };
 
 inline const char* name(Fault f) {
     switch (f) {
@@ -26,12 +28,14 @@ inline const char* name(Fault f) {
         case Fault::CpuHog: return "cpu-hog";
         case Fault::SensorDrift: return "sensor-drift";
         case Fault::SensorArtifact: return "sensor-artifact";
+        case Fault::Escalate: return "escalate";
+        case Fault::RogueSignal: return "rogue-signal";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -46,7 +50,8 @@ inline double fault_length(Fault f) {
     switch (f) {
         case Fault::Crash: return 3;   // process restart by the service launcher
         case Fault::Hang:
-        case Fault::CpuHog: return 15;   // heartbeat timeout, then restart
+        case Fault::CpuHog:
+        case Fault::Escalate: return 15;   // heartbeat timeout, then restart
         case Fault::SensorArtifact: return 10;  // kinked or flushed line
         default: return 300;
     }
@@ -95,7 +100,7 @@ struct WorldT {
         if (treat) {
             bool got = true;
             double up = 0;
-            if (!primary_enabled || (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog))) {
+            if (!primary_enabled || (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog || fault == Fault::Escalate))) {
                 got = false;
             } else {
                 up = pc.command(v, kControl);
@@ -104,7 +109,7 @@ struct WorldT {
                 if (in && fault == Fault::StuckHigh) up = 200;
             }
             // restarted process comes back with fresh state
-            if ((fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog) && fault_at >= 0 &&
+            if ((fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog || fault == Fault::Escalate) && fault_at >= 0 &&
                 t < fault_at + fault_length(fault) && t + kControl >= fault_at + fault_length(fault)) {
                 pc = PrimaryController{};
                 note("primary restarted");
@@ -113,9 +118,10 @@ struct WorldT {
             if (guarded) {
                 bool aline_ok = sens.update(aline, nibp, nibp_new);
                 if (!sens.event.empty()) note(sens.event);
+                double uf = g.judge(got, up, fc.command(v), v);  // deadline and switching keep running in every mode
+                if (!g.event.empty()) note(g.event);
                 if (aline_ok) {
-                    pump = g.arbitrate(got, up, fc.command(v), v, kControl);
-                    if (!g.event.empty()) note(g.event);
+                    pump = g.bound(g.choose(got, up, uf), v, kControl);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;

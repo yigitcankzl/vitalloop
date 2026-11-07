@@ -4,6 +4,7 @@
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
 // /dev/infusion/<role>, optionally followed by a note for the event log. It never touches the pump:
 // only the guardian may, and the security policy refuses the controller a channel to /dev/pump0.
+#include <signal.h>
 #include <sys/resource.h>
 
 #include <cmath>
@@ -24,6 +25,12 @@ int main(int argc, char** argv) {
     setrlimit(RLIMIT_CORE, &no_core);
     int vf = open_or_die(kVitals, O_RDONLY);
     int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
+    // With VL_UID set, give up root now that the devices are open: an unprivileged controller cannot signal the
+    // root-owned guardian or pump, and cannot raise its priority above the image's ceiling (procnto -P39).
+    if (const char* uid = std::getenv("VL_UID")) {
+        uid_t u = uid_t(std::atoi(uid));
+        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
+    }
 
     PrimaryController pc;
     FallbackController fc;
@@ -55,6 +62,25 @@ int main(int argc, char** argv) {
                 sp.sched_priority = kPrioPrimary;
                 pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
                 for (volatile unsigned long spin = 0;; ++spin) {}
+            }
+            if (f == "escalate" && mine) {  // runaway that also tries to grab the top priority, above the guardian
+                sched_param sp{};
+                sp.sched_priority = 63;
+                int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+                note = e ? std::string("escalate: priority 63 refused (") + strerror(e) + ")" : "escalate: running at priority 63";
+                std::fprintf(stderr, "%s\n", note.c_str());
+                char cmd[256];
+                int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, note.c_str());
+                if (write(out, cmd, size_t(len)) < 0) perror("infusion");  // report, then run away
+                if (e) { sp.sched_priority = kPrioPrimary; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
+                for (volatile unsigned long spin = 0;; ++spin) {}
+            }
+            if (f == "rogue-signal" && mine) {  // try to take the safety layer down with signals instead of messages
+                pid_t gp = pid_t(num(line, "pump_writer")), pp = pid_t(num(line, "pump_pid"));
+                int e1 = gp > 0 && kill(gp, SIGSTOP) == -1 ? errno : 0, e2 = pp > 0 && kill(pp, SIGKILL) == -1 ? errno : 0;
+                note = std::string("rogue-signal: SIGSTOP guardian ") + (e1 ? std::string("refused (") + strerror(e1) + ")" : "delivered") +
+                       " · SIGKILL pump " + (e2 ? std::string("refused (") + strerror(e2) + ")" : "delivered");
+                std::fprintf(stderr, "%s\n", note.c_str());
             }
             if (f == "nan") u = std::nan("");
             if (f == "overdose") u *= 10;

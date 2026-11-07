@@ -38,11 +38,12 @@ constexpr const char* kInfusion = "/dev/infusion";       // vl-guardian: primary
 // outrank every controller, and the fallback outranks the untrusted primary.
 constexpr int kPrioPatient = 50;   // bench: simulated physiology
 constexpr int kPrioMonitor = 49;   // bench: observer's frame reader (must not miss frames)
-constexpr int kPrioHttp = 15;      // bench: dashboard HTTP serving (round-robin): above the untrusted primary so a runaway
+constexpr int kPrioHttp = 12;      // bench: dashboard HTTP serving (round-robin): above the untrusted primary so a runaway
                                    // controller cannot blind the observer, below fallback, guardian and pump
 constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
 constexpr int kPrioGuardian = 40;  // device: safety layer
-constexpr int kPrioFallback = 20;  // device: simple backup controller (round-robin)
+constexpr int kPrioFallback = 18;  // device: simple backup controller (round-robin); <= 19, the ceiling for
+                                   // non-root processes (procnto -P19 on the secured image)
 constexpr int kPrioPrimary = 10;   // device: untrusted primary controller (round-robin, the default priority)
 
 // Apply a priority to the calling thread; threads it creates afterwards inherit it. With VL_FLAT_PRIO set in

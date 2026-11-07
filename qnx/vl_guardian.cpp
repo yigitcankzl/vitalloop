@@ -132,7 +132,7 @@ static void judge_frames() {
             {
                 std::lock_guard<std::mutex> lk(mu);
                 if (lost_since == 0) { lost_since = now(); note(last_t, "vitals lost: holding the pump at its last rate"); }
-                else if (pump > 0 && now() - lost_since >= kVitalsGrace) { pump = 0; note(last_t, "vitals lost for 5 s: pump stopped"); }
+                else if (pump > 0 && now() - lost_since >= kVitalsGrace) { pump = g.last_u = 0; note(last_t, "vitals lost for 5 s: pump stopped"); }
                 len = std::snprintf(out, sizeof out, "%.3f\n", pump);  // keeps the pump's own silence alarm quiet
             }
             if (pwrite(pf, out, size_t(len), 0) < 0) perror("pump");
@@ -175,6 +175,7 @@ static void judge_frames() {
             if (!primary_lost && primary_pid > 0 && kill(primary_pid, 0) == -1 && errno == ESRCH) {
                 primary_lost = true;
                 primary_pid = 0;
+                primary_ocb = nullptr;  // the restarted primary must be able to take the slot
             }
             auto fresh = [t](const Cmd& c) { return c.seq >= t - 1 && c.seq <= t; };  // stale after a reset otherwise
             bool got = !primary_lost && fresh(primary);  // a command computed on the previous frame
@@ -190,12 +191,13 @@ static void judge_frames() {
             } else if (guarded) {
                 bool aline_ok = sens.update(v.map, nibp, nibp_new);
                 if (!sens.event.empty()) note(t, sens.event);
+                uf = g.judge(got, primary.rate, uf, v);  // deadline, watchdog counting and switching run in every mode
+                if (!g.event.empty()) {
+                    if (primary_lost && was_primary) g.event = "fallback engaged: primary process died (connection closed)";
+                    note(t, g.event);
+                }
                 if (aline_ok) {
-                    pump = g.arbitrate(got, primary.rate, uf, v, 1.0);
-                    if (!g.event.empty()) {
-                        if (primary_lost && was_primary) g.event = "fallback engaged: primary process died (connection closed)";
-                        note(t, g.event);
-                    }
+                    pump = g.bound(g.choose(got, primary.rate, uf), v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
@@ -215,8 +217,11 @@ static void judge_frames() {
                 if (kill(primary_pid, SIGKILL) == 0) {
                     ++kills;
                     note(t, "watchdog: hung primary killed (pid " + std::to_string(primary_pid) + ")");
+                } else {
+                    note(t, std::string("watchdog: kill of hung primary failed (") + strerror(errno) + ")");
                 }
                 primary_pid = 0;
+                primary_ocb = nullptr;
             }
 
             char s[768];
