@@ -1,6 +1,6 @@
 # Raw QNX runs
 Output of `tests/qnx_fault_run.py` / `tests/twin_run.py` on QNX 8.0 x86_64 in QEMU, Pulse patient (whole blood), all on
-the same build, one vCPU, 5x: event log + summary in `.txt`, every frame (as served to the dashboard) in `.json`.
+the same build (the twin one commit earlier), one vCPU, 5x: event log + summary in `.txt`, every frame (as served to the dashboard) in `.json`.
 The `infused` figure in the summary comes from the guardian, so it reads 0 when the guardian is off or switched off;
 the fluid given is the sum of the `pump` field.
 

@@ -40,7 +40,7 @@ QNX-specific safety layers:
 - **Security policy:** each component runs as its own type (primary and fallback share `vl_controller_t`), and every VitalLoop channel has its own type. Controllers may connect only to the vitals and infusion channels: the kernel refuses them `/dev/pump0` and the guardian's operator channel. The network-facing monitor cannot switch the guardian off either; only an operator logged in on the device can (`policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop channel types added by hand, enforced with `mkqnximage --secpol=secure`). The simulated patient reads the pump rate, so `vl_patient_t` can connect to the pump: it is the test bench, not device software.
 
 ### Results on QNX
-Every row: the same build, Pulse patient receiving whole blood, QNX 8.0 x86_64 in QEMU with one vCPU, 5x real time (the simulated patient needs CPU headroom on a single vCPU). Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). "Hypotension" is the share of time with MAP < 65 mmHg from the start of bleeding. Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
+Every row comes from the same build except the twin (one commit earlier; the changes since only touch the attacks and counters the twin does not use). Pulse patient receiving whole blood, QNX 8.0 x86_64 in QEMU with one vCPU, 5x real time (the simulated patient needs CPU headroom on a single vCPU). Severe hemorrhage (Pulse severity 1.0, bleeding from 1:00 to 25:00). "Hypotension" is the share of time with MAP < 65 mmHg from the start of bleeding. Raw outputs with every frame: [`docs/qnx-runs/`](docs/qnx-runs/).
 
 | Setup | Faults | Outcome |
 |---|---|---|
