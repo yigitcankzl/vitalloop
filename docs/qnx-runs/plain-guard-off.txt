@@ -1,7 +1,5 @@
     1s  scenario reset
-  403s  fault injected: crash
-  655s  fault injected: hang
-  903s  fault injected: nan
- 1440s  patient died
+  901s  fault injected: nan
+ 1301s  fault injected: stuck-high
 
-guard=off treat=on alive=False t=1440 hypotension (MAP<65)=43% MAP nadir=7.3 peak while infusing=0.0 infused=0 mL blood lost=3049 mL
+guard=off treat=on alive=True t=2400 hypotension (MAP<65)=26% MAP nadir=34.1 peak while infusing=76.3 infused=0 mL blood lost=3364 mL

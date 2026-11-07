@@ -207,9 +207,9 @@ static void judge_frames() {
                 pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
             }
 
-            if (got && primary.note.find("refused") != std::string::npos) ++refusals;
-            if (got && primary.note != last_note) {  // report each distinct note from the primary once
+            if (got && primary.note != last_note) {  // report (and count) each distinct note from the primary once
                 if (!primary.note.empty()) note(t, "primary: " + primary.note);
+                for (size_t at = 0; (at = primary.note.find("refused", at)) != std::string::npos; ++at) ++refusals;
                 last_note = primary.note;
             }
 
@@ -245,13 +245,17 @@ int main() {
     srv.iofuncs.write = io_write;
     srv.iofuncs.close_ocb = io_close_ocb;
     srv.attach("/dev/infusion/primary", &a_primary, 0222);
-    srv.attach("/dev/infusion/fallback", &a_fallback, 0222);
     srv.attach("/dev/infusion/status", &a_status, 0444);
+    static Server fb;  // fallback channel: its own security type, so the primary cannot open the fallback's slot
+    fb.iofuncs.write = io_write;
+    fb.iofuncs.close_ocb = io_close_ocb;
+    fb.attach("/dev/infusion/fallback", &a_fallback, 0222);
     static Server ctl;  // operator channel, typed separately by the security policy
     ctl.iofuncs.write = io_write;
     ctl.attach("/dev/infusion/ctl", &a_ctl, 0200);
     status = "t=0 active=primary guarded=1 treat=1 pump=0 infused=0 missed=0 event_t=-1 event=\n";
     std::thread([] { ctl.run(); }).detach();
+    std::thread([] { fb.run(); }).detach();
     std::thread(judge_frames).detach();
     srv.run();
 }

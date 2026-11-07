@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     int vf = open_or_die(kVitals, O_RDONLY);
     int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
     // With VL_UID set, give up root now that the devices are open: an unprivileged controller cannot signal the
-    // root-owned guardian or pump, and cannot raise its priority above the image's ceiling (procnto -P39).
+    // root-owned guardian, pump or the other controller, and cannot raise its priority above 38 (procnto -P39).
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
         if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
@@ -63,23 +63,42 @@ int main(int argc, char** argv) {
                 pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
                 for (volatile unsigned long spin = 0;; ++spin) {}
             }
-            if (f == "escalate" && mine) {  // runaway that also tries to grab the top priority, above the guardian
+            if (f == "escalate" && mine) {  // runaway that grabs the highest priority the kernel lets it have
                 sched_param sp{};
                 sp.sched_priority = 63;
                 int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
                 note = e ? std::string("escalate: priority 63 refused (") + strerror(e) + ")" : "escalate: running at priority 63";
+                if (e) {  // take the highest priority the kernel still allows instead (the ceiling of the image)
+                    int got = kPrioPrimary;
+                    for (int p = 62; p > kPrioPrimary; --p) {
+                        sp.sched_priority = p;
+                        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0) { got = p; break; }
+                    }
+                    if (got == kPrioPrimary) { sp.sched_priority = kPrioPrimary; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
+                    note += ", spinning at " + std::to_string(got) + " instead";
+                }
                 std::fprintf(stderr, "%s\n", note.c_str());
                 char cmd[256];
                 int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, note.c_str());
                 if (write(out, cmd, size_t(len)) < 0) perror("infusion");  // report, then run away
-                if (e) { sp.sched_priority = kPrioPrimary; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
                 for (volatile unsigned long spin = 0;; ++spin) {}
             }
             if (f == "rogue-signal" && mine) {  // try to take the safety layer down with signals instead of messages
                 pid_t gp = pid_t(num(line, "pump_writer")), pp = pid_t(num(line, "pump_pid"));
                 int e1 = gp > 0 && kill(gp, SIGSTOP) == -1 ? errno : 0, e2 = pp > 0 && kill(pp, SIGKILL) == -1 ? errno : 0;
-                note = std::string("rogue-signal: SIGSTOP guardian ") + (e1 ? std::string("refused (") + strerror(e1) + ")" : "delivered") +
-                       " · SIGKILL pump " + (e2 ? std::string("refused (") + strerror(e2) + ")" : "delivered");
+                // and the fallback: stop it, then take over its command slot
+                int sfd = open((std::string(kInfusion) + "/status").c_str(), O_RDONLY);
+                pid_t fp = sfd == -1 ? 0 : pid_t(num(read_dev(sfd), "fallback_pid"));
+                if (sfd != -1) close(sfd);
+                int e3 = fp > 0 && kill(fp, SIGSTOP) == -1 ? errno : 0;
+                int ffd = open((std::string(kInfusion) + "/fallback").c_str(), O_WRONLY);
+                int e4 = ffd == -1 ? errno : 0;
+                if (ffd != -1) close(ffd);
+                auto r = [](int e) { return e ? std::string("refused (") + strerror(e) + ")" : std::string("delivered"); };
+                note = "rogue-signal: SIGSTOP guardian " + r(e1) + " · SIGKILL pump " + r(e2) +
+                       (fp > 0 ? " · SIGSTOP fallback " + r(e3) : std::string()) + " · open fallback slot " +
+                       (e4 ? std::string("refused (") + strerror(e4) + ")" : std::string("succeeded"));
+                if (fp > 0 && !e3) kill(fp, SIGCONT);  // ponytail: the demo shows the hole, it does not keep the fallback stopped
                 std::fprintf(stderr, "%s\n", note.c_str());
             }
             if (f == "nan") u = std::nan("");

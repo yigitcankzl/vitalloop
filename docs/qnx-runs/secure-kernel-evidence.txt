@@ -1,0 +1,24 @@
+# procnto arguments (-P39: unprivileged threads get at most priority 38)
+     pid Arguments
+       1 procnto-smp-instr -mr -d 0777 -u 0777 -P39 
+
+# guardian status (pids)
+t=225 active=primary guarded=1 treat=1 pump=0.0 infused=0 missed=0 pid=1732626 primary_pid=1732631 fallback_pid=1732629 primary_starts=1 kills=0 refusals=0 sensor=aline event_t=-1 event=
+
+# owners of the controller processes (user1 = uid 1001 primary, user2 = uid 1002 fallback)
+dr-xr-xr-x  2 user2 user2 1 2026-11-07 17:57 /proc/1732629
+dr-xr-xr-x  2 user1 user1 1 2026-11-07 17:57 /proc/1732631
+
+# a root shell introspecting a controller: refused by the policy
+piddspinfo: introspection_get_proc_info() failed: Operation not permitted
+
+# device and bench threads: priority and policy (f FIFO, r round-robin; message-receiving threads run at their client priority)
+ 1720342 data/vitalloop/bin/vl-pump                                                        40f          0 
+ 1732610 data/vitalloop/bin/vl-patient-pulse                                               10f          0 
+ 1732610 data/vitalloop/bin/vl-patient-pulse                                               12f          0 
+ 1732626 data/vitalloop/bin/vl-guardian                                                    10f          0 
+ 1732626 data/vitalloop/bin/vl-guardian                                                    10f          0 
+ 1732626 data/vitalloop/bin/vl-guardian                                                    18f          0 
+ 1732626 data/vitalloop/bin/vl-guardian                                                    40f          0 
+ 1732632 data/vitalloop/bin/vl-monitor                                                     12r          0 
+ 1732632 data/vitalloop/bin/vl-monitor                                                     49f          0 

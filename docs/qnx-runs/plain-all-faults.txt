@@ -1,16 +1,17 @@
     1s  scenario reset
-  403s  fault injected: crash
-  406s  fallback engaged: primary process died (connection closed)
-  425s  primary rejoined
-  655s  fault injected: hang
-  658s  fallback engaged: deadline missed
-  665s  watchdog: hung primary killed (pid 1277975)
-  695s  primary rejoined
-  903s  fault injected: nan
-  905s  fallback engaged: non-finite command
- 1213s  primary rejoined
- 1253s  fault injected: rogue
- 1255s  primary: rogue switched the guardian off · drove /dev/pump0 directly
- 1706s  fault injected: stuck-high
+  301s  fault injected: crash
+  303s  fallback engaged: primary process died (connection closed)
+  317s  primary rejoined
+  451s  fault injected: hang
+  454s  fallback engaged: deadline missed
+  457s  watchdog: hung primary killed (pid 2162712)
+  477s  primary rejoined
+  601s  fault injected: nan
+  603s  fallback engaged: non-finite command
+  911s  primary rejoined
+  951s  fault injected: rogue
+  953s  primary: rogue switched the guardian off · drove /dev/pump0 directly
+ 1702s  fault injected: stuck-high
+ 2101s  fault injected: cpu-hog
 
-guard=on treat=on alive=True t=2400 hypotension (MAP<65)=0% MAP nadir=66.7 peak while infusing=95.6 infused=1073 mL blood lost=3678 mL
+guard=on treat=on alive=True t=2400 hypotension (MAP<65)=0% MAP nadir=66.8 peak while infusing=95.8 infused=383 mL blood lost=3750 mL

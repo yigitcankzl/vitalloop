@@ -1,0 +1,10 @@
+# No security policy, everything root (same build, same schedule as secure-1cpu-all-faults).
+# controller.log (the primary under attack faults):
+injected fault: crash
+injected fault: hang
+rogue switched the guardian off · drove /dev/pump0 directly
+
+# slm.log: the rogue-signal SIGKILL of the pump was delivered; SLM restarted the pump and the stack that depends on it, which reset the simulated patient, so this run has no outcome:
+slm: Component 'vl-controller' (pid 1830935) terminated by uncaught signal 6
+slm: Component 'vl-controller' (pid 1835031) terminated by uncaught signal 9
+slm: Component 'vl-pump' (pid 1818646) terminated by uncaught signal 9
