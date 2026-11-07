@@ -11,7 +11,9 @@ Test closed-loop medical device software against a virtual patient on the same R
 ![VitalLoop dashboard served from QNX 8.0 after a fault run: every fault marked on the trends, the pump lane tinted by the controller in charge (green primary, amber fallback), and the QNX process strip with pids, priorities, restarts, watchdog kills and kernel refusals](docs/dashboard-qnx.png)
 
 ## What it does
-A virtual patient bleeds (severe, class IV hemorrhage: about 3.6 L lost). A **primary controller** (PI, tuned on Pulse with `tests/pulse_tune.cpp`) titrates whole blood (Pulse compound `Blood`, as in damage-control resuscitation; `VL_FLUID` picks saline or others) to keep mean arterial pressure (MAP) at or above 65 mmHg, aiming at 74. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
+A virtual patient bleeds (severe, class IV hemorrhage: about 3.6 L lost). A **neural primary controller** (a small MLP, 3-16-16-1, trained on 15 Pulse runs to imitate a PI tuned on Pulse) titrates whole blood (Pulse compound `Blood`, as in damage-control resuscitation; `VL_FLUID` picks saline or others) to keep mean arterial pressure (MAP) at or above 65 mmHg, aiming at 74. A **guardian** checks every command (finite, in range, deadline, physiologic plausibility) and hands control to a deliberately different **fallback controller** on any fault (Simplex architecture). The primary rejoins after 10 healthy cycles.
+
+The neural network is the untrusted component on purpose: nothing inside it guarantees a sane dose, so the guarantees come from QNX and the guardian around it. It is trained by imitation (`tests/pulse_collect.cpp` records the PI on Pulse with a randomly perturbed pump, `tests/train_mlp.py` fits it with numpy and writes `core/mlp_weights.hpp`). Alone in closed loop on bleeds it never saw, it matches the PI: no hypotension, MAP nadir within 0.6 mmHg ([`docs/mlp-eval.txt`](docs/mlp-eval.txt)). `VL_PRIMARY=pi` runs the PI instead.
 
 ## On QNX 8.0
 Every component is its own process, talking only through resource managers and QNX messages:
@@ -88,7 +90,7 @@ Event log of the all-faults row:
 Times are simulated seconds; QEMU gives no real-time guarantees, so no latency figures are claimed. The priority result is about the scheduler's ordering on one CPU, not about timing.
 
 ### Known gaps
-- The network-facing monitor connects to the same channel type as the primary's command slot (it reads `/dev/infusion/status` there). The one-owner rule stops it from taking the slot while the primary is connected, but not during a primary restart. The fix is a separate status channel type.
+- The QNX result rows below ran with the PI as the primary; the re-run with the neural primary is pending (an overloaded host stalled the VM in the first attempt, so that run was discarded).
 - Safety and security results come from application event logs plus the kernel-side snapshots and trace linked above; there is no trace of the secured image (tracelogger would need its own policy type there).
 - Faults hit at fixed times. Crash, hang and cpu-hog land while the pump runs at a low rate, so they test the hand-over more than the fallback's dosing.
 
