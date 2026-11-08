@@ -1,4 +1,4 @@
-# No security policy, everything root (same build, same schedule as secure-1cpu-all-faults).
+# No security policy, everything root (an earlier build than the secure-* runs; the eight-fault schedule of that build).
 # controller.log (the primary under attack faults):
 injected fault: crash
 injected fault: hang

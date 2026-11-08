@@ -10,4 +10,4 @@
 
 fault           reaction                 cycles  wall s  budget
 
-guard=on treat=on alive=True t=2400 max guardian lag=1 hypotension (MAP<65)=0% MAP nadir=66.4 peak while infusing=90.0 infused=1696 mL blood lost=3633 mL
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=66.4 peak while infusing=90.0 infused=1696 mL blood lost=3633 mL

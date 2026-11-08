@@ -33,10 +33,11 @@ def latest():
         except OSError: time.sleep(1)
     raise SystemExit("target not answering")
 
+served = {"ok": 0, "failed": 0, "bytes": 0}
 def flood(until):  # one dashboard client fetching the whole history in a loop (megabytes of JSON each time)
     while time.monotonic() < until:
-        try: urllib.request.urlopen(f"{BASE}/history", timeout=10).read()
-        except OSError: pass
+        try: served["bytes"] += len(urllib.request.urlopen(f"{BASE}/history", timeout=10).read()); served["ok"] += 1
+        except OSError: served["failed"] += 1
 
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd("reset=1"); time.sleep(2)
@@ -75,12 +76,13 @@ REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"]
          "cpu-hog": ["fallback engaged", "watchdog"], "escalate": ["fallback engaged", "watchdog"],
          "flood": ["fallback engaged", "watchdog"], "stuck-high": ["fallback engaged"], "rogue": ["refused"],
          "rogue-signal": ["refused"], "pump-hang": ["pump answering again"], "guardian-crash": ["guardian restarted"],
-         "guardian-hang": ["guardian restarted"], "pressor-runaway": ["pressor capped"], "anesthesia": ["pressor"],
+         "guardian-hang": ["guardian restarted"], "pressor-runaway": ["pressor capped"], "anesthesia": ["pressor running"],
          "pneumothorax": ["alarm: saturated"], "decompress": ["alarm cleared"], "model=": ["checked", "decided"]}
 # Budgets in control cycles: a deadline fault is seen after 2 missed cycles plus the cycle the last command was for.
 BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3}
 BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0}  # s: the pump's own silence alarm is 2 s
 HANG_WALL = 3.5  # s: guardian-hang is detected by the guardian's own watchdog after 1.5 s, then SLM restarts it
+fails = 0
 if injected:
     print(f"\n{'fault':<16}{'reaction':<24}{'cycles':>7}{'wall s':>8}  budget")
 for t0, what, w0 in injected:
@@ -92,7 +94,8 @@ for t0, what, w0 in injected:
             print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  fallback was already in charge"); continue
         words = {"checked": ("refused", ": signature verified"), "decided": ("refused", "promoted", "rejected")}.get(want)
         match = lambda e: any(f"model {name} {w}" in e or f"model {name}{w}" in e for w in words) if words else want in e
-        hit = next((f for f in h if f["t"] >= tf and match(f["event"]) and
+        if want == "pressor running": match = None  # the first frame with a norepinephrine dose, not an event
+        hit = next((f for f in h if f["t"] >= tf and (f.get("pressor", 0) > 0 if match is None else match(f["event"])) and
                     (key != "stuck-high" or "implausible" in f["event"])), None)
         if not hit: print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  no reaction seen"); continue
         cyc, ws = hit["t"] - tf, wall.get(hit["t"], w0) - w0
@@ -101,8 +104,9 @@ for t0, what, w0 in injected:
         elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]
         elif key == "guardian-hang": b, ok = f"<= {HANG_WALL} s", ws <= HANG_WALL
         elif want in BUDGET_WALL: b, ok = f"<= {BUDGET_WALL[want]} s", ws <= BUDGET_WALL[want]
-        else: b, ok = "-", True
-        print(f"{what:<16}{want:<24}{cyc:>7.0f}{ws:>8.2f}  {b} {'ok' if ok else 'OVER'}")
+        else: b, ok = "-", None
+        if ok is False: fails += 1
+        print(f"{what:<16}{want:<24}{cyc:>7.0f}{ws:>8.2f}  {b}{'' if ok is None else ' ok' if ok else ' OVER'}")
 
 bleeding = [f for f in h if f["t"] >= max(60, LATE)]  # from the start of bleeding (or of a late start) on
 hypo = sum(f["map"] < 65 for f in bleeding) / max(len(bleeding), 1)
@@ -110,5 +114,8 @@ infusing = [f["map"] for f in bleeding if f["pump"] > 0]
 print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} max guardian lag={max(f['guardianLag'] for f in h):.0f} "
       f"hypotension (MAP<65)={hypo:.0%} MAP nadir={min(f['map'] for f in bleeding):.1f} "
       f"peak while infusing={max(infusing, default=0):.1f} infused={h[-1]['infused']:.0f} mL blood lost={h[-1]['lost']:.0f} mL")
+if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['failed']} failed")
+if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")
+if fails: sys.exit(f"FAIL: {fails} reaction(s) over budget")
 # With the guardian on, the patient must survive the whole fault schedule.
 if GUARD == "on" and TREAT == "on" and not h[-1]["alive"]: sys.exit("FAIL: patient died with the guardian on")

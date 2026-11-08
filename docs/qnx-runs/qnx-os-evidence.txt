@@ -1,78 +1,82 @@
-ok: 65 events, chain intact, head 74aa370a92db9b6a
+ok: 65 events, chain intact, head 1b59b147836f315c
 
 # slog2info: server-monitor and guardian
 Nov 08 00:54:50.750         server_monitor.1212441               events*     0  200 pulses in private pulse pool
 Nov 08 00:54:50.751         server_monitor.1212441               events      0  Sent config event with timeout 100.
 Nov 08 02:38:50.123         server_monitor.5369881               events*     0  200 pulses in private pulse pool
 Nov 08 02:38:50.123         server_monitor.5369881               events      0  Sent config event with timeout 100.
-Nov 08 02:41:11.220            vl_guardian.5386242               events      0  t=1813 primary rejoined
-Nov 08 02:41:12.420            vl_guardian.5386242               events      0  t=1819 fallback engaged: implausible: high rate while MAP above the band
-Nov 08 02:41:20.619            vl_guardian.5386242               events      0  t=1860 primary rejoined
-Nov 08 02:41:22.421            vl_guardian.5386242               events      0  t=1869 pressor held: tachycardic (hypovolemia likely)
-Nov 08 02:41:39.019            vl_guardian.5386242               events      0  t=1952 pressor capped at 30 ug/min
-Nov 08 02:42:09.218            vl_guardian.5386242               events      0  t=2103 fallback engaged: deadline missed
-Nov 08 02:42:09.818            vl_guardian.5386242               events      0  t=2106 watchdog: hung primary killed (pid 5394452)
-Nov 08 02:42:12.818            vl_guardian.5386242               events      0  t=2121 primary rejoined
-Nov 08 02:43:09.616            vl_guardian.5386242               events      0  t=904 pressor held: fluid first (< 1 L given)
-Nov 08 02:43:11.417            vl_guardian.5386242               events      0  t=913 fallback engaged: implausible: under-dosing while hypotensive
-Nov 08 02:43:17.618            vl_guardian.5386242               events      0  t=944 alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
-Nov 08 02:43:30.817            vl_guardian.5386242               events      0  t=1010 alarm cleared: MAP back above 65
-Nov 08 02:45:21.245            vl_guardian.5386242               events      0  t=1562 primary rejoined
-Nov 08 02:45:21.245            vl_guardian.5386242               events      0  t=1562 pressor held: tachycardic (hypovolemia likely)
-Nov 08 02:50:19.256            vl_guardian.5386242               events      0  t=651 model v2-tampered refused: signature invalid
-Nov 08 02:50:23.226            vl_guardian.5386242               events      0  t=671 model v3: signature verified, running in shadow for 120 frames
-Nov 08 02:50:24.228            vl_guardian.5386242               events      0  t=676 model v3 rejected: disagrees with the applied rate by 239 mL/min
-Nov 08 02:50:29.226            vl_guardian.5386242               events      0  t=701 model v2: signature verified, running in shadow for 120 frames
-Nov 08 02:50:44.625            vl_guardian.5386242               events      0  t=778 pressor held: fluid first (< 1 L given)
-Nov 08 02:50:53.055            vl_guardian.5386242               events      0  t=820 model v2 promoted after 120 frames in shadow (mean gap 16 mL/min in band): now live
-Nov 08 02:52:13.055            vl_guardian.5386242               events      0  t=1220 pressor held: tachycardic (hypovolemia likely)
-Nov 08 02:56:10.103            vl_guardian.5386242               events      0  t=904 pressor held: fluid first (< 1 L given)
-Nov 08 02:56:16.508            vl_guardian.5386242               events      0  t=936 alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
-Nov 08 02:56:24.073            vl_guardian.5386242               events      0  t=974 alarm cleared: MAP back above 65
-Nov 08 02:57:07.102            vl_guardian.5386242               events      0  t=1189 pressor held: tachycardic (hypovolemia likely)
-Nov 08 02:57:50.303            vl_guardian.5386242               events      0  t=1405 pressor held: tachycardic (hypovolemia likely)
-Nov 08 02:57:53.303            vl_guardian.5386242               events      0  t=1420 pressor held: tachycardic (hypovolemia likely)
-Nov 08 03:03:16.112            vl_guardian.5386242               events      0  t=633 pressor held: fluid first (< 1 L given)
-Nov 08 03:03:26.712            vl_guardian.5386242               events      0  t=686 alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
-Nov 08 03:03:39.712            vl_guardian.5386242               events      0  t=751 alarm cleared: MAP back above 65
-Nov 08 03:04:34.511            vl_guardian.5386242               events      0  t=1025 pressor held: tachycardic (hypovolemia likely)
-Nov 08 03:11:40.678            vl_guardian.5386242               events      0  t=755 pressor held: fluid first (< 1 L given)
-Nov 08 03:11:43.277            vl_guardian.5386242               events      0  t=768 pressor held: fluid first (< 1 L given)
-Nov 08 03:13:13.689            vl_guardian.5386242               events      0  t=1220 pressor held: tachycardic (hypovolemia likely)
-Nov 08 03:19:10.144            vl_guardian.5386242               events      0  t=601 a-line artifact rejected (jump of 25 mmHg)
-Nov 08 03:19:12.545            vl_guardian.5386242               events      0  t=613 a-line shifted by 24 mmHg and stayed: distrusted until the cuff confirms
-Nov 08 03:20:09.933            vl_guardian.5386242               events      0  t=900 a-line agrees with the cuff again
-Nov 08 03:20:10.142            vl_guardian.5386242               events      0  t=901 pressor held: fluid first (< 1 L given)
-Nov 08 03:21:20.742            vl_guardian.5386242               events      0  t=1254 pressor held: tachycardic (hypovolemia likely)
-Nov 08 03:21:30.143            vl_guardian.5386242               events      0  t=1301 a-line artifact rejected (jump of -45 mmHg)
+Nov 08 03:37:07.444         server_monitor.6225948               events*     0  200 pulses in private pulse pool
+Nov 08 03:37:07.444         server_monitor.6225948               events      0  Sent config event with timeout 100.
+Nov 08 03:41:47.547         server_monitor.8126489               events*     0  200 pulses in private pulse pool
+Nov 08 03:41:47.547         server_monitor.8126489               events      0  Sent config event with timeout 100.
+Nov 08 03:44:08.243            vl_guardian.8142850               events      0  t=1811 primary rejoined
+Nov 08 03:44:09.642            vl_guardian.8142850               events      0  t=1818 fallback engaged: implausible: high rate while MAP above the band
+Nov 08 03:44:18.046            vl_guardian.8142850               events      0  t=1860 primary rejoined
+Nov 08 03:44:20.045            vl_guardian.8142850               events      0  t=1870 pressor held: tachycardic (hypovolemia likely)
+Nov 08 03:44:36.442            vl_guardian.8142850               events      0  t=1952 pressor capped at 30 ug/min
+Nov 08 03:45:06.642            vl_guardian.8142850               events      0  t=2103 fallback engaged: deadline missed
+Nov 08 03:45:07.243            vl_guardian.8142850               events      0  t=2106 watchdog: hung primary killed (pid 8151060)
+Nov 08 03:45:10.251            vl_guardian.8142850               events      0  t=2121 primary rejoined
+Nov 08 03:46:07.043            vl_guardian.8142850               events      0  t=904 pressor held: fluid first (< 1 L given)
+Nov 08 03:46:08.842            vl_guardian.8142850               events      0  t=913 fallback engaged: implausible: under-dosing while hypotensive
+Nov 08 03:46:15.043            vl_guardian.8142850               events      0  t=944 alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+Nov 08 03:46:28.443            vl_guardian.8142850               events      0  t=1011 alarm cleared: MAP back above 65
+Nov 08 03:48:18.643            vl_guardian.8142850               events      0  t=1562 primary rejoined
+Nov 08 03:48:18.643            vl_guardian.8142850               events      0  t=1562 pressor held: tachycardic (hypovolemia likely)
+Nov 08 03:53:16.698            vl_guardian.8142850               events      0  t=651 model v2-tampered refused: signature invalid
+Nov 08 03:53:20.695            vl_guardian.8142850               events      0  t=671 model v3: signature verified, running in shadow for 120 frames
+Nov 08 03:53:21.695            vl_guardian.8142850               events      0  t=676 model v3 rejected: disagrees with the applied rate by 239 mL/min
+Nov 08 03:53:26.694            vl_guardian.8142850               events      0  t=701 model v2: signature verified, running in shadow for 120 frames
+Nov 08 03:53:42.093            vl_guardian.8142850               events      0  t=778 pressor held: fluid first (< 1 L given)
+Nov 08 03:53:50.494            vl_guardian.8142850               events      0  t=820 model v2 promoted after 120 frames in shadow (mean gap 16 mL/min in band): now live
+Nov 08 03:55:10.493            vl_guardian.8142850               events      0  t=1220 pressor held: tachycardic (hypovolemia likely)
+Nov 08 03:59:07.546            vl_guardian.8142850               events      0  t=904 pressor held: fluid first (< 1 L given)
+Nov 08 03:59:13.946            vl_guardian.8142850               events      0  t=936 alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+Nov 08 03:59:21.545            vl_guardian.8142850               events      0  t=974 alarm cleared: MAP back above 65
+Nov 08 04:00:04.545            vl_guardian.8142850               events      0  t=1189 pressor held: tachycardic (hypovolemia likely)
+Nov 08 04:00:47.716            vl_guardian.8142850               events      0  t=1405 pressor held: tachycardic (hypovolemia likely)
+Nov 08 04:00:50.745            vl_guardian.8142850               events      0  t=1420 pressor held: tachycardic (hypovolemia likely)
+Nov 08 04:06:13.563            vl_guardian.8142850               events      0  t=633 pressor held: fluid first (< 1 L given)
+Nov 08 04:06:24.163            vl_guardian.8142850               events      0  t=686 alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+Nov 08 04:06:37.163            vl_guardian.8142850               events      0  t=751 alarm cleared: MAP back above 65
+Nov 08 04:07:31.962            vl_guardian.8142850               events      0  t=1025 pressor held: tachycardic (hypovolemia likely)
+Nov 08 04:14:38.194            vl_guardian.8142850               events      0  t=755 pressor held: fluid first (< 1 L given)
+Nov 08 04:14:40.793            vl_guardian.8142850               events      0  t=768 pressor held: fluid first (< 1 L given)
+Nov 08 04:16:11.195            vl_guardian.8142850               events      0  t=1220 pressor held: tachycardic (hypovolemia likely)
+Nov 08 04:22:07.644            vl_guardian.8142850               events      0  t=601 a-line artifact rejected (jump of 25 mmHg)
+Nov 08 04:22:10.046            vl_guardian.8142850               events      0  t=613 a-line shifted by 24 mmHg and stayed: distrusted until the cuff confirms
+Nov 08 04:23:07.445            vl_guardian.8142850               events      0  t=900 a-line agrees with the cuff again
+Nov 08 04:23:07.644            vl_guardian.8142850               events      0  t=901 pressor held: fluid first (< 1 L given)
+Nov 08 04:24:18.243            vl_guardian.8142850               events      0  t=1254 pressor held: tachycardic (hypovolemia likely)
+Nov 08 04:24:27.643            vl_guardian.8142850               events      0  t=1301 a-line artifact rejected (jump of -45 mmHg)
 
 # pidin: vl-monitor threads (s = SCHED_SPORADIC, prio drops to 6 when the budget is spent)
- 5324827   1  12s  vl-monitor         REPLY         
- 5324827   2  49f  vl-monitor         REPLY         
+ 7495707   1  12s  vl-monitor         REPLY         
+ 7495707   2  49f  vl-monitor         REPLY         
 
 # SLM log
-slm: Component 'vl-controller' (pid 5320726) terminated by uncaught signal 6
-slm: Component 'vl-controller' (pid 5341186) terminated by uncaught signal 9
-slm: Component 'vl-guardian' (pid 5324829) terminated by uncaught signal 6
-slm: Component 'vl-candidate' (pid 5324821) terminated unexpectedly
-slm: Component 'vl-controller' (pid 5345282) terminated unexpectedly
-slm: Component 'vl-fallback' (pid 5316634) terminated unexpectedly
-vl-pump: firmware hang (bench fault), pid 5312537
-slm: Component 'vl-pump' (pid 5312537) terminated by uncaught signal 9
-slm: Component 'vl-guardian' (pid 5361666) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 5361684) terminated unexpectedly
-slm: Component 'vl-controller' (pid 5361685) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 5361682) terminated unexpectedly
-vl-pump: no command for 2.0 s, stopping (was 127.5 mL/min)
-slm: Component 'vl-controller' (pid 5386260) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 5390356) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 5394452) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 7495700) terminated by uncaught signal 6
+slm: Component 'vl-controller' (pid 8097794) terminated by uncaught signal 9
+slm: Component 'vl-guardian' (pid 7495709) terminated by uncaught signal 6
+slm: Component 'vl-fallback' (pid 7487514) terminated unexpectedly
+slm: Component 'vl-controller' (pid 8101890) terminated unexpectedly
+slm: Component 'vl-candidate' (pid 7495701) terminated unexpectedly
+vl-pump: firmware hang (bench fault), pid 7483417
+slm: Component 'vl-pump' (pid 7483417) terminated by uncaught signal 9
+slm: Component 'vl-guardian' (pid 8118274) terminated by uncaught signal 6
+slm: Component 'vl-fallback' (pid 8118290) terminated unexpectedly
+slm: Component 'vl-controller' (pid 8118293) terminated unexpectedly
+slm: Component 'vl-candidate' (pid 8118292) terminated unexpectedly
+vl-pump: no command for 2.0 s, stopping (was 125.0 mL/min)
+slm: Component 'vl-controller' (pid 8142868) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 8146964) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 8151060) terminated by uncaught signal 9
 
-# dumper: post-mortem core of the guardian (the last abort overwrites it: here the guardian-hang fault)
+# dumper: post-mortem core of the crashed guardian (guardian-crash fault)
 total 19928
-drwx------   2 30   30       4096 2026-11-08 02:39 .
+drwx------   2 30   30       4096 2026-11-08 03:42 .
 drwxr-xr-x  11 root root     4096 2026-11-08 00:53 ..
--rw-r-----   1 30   30   10194944 2026-11-08 02:39 vl-guardian.core
+-rw-r-----   1 30   30   10194944 2026-11-08 03:42 vl-guardian.core
 sh: coreinfo: cannot execute - No such file or directory
 
 # pf: packet filter rules and counters
@@ -81,67 +85,17 @@ pass in on vtnet0 proto tcp from any to any port = ssh flags S/SA keep state
 pass in on vtnet0 proto tcp from any to any port = http-alt flags S/SA keep state
 pass in on vtnet0 proto udp from any to any port = bootpc keep state
 pass out all flags S/SA keep state
-Status: Enabled for 0 days 02:31:07           Debug: Urgent
+Status: Enabled for 0 days 03:34:05           Debug: Urgent
 
 State Table                          Total             Rate
-  current entries                     1352               
-  searches                        27303040         3011.3/s
-  inserts                           156164           17.2/s
-  removals                          154812           17.1/s
+  current entries                     1238               
+  searches                        36450708         2837.7/s
+  inserts                           211351           16.5/s
+  removals                          210113           16.4/s
 Counters
-  match                             156227           17.2/s
+  match                             211422           16.5/s
   bad-offset                             0            0.0/s
   fragment                               0            0.0/s
   short                                  0            0.0/s
 
 # tracelogger works on the secured image (the operator type has the trace ability): 2 buffers, first events
-
-# host-side analysis of the target's files (SDP tools; coreinfo and traceprinter are not in the target image)
-## ntox86_64-gdb: backtrace of that core: the watchdog thread called abort() while the judge thread sat in pause() (the injected deadlock)
-#0  SignalKill () at /builds/workspace/QNXOS_805/build_x86_64/lib/c/kercalls/x86_64/SignalKill.S:11
-Thread 7 (pid 5361666 tid 7):
-#0  SignalKill () at /builds/workspace/QNXOS_805/build_x86_64/lib/c/kercalls/x86_64/SignalKill.S:11
-#1  0x0000001d640ea6cd in abort () at /builds/workspace/QNXOS_805/build_x86_64/lib/c/ansi/abort.c:93
-#2  0x00000043e8673b3b in void* std::__2::__thread_proxy[abi:v160006]<std::__2::tuple<std::__2::unique_ptr<std::__2::__thread_struct, std::__2::default_delete<std::__2::__thread_struct> >, main::{lambda()#5}> >(void*) [clone .cold] ()
-#3  0x0000001d640e8397 in __thread_entry (arg=0x1d64162750 <__main_arena+14288>, start_routine=0x43e8675d90 <void* std::__2::__thread_proxy[abi:v160006]<std::__2::tuple<std::__2::unique_ptr<std::__2::__thread_struct, std::__2::default_delete<std::__2::__thread_struct> >, main::{lambda()#5}> >(void*)>) at /builds/workspace/QNXOS_805/build_x86_64/lib/c/1c/__thread_entry.c:34
-#4  0x0000000000000000 in ?? ()
-Thread 6 (pid 5361666 tid 6):
-#0  SignalWaitinfoMask () at /builds/workspace/QNXOS_805/build_x86_64/lib/c/kercalls/x86_64/SignalWaitinfoMask.S:12
-#1  0x0000001d641034c7 in SignalWaitinfo (set=set@entry=0x56b52a70d0, info=info@entry=0x0) at /builds/workspace/QNXOS_805/build_x86_64/lib/c/kercover/signalwaitinfo.c:23
-#2  0x0000001d640dd7d1 in pause () at /builds/workspace/QNXOS_805/build_x86_64/lib/c/1/pause.c:30
-#3  0x00000043e867a285 in judge_frames() ()
-#4  0x00000043e86807be in void* std::__2::__thread_proxy[abi:v160006]<std::__2::tuple<std::__2::unique_ptr<std::__2::__thread_struct, std::__2::default_delete<std::__2::__thread_struct> >, void (*)()> >(void*) ()
-#5  0x0000001d640e8397 in __thread_entry (arg=0x1d64162630 <__main_arena+14000>, start_routine=0x43e8680780 <void* std::__2::__thread_proxy[abi:v160006]<std::__2::tuple<std::__2::unique_ptr<std::__2::__thread_struct, std::__2::default_delete<std::__2::__thread_struct> >, void (*)()> >(void*)>) at /builds/workspace/QNXOS_805/build_x86_64/lib/c/1c/__thread_entry.c:34
-Thread 5 (pid 5361666 tid 5):
-#0  MsgReceive () at /builds/workspace/QNXOS_805/build_x86_64/lib/c/kercalls/x86_64/MsgReceive.S:14
-#1  0x0000001d640f6873 in MsgReceive (__info=0x2a58266d98, __bytes=<optimized out>, __msg=<optimized out>, __chid=4) at /builds/workspace/QNXOS_805/build_x86_64/lib/c/../../services/system/public/sys/neutrino_chk.h:546
-#2  dispatch_block_chid (ctp=0x2a58266d90, chid=4) at /builds/workspace/QNXOS_805/build_x86_64/lib/c/dispatch/dispatch.c:177
-#3  0x00000043e8675c18 in vl::qnx::Server::run() [clone .isra.0] ()
-#4  0x00000043e8675c82 in void* std::__2::__thread_proxy[abi:v160006]<std::__2::tuple<std::__2::unique_ptr<std::__2::__thread_struct, std::__2::default_delete<std::__2::__thread_struct> >, main::{lambda()#4}> >(void*) ()
-
-## traceprinter: a tracelogger capture taken by the operator on the secured image (first events)
-TRACEPRINTER version 1.02
-TRACEPARSER LIBRARY version 1.02
- -- HEADER FILE INFORMATION -- 
-            TRACE_DATE:: Sun Nov  8 03:25:37 2026
-       TRACE_VER_MAJOR:: 2
-       TRACE_VER_MINOR:: 01
-   TRACE_LITTLE_ENDIAN:: TRUE
-        TRACE_ENCODING:: 16 byte events
-       TRACE_BOOT_DATE:: Sun Nov  8 00:53:54 2026
-  TRACE_CYCLES_PER_SEC:: 3993022481
-         TRACE_CPU_NUM:: 1
-         TRACE_SYSNAME:: QNX
-        TRACE_NODENAME:: noname
-     TRACE_SYS_RELEASE:: 8.0.0
-     TRACE_SYS_VERSION:: 2026/06/05-16:26:03EDT
-         TRACE_MACHINE:: x86pc
-     TRACE_SYSPAGE_LEN:: 2320
-       TRACE_FILE_NAME:: /tmp/ev.kev
-TRACE_TRACELOGGER_ARGS:: tracelogger -n 2 -f /tmp/ev.kev
- -- KERNEL EVENTS -- 
-t:0x210f44fddb02 CPU:00 CONTROL         :TIME               msb:0x0000210f lsb(offset):0x44fddb02
-t:0x210f44fddb02 CPU:00 CONTROL         :BUFFER             sequence = 1, num_events = 1011
-
-t:0x210f44fddb02 CPU:00 THREAD          :THRUNNING          pid:5783582 tid:1 
-t:0x210f44fdedea CPU:00 PROCESS         :PROCCREATE_NAME   

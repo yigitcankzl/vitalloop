@@ -184,7 +184,7 @@ function onEvent(t, ev, live) {
 function renderSpeeds() {
   const opts = s.platform ? [1, 5, 10] : [1, 20, 60];
   $('speeds').innerHTML = opts.map(v => `<button class="${speedNow === v ? 'sel' : ''}" onclick="cmd('speed=${v}')">${v}×</button>`).join(' ');
-  $('speed').textContent = speedNow ? '· ' + speedNow + '× real time' : '';
+  $('speed').textContent = !speedNow ? '' : document.body.classList.contains('replay') ? '· replay ' + speedNow + '× (recorded at 5×)' : '· ' + speedNow + '× real time';
 }
 
 function renderProcs() {
@@ -343,14 +343,16 @@ function draw() {
   });
   // event markers across all lanes
   const colors = { fault:'#ffb020', bad:'#ff4d5e', warn:'#ffb020', info:'#4cc9f0', ok:'#3ddc84' };
-  let lastLabelX = -1e9, row = 0;
+  const rowEnd = [-1e9, -1e9, -1e9, -1e9];  // fault labels: each on the first row where it does not overlap
   marks.forEach(m => {
     const X = x(m.t);
     g.strokeStyle = colors[m.cls] || '#7d8e9e'; g.globalAlpha = m.cls === 'fault' ? .9 : .5; g.lineWidth = m.cls === 'fault' ? 1.6 : 1;
     g.setLineDash(m.cls === 'fault' ? [] : [3, 4]); g.beginPath(); g.moveTo(X, T); g.lineTo(X, H - B); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
     if (m.cls === 'fault') {
-      row = X - lastLabelX < 90 ? (row + 1) % 2 : 0; lastLabelX = X;
-      g.fillStyle = colors.fault; g.fillText(m.label, X + 4, T + 12 + row * 16);
+      let row = rowEnd.findIndex(e => X > e);
+      if (row < 0) row = rowEnd.indexOf(Math.min(...rowEnd));
+      rowEnd[row] = X + g.measureText(m.label).width + 12;
+      g.fillStyle = colors.fault; g.fillText(m.label, X + 4, T + 30 + row * 16);
     }
   });
   g.fillStyle = '#7d8e9e'; g.textBaseline = 'alphabetic';

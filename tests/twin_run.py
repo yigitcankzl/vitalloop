@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Two patients, one bug: run the same scenario on two QNX targets and inject the same fault into both at once.
    tests/twin_run.py [left_url] [right_url] [fault] [at_s] [speed] [out_prefix]
-Defaults: left :8080 (e.g. no policy, VL_FLAT_PRIO=1), right :8090 (policy + priority plan), cpu-hog at 700 s, 5x.
+Defaults: left :8080, right :8090, cpu-hog at 700 s, 5x. The committed twin (docs/qnx-runs/twin-cpu-hog*) used two images
+without the policy, left VL_FLAT_PRIO=1, right the priority plan, cpu-hog at 900 s.
 Use 5x on one vCPU: the simulated patient (Pulse) must leave CPU headroom for the device it is attached to."""
 import json, sys, time, urllib.request
 a = sys.argv + [None] * 7

@@ -6,4 +6,5 @@
  1406s  pressor held: tachycardic (hypovolemia likely)
  1421s  pressor held: tachycardic (hypovolemia likely)
 
-guard=on treat=on alive=True t=2400 max guardian lag=1 hypotension (MAP<65)=5% MAP nadir=59.6 peak while infusing=81.7 infused=1893 mL blood lost=3661 mL
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=5% MAP nadir=59.6 peak while infusing=81.7 infused=1893 mL blood lost=3661 mL
+(late start: hypotension counted from the patient's arrival at 900 s)

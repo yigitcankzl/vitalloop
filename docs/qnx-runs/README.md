@@ -1,14 +1,14 @@
 # Raw QNX runs
 Output of `tests/qnx_fault_run.py` / `tests/twin_run.py` on QNX 8.0 x86_64 in QEMU, Pulse patient (whole blood), 5x.
-Each run has an event log, a reaction-time table and a summary in `.txt`, and every frame (as served to the
+Each run has an event log, a reaction-time table (budgets: control cycles from the fault taking effect, or host wall-clock seconds; a run fails if a reaction is over budget) and a summary in `.txt`, and every frame (as served to the
 dashboard) in `.json`. Watch any `.json` in the dashboard without a target: `web/replay.html`.
 
 Builds:
 - The `secure-*` runs, `icu-*`, `blackbox.log` and `qnx-os-evidence.txt` use the final build: neural primary, model
   hot update, pressor, black box, server-monitor, the sporadic HTTP budget and the packet filter. They were produced by
   `scripts/qnx-evidence.sh` (one vCPU), except the ICU runs (two vCPUs, 2 GB, two beds).
-- `secure-kernel-evidence` ran on an earlier build with the PI as the primary.
-- `plain-*` and the twin ran earlier still: PI primary, fallback at priority 18 instead of 39.
+- The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
+- `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
 
 The `infused` figure in the summary comes from the guardian, so it reads 0 when the guardian is off or switched off;
 the fluid given is the sum of the `pump` field.
@@ -16,16 +16,18 @@ the fluid given is the sum of the `pump` field.
 | Run | Image / setup | Faults and events |
 |---|---|---|
 | `secure-1cpu-all-faults` | `--secpol=secure --policy=policy/vitalloop.pol` (procnto -P39), `vitalloop-secpol.slm.xml` (primary uid 1001, fallback 1002, candidate 1003), priority plan, `VL_PF=1` | all faults: crash, hang, NaN, guardian-crash, rogue, pump-hang, rogue-signal, guardian-hang, flood, escalate, stuck-high, anesthesia, pressor-runaway, cpu-hog |
-| `secure-model-update` | same | late start (patient arrives in shock at 15:00); model v2-tampered, v3, v2 requested |
+| `secure-shock-v1` | same, model v1 live | late start: the patient arrives in shock at 15:00 (untreated until then) |
+| `secure-model-update` | same | normal start; in the stable phase model v2-tampered, v3, v2 requested (v2 stays live for the runs after it) |
+| `secure-shock-v2` | same, model v2 live | late start, as `secure-shock-v1` |
 | `secure-pneumothorax` | same | tension pneumothorax at 600 s, needle decompression 30 s after the saturation alarm |
 | `secure-http-flood` | same | 12 clients hammer the dashboard from 900 s for 300 s, no faults |
 | `secure-sensor-faults` | same | sensor-drift at 600 s, sensor-artifact at 1300 s |
 | `blackbox.log` | same session | the guardian's hash-chained black box over all the runs above (`tests/verify_blackbox.py`) |
 | `qnx-os-evidence.txt` | same session | black box verification, slog2 lines of server-monitor and the guardian, monitor thread scheduling (SCHED_SPORADIC), SLM log, dumper core of the crashed guardian, pf rules and counters, a tracelogger capture on the secured image |
-| `icu-bed1`, `icu-bed2` | `policy/vitalloop-icu.pol` and `vitalloop-icu-secpol.slm.xml` (`scripts/icu-config.py`), two beds on one target, 2 vCPUs | bed 1: no faults; bed 2 at the same time: rogue-neighbor (attacks bed 1), flood, escalate, cpu-hog |
+| `icu-bed1`, `icu-bed2` | `policy/vitalloop-icu.pol` and `vitalloop-icu-secpol.slm.xml` (`scripts/icu-config.py`), two beds on one target, 2 vCPUs (so bed 2's runaway leaves bed 1 a core: this shows isolation, not the priority plan) | bed 1: no faults; bed 2 at the same time: rogue-neighbor (attacks bed 1), flood, escalate, cpu-hog |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
-| `secure-kernel-evidence` | earlier secured build: procnto arguments, controller process owners, thread priorities, refused introspection | - |
-| `twin-cpu-hog` (`-L`, `-R`) | two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
+| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1003), refused introspection, thread priorities | - |
+| `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
 | `plain-all-faults` | no policy, everything root, priority plan | default schedule of that build without rogue-signal and escalate |
 | `plain-attacks` | same, full schedule of that build: the run is lost when the delivered `SIGKILL` restarts the stack | eight faults |
 | `plain-guard-off` | no policy, guardian off | nan at 900 s, stuck-high at 1300 s |

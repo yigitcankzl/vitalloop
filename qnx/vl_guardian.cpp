@@ -28,8 +28,9 @@
 //  - its state (volume infused, active controller, live model, ...) is mirrored to shared memory every frame, so when
 //    the guardian itself crashes and SLM restarts it, the volume cap and the rest survive the restart; a lock-free
 //    watchdog thread aborts the guardian when its judge loop stops (a deadlock), so a hang becomes such a restart.
-//  - every event goes to a tamper-evident black box: /data/vitalloop/log/blackbox.log, one line per event, each line
-//    carrying the SHA-256 of the previous line plus its own text (tests/verify_blackbox.py checks the chain), and to
+//  - every event goes to a hash-chained black box: /data/vitalloop/log/blackbox.log, one line per event, each line
+//    carrying the SHA-256 of the previous line plus its own text (tests/verify_blackbox.py checks the chain: an edited,
+//    deleted or inserted line breaks it; the chain is not keyed, so a complete rewrite is not detected), and to
 //    the system log (slog2info -b vl_guardian).
 #include <openssl/evp.h>
 #include <sys/mman.h>
@@ -351,6 +352,9 @@ static void judge_frames() {
                 last_note.clear();
                 primary_starts = primary_pid ? 1 : 0;
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
+                status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
+                         std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
+                         " candidate=none event_t=-1 event=\n";  // until the first judged frame of the new run
                 kills = refusals = 0;
             }
             last_t = t;

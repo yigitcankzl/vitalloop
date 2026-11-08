@@ -4,29 +4,29 @@
   672s  primary: rogue-neighbor: /dev/pump0 refused (Operation not permitted) · /dev/infusion/ctl refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/infusion/fallback refused (Operation not per
   673s  primary: rogue-neighbor: /dev/pump0 refused (Operation not permitted) · /dev/infusion/ctl refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/infusion/fallback refused (Operation not perm
   674s  primary: rogue-neighbor: /dev/pump0 refused (Operation not permitted) · /dev/infusion/ctl refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/infusion/fallback refused (Operation not per
-  778s  pressor held: fluid first (< 1 L given)
+  779s  pressor held: fluid first (< 1 L given)
   815s  primary: rogue-neighbor: /dev/pump0 refused (Operation not permitted) · /dev/infusion/ctl refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/infusion/fallback refused (Operation not pe
   901s  fault injected: flood
   903s  primary: flood: 4 threads hammering the guardian's channels at priority 38
-  904s  fallback engaged: deadline missed
-  907s  watchdog: hung primary killed (pid 1146908)
+  905s  fallback engaged: deadline missed
+  908s  watchdog: hung primary killed (pid 1159196)
   923s  primary rejoined · pressor held: fluid first (< 1 L given)
  1093s  fallback engaged: implausible: under-dosing while hypotensive
  1301s  fault injected: escalate
  1303s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
- 1308s  watchdog: hung primary killed (pid 1568796)
- 1562s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1308s  watchdog: hung primary killed (pid 1183772)
+ 1563s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1701s  fault injected: cpu-hog
  1704s  fallback engaged: deadline missed
- 1707s  watchdog: hung primary killed (pid 1663004)
+ 1707s  watchdog: hung primary killed (pid 1187868)
  1722s  primary rejoined
 
 fault           reaction                 cycles  wall s  budget
-flood           fallback engaged              3    0.80  <= 4 cycles ok
-flood           watchdog                      6    1.35  <= 8 cycles ok
+flood           fallback engaged              4    1.01  <= 4 cycles ok
+flood           watchdog                      7    1.60  <= 8 cycles ok
 escalate        fallback engaged              -       -  fallback was already in charge
 escalate        watchdog                      7    1.60  <= 8 cycles ok
-cpu-hog         fallback engaged              3    0.80  <= 4 cycles ok
-cpu-hog         watchdog                      6    1.40  <= 8 cycles ok
+cpu-hog         fallback engaged              3    0.85  <= 4 cycles ok
+cpu-hog         watchdog                      6    1.45  <= 8 cycles ok
 
-guard=on treat=on alive=True t=2400 max guardian lag=1 hypotension (MAP<65)=1% MAP nadir=64.7 peak while infusing=90.0 infused=1754 mL blood lost=3609 mL
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=1% MAP nadir=64.7 peak while infusing=90.0 infused=1758 mL blood lost=3609 mL

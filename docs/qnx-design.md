@@ -1,0 +1,48 @@
+# VitalLoop on QNX 8.0: processes and safety layers
+Every component is its own process, talking only through resource managers and QNX messages:
+
+```
+ vl-patient    Pulse engine, paced by a QNX timer pulse    /dev/vitals   blocking stream, deferred replies
+                                                           /dev/patient  test bench: reset | speed | late | fault | model
+ vl-pump       dual-channel infusion pump                  /dev/pump0    fluid (250 mL/min max) + norepinephrine; holds
+                                                                         its rates, stops itself after 2 s of silence
+ vl-guardian   arbitrates the controllers, drives the pump /dev/infusion/{primary,fallback,shadow,status}
+                                                           /dev/infusion/ctl  operator only (guard on|off, model NAME)
+ vl-controller primary | fallback | candidate: read /dev/vitals, write their slot (candidate: shadow, never the pump)
+ vl-monitor    dashboard over HTTP: reads /dev/vitals + /dev/infusion/status
+ server-monitor  QNX's kernel-assisted watchdog: kills the pump if it ignores an unblock pulse (hung firmware)
+ slm           starts everything in order and restarts any component that dies (slm -R 20/min)
+```
+
+QNX-specific safety layers:
+- **Process death:** when the primary dies, the guardian switches to the fallback without waiting for the deadline.
+  - It sees the connection close (`io_close_ocb`), and it also asks the kernel whether the process still exists, because on a busy CPU the close is served at the dead client's low priority (`qnx/vl_guardian.cpp`).
+  - Controllers run without core dumps, so a crashed one disappears at once.
+- **Watchdog:** a primary that stays silent for 5 frames (and at least 1 s of wall time) is SIGKILLed by the guardian, and SLM restarts it.
+- **Priority plan:**
+  - Pump 45, guardian 40 (SCHED_FIFO), fallback 39 (round-robin), untrusted primary 10. The simulated body and the observer run above the device (50/49), so physiology never waits for the device's CPU (`qnx/common.hpp`).
+  - On the secured image (`procnto -P39`) the primary can raise itself to at most 38, below the fallback and the guardian.
+  - Requests to the guardian are served at the sender's priority (QNX priority inheritance). So a message flood from the primary's threads at 38 is served at 38, below the guardian's arbitration and the fallback (`flood` fault). Fixed-priority channels would serve it at the guardian's own priority, so they are deliberately not used.
+  - A kernel trace of a runaway on this plan shows it only gets the CPU the guardian and the patient leave idle ([`docs/qnx-runs/trace-cpu-hog-plan.txt`](qnx-runs/trace-cpu-hog-plan.txt)).
+- **Network-facing budget:** the dashboard's HTTP server runs SCHED_SPORADIC: 10 ms of CPU per 50 ms at priority 12, then down to 6, below every device process. It is capped at 128 open files, and the packet filter (`qnx/pf.conf`, io-sock `pf`) drops all inbound traffic except ssh, the dashboard and DHCP replies. Twelve clients hammering the dashboard do not cost the primary a single deadline (`secure-http-flood`).
+- **Kernel timeouts everywhere:** each read of a frame and each pump command carries a kernel timeout (`TimerTimeout`).
+  - If vitals stop, the guardian holds the pump for 5 s, then stops it.
+  - A hung pump (`pump-hang` fault) cannot stall arbitration: the timed-out command leaves an unblock pulse the pump never answers, QNX's `server-monitor` kills the pump, and SLM restarts it.
+- **The guardian recovers itself:**
+  - Its state (volume infused, active controller, live model, pressor dose) is mirrored to shared memory every frame.
+  - When it crashes (`guardian-crash`), SLM restarts it and the volume cap and the rest survive.
+  - When it deadlocks (`guardian-hang`), its own lock-free watchdog thread aborts it after 1.5 s, which leads to the same restart.
+  - Meanwhile the pump holds its rate, and stops itself after 2 s of silence.
+- **Black box:** every guardian event goes to a hash-chained log on disk, where each line carries the SHA-256 of the previous one (`tests/verify_blackbox.py` checks the chain), and to the QNX system log (`slog2info -b vl_guardian`).
+- **Sensor cross-check:** the controllers only see the arterial line, and the bench can corrupt it without telling them. The guardian rejects jumps faster than physiology and compares the line with an independent cuff reading every minute. When they disagree, it doses from the cuff (`vl::SensorCheck`).
+- **Least privilege:** the primary drops root to uid 1001, the fallback to 1002 and the candidate to 1003, each right after opening its devices and each under its own policy type.
+  - So the primary cannot signal the guardian, the pump or the fallback, nor take over another slot (`rogue-signal` fault: its three signals and the slot takeover are refused with `EPERM`).
+  - It cannot raise itself above 38 (`escalate` fault: priority 63 refused).
+  - Kernel-side evidence: [`docs/qnx-runs/secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt).
+- **Security policy:** each component runs as its own type, and every VitalLoop channel has its own type.
+  - The kernel refuses the controllers `/dev/pump0`, the guardian's operator channel and each other's slots.
+  - The network-facing monitor cannot switch the guardian off; only an operator on the device can.
+  - The policy is `policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop types added by hand, and enforced with `mkqnximage --secpol=secure`.
+- **ICU mode:** two beds on one target, each with its own processes, channels, policy types and uids ([`scripts/icu-config.py`](../scripts/icu-config.py), central station at `web/station.html`). A compromised AI in bed 2 that goes after bed 1's pump, operator channel and slots is refused by the kernel; in the two-bed run bed 1 stays never hypotensive (on two vCPUs, so this shows isolation, not the priority plan).
+
+Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vitalloop.pol`](../policy/vitalloop.pol).

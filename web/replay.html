@@ -13,13 +13,17 @@
 <body>
 <h1>VITALLOOP · recorded QNX runs</h1>
 <p>Every frame the dashboard on QNX 8.0 served during these runs (QEMU x86_64, Pulse patient, one vCPU, 5× real time),
-played back in the same dashboard. No QNX target needed. Serve the repository root (e.g. <code>python3 -m http.server</code>)
+played back in the same dashboard. No QNX target needed. (ICU runs: two vCPUs.) Serve the repository root (e.g. <code>python3 -m http.server</code>)
 and open <code>web/replay.html</code>. Add <code>&amp;x=60</code> to a link to play faster.</p>
 <table id="runs"></table>
 <script>
 const RUNS = [
   ['secure-1cpu-all-faults', 'Secured image, all faults: crash, hang, NaN, guardian crash, rogue, pump hang, rogue signals, guardian hang, message flood, priority escalation, stuck-high, anesthesia with the pressor, pressor runaway, CPU hog. Neural primary.'],
-  ['secure-model-update', 'Patient arrives in shock: v1 under-doses and is benched; a tampered and a broken model are refused; v2 is verified, runs in shadow and is promoted.'],
+  ['secure-shock-v1', 'A patient arrives in shock with model v1: it under-doses, the guardian benches it and the fallback treats.'],
+  ['secure-model-update', 'Model update in a stable phase: a tampered model is refused, a signed but broken one rejected in shadow, v2 promoted.'],
+  ['secure-shock-v2', 'The next patient arrives in shock with v2 live: no under-dosing, no bench.'],
+  ['twin-cpu-hog-L', 'Twin, left: flat priorities, runaway controller at 15:00 (no policy). Right side: twin-cpu-hog-R.'],
+  ['twin-cpu-hog-R', 'Twin, right: the priority plan, same fault.'],
   ['secure-pneumothorax', 'Tension pneumothorax during the bleed: the guardian raises the saturation alarm, needle decompression recovers the patient.'],
   ['secure-http-flood', 'The dashboard is flooded from the network while the device works: the HTTP server runs on a sporadic CPU budget.'],
   ['icu-bed2', 'ICU mode, bed 2: its compromised AI attacks bed 1 (refused), floods, escalates and hogs the CPU. Bed 1 at the same time: icu-bed1.'],

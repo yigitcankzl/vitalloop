@@ -1,10 +1,19 @@
-L: alive=True t=2400 max guardian lag=1499 frames
+# Twin: final build, neural primary, two QNX targets without the security policy; left VL_FLAT_PRIO=1 (flat priorities), right the priority plan; cpu-hog injected into both at 900 s, 5x, one vCPU each. tests/twin_run.py
+L: alive=True t=2400 max guardian lag=1498 frames
       1s  scenario reset
-    901s  fault injected: cpu-hog
-    912s  pump stopped itself: no command for 2 s (alarm)
-R: alive=True t=2400 max guardian lag=1 frames
+    779s  pressor held: fluid first (< 1 L given)
+    902s  fault injected: cpu-hog
+    913s  pump stopped itself: no command for 2 s (alarm)
+R: alive=True t=2400 max guardian lag=3 frames
       1s  scenario reset
-    901s  fault injected: cpu-hog
-    904s  fallback engaged: deadline missed
-    907s  watchdog: hung primary killed (pid 1269783)
-    922s  primary rejoined
+    779s  pressor held: fluid first (< 1 L given)
+    902s  fault injected: cpu-hog
+    905s  fallback engaged: deadline missed
+    908s  watchdog: hung primary killed (pid 1048600)
+    923s  primary rejoined · pressor held: fluid first (< 1 L given)
+   1093s  fallback engaged: implausible: under-dosing while hypotensive
+   1563s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+   2168s  pressor held: tachycardic (hypovolemia likely)
+
+L: hypotension (MAP<65) 62% of the run after bleeding starts, nadir 33.1, MAP at the end 38.8 (the pump stopped itself at 913 s; the guardian never ran again)
+R: hypotension 1%, nadir 64.7, MAP at the end 78.7
