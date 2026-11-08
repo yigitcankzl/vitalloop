@@ -32,6 +32,24 @@ This replays every frame the dashboard on QNX served during the recorded runs. O
 
 ![VitalLoop dashboard replaying the secured all-faults run from QNX 8.0: every fault marked on the trends, the pump lane tinted by the controller in charge, the QNX process strip with priorities, uids, restarts, watchdog kills and kernel refusals, and the event log](docs/dashboard-qnx.png)
 
+## Try to break it
+[`web/attack.html`](web/attack.html) (same server as above): pick one of seven attacks by the AI. Left, the same software without the protection; right, VitalLoop on QNX 8.0. Both sides are recorded QNX runs with the attack at the same moment ([index](docs/qnx-runs/)).
+
+| Attack by the AI | Without the protection | QNX 8.0 |
+|---|---|---|
+| switch the guardian off, drive the pump | guardian off, pump at 250 mL/min for 5 min, nothing counts the volume | both opens refused by the kernel in 2 frames |
+| SIGKILL the pump, SIGSTOP the guardian | no fluid for the rest of the run: MAP 33, hypotensive 62% | every signal refused, 0% |
+| take priority 63 | the whole target freezes at once, dashboard included (nothing below 63 runs any more, the guardian included) | capped at 38: fallback in 4 frames, runaway killed in 7 |
+| flood the guardian with messages | flood threads at priority 63: the whole target freezes at once | fallback in 4 frames, flood killed in 7, 1% |
+| hog the CPU (flat priorities vs the plan) | hypotensive 62%, ends at MAP 38 | runaway killed in 6 frames, 1% |
+| garbage doses (no guardian) | MAP 33, hypotensive 25% | NaN rejected in 2 frames, 0% |
+| push a signed but broken model (no gate vs shadow) | drives the pump to 250 mL/min again and again: 19 takeovers, 430 mL extra | rejected in shadow after 5 frames, never touches the pump |
+
+## What our own tests found
+- **A falsification search of the guardian** ([`tests/falsify.cpp`](tests/falsify.cpp), [`docs/falsification.md`](docs/falsification.md)) tries thousands of misbehaving controllers for the ones that pass the guardian yet harm the patient most. Without the guardian the worst kill the patient or push 9 L; with it MAP never fell below 61 and fluid never passed 4 L. It found that the last frame before the volume cap could overshoot it by a few millilitres; fixed, and the search now runs in CI. It also shows a gap we did not close: a controller can keep MAP just under 65 for longer than the fallback would.
+- **A priority inversion through the disk.** Once, the escalate attack froze the whole secured target. The black box stopped at the line before the fault: the guardian (priority 40) appended to it from its judge loop, and a write that has to wait for the disk driver, whose threads run below the runaway at 38, blocked the guardian, so nothing killed the runaway. The black box is now written by its own thread. The fix was verified by repeated escalate runs and the full suite, but because the freeze was intermittent the explanation rests on that evidence, not on a reproduction.
+- **Host stalls are not hangs.** On a swapping host QEMU pauses for seconds, and the guardian's own watchdog took the pause for a stuck judge loop and restarted a healthy guardian. It now ignores pauses in which its own sleep overran.
+
 ## Results on QNX
 Setup: QNX 8.0 x86_64 in QEMU, one vCPU, 5x real time, final build. The Pulse patient bleeds severely from 1:00 to 25:00 and receives whole blood. Hypotension is the share of time with MAP < 65 mmHg after bleeding starts (after arrival for the late starts). Every row links its raw log, with every frame.
 
@@ -40,8 +58,8 @@ Setup: QNX 8.0 x86_64 in QEMU, one vCPU, 5x real time, final build. The Pulse pa
 | Shock, model v1 ([log](docs/qnx-runs/secure-shock-v1.txt)) | patient arrives in shock at 15:00 | 7% hypotension (nadir 59.2): **v1 is benched for under-dosing** 14 s after arrival, and the fallback treats |
 | Model update ([log](docs/qnx-runs/secure-model-update.txt)) | v2-tampered, v3, v2 requested in a stable phase | tampered **refused**, broken v3 **rejected** in shadow after 5 frames, v2 **promoted** after 120 (mean gap 16 mL/min); never hypotensive |
 | Shock, model v2 ([log](docs/qnx-runs/secure-shock-v2.txt)) | same arrival, v2 live | 5% hypotension (nadir 59.6): **v2 is never benched** |
-| Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | obstructive shock fluid cannot fix | saturation alarm after 86 s; decompression 30 s later clears it; 4% hypotension, survives |
-| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 12 clients fetch the full history for 5 min | 8,692 requests served (495 MB, 383 refused or timed out); **no missed deadline**, never hypotensive |
+| Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | obstructive shock fluid cannot fix | saturation alarm after 82 s; decompression 31 s later clears it; 4% hypotension, survives |
+| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 12 clients fetch the full history for 5 min | 8,768 requests served (590 MB, none refused); **no missed deadline during the flood** (one at 31:20, 11 min after it, most likely a host stall: the host was swapping during these runs; the primary was back after 10 frames), never hypotensive |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | arterial-line drift and artifact | artifact rejected, drift distrusted after 13 frames, doses from the cuff; never hypotensive |
 | Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt), [bed 2](docs/qnx-runs/icu-bed2.txt)) | bed 2's AI attacks bed 1, floods, escalates, hogs | all 4 opens of bed 1's devices refused; **bed 1 never hypotensive** (2 vCPUs: isolation, not the priority plan) |
 | No policy ([log](docs/qnx-runs/plain-all-faults.txt), earlier build) | same attacks, everything root | the rogue **switches the guardian off** and drives the pump |
@@ -77,6 +95,7 @@ Design details: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/arch
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed. The host-clock reaction times are bounded by the 5x frame period.
 - **The system partition is not QTD.** The image tool's `--qtd` image does not boot here: the disk driver (`devb-eide`/io-blk) never exposes the QTD partition (MBR type 185) as a device ([`docs/BUILD.md`](docs/BUILD.md)). The signed container rides on a loopback disk instead. The headline runs used the plain `/data` deploy; `VL_QTD=1` starts everything from the container. With `procnto -qt`, an unsigned copy on `/data` still started as a VitalLoop type in our test (no `untrusted_exec` check was logged), so the protection is the signature and the read-only mount.
 - **aarch64 not booted yet.** Booting the aarch64 image needs the QEMU virt board package (`com.qnx.qnx800.target.qemuvirt`), which the Software Center only installs with a myQNX login. QEMU for aarch64 itself is ready (no root needed).
+- **The guardian can be gamed a little.** A controller that hovers just at the under-dosing margin keeps MAP at 62-64 for up to 30% of a bleed on the simplified model, against 18.5% for the fallback alone ([`docs/falsification.md`](docs/falsification.md)).
 - **Fixed volume cap.** The guardian's 4 L cap does not scale with patient size; a large patient sits just under MAP 65 once the cap holds the pump at 0 ([`docs/cohort.md`](docs/cohort.md)).
 - **Update timing.** A model update is evaluated in a stable phase. During shock the candidate is only checked, not compared, so it cannot be promoted there.
 - **The guardian watches itself.** `server-monitor` watches the pump but not the guardian: it would have to query the threads of the unprivileged controllers, which the policy forbids.

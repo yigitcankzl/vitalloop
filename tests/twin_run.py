@@ -18,7 +18,9 @@ fired = False
 while True:
     l, r = latest(U["L"]), latest(U["R"])
     if not fired and min(l["t"], r["t"]) >= AT:
-        for u in U.values(): cmd(u, f"fault={FAULT}")
+        # FAULT may be "model=!v3|model=v3": one command per side (left|right); "x=y" is sent as is, else fault=FAULT
+        sides = FAULT.split("|") if "|" in FAULT else [FAULT, FAULT]
+        for u, f in zip(U.values(), sides): cmd(u, f if "=" in f else f"fault={f}")
         fired = True
     if max(l["t"], r["t"]) >= 2400 or (l["t"] >= 2400 or not l["alive"]) and (r["t"] >= 2400 or not r["alive"]): break
     time.sleep(0.3)

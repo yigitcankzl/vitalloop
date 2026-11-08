@@ -264,8 +264,9 @@ struct Guardian {
     double bound(double u, const Vitals& v, double dt) {
         alarm_event.clear();
         u = std::clamp(u, last_u - max_step, last_u + max_step);
-        if (v.map > map_high || infused >= volume_cap) u = 0;
-        u = std::clamp(u, 0.0, kPumpMax);
+        if (v.map > map_high) u = 0;
+        // never past the volume cap, not even by the last frame's worth (found by tests/falsify.cpp: 4004 mL)
+        u = std::clamp(u, 0.0, std::min(kPumpMax, std::max(0.0, (volume_cap - infused) * 60.0 / dt)));
         infused += u / 60.0 * dt;
         sat = v.map < 65 && last_u >= sat_rate ? sat + 1 : 0;
         if (sat >= sat_cycles && alarm.empty()) {
@@ -275,7 +276,7 @@ struct Guardian {
             alarm.clear();
             alarm_event = "alarm cleared: MAP back above 65";
         }
-        if (infused >= volume_cap && alarm.empty()) { alarm = "volume cap reached: pump held at 0"; alarm_event = "alarm: " + alarm; }
+        if (infused >= volume_cap - 0.5 && alarm.empty()) { alarm = "volume cap reached: pump held at 0"; alarm_event = "alarm: " + alarm; }
         last_u = u;
         return u;
     }

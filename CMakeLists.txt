@@ -9,6 +9,8 @@ target_link_libraries(vitalloop-sim Threads::Threads)
 target_compile_definitions(vitalloop-sim PRIVATE WEB_DIR="${CMAKE_SOURCE_DIR}/web")
 
 add_executable(fault_matrix tests/fault_matrix.cpp)
+add_executable(falsify tests/falsify.cpp)
+add_test(NAME falsify COMMAND falsify 2000 7)
 target_compile_options(fault_matrix PRIVATE -UNDEBUG)  # asserts must run in every build type
 
 enable_testing()
@@ -23,6 +25,9 @@ if(VITALLOOP_PULSE)
   target_link_libraries(pulse_scenario Pulse::Pulse)
   add_executable(pulse_tune tests/pulse_tune.cpp)
   target_link_libraries(pulse_tune Pulse::Pulse)
+  add_executable(falsify_pulse tests/falsify.cpp)
+  target_compile_definitions(falsify_pulse PRIVATE VL_PULSE)
+  target_link_libraries(falsify_pulse Pulse::Pulse)
   add_executable(pulse_cohort tests/pulse_cohort.cpp)
   target_link_libraries(pulse_cohort Pulse::Pulse)
   add_executable(pulse_collect tests/pulse_collect.cpp)

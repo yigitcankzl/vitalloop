@@ -198,7 +198,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (fault == Fault::Anesthesia) p->drug("Propofol", kPropofolDose);
         if (fault == Fault::PumpHang) pump_io("hang\n");  // returns after the timeout; the pump never answers again
         pending = std::string("fault injected: ") + name(fault);
-    } else if (std::sscanf(cmd.c_str(), "model %16s", arg) == 1) {
+    } else if (std::sscanf(cmd.c_str(), "model %17s", arg) == 1) {
         model_req = arg;
         model_req_t = t;
         pending = std::string("model update requested: ") + arg;

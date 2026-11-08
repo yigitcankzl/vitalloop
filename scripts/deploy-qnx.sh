@@ -11,6 +11,8 @@
 # VL_QTD=1 runs the VitalLoop binaries from a QTD container signed with ed448 (key ../qtd-signing-key.pem, made if
 #   missing, outside the repository): verified by fs-qtd at mount, served by a loopback disk of type vl_signedfs_t,
 #   mounted read-only on /data/vlsigned; the SLM configs then start the binaries from there.
+# VL_UNGATED=1 lets the guardian install a model requested as "!NAME" at once, without shadow evaluation (only for the
+#   update-twin comparison: one target gated, one not).
 # VL_PF=1 loads qnx/pf.conf into the packet filter: inbound traffic other than ssh and the dashboard is dropped.
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
@@ -44,6 +46,9 @@ else  # same configs, launching the simplified patient
     sed 's|bin/vl-patient-pulse|bin/vl-patient|' qnx/$c | $R "cat > /data/vitalloop/$c"
   done
 fi
+if [ -n "${VL_UNGATED:-}" ]; then
+  $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<SLM:component name=\"vl-guardian\">/a\\        <SLM:envvar>VL_UNGATED_UPDATES=1</SLM:envvar>" $c; done'
+fi
 if [ -n "${VL_PF:-}" ]; then  # (pfctl warns about a missing /etc/pf.os: OS fingerprints are not used here)
   $R 'cat > /data/vitalloop/pf.conf; pfctl -q -f /data/vitalloop/pf.conf 2>/dev/null; pfctl -e 2>/dev/null; pfctl -s info | head -1' < qnx/pf.conf
 fi
@@ -71,7 +76,7 @@ if [ -n "${VL_QTD:-}" ]; then
 fi
 # With VL_QTD, SLM itself runs from the signed container as vl_slm_t (no untrusted_exec): on a pathtrust image it can
 # then only start binaries from the trusted container.
-LIBP=$([ -n "${VL_QTD:-}" ] && echo "LD_LIBRARY_PATH=/data/vlsigned/lib:/proc/boot")
+LIBP=$([ -n "${VL_QTD:-}" ] && echo "LD_LIBRARY_PATH=/data/vlsigned/lib:/proc/boot" || true)
 SLMB=$([ -n "${VL_QTD:-}" ] && echo "on -T vl_slm_t /data/vlsigned/bin/slm" || echo slm)
 $R "cd /data/vitalloop && $LIBP ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} $SLMB -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
 echo "started ($([ "$PULSE" != - ] && echo Pulse || echo simplified) patient); dashboard on the target's port 8080"

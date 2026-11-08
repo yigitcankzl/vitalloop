@@ -40,6 +40,8 @@
 #include <time.h>
 
 #include <atomic>
+#include <deque>
+#include <condition_variable>
 #include <cmath>
 #include <mutex>
 #include <thread>
@@ -226,6 +228,9 @@ static std::string slurp(const std::string& path) {
 
 // Black box: hash-chained event log on disk plus slog2 (caller holds mu).
 static std::FILE* box = nullptr;
+static std::mutex box_mu;
+static std::condition_variable box_cv;
+static std::deque<std::string> box_q;  // lines waiting for box_writer
 static std::string box_hash(64, '0');
 static slog2_buffer_t slog = nullptr;
 static std::string sha256_hex(const std::string& d) {
@@ -257,8 +262,20 @@ static void blackbox(double t, const std::string& e) {
     std::snprintf(head, sizeof head, "%.0f|", t);
     std::string body = head + e + "|" + box_hash;  // t | event | hash of the previous line
     box_hash = sha256_hex(body);
-    if (box) { std::fprintf(box, "%s|%s\n", body.c_str(), box_hash.c_str()); std::fflush(box); }
-    if (slog) slog2f(slog, 0, SLOG2_INFO, "t=%.0f %s", t, e.c_str());
+    { std::lock_guard<std::mutex> l(box_mu); box_q.push_back(body + "|" + box_hash + "\n"); }
+    box_cv.notify_one();
+    if (slog) slog2f(slog, 0, SLOG2_INFO, "t=%.0f %s", t, e.c_str());  // shared memory, never blocks
+}
+// The file is written by this thread, never by the judge loop: a write that has to wait for the disk driver (whose
+// threads run below a runaway primary at 38) would otherwise block the guardian, and with it the kill of the runaway.
+// Found on QNX: an escalate run froze the whole target with the black box stopped at the last line before the fault.
+static void box_writer() {
+    for (;;) {
+        std::deque<std::string> q;
+        { std::unique_lock<std::mutex> l(box_mu); box_cv.wait(l, [] { return !box_q.empty(); }); q.swap(box_q); }
+        for (auto& line : q) std::fputs(line.c_str(), box);
+        std::fflush(box);
+    }
 }
 
 static void note(double t, const std::string& e) {
@@ -269,7 +286,14 @@ static void note(double t, const std::string& e) {
 
 
 // A model update request: verify, then hand the model to the candidate for shadow evaluation (caller holds mu).
-static void request_model(const std::string& name, double t) {
+static void request_model(std::string name, double t) {
+    // "!NAME" with VL_UNGATED_UPDATES=1 in the guardian's environment: install the (signed) model at once, without the
+    // shadow evaluation. Only for the update-twin comparison (scripts/deploy-qnx.sh VL_UNGATED=1); off otherwise.
+    bool ungated = !name.empty() && name[0] == '!';
+    if (ungated) {
+        name = name.substr(1);
+        if (!std::getenv("VL_UNGATED_UPDATES")) { note(t, "model " + name + " refused: ungated install is disabled"); return; }
+    }
     bool safe = !name.empty() && name.size() <= 16 && name.find_first_not_of(
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::string::npos;
     std::string bytes = safe ? slurp(kModelDir + name + ".vlm") : "", sig = safe ? slurp(kModelDir + name + ".vlm.sig") : "";
@@ -279,6 +303,11 @@ static void request_model(const std::string& name, double t) {
     else if (!signature_ok(bytes, sig)) note(t, "model " + name + " refused: signature invalid");
     else if (!parse_mlp(bytes, w)) note(t, "model " + name + " refused: malformed weights");
     else if (name == model_live) note(t, "model " + name + " is already live");
+    else if (ungated) {
+        model_live = name;
+        live_bytes = bytes;
+        note(t, "model " + name + ": signature verified, installed at once WITHOUT shadow evaluation (ungated update)");
+    }
     else if (!model_cand.empty()) note(t, "model " + name + " refused: " + model_cand + " is still under evaluation");
     else {
         model_cand = name;
@@ -533,14 +562,23 @@ int main() {
     std::thread([] { fb.run(); }).detach();
     std::thread([] { st.run(); }).detach();
     std::thread([] { sh.run(); }).detach();
+    if (box) std::thread(box_writer).detach();
     std::thread(judge_frames).detach();
     // Watchdog for the guardian itself: the judge loop runs at least once per second (its vitals read times out after
     // 1 s), so 1.5 s without an iteration means it is stuck (a deadlock): abort, SLM restarts us and the state comes
     // back from shared memory. Below the pump's 2 s silence alarm. It takes no lock, so a held mutex cannot stop it.
     open_plms();
     if (!plms_hdl) std::thread([] {  // (under PLMS, PLMS watches the heartbeat instead)
-        for (progress = now();; usleep(250000))
-            if (now() - progress > 1.5) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
+        for (double last = progress = now();;) {
+            usleep(250000);
+            double n = now();
+            // This thread overslept as well: the whole target was paused (seen on a swapping host, where QEMU stalls for
+            // seconds), or this thread (priority 10) was preempted by a runaway that the judge loop is about to kill.
+            // Either way not a stuck judge loop: give it a fresh 1.5 s instead of aborting a healthy guardian.
+            if (n - last > 1.0) progress = n;
+            last = n;
+            if (n - progress > 1.5) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
+        }
     }).detach();
     srv.run();
 }

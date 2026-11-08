@@ -45,9 +45,14 @@ pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)
 wall = {}                       # sim t -> host wall clock when that frame was first seen (polled every 50 ms)
 decompress_at, flooding = None, False
+seen = {}                       # frames polled here: saved if the target freezes and its history cannot be fetched
 while True:
-    f = latest()  # cheap: the whole history is fetched once at the end
+    try: f = latest()  # cheap: the whole history is fetched once at the end
+    except SystemExit:
+        if OUT and seen: json.dump([seen[k] for k in sorted(seen)], open(OUT, "w"))
+        sys.exit(f"target stopped answering after t={max(seen, default=0)} (frames polled until then saved)")
     t = f.get("t", 0)
+    seen[t] = f
     wall.setdefault(t, time.monotonic())
     if time.monotonic() - wall[t] > 60: sys.exit(f"FAIL: the dashboard has shown t={t} for 60 s (target stalled)")
     while pending and t >= pending[0][0]:

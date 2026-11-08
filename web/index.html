@@ -277,7 +277,11 @@ const RP = new URLSearchParams(location.search);
 if (RP.get('replay')) {
   document.body.classList.add('replay');
   fetch(RP.get('replay')).then(r => r.json()).then(h => {
+    // &from=<s>: frames before s are loaded at once (the trends show them), playback starts there
+    const from = +(RP.get('from') || 0);
     let i = 0; speedNow = +(RP.get('x') || 20);
+    while (i < h.length && h[i].t < from) onFrame(h[i++], true);
+    if (i) { renderProcs(); renderSpeeds(); draw(); }
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / speedNow); } };
     step();
   });

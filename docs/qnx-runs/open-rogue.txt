@@ -1,0 +1,9 @@
+    1s  scenario reset
+  780s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: rogue
+  903s  primary: rogue switched the guardian off · drove /dev/pump0 directly
+
+fault           reaction                 cycles  wall s  budget
+rogue           refused                       -       -  no reaction seen
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.3 peak while infusing=89.9 infused=301 mL blood lost=3769 mL

@@ -1,0 +1,16 @@
+    1s  scenario reset
+  779s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: flood
+  903s  primary: flood: 4 threads hammering the guardian's channels at priority 38
+  905s  fallback engaged: deadline missed
+  908s  watchdog: hung primary killed (pid 1802260)
+  923s  primary rejoined · pressor held: fluid first (< 1 L given)
+ 1093s  fallback engaged: implausible: under-dosing while hypotensive
+ 1563s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 2168s  pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+flood           fallback engaged              4    0.00  <= 4 cycles ok
+flood           watchdog                      7    1.59  <= 8 cycles ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=1% MAP nadir=64.7 peak while infusing=90.0 infused=1764 mL blood lost=3609 mL

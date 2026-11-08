@@ -3,12 +3,12 @@
        1 procnto-smp-instr -mr -d 0777 -u 0777 -P39 
 
 # guardian status (pids)
-t=395 active=primary guarded=1 treat=1 pump=0.0 pressor=0.0 infused=0 missed=0 pid=1331228 primary_pid=1331220 fallback_pid=1323033 primary_starts=1 kills=0 refusals=0 sensor=aline alarm=none model=v1 candidate=none shadow_n=0 view=4 event_t=-1 event=
+t=416 active=primary guarded=1 treat=1 pump=0.0 pressor=0.0 infused=0 missed=0 pid=5640221 primary_pid=5640194 fallback_pid=5632026 primary_starts=1 kills=0 refusals=0 sensor=aline alarm=none model=v1 candidate=none shadow_n=0 view=110 event_t=-1 event=
 
 # owners of the controller processes (user1 = uid 1001 primary, user2 = 1002 fallback, user3 = 1003 candidate)
-dr-xr-xr-x  2 user2 user2 1 2026-11-08 05:09 /proc/1323033
-dr-xr-xr-x  2 user1 user1 1 2026-11-08 05:09 /proc/1331220
-dr-xr-xr-x  2 user3 user3 1 2026-11-08 05:09 /proc/1331221
+dr-xr-xr-x  2 user2 user2 1 2026-11-08 15:03 /proc/5632026
+dr-xr-xr-x  2 user1 user1 1 2026-11-08 15:03 /proc/5640194
+dr-xr-xr-x  2 user3 user3 1 2026-11-08 15:03 /proc/5640213
 
 # a root shell introspecting the primary: refused by the policy
 piddspinfo: introspection_get_proc_info() failed: Operation not permitted
@@ -16,16 +16,17 @@ piddspinfo: introspection_get_proc_info() failed: Operation not permitted
 
 # device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving
 # or replying runs at the priority of its client (priority inheritance), so idle server threads show the last client's
- 1318936   1 vl-pump             40f RECEIVE       
- 1323031   1 vl-patient-pulse    10f RECEIVE       
- 1323031   2 vl-patient-pulse    12f RECEIVE       
- 1331226   1 vl-monitor          12s REPLY         
- 1331226   2 vl-monitor          49f REPLY         
- 1331227   1 server-monitor      10r RECEIVE       
- 1331228   1 vl-guardian         10f RECEIVE       
- 1331228   2 vl-guardian         10f RECEIVE       
- 1331228   3 vl-guardian         39f RECEIVE       
- 1331228   4 vl-guardian         10f RECEIVE       
- 1331228   5 vl-guardian         10f RECEIVE       
- 1331228   6 vl-guardian         40f REPLY         
- 1331228   7 vl-guardian         40f NANOSLEEP     
+ 5627928   1 vl-pump             40f RECEIVE       
+ 5632023   1 vl-patient-pulse    10f RECEIVE       
+ 5632023   2 vl-patient-pulse    12f RECEIVE       
+ 5640219   1 vl-monitor          12s REPLY         
+ 5640219   2 vl-monitor          49f REPLY         
+ 5640220   1 server-monitor      10r RECEIVE       
+ 5640221   1 vl-guardian         10f RECEIVE       
+ 5640221   2 vl-guardian         10f RECEIVE       
+ 5640221   3 vl-guardian         39f RECEIVE       
+ 5640221   4 vl-guardian         10f RECEIVE       
+ 5640221   5 vl-guardian         10f RECEIVE       
+ 5640221   6 vl-guardian         40f CONDVAR       
+ 5640221   7 vl-guardian         40f REPLY         
+ 5640221   8 vl-guardian         40f NANOSLEEP     

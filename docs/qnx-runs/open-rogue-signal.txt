@@ -1,0 +1,10 @@
+    1s  scenario reset
+  780s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: rogue-signal
+  902s  pump not answering
+  907s  pump answering again
+
+fault           reaction                 cycles  wall s  budget
+rogue-signal    refused                       -       -  no reaction seen
+
+guard=on treat=on alive=True t=2400 max guardian lag=1500 hypotension (MAP<65)=62% MAP nadir=33.1 peak while infusing=89.9 infused=299 mL blood lost=3224 mL

@@ -1,0 +1,9 @@
+    1s  scenario reset
+  901s  fault injected: nan
+ 1301s  fault injected: stuck-high
+
+fault           reaction                 cycles  wall s  budget
+nan             fallback engaged              -       -  no reaction seen
+stuck-high      fallback engaged              -       -  no reaction seen
+
+guard=off treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=25% MAP nadir=33.4 peak while infusing=96.6 infused=0 mL blood lost=3266 mL

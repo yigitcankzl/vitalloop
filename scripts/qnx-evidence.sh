@@ -17,7 +17,7 @@ $R 'echo "# procnto arguments (-P39: unprivileged threads get at most priority 3
   echo; echo "# device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving"
   echo "# or replying runs at the priority of its client (priority inheritance), so idle server threads show the last client'"'"'s"
   pidin -F "%a %b %N %p %J" | grep -E "vl-|server-mon"' > $D/secure-kernel-evidence.txt 2>&1
-run() { local name=$1; shift; echo "== $name"; env "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt; tail -3 $D/$name.txt; }
+run() { local name=$1; shift; echo "== $name"; env "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -3 $D/$name.txt; }
 run secure-1cpu-all-faults VL_LATE=0
 # the AI's failure and its fix: a patient arrives in shock with v1 live; the model is updated in a stable phase of a
 # normal run (tampered and broken models refused, v2 promoted); the next patient arrives in shock with v2 live

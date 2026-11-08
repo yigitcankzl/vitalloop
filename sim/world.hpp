@@ -3,6 +3,7 @@
 // talking through resource managers (/dev/vitals, /dev/infusion/*, /dev/pump0), see qnx/.
 #pragma once
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <string>
 #include "../core/vitalloop.hpp"
@@ -94,6 +95,9 @@ struct WorldT {
     PrimaryController pc;
     MlpController nn;
     bool neural = false;  // the primary is the neural network (as on QNX) instead of the PI
+    // Falsification testing (tests/falsify.cpp): when set, this function is the primary (MAP etc., time, the fallback's
+    // command), so a search can look for command sequences that pass the guardian yet harm the patient.
+    std::function<double(const Vitals&, double, double)> probe;
     FallbackController fc;
     Guardian g;
     SensorCheck sens;
@@ -134,7 +138,7 @@ struct WorldT {
             if (!primary_enabled || (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog || fault == Fault::Escalate))) {
                 got = false;
             } else {
-                up = neural ? nn.command(v, kControl) : pc.command(v, kControl);
+                up = probe ? probe(v, t, fc.command(v)) : neural ? nn.command(v, kControl) : pc.command(v, kControl);
                 if (in && fault == Fault::NaN) up = std::numeric_limits<double>::quiet_NaN();
                 if (in && fault == Fault::Overdose) up *= 10;
                 if (in && fault == Fault::StuckHigh) up = 200;

@@ -1,5 +1,6 @@
 # Checks that need no QNX SDP: the Linux harness builds and the fault matrix passes its safety assertions (including
-# the saturation-alarm and shadow-evaluation checks), the committed black box chain verifies, and the scripts parse.
+# the saturation-alarm and shadow-evaluation checks) and the guardian's falsification search finds no behaviour
+# that drives MAP below 60 or past 4 L, the committed black box chain verifies, and the scripts parse.
 name: ci
 on: [push, pull_request]
 jobs:
@@ -9,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the Linux harness
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2
-      - name: Fault matrix with safety assertions
+      - name: Fault matrix with safety assertions, falsification search
         run: ctest --test-dir build --output-on-failure
       - name: Black box chain of the committed QNX runs
         run: python3 tests/verify_blackbox.py docs/qnx-runs/blackbox.log

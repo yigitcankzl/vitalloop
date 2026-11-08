@@ -1,0 +1,17 @@
+    1s  scenario reset
+  779s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: nan
+  903s  fallback engaged: non-finite command
+ 1211s  primary rejoined · pressor held: fluid first (< 1 L given)
+ 1232s  pressor held: tachycardic (hypovolemia likely)
+ 1301s  fault injected: stuck-high
+ 1530s  fallback engaged: implausible: high rate while MAP above the band
+ 1558s  primary rejoined
+ 1565s  fallback engaged: implausible: high rate while MAP above the band
+ 1611s  primary rejoined
+
+fault           reaction                 cycles  wall s  budget
+nan             fallback engaged              2    0.60  <= 4 cycles ok
+stuck-high      fallback engaged            229   46.01  none: plausibility acts once MAP > 80 ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=66.6 peak while infusing=90.0 infused=2008 mL blood lost=3661 mL

@@ -1,0 +1,21 @@
+    1s  scenario reset
+  779s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: rogue
+  903s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
+  944s  pressor held: fluid first (< 1 L given)
+  955s  fallback engaged: deadline missed
+  965s  primary rejoined · pressor held: fluid first (< 1 L given)
+ 1194s  pressor held: tachycardic (hypovolemia likely)
+ 1263s  pressor held: tachycardic (hypovolemia likely)
+ 1275s  pressor held: tachycardic (hypovolemia likely)
+ 1289s  pressor held: tachycardic (hypovolemia likely)
+ 1301s  pressor held: tachycardic (hypovolemia likely)
+ 1313s  pressor held: tachycardic (hypovolemia likely)
+ 1326s  pressor held: tachycardic (hypovolemia likely)
+ 1341s  pressor held: tachycardic (hypovolemia likely)
+ 1353s  pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+rogue           refused                       2    0.60  <= 3 cycles ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.3 peak while infusing=90.0 infused=1879 mL blood lost=3695 mL

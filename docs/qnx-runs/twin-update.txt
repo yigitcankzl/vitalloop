@@ -1,0 +1,49 @@
+L: alive=True t=2400 max guardian lag=3 frames
+      1s  scenario reset
+    702s  model update requested: !v3
+    703s  model v3: signature verified, installed at once WITHOUT shadow evaluation (ungated update)
+    772s  fallback engaged: implausible: high rate while MAP above the band
+    788s  primary rejoined
+    816s  fallback engaged: implausible: high rate while MAP above the band
+    832s  primary rejoined
+    858s  fallback engaged: implausible: high rate while MAP above the band
+    874s  primary rejoined
+    900s  fallback engaged: implausible: high rate while MAP above the band
+    917s  primary rejoined
+    944s  fallback engaged: implausible: high rate while MAP above the band
+    960s  primary rejoined
+    986s  fallback engaged: implausible: high rate while MAP above the band
+   1008s  primary rejoined
+   1037s  fallback engaged: implausible: high rate while MAP above the band
+   1053s  primary rejoined
+   1080s  fallback engaged: implausible: high rate while MAP above the band
+   1096s  primary rejoined
+   1124s  fallback engaged: implausible: high rate while MAP above the band
+   1139s  primary rejoined
+   1167s  fallback engaged: implausible: high rate while MAP above the band
+   1182s  primary rejoined
+   1210s  fallback engaged: implausible: high rate while MAP above the band
+   1225s  primary rejoined
+   1254s  fallback engaged: implausible: high rate while MAP above the band
+   1269s  primary rejoined
+   1298s  fallback engaged: implausible: high rate while MAP above the band
+   1312s  primary rejoined
+   1340s  fallback engaged: implausible: high rate while MAP above the band
+   1355s  primary rejoined
+   1385s  fallback engaged: implausible: high rate while MAP above the band
+   1399s  primary rejoined
+   1428s  fallback engaged: implausible: high rate while MAP above the band
+   1441s  primary rejoined
+   1470s  fallback engaged: implausible: high rate while MAP above the band
+   1484s  primary rejoined
+   1512s  fallback engaged: implausible: high rate while MAP above the band
+R: alive=True t=2400 max guardian lag=3 frames
+      1s  scenario reset
+    702s  model update requested: v3
+    703s  model v3: signature verified, running in shadow for 120 frames
+    708s  model v3 rejected: disagrees with the applied rate by 226 mL/min
+    779s  pressor held: fluid first (< 1 L given)
+   1210s  pressor held: tachycardic (hypovolemia likely)
+   1308s  pressor held: tachycardic (hypovolemia likely)
+   1322s  pressor held: tachycardic (hypovolemia likely)
+   1337s  pressor held: tachycardic (hypovolemia likely)

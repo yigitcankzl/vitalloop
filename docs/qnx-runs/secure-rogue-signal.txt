@@ -1,0 +1,12 @@
+    1s  scenario reset
+  779s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: rogue-signal
+  903s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
+ 1210s  pressor held: tachycardic (hypovolemia likely)
+ 1313s  pressor held: tachycardic (hypovolemia likely)
+ 1325s  pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+rogue-signal    refused                       2    0.60  <= 3 cycles ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.3 peak while infusing=90.0 infused=1846 mL blood lost=3691 mL

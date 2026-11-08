@@ -4,7 +4,7 @@
   317s  primary rejoined
   451s  fault injected: hang
   454s  fallback engaged: deadline missed
-  457s  watchdog: hung primary killed (pid 1961986)
+  457s  watchdog: hung primary killed (pid 6242306)
   477s  primary rejoined
   601s  fault injected: nan
   603s  fallback engaged: non-finite command
@@ -24,46 +24,45 @@
  1392s  pump stopped itself: no command for 2 s (alarm)
  1395s  pump commanded again · guardian restarted: state of t=1380 restored from shared memory (infused 1235 mL, fallback active, model v1)
  1451s  fault injected: flood
- 1453s  primary: flood: 4 threads hammering the guardian's channels at priority 38
- 1458s  watchdog: hung primary killed (pid 2007060)
- 1567s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1452s  primary: flood: 4 threads hammering the guardian's channels at priority 38
+ 1458s  watchdog: hung primary killed (pid 6287380)
+ 1569s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1601s  fault injected: escalate
  1603s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
  1605s  fallback engaged: deadline missed
- 1608s  watchdog: hung primary killed (pid 2011156)
+ 1608s  watchdog: hung primary killed (pid 6291476)
  1633s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1701s  fault injected: stuck-high
- 1784s  fallback engaged: implausible: high rate while MAP above the band
- 1814s  primary rejoined
- 1820s  fallback engaged: implausible: high rate while MAP above the band
+ 1783s  fallback engaged: implausible: high rate while MAP above the band
+ 1812s  primary rejoined
+ 1819s  fallback engaged: implausible: high rate while MAP above the band
  1851s  fault injected: anesthesia
  1861s  primary rejoined
- 1870s  pressor held: tachycardic (hypovolemia likely)
  1951s  fault injected: pressor-runaway
  1953s  pressor capped at 30 ug/min
  2101s  fault injected: cpu-hog
  2104s  fallback engaged: deadline missed
- 2107s  watchdog: hung primary killed (pid 2015252)
+ 2107s  watchdog: hung primary killed (pid 6295572)
  2122s  primary rejoined
 
 fault           reaction                 cycles  wall s  budget
-crash           fallback engaged              2    0.60  <= 4 cycles ok
-hang            fallback engaged              3    0.81  <= 4 cycles ok
+crash           fallback engaged              2    0.61  <= 4 cycles ok
+hang            fallback engaged              3    0.80  <= 4 cycles ok
 hang            watchdog                      6    1.40  <= 8 cycles ok
-nan             fallback engaged              2    0.60  <= 4 cycles ok
-guardian-crash  guardian restarted            6    1.40  <= 2.0 s ok
-rogue           refused                       2    0.60  <= 3 cycles ok
-pump-hang       pump answering again          7    1.34  <= 2.0 s ok
-rogue-signal    refused                       2    0.60  <= 3 cycles ok
-guardian-hang   guardian restarted           14    3.00  <= 3.5 s ok
+nan             fallback engaged              2    0.59  <= 4 cycles ok
+guardian-crash  guardian restarted            6    1.41  <= 2.0 s ok
+rogue           refused                       2    0.61  <= 3 cycles ok
+pump-hang       pump answering again          7    1.33  <= 2.0 s ok
+rogue-signal    refused                       2    0.59  <= 3 cycles ok
+guardian-hang   guardian restarted           14    3.01  <= 3.5 s ok
 flood           fallback engaged              -       -  fallback was already in charge
 flood           watchdog                      7    1.60  <= 8 cycles ok
 escalate        fallback engaged              4    0.00  <= 4 cycles ok
 escalate        watchdog                      7    1.60  <= 8 cycles ok
-stuck-high      fallback engaged             83   16.79  none: plausibility acts once MAP > 80 ok
+stuck-high      fallback engaged             82   16.60  none: plausibility acts once MAP > 80 ok
 anesthesia      pressor running              33    6.80  -
-pressor-runaway pressor capped                2    0.60  -
-cpu-hog         fallback engaged              3    0.80  <= 4 cycles ok
+pressor-runaway pressor capped                2    0.61  -
+cpu-hog         fallback engaged              3    0.81  <= 4 cycles ok
 cpu-hog         watchdog                      6    1.40  <= 8 cycles ok
 
-guard=on treat=on alive=True t=2400 max guardian lag=14 hypotension (MAP<65)=1% MAP nadir=64.8 peak while infusing=90.0 infused=2346 mL blood lost=3591 mL
+guard=on treat=on alive=True t=2400 max guardian lag=14 hypotension (MAP<65)=1% MAP nadir=64.8 peak while infusing=90.0 infused=2361 mL blood lost=3591 mL

@@ -1,13 +1,21 @@
     1s  scenario reset
   601s  fault injected: pneumothorax
-  634s  pressor held: fluid first (< 1 L given)
-  687s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
-  718s  fault injected: decompress
-  752s  alarm cleared: MAP back above 65
- 1026s  pressor held: tachycardic (hypovolemia likely)
+  624s  fallback engaged: deadline missed
+  648s  primary rejoined · pressor held: fluid first (< 1 L given)
+  683s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+  714s  fault injected: decompress
+  749s  alarm cleared: MAP back above 65
+ 1032s  pressor held: tachycardic (hypovolemia likely)
+ 1991s  pressor held: tachycardic (hypovolemia likely)
+ 1998s  pressor held: tachycardic (hypovolemia likely)
+ 2009s  pressor held: tachycardic (hypovolemia likely)
+ 2011s  pressor held: tachycardic (hypovolemia likely)
+ 2012s  pressor held: tachycardic (hypovolemia likely)
+ 2101s  pressor held: tachycardic (hypovolemia likely)
+ 2108s  pressor held: tachycardic (hypovolemia likely)
 
 fault           reaction                 cycles  wall s  budget
-pneumothorax    alarm: saturated             86   17.40  -
-decompress      alarm cleared                34    7.00  -
+pneumothorax    alarm: saturated             82   16.60  -
+decompress      alarm cleared                35    7.20  -
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=4% MAP nadir=57.7 peak while infusing=90.0 infused=2241 mL blood lost=3697 mL
+guard=on treat=on alive=True t=2400 max guardian lag=30 hypotension (MAP<65)=4% MAP nadir=57.4 peak while infusing=90.0 infused=2229 mL blood lost=3693 mL

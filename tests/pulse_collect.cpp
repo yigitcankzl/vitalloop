@@ -18,12 +18,17 @@ int main(int argc, char** argv) {
     vl::PulsePatient p(std::getenv("VL_STATE") ? std::getenv("VL_STATE") : "./states/StandardMale@0s.json");
     vl::PrimaryController pc;
     vl::MlpController nn;
-    if (const char* m = std::getenv("VL_MODEL")) {  // a model file (models/*.vlm) instead of the built-in one
+    // VL_MODEL: a model file (models/*.vlm) instead of the built-in one; VL_MODEL_AT=<s>: installed only at s (a hot swap
+    // without any gate, to compare with the guardian's shadow evaluation)
+    vl::MlpWeights swap_w = nn.w;
+    const int model_at = std::getenv("VL_MODEL_AT") ? std::atoi(std::getenv("VL_MODEL_AT")) : 0;
+    if (const char* m = std::getenv("VL_MODEL")) {
         std::FILE* f = std::fopen(m, "rb");
         std::string b(4096, '\0');
         b.resize(f ? std::fread(&b[0], 1, b.size(), f) : 0);
         if (f) std::fclose(f);
-        if (!vl::parse_mlp(b, nn.w)) { std::fprintf(stderr, "bad model file %s\n", m); return 2; }
+        if (!vl::parse_mlp(b, swap_w)) { std::fprintf(stderr, "bad model file %s\n", m); return 2; }
+        if (model_at <= 0) nn.w = swap_w;
     }
     vl::FallbackController fc;
     vl::Guardian g;
@@ -46,6 +51,7 @@ int main(int argc, char** argv) {
                 if (b == std::string::npos) break; a = b + 1;
             }
         }
+        if (model_at > 0 && t == model_at) { nn.w = swap_w; std::fprintf(stderr, "%d model swapped in\n", t); }
         p.step(1.0, t >= 60 && t < bleed_end ? sev : 0, applied);
         // VL_SAVE=<t>:<file> saves the Pulse state at t (the QNX bench's late start loads it: patient arrives in shock)
         if (const char* sv = std::getenv("VL_SAVE")) {
