@@ -61,3 +61,8 @@ scripts/deploy-qnx.sh vm-key pulse-build/install/bin
 **Encrypted records (fsencrypt):** run `scripts/vault-demo.sh vm-key [ssh port]`. **Signed binaries (QTD):** `scripts/qtd-demo.sh vm-key [ssh port]` shows the verification. To run the whole stack from a signed container: `VL_PATHTRUST=1 EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-pt vm-key.pub`, then `VL_QTD=1 SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh vm-key <pulse data>` (signing key `../qtd-signing-key.pem`, made if missing).
 
 **QTD (signed system partition): why it does not boot here.** `--qtd=yes --pathtrust=yes` (with or without `--qcfs`, with or without the policy) stops at "No system file system, giving up". A debug script run from the IFS showed `/dev` containing `hd0 hd0t177 hd0t179` only: the MBR has partition 2 with type 0xb9 (185, QTD), but devb-eide/io-blk exposes no `hd0t185`, so `mount -t qtd` has no device.
+Further finding: with the system partition's MBR type patched from 185 to 178 after the build (a type devb-eide does
+expose) and the generated `mount_fs.sh` pointed at `/dev/hd0t178`, the QTD system partition boots on the image
+without the security policy (`/dev/hd0t178-fs on /system type qcfs`, `procnto -qt`). Under the policy the QTD mount is
+refused ("Permission denied") although secpolmonitor, started at boot, logs no refused check and the key file is
+readable; not resolved yet.
