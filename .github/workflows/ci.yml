@@ -1,0 +1,19 @@
+# Checks that need no QNX SDP: the Linux harness builds and the fault matrix passes its safety assertions (including
+# the saturation-alarm and shadow-evaluation checks), the committed black box chain verifies, and the scripts parse.
+name: ci
+on: [push, pull_request]
+jobs:
+  harness:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Linux harness
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2
+      - name: Fault matrix with safety assertions
+        run: ctest --test-dir build --output-on-failure
+      - name: Black box chain of the committed QNX runs
+        run: python3 tests/verify_blackbox.py docs/qnx-runs/blackbox.log
+      - name: Scripts parse
+        run: |
+          python3 -m py_compile tests/*.py scripts/*.py
+          bash -n scripts/*.sh

@@ -57,6 +57,7 @@ Each run also records a reaction table: control cycles and host wall-clock time 
   - none while tachycardic.
 
   It needs 1.6 L less fluid than fluid alone ([`docs/pressor-eval.txt`](docs/pressor-eval.txt)).
+- **Held-out evaluation, run once.** 20 random scenarios with patients, severities and arrival times no training run used. v1 is hypotensive more than 10% of the time in 6 of them (mean 11.5%), v2 in 2 (mean 2.8%, the same as the PI), and v1 under the guardian in 2 (mean 3.2%) ([`docs/heldout-eval.md`](docs/heldout-eval.md)).
 - **Virtual cohort.** 15 saved patients, faults at random times, guardian on vs off. With the guardian on, the median hypotension under NaN and sensor drift falls from about a third of the bleed to 0-3% ([`docs/cohort.md`](docs/cohort.md)).
 
 ## QNX technologies used
