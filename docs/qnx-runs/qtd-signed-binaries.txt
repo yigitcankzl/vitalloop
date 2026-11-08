@@ -1,0 +1,46 @@
+# QNX Trusted Disk (QTD) on the SECURED image: scripts/qtd-demo.sh
+# The VitalLoop binaries in a qnx6 image, wrapped in a QTD container signed with ed448 (mkqfs qtd, sha512-256 per 4 KiB
+# chunk), attached through a loopback disk, verified by fs-qtd with the public key and mounted read-only. In the tampered
+# copy one byte inside vl-guardian was changed after signing: the container still mounts (its signed metadata is
+# intact) and every file but that one reads; reading vl-guardian fails, because its block no longer matches its hash.
+# Policy for the operator: attach of /dev/vlt0, /dev/vlt0-fs and the mount point (found with secpolmonitor).
+# The image's own system partition cannot be QTD here: devb-eide does not expose MBR partition type 185 (docs/BUILD.md).
+
+== vl-signed.qtd
+qtd: signature verified, container mounted
+total 672
+-r-xr-xr-x  1 root root  53408 2026-11-08 05:03 vl-controller
+-r-xr-xr-x  1 root root 123744 2026-11-08 05:03 vl-guardian
+-r-xr-xr-x  1 root root  93344 2026-11-08 05:03 vl-monitor
+-r-xr-xr-x  1 root root  52616 2026-11-08 05:03 vl-patient
+-r-xr-xr-x  1 root root  21184 2026-11-08 05:03 vl-pump
+read ok: /data/vault/bin/vl-controller
+read ok: /data/vault/bin/vl-guardian
+read ok: /data/vault/bin/vl-monitor
+read ok: /data/vault/bin/vl-patient
+read ok: /data/vault/bin/vl-pump
+== vl-tampered.qtd
+qtd: signature verified, container mounted
+total 672
+-r-xr-xr-x  1 root root  53408 2026-11-08 05:03 vl-controller
+-r-xr-xr-x  1 root root 123744 2026-11-08 05:03 vl-guardian
+-r-xr-xr-x  1 root root  93344 2026-11-08 05:03 vl-monitor
+-r-xr-xr-x  1 root root  52616 2026-11-08 05:03 vl-patient
+-r-xr-xr-x  1 root root  21184 2026-11-08 05:03 vl-pump
+read ok: /data/vault/bin/vl-controller
+read REFUSED: /data/vault/bin/vl-guardian (cat: /data/vault/bin/vl-guardian: Input/output error)
+read ok: /data/vault/bin/vl-monitor
+read ok: /data/vault/bin/vl-patient
+read ok: /data/vault/bin/vl-pump
+
+# ---- The running stack from the signed container (scripts/deploy-qnx.sh VL_QTD=1, pathtrust image VL_PATHTRUST=1) ----
+# Image: secured, procnto -P39 -qt. The container (all VitalLoop binaries, server-monitor, plms, slm, libc++, libexpat,
+# libplms) is served by a loopback disk of type vl_signedfs_t, verified by fs-qtd and mounted read-only and trusted
+# (mount -o trusted: the PATH_TRUST ability, used by vl_signedfs_t, logged by secpolmonitor). SLM itself runs from the
+# container as vl_slm_t (no untrusted_exec) and starts every component from it:
+#   data/vlsigned/bin/slm, vl-pump, vl-patient-pulse, vl-monitor, server-monitor, vl-guardian (+ the three controllers)
+# Writing into the container: "cp: /data/vlsigned/bin/x: Read-only file system".
+# Full fault run in this mode: secure-qtd-all-faults.txt.
+# Pathtrust as observed: an unsigned copy of vl-controller on /data still started as vl_controller_t from a vl_slm_t
+# launcher (root uid); secpolmonitor logged no UNTRUSTED_EXEC check. So on this setup the protection is the QTD signature
+# (a changed block cannot be read) and the read-only trusted mount, not an exec refusal.

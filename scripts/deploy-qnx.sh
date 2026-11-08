@@ -8,6 +8,9 @@
 # SLM_CONFIG=vitalloop-secpol.slm.xml starts every process as its own security type.
 # VL_FLAT_PRIO=1 leaves the device processes at the default priority (to show what the priority plan prevents).
 # ARCH=aarch64le deploys the 64-bit Arm binaries (build-qnx-aarch64le/).
+# VL_QTD=1 runs the VitalLoop binaries from a QTD container signed with ed448 (key ../qtd-signing-key.pem, made if
+#   missing, outside the repository): verified by fs-qtd at mount, served by a loopback disk of type vl_signedfs_t,
+#   mounted read-only on /data/vlsigned; the SLM configs then start the binaries from there.
 # VL_PF=1 loads qnx/pf.conf into the packet filter: inbound traffic other than ssh and the dashboard is dropped.
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
@@ -46,5 +49,29 @@ if [ -n "${VL_PF:-}" ]; then  # (pfctl warns about a missing /etc/pf.os: OS fing
 fi
 # slm -R: up to 20 recoveries per component and minute (SLM's default is 2/min, which a burst of faults exceeds: SLM
 # then stops restarting the component). The demo runs at 5-10x real time, so faults come in quick succession.
-$R "cd /data/vitalloop && ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} slm -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
+if [ -n "${VL_QTD:-}" ]; then
+  QK=$(realpath ..)/qtd-signing-key.pem; W=$(mktemp -d)
+  [ -f "$QK" ] || openssl genpkey -algorithm ed448 -out "$QK"
+  openssl pkey -in "$QK" -pubout -out $W/pub.pem
+  { echo "[blksize=4096]"; echo "[num_sectors=98304]"; echo "[uid=0 gid=0 dperms=755 type=dir] /"; echo "[uid=0 gid=0 dperms=755 type=dir] /bin"
+    echo "[uid=0 gid=0 dperms=755 type=dir] /lib"; echo "[uid=0 gid=0 perms=555]"
+    for b in $BINS; do echo "bin/$b=$PWD/$BQ/$b"; done
+    echo "bin/server-monitor=$QNX_TARGET/$TA/sbin/server-monitor"; echo "bin/plms=$QNX_TARGET/$TA/usr/sbin/plms"
+    echo "lib/libc++.so.2=$QNX_TARGET/$TA/usr/lib/libc++.so.2"; echo "lib/libplms.so.1=$QNX_TARGET/$TA/usr/lib/libplms.so.1"
+    echo "bin/slm=$QNX_TARGET/$TA/usr/sbin/slm"; echo "lib/libexpat.so.2=$QNX_TARGET/$TA/usr/lib/libexpat.so.2"; } > $W/vl.build
+  mkqnx6fsimg $W/vl.build $W/vl.qnx6 >/dev/null
+  mkqfs qtd -B 4096 -H sha512-256 -K "$QK" -S eddsa-448 -o $W/vl-signed.qtd $W/vl.qnx6 >/dev/null
+  tar -cf - -C $W vl-signed.qtd pub.pem | $R 'mkdir -p /data/qtd && tar -xf - -C /data/qtd'
+  tar -cf - -C "$QNX_TARGET/$TA" lib/dll/fs-qtd.so | $R 'tar -xf - -C /data/qtd'
+  rm -rf $W
+  $R 'umount /data/vlsigned 2>/dev/null; umount /dev/vls0-fs 2>/dev/null; slay -f devb-loopback 2>/dev/null; sleep 1; mkdir -p /data/vlsigned
+    LD_LIBRARY_PATH=/data/qtd/lib/dll:/proc/boot:/system/lib:/system/lib/dll nohup on -T vl_signedfs_t devb-loopback loopback ro,fd=/data/qtd/vl-signed.qtd,prefix=vls > /data/qtd/loopback.log 2>&1 < /dev/null &
+    sleep 3; mount -t qtd -o key=/data/qtd/pub.pem,trusted /dev/vls0 /dev/vls0-fs && mount -t qnx6 -o ro,trusted /dev/vls0-fs /data/vlsigned && echo "QTD: signed binaries verified and mounted trusted on /data/vlsigned"
+    for c in /data/vitalloop/*.slm.xml /data/vitalloop/*.plms; do sed -i "s|/data/vitalloop/bin/|/data/vlsigned/bin/|g; s|/data/vitalloop/lib|/data/vlsigned/lib|g" $c; done'
+fi
+# With VL_QTD, SLM itself runs from the signed container as vl_slm_t (no untrusted_exec): on a pathtrust image it can
+# then only start binaries from the trusted container.
+LIBP=$([ -n "${VL_QTD:-}" ] && echo "LD_LIBRARY_PATH=/data/vlsigned/lib:/proc/boot")
+SLMB=$([ -n "${VL_QTD:-}" ] && echo "on -T vl_slm_t /data/vlsigned/bin/slm" || echo slm)
+$R "cd /data/vitalloop && $LIBP ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} $SLMB -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
 echo "started ($([ "$PULSE" != - ] && echo Pulse || echo simplified) patient); dashboard on the target's port 8080"

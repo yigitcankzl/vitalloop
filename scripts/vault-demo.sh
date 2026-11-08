@@ -18,8 +18,8 @@ $F -p /data/vault -c query -d 10 2>&1 | grep -q UNUSED && $F -p /data/vault -c c
 $F -p /data/vault -c query -d 10
 rm -rf /data/vault/blackbox; mkdir -p /data/vault/blackbox; $F -p /data/vault/blackbox -c set -d 10
 echo "# domain of the archive directory:"; $F -p /data/vault/blackbox -c get
-cp /data/vitalloop/log/blackbox.log /data/vault/blackbox/ 2>/dev/null || echo "t=0|demo record|" > /data/vault/blackbox/blackbox.log
-echo "# unlocked: the archive reads"; head -2 /data/vault/blackbox/blackbox.log
+cp /data/vitalloop/log/blackbox.log /data/vault/blackbox/ 2>/dev/null; echo "archived $(date): VitalLoop black box" >> /data/vault/blackbox/blackbox.log
+echo "# unlocked: the archive reads"; tail -1 /data/vault/blackbox/blackbox.log
 echo "# lock domain 10"; $F -p /data/vault -c lock -d 10; $F -p /data/vault -c query -d 10
-echo "# locked: reading the archive"; cat /data/vault/blackbox/blackbox.log 2>&1 | head -2 || true
-echo "# unlock with the key"; $F -p /data/vault -c unlock -d 10 -k $K; head -1 /data/vault/blackbox/blackbox.log'
+echo "# locked: reading the archive"; cat /data/vault/blackbox/blackbox.log > /dev/null && echo READABLE || echo "refused (exit $?)"
+echo "# unlock with the key"; $F -p /data/vault -c unlock -d 10 -k $K; tail -1 /data/vault/blackbox/blackbox.log'

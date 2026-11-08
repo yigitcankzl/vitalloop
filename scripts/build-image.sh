@@ -15,4 +15,7 @@ grep -q 'bin/slm=' local/snippets/system_files.custom || printf 'bin/slm=usr/sbi
 # With a security policy, cap non-root priorities below the guardian (procnto -P39): a controller cannot raise itself
 # above the guardian, pump or patient, whose types are granted those priorities explicitly in the policy.
 case "${EXTRA_OPTS:-}" in *--policy=*) echo 'PROC_OPTIONS=-P39' > local/snippets/options.custom ;; *) rm -f local/snippets/options.custom ;; esac
+# VL_PATHTRUST=1 (with a policy): procnto -qt, only the IFS and file systems mounted -o trusted may provide code to a
+# process without the untrusted_exec ability (no VitalLoop type has it; deploy with VL_QTD=1 to run from the signed container)
+[ -n "${VL_PATHTRUST:-}" ] && echo 'PROC_OPTIONS="-P39 -qt"' > local/snippets/options.custom
 mkqnximage --type=qemu --arch=$A --ssh-ident="$KEY" --data-size=400 ${EXTRA_OPTS:-} --build

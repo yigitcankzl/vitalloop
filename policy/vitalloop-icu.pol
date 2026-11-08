@@ -19,7 +19,8 @@
 #                      and monitor only
 # The operator (user_root_t, a root shell on the device) may trace the kernel (secpolmonitor, tracelogger): the trace
 # ability, and the attach of the trace logger's name (/dev/name/local/_tracelog) that secpolmonitor registers. It may also
-# start a loopback disk (mem_lock) and mount it (vfs/mount-blk): the encrypted vault for patient records.
+# start a loopback disk (mem_lock, rsrcdbmgr) whose channel has the operator's own type (channel_connect:user_root_t) and
+# mount it (vfs/mount-blk): the encrypted vault for patient records (scripts/vault-demo.sh).
 # So a controller that tries to open /dev/pump0, or to switch the guardian off, is refused by the kernel.
 # The channel types were added by hand to the generated policy (each sits on its own channel), as were:
 #   vl_controller_t setuid/setgid 1001 (a controller drops root right after opening its devices; it can never get it
@@ -82,6 +83,7 @@ type vl_bench_ctl_t;
 type vl_candidate_t;
 type vl_srvmon_t;
 type vl_plms_t;
+type vl_signedfs_t;
 type vl_shadow_t;
 type vl2_controller_t;
 type vl2_fallback_t;
@@ -98,6 +100,7 @@ type vl2_bench_ctl_t;
 type vl2_candidate_t;
 type vl2_srvmon_t;
 type vl2_plms_t;
+type vl2_signedfs_t;
 type vl2_shadow_t;
 
 ability iofunc/chown allow { root };
@@ -105,8 +108,9 @@ ability iofunc/dup allow { root };
 ability vfs/mount-blk allow { root };
 ability vfs/pregrow allow { root };
 ability vfs/relearn allow { root };
-# PLMS custom abilities (created by plms at start-up): a supervised process needs plms/heartbeat to heartbeat
-ability plms/heartbeat;
+# PLMS custom abilities (created by plms at start-up): a supervised process needs plms/comp_heartbeat to heartbeat
+# (the name secpolmonitor reports; the PLMS documentation calls it plms/heartbeat)
+ability plms/comp_heartbeat;
 ability vfs/stats-clear allow { root };
 ability vfs/fs-control allow { root };
 ability network/privport allow { root };
@@ -520,6 +524,7 @@ allow_attach user_root_t {
     /dev/name/local/_tracelog
     mount:/
     /dev/vlt0
+    /dev/vlt0-fs
     /data/vault
 };
 allow user_root_t self:ability {
@@ -540,14 +545,14 @@ allow user_root_t self:ability {
     child_newapp
     public_channel
     xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
-    channel_connect:slogger_t,devb_t,random_t,pipe_t,fsevmgr_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t,vl2_bench_ctl_t,vl2_fallback_in_t,vl2_guardian_ctl_t,vl2_infusion_t,vl2_pump_t,vl2_shadow_t,vl2_status_t,vl2_vitals_t
-    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl2_candidate_t,vl2_controller_t,vl2_fallback_t,vl2_guardian_t,vl2_monitor_t,vl2_patient_t,vl2_plms_t,vl2_pump_t,vl2_srvmon_t
+    channel_connect:slogger_t,devb_t,random_t,pipe_t,fsevmgr_t,user_root_t,vl_signedfs_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t,vl2_bench_ctl_t,vl2_fallback_in_t,vl2_guardian_ctl_t,vl2_infusion_t,vl2_pump_t,vl2_shadow_t,vl2_signedfs_t,vl2_status_t,vl2_vitals_t
+    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl2_candidate_t,vl2_controller_t,vl2_fallback_t,vl2_guardian_t,vl2_monitor_t,vl2_patient_t,vl2_plms_t,vl2_pump_t,vl2_signedfs_t,vl2_srvmon_t
     server_monitor
     trace
     mem_lock
     rsrcdbmgr
     vfs/mount-blk
-    plms/heartbeat
+    plms/comp_heartbeat
     iofunc/chown
 };
 
@@ -557,7 +562,7 @@ allow vl_controller_t self:ability {
     setgid:1001
     prot_exec
     map_fixed
-    channel_connect:vl_vitals_t,vl_infusion_t,vl_status_t
+    channel_connect:vl_vitals_t,vl_infusion_t,vl_status_t,vl_signedfs_t
 };
 
 # === Rules for type vl_fallback_t ============
@@ -569,7 +574,7 @@ allow vl_fallback_t self:ability {
     setgid:1002
     prot_exec
     map_fixed
-    channel_connect:vl_vitals_t,vl_fallback_in_t
+    channel_connect:vl_vitals_t,vl_fallback_in_t,vl_signedfs_t
 };
 
 # === Rules for type vl_candidate_t ============
@@ -580,7 +585,7 @@ allow vl_candidate_t self:ability {
     setgid:1003
     prot_exec
     map_fixed
-    channel_connect:vl_vitals_t,vl_shadow_t,vl_status_t
+    channel_connect:vl_vitals_t,vl_shadow_t,vl_status_t,vl_signedfs_t
 };
 
 # === Rules for type vl_srvmon_t ============
@@ -589,7 +594,26 @@ allow vl_srvmon_t self:ability {
     public_channel
     prot_exec
     map_fixed
-    channel_connect:slogger_t
+    channel_connect:slogger_t,vl_signedfs_t
+};
+
+# === Rules for type vl_signedfs_t ============
+# The loopback disk holding the QTD-signed VitalLoop binaries (scripts/deploy-qnx.sh VL_QTD=1): it may only serve that
+# container; every VitalLoop type may connect to it (to load its binary) and to nothing else of the operator's.
+allow_attach vl_signedfs_t {
+    mount:/
+    /dev/vls0
+    /dev/vls0-fs
+    /data/vlsigned
+};
+allow vl_signedfs_t self:ability {
+    mem_lock
+    rsrcdbmgr
+    pathspace
+    public_channel
+    prot_exec
+    map_fixed
+    channel_connect:devb_t,fsevmgr_t,slogger_t
 };
 
 # === Rules for type vl_plms_t ============
@@ -607,8 +631,8 @@ allow vl_plms_t self:ability {
     spawn
     child_newapp
     able_create
-    plms/heartbeat
-    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t
+    plms/comp_heartbeat
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     settypeid:vl_guardian_t
 };
 
@@ -625,8 +649,8 @@ allow vl_guardian_t self:ability {
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t
-    plms/heartbeat
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
+    plms/comp_heartbeat
 };
 
 # === Rules for type vl_monitor_t ============
@@ -634,7 +658,7 @@ allow vl_monitor_t self:ability {
     priority:49
     prot_exec
     map_fixed
-    channel_connect:io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
+    channel_connect:io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_signedfs_t
     network/jailroot
 };
 
@@ -647,7 +671,7 @@ allow vl_patient_t self:ability {
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl_pump_t
+    channel_connect:vl_pump_t,vl_signedfs_t
 };
 
 # === Rules for type vl_pump_t ============
@@ -655,6 +679,7 @@ allow_attach vl_pump_t {
     /dev/pump0
 };
 allow vl_pump_t self:ability {
+    channel_connect:vl_signedfs_t
     priority:45
     pathspace
     prot_exec
@@ -669,7 +694,7 @@ allow vl2_controller_t self:ability {
     setgid:1011
     prot_exec
     map_fixed
-    channel_connect:vl2_vitals_t,vl2_infusion_t,vl2_status_t
+    channel_connect:vl2_vitals_t,vl2_infusion_t,vl2_status_t,vl2_signedfs_t
 };
 
 
@@ -682,7 +707,7 @@ allow vl2_fallback_t self:ability {
     setgid:1012
     prot_exec
     map_fixed
-    channel_connect:vl2_vitals_t,vl2_fallback_in_t
+    channel_connect:vl2_vitals_t,vl2_fallback_in_t,vl2_signedfs_t
 };
 
 
@@ -694,7 +719,7 @@ allow vl2_candidate_t self:ability {
     setgid:1013
     prot_exec
     map_fixed
-    channel_connect:vl2_vitals_t,vl2_shadow_t,vl2_status_t
+    channel_connect:vl2_vitals_t,vl2_shadow_t,vl2_status_t,vl2_signedfs_t
 };
 
 
@@ -704,7 +729,27 @@ allow vl2_srvmon_t self:ability {
     public_channel
     prot_exec
     map_fixed
-    channel_connect:slogger_t
+    channel_connect:slogger_t,vl2_signedfs_t
+};
+
+
+# === Rules for type vl2_signedfs_t ============
+# The loopback disk holding the QTD-signed VitalLoop binaries (scripts/deploy-qnx.sh VL_QTD=1): it may only serve that
+# container; every VitalLoop type may connect to it (to load its binary) and to nothing else of the operator's.
+allow_attach vl2_signedfs_t {
+    mount:/
+    /dev/vls0
+    /dev/vls0-fs
+    /data/vlsigned
+};
+allow vl2_signedfs_t self:ability {
+    mem_lock
+    rsrcdbmgr
+    pathspace
+    public_channel
+    prot_exec
+    map_fixed
+    channel_connect:devb_t,fsevmgr_t,slogger_t
 };
 
 
@@ -723,8 +768,8 @@ allow vl2_plms_t self:ability {
     spawn
     child_newapp
     able_create
-    plms/heartbeat
-    channel_connect:vl2_pump_t,vl2_vitals_t,devb_t,slogger_t,vl2_plms_t
+    plms/comp_heartbeat
+    channel_connect:vl2_pump_t,vl2_vitals_t,devb_t,slogger_t,vl2_plms_t,vl2_signedfs_t
     settypeid:vl2_guardian_t
 };
 
@@ -742,8 +787,8 @@ allow vl2_guardian_t self:ability {
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl2_pump_t,vl2_vitals_t,devb_t,slogger_t,vl2_plms_t
-    plms/heartbeat
+    channel_connect:vl2_pump_t,vl2_vitals_t,devb_t,slogger_t,vl2_plms_t,vl2_signedfs_t
+    plms/comp_heartbeat
 };
 
 
@@ -752,7 +797,7 @@ allow vl2_monitor_t self:ability {
     priority:49
     prot_exec
     map_fixed
-    channel_connect:io_sock_t,vl2_vitals_t,vl2_status_t,vl2_bench_ctl_t
+    channel_connect:io_sock_t,vl2_vitals_t,vl2_status_t,vl2_bench_ctl_t,vl2_signedfs_t
     network/jailroot
 };
 
@@ -766,7 +811,7 @@ allow vl2_patient_t self:ability {
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl2_pump_t
+    channel_connect:vl2_pump_t,vl2_signedfs_t
 };
 
 
@@ -775,6 +820,7 @@ allow_attach vl2_pump_t {
     /dev/bed2/pump0
 };
 allow vl2_pump_t self:ability {
+    channel_connect:vl2_signedfs_t
     priority:45
     pathspace
     prot_exec

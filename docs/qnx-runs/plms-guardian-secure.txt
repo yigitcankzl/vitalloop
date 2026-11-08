@@ -1,0 +1,13 @@
+# QNX PLMS supervising the guardian on the SECURED image (vitalloop-plms-secpol.slm.xml, qnx/guardian-secpol.plms).
+# SLM starts plms as vl_plms_t; PLMS starts the guardian as vl_guardian_t (stype). Policy for it (policy/vitalloop.pol):
+# vl_plms_t holds the guardian's abilities (superset rule of settypeid) plus spawn, child_newapp, able_create and the
+# attach of /dev/plms and /dev/name/local/plms; the guardian needs the custom ability plms/comp_heartbeat (the name
+# secpolmonitor reported when the heartbeat connect was refused; the PLMS docs call it plms/heartbeat).
+# before: plms pid 1314844, vl-guardian pid 1314845 ("vl-guardian: PLMS heartbeat connected")
+# dashboard events (10x):
+    1  scenario reset
+  351  fault injected: guardian-hang
+  368  guardian restarted: state of t=350 restored from shared memory (infused 0 mL, primary active, model v1)
+  369  fallback engaged: deadline missed
+  387  primary rejoined
+# after: plms pid 1314844 (same), vl-guardian pid 1384468 (restarted by PLMS on missed heartbeats, "PLMS heartbeat connected")

@@ -3,7 +3,7 @@ Output of `tests/qnx_fault_run.py` / `tests/twin_run.py` on QNX 8.0 x86_64 in QE
 Each run has an event log, a reaction-time table (budgets: control cycles from the fault taking effect, or host wall-clock seconds; a run fails if a reaction is over budget) and a summary in `.txt`, and every frame (as served to the
 dashboard) in `.json`. Watch any `.json` in the dashboard without a target: `web/replay.html`.
 
-Builds:
+Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add types and abilities):
 - The `secure-*` runs, `icu-*`, `blackbox.log` and `qnx-os-evidence.txt` use the final build: neural primary, model
   hot update, pressor, black box, server-monitor, the sporadic HTTP budget and the packet filter. They were produced by
   `scripts/qnx-evidence.sh` (one vCPU), except the ICU runs (two vCPUs, 2 GB, two beds).
@@ -26,8 +26,11 @@ the fluid given is the sum of the `pump` field.
 | `qnx-os-evidence.txt` | same session | black box verification, slog2 lines of server-monitor and the guardian, monitor thread scheduling (SCHED_SPORADIC), SLM log, dumper core of the crashed guardian, pf rules and counters, a tracelogger capture on the secured image |
 | `icu-bed1`, `icu-bed2` | `policy/vitalloop-icu.pol` and `vitalloop-icu-secpol.slm.xml` (`scripts/icu-config.py`), two beds on one target, 2 vCPUs (so bed 2's runaway leaves bed 1 a core: this shows isolation, not the priority plan) | bed 1: no faults; bed 2 at the same time: rogue-neighbor (attacks bed 1), flood, escalate, cpu-hog |
 | `secpolmonitor.txt` | secured image (operator shell) | QNX's secpolmonitor during rogue, rogue-signal and escalate: every refused connect, signal and priority |
-| `vault-fsencrypt.txt` | image without the policy | fsencrypt: the black-box archive in an AES-256-XTS domain, unreadable while locked |
-| `plms-guardian.txt` | image without the policy, `vitalloop-plms.slm.xml` | PLMS restarts the hung guardian on missed heartbeats |
+| `vault-fsencrypt.txt` | secured image | fsencrypt: the black-box archive in an AES-256-XTS domain, unreadable while locked |
+| `plms-guardian-secure.txt` | secured image, `vitalloop-plms-secpol.slm.xml` | PLMS restarts the hung guardian on missed heartbeats |
+| `plms-guardian.txt` | image without the policy, `vitalloop-plms.slm.xml` | the same, first run |
+| `qtd-signed-binaries.txt` | secured image (and pathtrust image `-qt`) | QTD: signed container verified at mount, a tampered binary cannot be read; the whole stack, SLM included, started from it |
+| `secure-qtd-all-faults` | pathtrust image, `VL_QTD=1` deploy | all faults with every binary started from the signed, trusted container |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
 | `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1003), refused introspection, thread priorities | - |
 | `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |

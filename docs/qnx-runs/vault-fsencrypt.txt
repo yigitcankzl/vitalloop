@@ -1,20 +1,23 @@
-# QNX fsencrypt: patient records at rest (scripts/vault-demo.sh), run on the image WITHOUT the security policy (qnx-vm).
+# QNX fsencrypt: patient records at rest (scripts/vault-demo.sh) on the SECURED image (policy/vitalloop.pol).
 # A 16 MB qnx6 file system on a loopback disk, mounted with crypto=enable; domain 10 = AES-256-XTS; the black-box archive
-# directory is assigned to it. Locked, the file cannot be read; unlocked with the key, it reads again.
-# On the secured image the loopback disk starts (after granting the operator mem_lock, rsrcdbmgr, vfs/mount-blk and the
-# attach of /dev/vlt0) but opening /dev/vlt0 is refused with EPERM inside io-blk, with no policy event: not resolved.
+# directory is assigned to it. Locked, reading the file is refused; unlocked with the key, it reads again.
+# Policy for the operator: mem_lock and rsrcdbmgr (loopback disk), the attach of mount:/, /dev/vlt0, /data/vault,
+# channel_connect to its own type (the loopback disk's channel) and fsevmgr_t, vfs/mount-blk (found with secpolmonitor).
 
 # check: encryption support on the vault
 # create domain 10 (AES-256-XTS), assign the archive directory to it
-OK
 UNLOCKED
 # domain of the archive directory:
 10
 # unlocked: the archive reads
-778|pressor held: fluid first (< 1 L given)|0000000000000000000000000000000000000000000000000000000000000000|3508edb25aa
+archived Sun Nov  8 06:07:52 UTC 2026: VitalLoop black box
 # lock domain 10
 LOCKED
 # locked: reading the archive
 cat: /data/vault/blackbox/blackbox.log: Permission denied
+refused (exit 1)
 # unlock with the key
-778|pressor held: fluid first (< 1 L given)|0000000000000000000000000000000000000000000000000000000000000000|3508edb25aa
+archived Sun Nov  8 06:07:52 UTC 2026: VitalLoop black box
+
+# the same check by hand (cat of the archive while locked):
+cat: /data/vault/blackbox/blackbox.log: Permission denied   (exit 1)
