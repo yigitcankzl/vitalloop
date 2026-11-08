@@ -2,6 +2,7 @@
 //   vl-monitor [web dir] [port]
 // Follows /dev/vitals and /dev/infusion/status, turns each cycle into a JSON frame for the dashboard,
 // and forwards dashboard commands to /dev/patient (reset, speed, fault) and /dev/infusion/ctl.
+#include <sys/mman.h>
 #include <sys/resource.h>
 
 #include "../sim/http.hpp"
@@ -51,6 +52,22 @@ int main(int argc, char** argv) {
                 if (m > 0) st.assign(sb, size_t(m));
                 else if (errno != ETIMEDOUT) { close(sf); sf = -1; }
             }
+            // the guardian's sealed state view: mapped read-only through the handle in our status reply
+            static const GuardianState* gview = nullptr;
+            static double view_handle = -1;
+            static int view_writable = -1;  // 1 if a writable mapping succeeded (it must not)
+            double vh = num(st, "view");
+            if (std::isfinite(vh) && vh != view_handle) {
+                view_handle = vh;
+                int vfd = shm_open_handle(shm_handle_t(vh), O_RDONLY);
+                void* m = vfd == -1 ? MAP_FAILED : mmap(nullptr, sizeof(GuardianState), PROT_READ, MAP_SHARED, vfd, 0);
+                void* w = vfd == -1 ? MAP_FAILED : mmap(nullptr, sizeof(GuardianState), PROT_READ | PROT_WRITE, MAP_SHARED, vfd, 0);
+                view_writable = w != MAP_FAILED;
+                if (vfd != -1) close(vfd);
+                gview = m == MAP_FAILED ? nullptr : static_cast<const GuardianState*>(m);
+                std::fprintf(stderr, "vl-monitor: guardian state view %s, writable mapping %s\n", gview ? "mapped" : "unavailable",
+                             view_writable ? "GRANTED" : "refused");
+            }
             static std::string last_st;  // guardian restarting: show its last status (its lag then grows frame by frame)
             if (st.empty()) st = last_st; else last_st = st;
             double t = jnum(f, "t");
@@ -72,14 +89,15 @@ int main(int argc, char** argv) {
                 "\"infused\":%.0f,\"alive\":%s,\"guardianLag\":%.0f,\"platform\":\"QNX 8.0\","
                 "\"qnx\":{\"patientPid\":%.0f,\"pumpPid\":%.0f,\"pumpWriter\":%.0f,\"pumpAlarm\":\"%s\",\"guardianPid\":%.0f,"
                 "\"primaryPid\":%.0f,\"fallbackPid\":%.0f,\"primaryStarts\":%.0f,\"kills\":%.0f,\"refusals\":%.0f,"
-                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,\"event\":\"%s\"}",
+                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"stateView\":{\"t\":%.0f,\"infused\":%.0f,\"writable\":%s},\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,\"event\":\"%s\"}",
                 t, jnum(f, "map_true"), jnum(f, "map"), jnum(f, "nibp"), field(st, "sensor").c_str(), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(f, "pump"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
                 jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", t - jnum(st, "t"),
                 jnum(f, "pid"), jnum(f, "pump_pid"), jnum(f, "pump_writer"), field(f, "pump_alarm").c_str(), jnum(st, "pid"),
                 jnum(st, "primary_pid"), jnum(st, "fallback_pid"), jnum(st, "primary_starts"), jnum(st, "kills"),
-                jnum(st, "refusals"), int(getpid()), gctl == -1 ? "true" : "false", flat ? "false" : "true", jnum(f, "pressor"), field(st, "alarm").c_str(),
+                jnum(st, "refusals"), int(getpid()), gctl == -1 ? "true" : "false", flat ? "false" : "true", jnum(f, "pressor"), gview ? gview->t : -1, gview ? gview->infused : -1,
+                view_writable == 1 ? "true" : "false", field(st, "alarm").c_str(),
                 field(st, "model").c_str(), field(st, "candidate").c_str(), jnum(st, "shadow_n"), ev.c_str());
             hub.publish(j);
         }

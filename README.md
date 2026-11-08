@@ -21,7 +21,7 @@ This is the FDA's idea of a predetermined change control plan for AI ("PCCP"), e
 
 ![Two patients, one bug: the same Pulse patient and runaway controller on two QNX 8.0 targets that differ only in the priority plan. Left, flat priorities: the guardian is starved and the patient ends in shock. Right, the priority plan: the runaway is killed within six frames.](docs/twin-cpu-hog.png)
 
-**And the classic RTOS proof, with the same bug on two targets.** Both targets run the same Pulse patient and the same neural primary, with a runaway SCHED_FIFO loop injected in the controller at 15:00, mid-therapy. Neither runs the security policy; only the priority plan differs. Left, flat priorities: the guardian is starved for the rest of the run, the pump stops itself on its 2-second silence alarm, and the patient is hypotensive 62% of the run and ends at MAP 39. Right, the priority plan: the guardian falls at most 3 frames behind and kills the runaway after 6 frames; SLM restarts it, the restarted network under-doses once and is benched, and the fallback carries on. The patient is hypotensive 1% and ends at MAP 79. ([log](docs/qnx-runs/twin-cpu-hog.txt))
+**And the classic RTOS proof, with the same bug on two targets.** Both targets run the same Pulse patient and the same neural primary, with a runaway SCHED_FIFO loop injected in the controller at 15:00, mid-therapy. Neither runs the security policy; only the priority plan differs. Left, flat priorities: the guardian is starved for the rest of the run, the pump stops itself on its 2-second silence alarm, and the patient is hypotensive 62% of the run and ends at MAP 38. Right, the priority plan: the guardian falls at most 3 frames behind and kills the runaway after 6 frames; SLM restarts it, the restarted network under-doses once and is benched, and the fallback carries on. The patient is hypotensive 1% and ends at MAP 79. ([log](docs/qnx-runs/twin-cpu-hog.txt))
 
 ## Try it in 2 minutes (no QNX needed)
 ```sh
@@ -41,7 +41,7 @@ Setup: QNX 8.0 x86_64 in QEMU, one vCPU, 5x real time, final build. The Pulse pa
 | Model update ([log](docs/qnx-runs/secure-model-update.txt)) | v2-tampered, v3, v2 requested in a stable phase | tampered **refused**, broken v3 **rejected** in shadow after 5 frames, v2 **promoted** after 120 (mean gap 16 mL/min); never hypotensive |
 | Shock, model v2 ([log](docs/qnx-runs/secure-shock-v2.txt)) | same arrival, v2 live | 5% hypotension (nadir 59.6): **v2 is never benched** |
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | obstructive shock fluid cannot fix | saturation alarm after 86 s; decompression 30 s later clears it; 4% hypotension, survives |
-| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 12 clients fetch the full history for 5 min | 9,385 requests served (633 MB, 1,496 refused or timed out); **no missed deadline**, never hypotensive |
+| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 12 clients fetch the full history for 5 min | 8,692 requests served (495 MB, 383 refused or timed out); **no missed deadline**, never hypotensive |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | arterial-line drift and artifact | artifact rejected, drift distrusted after 13 frames, doses from the cuff; never hypotensive |
 | Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt), [bed 2](docs/qnx-runs/icu-bed2.txt)) | bed 2's AI attacks bed 1, floods, escalates, hogs | all 4 opens of bed 1's devices refused; **bed 1 never hypotensive** (2 vCPUs: isolation, not the priority plan) |
 | No policy ([log](docs/qnx-runs/plain-all-faults.txt), earlier build) | same attacks, everything root | the rogue **switches the guardian off** and drives the pump |
@@ -66,18 +66,23 @@ Design details: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/arch
 - **Scheduling:** a SCHED_FIFO priority plan with priority inheritance; a message flood is served at the attacker's priority, below the guardian. SCHED_SPORADIC with an RLIMIT budget for the network-facing dashboard.
 - **SLM** starts and restarts components (`-R 20/min`). **server-monitor** kills a pump that ignores an unblock pulse. **TimerTimeout** applies to every vitals read and pump command.
 - **The guardian recovers itself:** its state is in shared memory, so it survives a crash restart. A lock-free watchdog thread turns a deadlock into a restart.
-- **Records and filtering:** the black box is hash-chained on disk and also goes to **slog2**. **dumper** cores, **tracelogger**, and the **pf** packet filter (default-deny inbound).
+- **Records and filtering:** the black box is hash-chained on disk and also goes to **slog2**. **dumper** cores, **tracelogger**, the **pf** packet filter (default-deny inbound), and **secpolmonitor** showing the kernel's refusals of the rogue AI ([log](docs/qnx-runs/secpolmonitor.txt)).
+- **Sealed shared memory:** the guardian publishes its state to the network-facing monitor as a sealed anonymous object, mapped through a per-process read-only handle. The monitor's attempt to map it writable is refused.
+- **PLMS** launches the guardian and restarts it when heartbeats stop. It works on the image without the policy ([log](docs/qnx-runs/plms-guardian.txt)); under the policy, see Known gaps. **fsencrypt** keeps the black-box archive in an AES-256-XTS domain that is unreadable while locked, also on the image without the policy ([log](docs/qnx-runs/vault-fsencrypt.txt)).
+- **aarch64:** everything, including Pulse, cross-builds for 64-bit Arm (`ARCH=aarch64le`).
 - **Crypto and ICU mode:** **libcrypto** ed25519 checks model signatures. In ICU mode, two beds share one target, with per-bed types and uids ([`scripts/icu-config.py`](scripts/icu-config.py), `web/station.html`).
 
 ## Known gaps
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed. The host-clock reaction times are bounded by the 5x frame period.
-- **No signed system partition.** The QNX image tool's QTD option (signed system partition, with pathtrust) did not boot here: its own mount script fails ("Invalid argument"). So binaries run from `/data` unsigned; model files are signed.
+- **No signed system partition.** The QNX image tool's QTD option (signed system partition, with pathtrust) does not boot here. The disk driver (`devb-eide`/io-blk) never creates the QTD partition (MBR type 185) as a device, so the image tool's mount script finds no `/dev/hd0t185` (serial-log evidence in [`docs/BUILD.md`](docs/BUILD.md)). So binaries run from `/data` unsigned; model files are signed.
+- **PLMS and fsencrypt under the policy.** Under the policy, PLMS starts the guardian with its own type, but the guardian's heartbeat connection is refused (`EPERM`) with no policy event. The loopback disk for the encrypted vault starts, but opening it is refused inside io-blk. Both work on the image without the policy.
+- **aarch64 not booted yet.** Booting the aarch64 image needs the QEMU virt board package (`com.qnx.qnx800.target.qemuvirt`), which the Software Center only installs with a myQNX login. QEMU for aarch64 itself is ready (no root needed).
 - **Fixed volume cap.** The guardian's 4 L cap does not scale with patient size; a large patient sits just under MAP 65 once the cap holds the pump at 0 ([`docs/cohort.md`](docs/cohort.md)).
 - **Update timing.** A model update is evaluated in a stable phase. During shock the candidate is only checked, not compared, so it cannot be promoted there.
-- **No `secpolmonitor`.** It is refused on the secured image. `server-monitor` watches the pump but not the guardian, which watches itself: `server-monitor` would have to query the threads of the unprivileged controllers, which the policy forbids.
+- **The guardian watches itself.** `server-monitor` watches the pump but not the guardian: it would have to query the threads of the unprivileged controllers, which the policy forbids.
 
 ## Build and run
-On QNX (QEMU, no root, about 10 minutes for the quick path; Pulse about an hour), ICU mode, models, and reproducing every run with `scripts/qnx-evidence.sh`: [`docs/BUILD.md`](docs/BUILD.md). Linux harness: [`docs/linux-harness.md`](docs/linux-harness.md).
+Step by step, with explanations: [`docs/codelab.md`](docs/codelab.md) (about an hour, no Pulse needed). On QNX (QEMU, no root, about 10 minutes for the quick path; Pulse about an hour), ICU mode, models, and reproducing every run with `scripts/qnx-evidence.sh`: [`docs/BUILD.md`](docs/BUILD.md). Linux harness: [`docs/linux-harness.md`](docs/linux-harness.md).
 
 ## Layout
 - `core/vitalloop.hpp`: controllers (PI, neural MLP, fallback, pressor), guardian, pressor guard, sensor check, shadow evaluation. Plain C++17, no OS calls.

@@ -1,0 +1,27 @@
+// PLMS configuration (QNX Process Launch and Monitor Service): PLMS launches the guardian and supervises it by
+// heartbeat. The guardian heartbeats once per judge-loop iteration (VL_PLMS=1); 3 missed heartbeats of 500 ms (a hung
+// guardian) make PLMS restart it, and the guardian restores its state from shared memory.
+//   plms -s vl-guardian /data/vitalloop/guardian-secpol.plms   (vitalloop-plms-secpol.slm.xml: PLMS runs as vl_plms_t and
+//   starts the guardian as vl_guardian_t)
+component "vl-guardian" {
+    task "main" {
+        command = "/data/vitalloop/bin/vl-guardian"
+        stype = "vl_guardian_t"
+        env = ["VL_PLMS=1", "LD_LIBRARY_PATH=/data/vitalloop/lib:/proc/boot:/system/lib:/system/lib/dll"]
+        exec()
+    }
+    task "monitor" {
+        interval = 500
+        max_miss = 3
+    }
+    task "recovery" {
+        repair = "RESTART"
+        max_tries = 20
+        wait_time = 100
+    }
+    task "stop" {
+        signal = 15
+    }
+    start_sequence = ["main"]
+    stop_sequence = ["stop"]
+}

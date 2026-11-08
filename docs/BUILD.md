@@ -53,3 +53,11 @@ scripts/deploy-qnx.sh vm-key pulse-build/install/bin
 - `VL_LATE=900` starts with a patient in shock; `VL_DECOMPRESS_AFTER=30` decompresses 30 s after the saturation alarm; `VL_HTTP_FLOOD=900:300` floods the dashboard.
 - The second argument `off` switches the guardian off. `VL_FLAT_PRIO=1 scripts/deploy-qnx.sh ...` deploys without the priority plan.
 - Pulse runs at about 15x real time in QEMU on one vCPU, so keep the speed at 10 or below.
+
+**64-bit Arm (aarch64):** `ARCH=aarch64le scripts/build-qnx.sh [pulse-build-qnx-aarch64/install]` builds every binary into `build-qnx-aarch64le/`. `ARCH=aarch64le scripts/build-pulse-qnx.sh ...` cross-builds Pulse for Arm. `ARCH=aarch64le scripts/build-image.sh vm-a64 vm-key.pub` builds the image; it needs `startup-qemu-virt` from the Software Center package `com.qnx.qnx800.target.qemuvirt`. `ARCH=aarch64le QEMU_BIN=<qemu-system-aarch64> scripts/run-qemu.sh vm-a64` boots it emulated. Without root, QEMU for Arm can be unpacked with `apt-get download qemu-system-arm && dpkg -x qemu-system-arm*.deb <dir>`. `ARCH=aarch64le scripts/deploy-qnx.sh ...` deploys.
+
+**PLMS supervision of the guardian:** `SLM_CONFIG=vitalloop-plms.slm.xml` (image without the policy; `vitalloop-plms-secpol.slm.xml` with it, see the README's gaps). PLMS (`qnx/guardian.plms`) launches the guardian, which heartbeats every judge-loop iteration; three missed 500 ms heartbeats restart it.
+
+**Encrypted records (fsencrypt):** run `scripts/vault-demo.sh vm-key [ssh port]`.
+
+**QTD (signed system partition): why it does not boot here.** `--qtd=yes --pathtrust=yes` (with or without `--qcfs`, with or without the policy) stops at "No system file system, giving up". A debug script run from the IFS showed `/dev` containing `hd0 hd0t177 hd0t179` only: the MBR has partition 2 with type 0xb9 (185, QTD), but devb-eide/io-blk exposes no `hd0t185`, so `mount -t qtd` has no device.

@@ -1,0 +1,13 @@
+# QNX PLMS supervising the guardian by heartbeat (vitalloop-plms.slm.xml, qnx/guardian.plms), image WITHOUT the policy.
+# PLMS launches vl-guardian with VL_PLMS=1; the guardian heartbeats once per judge-loop iteration (fsp_plms_Connect with
+# FSP_PLMS_SETUP_PROCESS_HB, fsp_plms_WatchdogHeartbeat); monitor task: 500 ms interval, 3 missed heartbeats; recovery:
+# RESTART. The guardian-hang fault deadlocks the guardian (its own watchdog is off under PLMS).
+# before: plms pid 1179674, vl-guardian pid 1179675 ("vl-guardian: PLMS heartbeat connected")
+# dashboard events (10x):
+    1  scenario reset
+  351  fault injected: guardian-hang
+  367  guardian restarted: state of t=350 restored from shared memory (infused 0 mL, primary active, model v1)
+  368  fallback engaged: deadline missed
+  386  primary rejoined
+# after: plms pid 1179674 (same), vl-guardian pid 1249282 (restarted by PLMS; "PLMS heartbeat connected" again)
+# 16 frames at 10x = 1.6 s from the fault to the restored guardian: 3 x 500 ms of missed heartbeats plus the restart.

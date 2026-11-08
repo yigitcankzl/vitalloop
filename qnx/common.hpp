@@ -148,6 +148,14 @@ inline int write_text(resmgr_context_t* ctp, io_write_t* msg, std::string& out) 
 }
 
 // Read the current value of a small text device from offset 0.
+// The guardian's state, as mirrored to shared memory every frame: in a named object it restores after a restart, and in
+// a sealed anonymous object that readers (the network-facing monitor) map read-only through a per-process handle.
+struct GuardianState {
+    double t, infused, last_u, run, pressor;
+    int fallback_active, under_trip, kills, refusals, primary_starts;
+    char model_live[24];
+};
+
 // Arm a kernel timeout for the calling thread's next blocking message (send or reply phase).
 inline void timeout_next(uint64_t ns) { TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &ns, nullptr); }
 

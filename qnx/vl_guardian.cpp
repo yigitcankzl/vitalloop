@@ -35,6 +35,7 @@
 #include <openssl/evp.h>
 #include <sys/mman.h>
 #include <sys/slog2.h>
+#include <dlfcn.h>
 #include <signal.h>
 #include <time.h>
 
@@ -44,6 +45,7 @@
 #include <thread>
 
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include "../core/vitalloop.hpp"
@@ -81,12 +83,32 @@ static double pump = 0, last_t = -1, event_t = -1, primary_wall = 0;
 static std::string status, event, last_note;
 
 // Mirrored to shared memory (/dev/shmem/vl-guardian) every frame; read back once after a restart.
-struct Persist {
-    double t, infused, last_u, run, pressor;
-    int fallback_active, under_trip, kills, refusals, primary_starts;
-    char model_live[24];
-};
+using Persist = GuardianState;
 static Persist* persist = nullptr;
+// Read-only view for readers: an anonymous object sealed with SHMCTL_SEAL (only the guardian can change its layout); each
+// reader gets its own read-only handle (shm_create_handle), passed in its status reply as view=<handle>.
+static int view_fd = -1;
+static Persist* view = nullptr;
+static std::map<pid_t, shm_handle_t> view_handles;
+
+static void open_view() {
+    view_fd = shm_open(SHM_ANON, O_RDWR | O_CREAT, 0600);
+    if (view_fd == -1 || shm_ctl(view_fd, SHMCTL_ANON | SHMCTL_SEAL, 0, 4096) == -1) { perror("state view"); view_fd = -1; return; }
+    void* m = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, view_fd, 0);
+    if (m != MAP_FAILED) view = static_cast<Persist*>(m);
+}
+
+// " view=<handle>" for this reader (created once per reader process), inserted into its status reply.
+static std::string view_for(pid_t pid) {
+    if (view_fd == -1) return "";
+    auto it = view_handles.find(pid);
+    if (it == view_handles.end()) {
+        shm_handle_t h;
+        if (shm_create_handle(view_fd, pid, O_RDONLY, &h, 0) == -1) return "";
+        it = view_handles.emplace(pid, h).first;
+    }
+    return " view=" + std::to_string(it->second);
+}
 
 static void open_persist() {
     int fd = shm_open(("/vl-guardian" + bed()).c_str(), O_RDWR | O_CREAT, 0600);
@@ -96,6 +118,20 @@ static void open_persist() {
     if (m != MAP_FAILED) persist = static_cast<Persist*>(m);
 }
 
+// PLMS heartbeat (VL_PLMS=1: launched and supervised by QNX's PLMS, qnx/guardian.plms): libplms is loaded at run time,
+// so the guardian has no dependency on it otherwise. One heartbeat per judge-loop iteration.
+static void* plms_hdl = nullptr;
+static int (*plms_heartbeat)(void*) = nullptr;
+static void open_plms() {
+    if (!std::getenv("VL_PLMS")) return;
+    void* lib = dlopen("libplms.so.1", RTLD_NOW);
+    auto connect = lib ? reinterpret_cast<void* (*)(const char*, uint64_t)>(dlsym(lib, "fsp_plms_Connect")) : nullptr;
+    plms_heartbeat = lib ? reinterpret_cast<int (*)(void*)>(dlsym(lib, "fsp_plms_WatchdogHeartbeat")) : nullptr;
+    plms_hdl = connect ? connect(nullptr, 1 /* FSP_PLMS_SETUP_PROCESS_HB */) : nullptr;
+    if (!lib) std::fprintf(stderr, "vl-guardian: libplms: %s\n", dlerror());
+    else if (!plms_hdl) std::fprintf(stderr, "vl-guardian: fsp_plms_Connect: %s\n", strerror(errno));
+    std::fprintf(stderr, "vl-guardian: PLMS heartbeat %s\n", plms_hdl && plms_heartbeat ? "connected" : "unavailable");
+}
 static std::atomic<double> progress{0};  // wall time of the judge loop's last iteration (watchdog below)
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
@@ -159,7 +195,11 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     std::string s;
     {
         std::lock_guard<std::mutex> lk(mu);
-        if (ocb->attr == &a_status) s = status;
+        if (ocb->attr == &a_status) {
+            s = status;
+            size_t at = s.find(" event_t=");
+            if (at != std::string::npos) s.insert(at, view_for(ctp->info.pid));
+        }
         else if (ocb->attr == &a_primary) s = live_bytes;   // the live model ("" = built in)
         else if (ocb->attr == &a_shadow) s = cand_bytes;    // the model the candidate runs in shadow
         else return EBADF;
@@ -272,6 +312,7 @@ static void judge_frames() {
     bool run_over = true;
     for (;;) {
         progress = now();
+        if (plms_hdl) plms_heartbeat(plms_hdl);
         uint64_t timeout = uint64_t(kVitalsTimeout * 1e9);
         TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &timeout, nullptr);
         ssize_t n = read(vf, buf, sizeof buf - 1);
@@ -451,6 +492,7 @@ static void judge_frames() {
                 *persist = Persist{t, g.infused, g.last_u, run, pressor, g.active == Source::Fallback, g.under_trip, kills, refusals, primary_starts, {}};
                 std::snprintf(persist->model_live, sizeof persist->model_live, "%s", model_live.c_str());
             }
+            if (view && persist) *view = *persist;
         }
         bool ok = pump_write(out, len);  // outside the lock: a slow pump must not stall controllers
         if (ok != pump_ok) {
@@ -464,6 +506,7 @@ static void judge_frames() {
 int main() {
     set_prio(kPrioGuardian, true);  // every thread below inherits it
     open_persist();
+    open_view();
     open_blackbox();
     Server srv;  // controller-facing channel
     srv.iofuncs.read = io_read;
@@ -494,7 +537,8 @@ int main() {
     // Watchdog for the guardian itself: the judge loop runs at least once per second (its vitals read times out after
     // 1 s), so 1.5 s without an iteration means it is stuck (a deadlock): abort, SLM restarts us and the state comes
     // back from shared memory. Below the pump's 2 s silence alarm. It takes no lock, so a held mutex cannot stop it.
-    std::thread([] {
+    open_plms();
+    if (!plms_hdl) std::thread([] {  // (under PLMS, PLMS watches the heartbeat instead)
         for (progress = now();; usleep(250000))
             if (now() - progress > 1.5) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
     }).detach();

@@ -1,0 +1,36 @@
+# secpolmonitor -O -a -r on the secured image (operator shell), while the primary runs the rogue, rogue-signal and escalate faults.
+# Each line is a policy check that failed. The controller's CHANNEL_CONNECT to vl_pump_t / vl_guardian_ctl_t are the rogue's refused opens;
+# PRIORITY(n) lines for the pump, guardian and devb are priority inheritance capped at the ceiling the policy grants a server type.
+    151 error: data/vitalloop/bin/vl-pump (pid:1245208) type vl_pump_t lacks ability PRIORITY(50) as root
+    151 error: data/vitalloop/bin/vl-guardian (pid:1257500) type vl_guardian_t lacks ability PRIORITY(49) as root
+     80 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability SIGNAL(23) as non-root
+     40 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability SIGNAL(9) as non-root
+     40 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability CHANNEL_CONNECT(39) (vl_guardian_ctl_t) as non-root
+     40 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability CHANNEL_CONNECT(37) (vl_fallback_in_t) as non-root
+     40 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability CHANNEL_CONNECT(34) (vl_pump_t) as non-root
+     27 error: proc/boot/devb-eide (pid:102408) type devb_t__run lacks ability PRIORITY(40) as non-root
+      2 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(63) as non-root
+      2 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(40) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(62) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(61) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(60) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(59) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(58) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(57) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(56) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(55) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(54) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(53) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(52) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(51) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(50) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(49) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(48) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(47) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(46) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(45) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(44) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(43) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(42) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(41) as non-root
+      1 error: data/vitalloop/bin/vl-controller (pid:1253397) type vl_controller_t lacks ability PRIORITY(39) as non-root

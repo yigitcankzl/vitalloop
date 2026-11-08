@@ -25,6 +25,9 @@ the fluid given is the sum of the `pump` field.
 | `blackbox.log` | same session | the guardian's hash-chained black box over all the runs above (`tests/verify_blackbox.py`) |
 | `qnx-os-evidence.txt` | same session | black box verification, slog2 lines of server-monitor and the guardian, monitor thread scheduling (SCHED_SPORADIC), SLM log, dumper core of the crashed guardian, pf rules and counters, a tracelogger capture on the secured image |
 | `icu-bed1`, `icu-bed2` | `policy/vitalloop-icu.pol` and `vitalloop-icu-secpol.slm.xml` (`scripts/icu-config.py`), two beds on one target, 2 vCPUs (so bed 2's runaway leaves bed 1 a core: this shows isolation, not the priority plan) | bed 1: no faults; bed 2 at the same time: rogue-neighbor (attacks bed 1), flood, escalate, cpu-hog |
+| `secpolmonitor.txt` | secured image (operator shell) | QNX's secpolmonitor during rogue, rogue-signal and escalate: every refused connect, signal and priority |
+| `vault-fsencrypt.txt` | image without the policy | fsencrypt: the black-box archive in an AES-256-XTS domain, unreadable while locked |
+| `plms-guardian.txt` | image without the policy, `vitalloop-plms.slm.xml` | PLMS restarts the hung guardian on missed heartbeats |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
 | `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1003), refused introspection, thread priorities | - |
 | `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
