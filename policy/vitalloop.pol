@@ -6,13 +6,18 @@
 #   vl_status_t      /dev/infusion/status (vl-guardian, read-only): the monitor and controllers may read it
 #   vl_controller_t  may connect only to vl_vitals_t, vl_infusion_t (its command slot) and vl_status_t
 #   vl_fallback_t    the fallback (uid 1002) may connect only to vl_vitals_t and vl_fallback_in_t (/dev/infusion/fallback)
-#   vl_guardian_t    may connect to vl_pump_t (/dev/pump0) and vl_vitals_t
+#   vl_candidate_t   the candidate of a model hot update (uid 1003): may connect only to vl_vitals_t, vl_shadow_t
+#                    (/dev/infusion/shadow: its shadow slot, from which it also reads the verified model) and vl_status_t
+#   vl_srvmon_t      QNX's server-monitor: the kernel tells it when a server ignores an unblock (the pump hung); it may
+#                    only do that (ability server_monitor) and log to slog2; it kills the hung pump (same uid)
+#   vl_guardian_t    may connect to vl_pump_t (/dev/pump0), vl_vitals_t, devb_t (model files, black box) and slogger_t
 #   vl_pump_t        is the only type allowed to attach /dev/pump0
 #   vl_guardian_ctl_t  the guardian's operator channel (/dev/infusion/ctl: guard on|off): only user_root_t,
 #                      i.e. an operator logged in on the device, may connect; not controllers, not the
 #                      network-facing monitor
 #   vl_bench_ctl_t     the test bench's control channel (/dev/patient: reset, speed, fault injection): operator
 #                      and monitor only
+# The operator (user_root_t, a root shell on the device) may trace the kernel (secpolmonitor, tracelogger).
 # So a controller that tries to open /dev/pump0, or to switch the guardian off, is refused by the kernel.
 # The channel types were added by hand to the generated policy (each sits on its own channel), as were:
 #   vl_controller_t setuid/setgid 1001 (a controller drops root right after opening its devices; it can never get it
@@ -72,6 +77,9 @@ type vl_fallback_in_t;
 type vl_status_t;
 type vl_guardian_ctl_t;
 type vl_bench_ctl_t;
+type vl_candidate_t;
+type vl_srvmon_t;
+type vl_shadow_t;
 
 ability iofunc/chown allow { root };
 ability iofunc/dup allow { root };
@@ -491,14 +499,14 @@ allow_attach user_root_t {
 };
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1002
-    setgid:0,1001-1002
+    setuid:0,1001-1003
+    setgid:0,1001-1003
     fork
     channel_connect:devb_t,io_sock_t
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1002
+    setgid:0,1001-1003
     pathspace
     spawn
     prot_exec
@@ -507,8 +515,10 @@ allow user_root_t self:ability {
     child_newapp
     public_channel
     xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
-    channel_connect:slogger_t,devb_t,random_t,pipe_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t
-    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t
+    channel_connect:slogger_t,devb_t,random_t,pipe_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t
+    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t
+    server_monitor
+    trace
     iofunc/chown
 };
 
@@ -533,7 +543,28 @@ allow vl_fallback_t self:ability {
     channel_connect:vl_vitals_t,vl_fallback_in_t
 };
 
+# === Rules for type vl_candidate_t ============
+# The candidate of a model hot update runs in shadow: it cannot reach the pump or any live command slot, and its own
+# type and uid (1003) keep it apart from the primary and the fallback.
+allow vl_candidate_t self:ability {
+    setuid:1003
+    setgid:1003
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_shadow_t,vl_status_t
+};
+
+# === Rules for type vl_srvmon_t ============
+allow vl_srvmon_t self:ability {
+    server_monitor
+    public_channel
+    prot_exec
+    map_fixed
+    channel_connect:slogger_t
+};
+
 # === Rules for type vl_guardian_t ============
+allow_attach vl_guardian_t /dev/infusion/shadow vl_shadow_t;
 allow_attach vl_guardian_t /dev/infusion/primary vl_infusion_t;
 allow_attach vl_guardian_t /dev/infusion/fallback vl_fallback_in_t;
 allow_attach vl_guardian_t /dev/infusion/status vl_status_t;
@@ -545,7 +576,7 @@ allow vl_guardian_t self:ability {
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl_pump_t,vl_vitals_t
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t
 };
 
 # === Rules for type vl_monitor_t ============

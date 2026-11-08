@@ -1,0 +1,21 @@
+    1s  scenario reset
+  651s  model update requested: v2-tampered
+  652s  model v2-tampered refused: signature invalid
+  671s  model update requested: v3
+  672s  model v3: signature verified, running in shadow for 120 frames
+  677s  model v3 rejected: disagrees with the applied rate by 239 mL/min
+  701s  model update requested: v2
+  702s  model v2: signature verified, running in shadow for 120 frames
+  779s  pressor held: fluid first (< 1 L given)
+  821s  model v2 promoted after 120 frames in shadow (mean gap 16 mL/min in band): now live
+ 1221s  pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+model=v2-tamperedchecked                       1    0.40  - ok
+model=v2-tampereddecided                       1    0.40  - ok
+model=v3        checked                       1    0.40  - ok
+model=v3        decided                       6    1.40  - ok
+model=v2        checked                       1    0.40  - ok
+model=v2        decided                     120   24.23  - ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=1 hypotension (MAP<65)=0% MAP nadir=69.5 peak while infusing=90.0 infused=1765 mL blood lost=3659 mL

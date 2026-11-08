@@ -1,0 +1,30 @@
+#!/bin/bash
+# Re-run every QNX evidence scenario on a running secured target and store the outputs in docs/qnx-runs/.
+#   scripts/qnx-evidence.sh <ssh key>      (target from scripts/run-qemu.sh, stack started by scripts/deploy-qnx.sh)
+# Each run: event log + reaction table + summary (.txt), every dashboard frame (.json). Takes about an hour at 5x.
+set -eo pipefail
+cd "$(dirname "$0")/.."
+KEY=${1:?usage: qnx-evidence.sh <ssh key>}
+R="ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p ${SSH_PORT:-2222} -i $KEY root@localhost"
+D=docs/qnx-runs
+run() { local name=$1; shift; echo "== $name"; env "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt; tail -3 $D/$name.txt; }
+run secure-1cpu-all-faults VL_LATE=0
+# the AI's failure and its fix: a patient arrives in shock with v1 live; the model is updated in a stable phase of a
+# normal run (tampered and broken models refused, v2 promoted); the next patient arrives in shock with v2 live
+run secure-shock-v1 VL_LATE=900 VL_FAULTS=none
+run secure-model-update VL_LATE=0 VL_SCHEDULE=650:model=v2-tampered,670:model=v3,700:model=v2
+run secure-shock-v2 VL_LATE=900 VL_FAULTS=none
+run secure-pneumothorax VL_LATE=0 VL_SCHEDULE=600:pneumothorax VL_DECOMPRESS_AFTER=30
+run secure-http-flood VL_LATE=0 VL_FAULTS=none VL_HTTP_FLOOD=900:300
+run secure-sensor-faults VL_LATE=0 VL_SCHEDULE=600:sensor-drift,1300:sensor-artifact
+# OS-side evidence of the same session: black box chain, system log lines, the dashboard server's scheduling policy
+$R 'cat /data/vitalloop/log/blackbox.log' > $D/blackbox.log
+python3 tests/verify_blackbox.py $D/blackbox.log > $D/qnx-os-evidence.txt
+{ echo; echo "# slog2info: server-monitor and guardian"; $R 'slog2info -b server_monitor 2>/dev/null | tail -20; slog2info -b vl_guardian 2>/dev/null | tail -40'
+  echo; echo "# pidin: vl-monitor threads (s = SCHED_SPORADIC, prio drops to 6 when the budget is spent)"; $R 'pidin -F "%a %b %p %i %N %J" | grep vl-monitor'
+  echo; echo "# SLM log"; $R 'cat /data/vitalloop/log/slm.log'
+  echo; echo "# dumper: post-mortem core of the crashed guardian (guardian-crash fault)"; $R 'ls -la /data/var/dumper/ 2>&1; for c in /data/var/dumper/vl-guardian*; do coreinfo $c 2>&1 | head -20; done'
+  echo; echo "# pf: packet filter rules and counters"; $R 'pfctl -s rules 2>/dev/null; pfctl -s info 2>/dev/null | head -12'
+  echo; echo "# tracelogger works on the secured image (the operator type has the trace ability): 2 buffers, first events"
+  $R 'tracelogger -n 2 -f /tmp/ev.kev >/dev/null 2>&1; traceprinter -f /tmp/ev.kev 2>/dev/null | head -25'; } >> $D/qnx-os-evidence.txt
+echo done

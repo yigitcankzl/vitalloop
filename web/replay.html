@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VitalLoop — recorded QNX runs</title>
+<style>
+  body { margin:0; background:#06090d; color:#e6edf3; font:16px/1.5 system-ui, sans-serif; padding:32px 48px; }
+  h1 { letter-spacing:.06em; margin:0 0 4px; } p { color:#7d8e9e; max-width:900px; }
+  a { color:#4cc9f0; } table { border-collapse:collapse; margin-top:18px; } td { padding:8px 14px; border-bottom:1px solid #1b2732; vertical-align:top; }
+  td:first-child { white-space:nowrap; }
+</style>
+</head>
+<body>
+<h1>VITALLOOP · recorded QNX runs</h1>
+<p>Every frame the dashboard on QNX 8.0 served during these runs (QEMU x86_64, Pulse patient, one vCPU, 5× real time),
+played back in the same dashboard. No QNX target needed. Serve the repository root (e.g. <code>python3 -m http.server</code>)
+and open <code>web/replay.html</code>. Add <code>&amp;x=60</code> to a link to play faster.</p>
+<table id="runs"></table>
+<script>
+const RUNS = [
+  ['secure-1cpu-all-faults', 'Secured image, all faults: crash, hang, NaN, guardian crash, rogue, pump hang, rogue signals, guardian hang, message flood, priority escalation, stuck-high, anesthesia with the pressor, pressor runaway, CPU hog. Neural primary.'],
+  ['secure-model-update', 'Patient arrives in shock: v1 under-doses and is benched; a tampered and a broken model are refused; v2 is verified, runs in shadow and is promoted.'],
+  ['secure-pneumothorax', 'Tension pneumothorax during the bleed: the guardian raises the saturation alarm, needle decompression recovers the patient.'],
+  ['secure-http-flood', 'The dashboard is flooded from the network while the device works: the HTTP server runs on a sporadic CPU budget.'],
+  ['icu-bed2', 'ICU mode, bed 2: its compromised AI attacks bed 1 (refused), floods, escalates and hogs the CPU. Bed 1 at the same time: icu-bed1.'],
+  ['icu-bed1', 'ICU mode, bed 1, running beside the attacked bed 2.'],
+  ['secure-sensor-faults', 'Arterial-line drift and artifact: the guardian distrusts the line and doses from the cuff.'],
+  ['plain-guard-off', 'Guardian off, no policy: NaN and stuck-high reach the pump.'],
+  ['plain-all-faults', 'Guardian on, no security policy: the rogue switches the guardian off.'],
+  ['plain-no-treatment', 'No treatment: the patient dies.'],
+];
+document.getElementById('runs').innerHTML = RUNS.map(([n, d]) =>
+  `<tr><td><a href="index.html?replay=../docs/qnx-runs/${n}.json">${n}</a></td><td>${d}</td></tr>`).join('');
+</script>
+</body>
+</html>

@@ -33,3 +33,25 @@ mlp,0.9,1650,1,0.0,69.5,79.7,1961
 # No false trips: mlp+guardian raised no guardian event without a late start (0.75/1500: 0.0%, nadir 69.5, 1205 mL;
 # 1/1500: 0.0%, 69.3, 1836 mL; 0.9/1650: 0.0%, 69.5, 1959 mL) nor at late 600 s (0.75: 69.5, 1204 mL; 1: 69.3, 1843 mL).
 # Small differences from the mlp rows are the guardian's envelope (step limit, MAP ceiling), which bounds every source.
+
+# Model v2 (models/v2.vlm, the hot-update candidate): retrained on the 15 original runs plus 9 runs that start
+# treatment late (data/mlp-shock/: severities 0.75-1, treatment from 600-1200 s, pump noise 0-80 mL/min);
+# 48950 samples, held-out RMSE 0.41 mL/min. Alone in closed loop (VL_MODEL=models/v2.vlm, no guardian):
+# late,controller,severity,bleed_end,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL
+900,mlp-v2,1,1500,1,5.4,59.9,81.7,1893
+900,mlp-v2,0.75,1500,1,0.0,70.6,77.9,1163
+600,mlp-v2,1,1500,1,0.0,69.8,78.2,1760
+0,mlp-v2,1,1500,1,0.0,69.8,77.6,1731
+0,mlp-v2,0.75,1500,1,0.0,70.7,77.7,1130
+0,mlp-v2,0.9,1650,1,0.0,70.1,77.2,1863
+# v2 no longer under-doses the patient who arrives in shock (5.4% vs v1's 34.4%, the PI 5.3%) and stays without
+# hypotension in distribution. Note: the three late-start rows match conditions of v2's training runs (there the PI
+# drove a noisy pump; here the network drives alone), so they are not held-out tests; held-out rows follow below.
+# Held-out late starts (conditions in no training run of v1 or v2):
+# late,model,controller,severity,bleed_end,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL
+1000,v1,mlp,0.8,1700,1,34.1,58.8,76.2,1553
+1000,v2,mlp,0.8,1700,1,5.3,59.5,82.3,1929
+1000,pi,pi,0.8,1700,1,5.2,59.5,80.2,1812
+750,v1,mlp,0.9,1600,1,0.0,68.5,79.5,1806
+750,v2,mlp,0.9,1600,1,0.0,70.1,77.9,1790
+750,pi,pi,0.9,1600,1,0.0,69.6,79.6,1837

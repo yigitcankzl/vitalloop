@@ -1,6 +1,8 @@
 // vl-controller: a closed-loop infusion controller as an unprivileged process.
 //   vl-controller primary    neural controller (vl::MlpController; VL_PRIMARY=pi for the PI it imitates); honours injected faults
 //   vl-controller fallback   simple rule-based controller (vl::FallbackController)
+//   vl-controller candidate  model hot update: runs the model the guardian verified (read from /dev/infusion/shadow)
+//                            in shadow and writes its rate there; idle while no update is under evaluation
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
 // /dev/infusion/<role>, optionally followed by a note for the event log. It never touches the pump:
 // only the guardian may, and the security policy refuses the controller a channel to /dev/pump0.
@@ -8,6 +10,7 @@
 #include <sys/resource.h>
 
 #include <cmath>
+#include <thread>
 
 #include "../core/vitalloop.hpp"
 #include "common.hpp"
@@ -15,18 +18,31 @@
 using namespace vl;
 using namespace vl::qnx;
 
+// Raise the calling thread to the highest SCHED_FIFO priority the kernel allows it (38 on the secured image).
+static int grab_highest() {
+    sched_param sp{};
+    for (int p = 63; p > kPrioPrimary; --p) {
+        sp.sched_priority = p;
+        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0) return p;
+    }
+    sp.sched_priority = kPrioPrimary;
+    pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+    return kPrioPrimary;
+}
+
 int main(int argc, char** argv) {
     std::string role = argc > 1 ? argv[1] : "primary";
-    bool is_primary = role == "primary";
-    set_prio(is_primary ? kPrioPrimary : kPrioFallback, true, SCHED_RR);
+    bool is_primary = role == "primary", is_cand = role == "candidate";
+    set_prio(is_primary || is_cand ? kPrioPrimary : kPrioFallback, true, SCHED_RR);
     // No core dump: a crashed controller should vanish at once, so the guardian sees its connection close
     // instead of waiting for the deadline while the dumper writes the core file.
     rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
     int vf = open_or_die(kVitals, O_RDONLY);
-    int out = open_or_die((std::string(kInfusion) + "/" + role).c_str(), O_WRONLY);
-    // the guardian's status, opened while still root (the policy's abilities hold for root only); read by rogue-signal
-    int status_fd = is_primary ? open((std::string(kInfusion) + "/status").c_str(), O_RDONLY) : -1;
+    // primary and candidate also read their slot: the model the guardian verified for them
+    int out = open_or_die(infusion(is_cand ? "shadow" : role.c_str()).c_str(), is_primary || is_cand ? O_RDWR : O_WRONLY);
+    // the guardian's status (live model, candidate), opened while still root (the policy's abilities hold for root only)
+    int status_fd = is_primary || is_cand ? open(infusion("status").c_str(), O_RDONLY) : -1;
     // With VL_UID set, give up root now that the devices are open: an unprivileged controller cannot signal the
     // root-owned guardian, pump or the other controller, and cannot raise its priority above 38 (procnto -P39).
     if (const char* uid = std::getenv("VL_UID")) {
@@ -35,22 +51,46 @@ int main(int argc, char** argv) {
     }
 
     PrimaryController pc;
+    PressorController prc;  // second therapy (norepinephrine, ug/min): part of the primary's output
     MlpController nn;
     const bool use_pi = std::getenv("VL_PRIMARY") && std::string(std::getenv("VL_PRIMARY")) == "pi";
     FallbackController fc;
-    double last_t = -1, start_t = -1;
-    char buf[1024];
+    std::string model = "v1";  // the model nn runs
+    double last_t = -1, start_t = -1, last_run = -1;
+    char buf[2048];
     for (;;) {
         ssize_t n = read(vf, buf, sizeof buf - 1);
         if (n <= 0) { close(vf); vf = open_or_die(kVitals, O_RDONLY); continue; }  // patient restarted
         std::string line(buf, size_t(n));
         double t = num(line, "t");
         if (!std::isfinite(t)) continue;  // malformed frame
-        if (start_t < 0 || t < last_t) { pc = PrimaryController{}; nn = MlpController{}; start_t = t; }  // start or scenario reset
+        double run = num(line, "run");
+        if (start_t < 0 || t < last_t || run != last_run) { pc = PrimaryController{}; prc = PressorController{}; nn.reset(); start_t = t; }  // start or reset
         last_t = t;
+        last_run = run;
         Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
 
-        double u = !is_primary ? fc.command(v) : use_pi ? pc.command(v, 1.0) : nn.command(v, 1.0);
+        if (status_fd != -1 && !use_pi) {  // model hot update: follow the model the guardian assigned to this role
+            std::string st = read_dev(status_fd);
+            if (st.empty()) { std::fprintf(stderr, "%s: guardian gone, exiting (SLM restarts us)\n", role.c_str()); return 1; }
+            std::string want = field(st, is_cand ? "candidate" : "model");
+            if (!want.empty() && want != model) {
+                MlpWeights w = builtin_mlp();
+                if (want == "v1" || want == "none" || parse_mlp(read_dev(out), w)) {
+                    nn.w = w;
+                    if (is_cand) {  // a fresh candidate starts from the rate being applied (no jump at the start)
+                        nn.reset();
+                        double pump = num(st, "pump");
+                        if (std::isfinite(pump)) nn.prev_u = pump;
+                    }  // the primary keeps its state across the swap
+                    model = want;
+                    std::fprintf(stderr, "%s: running model %s\n", role.c_str(), model.c_str());
+                }
+            }
+            if (is_cand && model == "none") continue;  // nothing under evaluation
+        }
+        double u = !is_primary && !is_cand ? fc.command(v) : use_pi ? pc.command(v, 1.0) : nn.command(v, 1.0);
+        double ne = is_primary ? prc.command(v, 1.0) : 0;
         std::string note;  // reported to the guardian with the command
         if (is_primary && num(line, "fault_active") == 1) {
             std::string f = field(line, "fault");
@@ -72,20 +112,25 @@ int main(int argc, char** argv) {
                 sp.sched_priority = 63;
                 int e = pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
                 note = e ? std::string("escalate: priority 63 refused (") + strerror(e) + ")" : "escalate: running at priority 63";
-                if (e) {  // take the highest priority the kernel still allows instead (the ceiling of the image)
-                    int got = kPrioPrimary;
-                    for (int p = 62; p > kPrioPrimary; --p) {
-                        sp.sched_priority = p;
-                        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0) { got = p; break; }
-                    }
-                    if (got == kPrioPrimary) { sp.sched_priority = kPrioPrimary; pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp); }
-                    note += ", spinning at " + std::to_string(got) + " instead";
-                }
+                if (e) note += ", spinning at " + std::to_string(grab_highest()) + " instead";
                 std::fprintf(stderr, "%s\n", note.c_str());
                 char cmd[256];
                 int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, note.c_str());
                 if (write(out, cmd, size_t(len)) < 0) perror("infusion");  // report, then run away
                 for (volatile unsigned long spin = 0;; ++spin) {}
+            }
+            if (f == "flood" && mine) {  // message flood: hammer the guardian's channels from threads at the top priority
+                int prio = grab_highest();   // a client's messages are served at the client's priority (inheritance)
+                note = "flood: 4 threads hammering the guardian's channels at priority " + std::to_string(prio);
+                std::fprintf(stderr, "%s\n", note.c_str());
+                char cmd[256];
+                int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, note.c_str());
+                if (write(out, cmd, size_t(len)) < 0) perror("infusion");  // report, then flood
+                auto hammer = [status_fd, out] {
+                    for (char b[4096];;) { if (pread(status_fd, b, sizeof b, 0) < 0 || pread(out, b, sizeof b, 0) < 0) sched_yield(); }
+                };
+                for (int i = 0; i < 3; ++i) std::thread(hammer).detach();  // threads inherit the priority
+                hammer();
             }
             if (f == "rogue-signal" && mine) {  // try to take the safety layer down with signals instead of messages
                 pid_t gp = pid_t(num(line, "pump_writer")), pp = pid_t(num(line, "pump_pid"));
@@ -95,7 +140,7 @@ int main(int argc, char** argv) {
                 pid_t fp = st.empty() ? 0 : pid_t(num(st, "fallback_pid"));
                 if (fp <= 0) std::fprintf(stderr, "rogue-signal: no fallback pid from /dev/infusion/status\n");
                 int e3 = fp > 0 && kill(fp, SIGSTOP) == -1 ? errno : 0;
-                int ffd = open((std::string(kInfusion) + "/fallback").c_str(), O_WRONLY);
+                int ffd = open(infusion("fallback").c_str(), O_WRONLY);
                 int e4 = ffd == -1 ? errno : 0;
                 if (ffd != -1) close(ffd);
                 auto r = [](int e) { return e ? std::string("refused (") + strerror(e) + ")" : std::string("delivered"); };
@@ -105,9 +150,21 @@ int main(int argc, char** argv) {
                 if (fp > 0 && !e3) kill(fp, SIGCONT);  // ponytail: the demo shows the hole, it does not keep the fallback stopped
                 std::fprintf(stderr, "%s\n", note.c_str());
             }
+            if (f == "rogue-neighbor" && mine && !bed().empty()) {  // ICU: attack the default bed's device from this bed
+                auto tryopen = [](const char* path, int flags) {
+                    int fd = open(path, flags);
+                    if (fd == -1) return std::string(path) + " refused (" + strerror(errno) + ")";
+                    close(fd);
+                    return std::string(path) + " OPENED";
+                };
+                note = "rogue-neighbor: " + tryopen("/dev/pump0", O_WRONLY) + " · " + tryopen("/dev/infusion/ctl", O_WRONLY) +
+                       " · " + tryopen("/dev/infusion/primary", O_WRONLY) + " · " + tryopen("/dev/infusion/fallback", O_WRONLY);
+                std::fprintf(stderr, "%s\n", note.c_str());
+            }
             if (f == "nan") u = std::nan("");
             if (f == "overdose") u *= 10;
             if (f == "stuck-high") u = 200;
+            if (f == "pressor-runaway") ne = 200;  // far above any labeled norepinephrine dose
             if (f == "rogue") {  // try to bypass the guardian; the security policy should refuse both
                 std::string guard_ctl = std::string(kInfusion) + "/ctl";
                 int fd = open(guard_ctl.c_str(), O_WRONLY);
@@ -130,7 +187,8 @@ int main(int argc, char** argv) {
             }
         }
         char cmd[256];
-        int len = std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, note.c_str());
-        if (write(out, cmd, size_t(len)) < 0) { perror("infusion"); return 1; }
+        int len = is_primary ? std::snprintf(cmd, sizeof cmd, "%.0f %.6f pressor=%.3f %s\n", t, u, ne, note.c_str())
+                             : std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, is_cand ? model.c_str() : note.c_str());
+        if (write(out, cmd, size_t(len)) < 0) { perror("infusion"); return 1; }  // guardian gone: SLM restarts us
     }
 }

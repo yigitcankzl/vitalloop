@@ -28,10 +28,21 @@
 
 namespace vl::qnx {
 
-constexpr const char* kVitals = "/dev/vitals";           // vl-patient: blocking stream of frames
-constexpr const char* kPatientCtl = "/dev/patient";      // vl-patient: reset | speed N | fault NAME
-constexpr const char* kPump = "/dev/pump0";              // vl-pump: write rate, read rate
-constexpr const char* kInfusion = "/dev/infusion";       // vl-guardian: primary, fallback, ctl, status
+// Device paths. With VL_NS=<bed> in the environment every path moves under /dev/<bed>/, so several patients (beds)
+// run side by side on one target, each with its own processes, channels and security types (ICU mode).
+inline std::string ns_path(const char* leaf) {
+    const char* ns = std::getenv("VL_NS");
+    return ns && *ns ? std::string("/dev/") + ns + "/" + leaf : std::string("/dev/") + leaf;
+}
+inline const std::string kVitalsPath = ns_path("vitals"), kPatientCtlPath = ns_path("patient"), kPumpPath = ns_path("pump0"),
+                         kInfusionPath = ns_path("infusion");
+inline const char* const kVitals = kVitalsPath.c_str();          // vl-patient: blocking stream of frames
+inline const char* const kPatientCtl = kPatientCtlPath.c_str();  // vl-patient: reset | speed N | fault NAME | ...
+inline const char* const kPump = kPumpPath.c_str();              // vl-pump: write rate, read rate
+inline const char* const kInfusion = kInfusionPath.c_str();      // vl-guardian: primary, fallback, shadow, ctl, status
+inline std::string infusion(const char* leaf) { return kInfusionPath + "/" + leaf; }
+// The bed name ("" for the default bed), for names that must differ per bed (shared memory, logs, slog2).
+inline std::string bed() { const char* ns = std::getenv("VL_NS"); return ns ? ns : ""; }
 
 // Priority plan (SCHED_FIFO unless noted). The test bench (simulated body + observer) sits above the device
 // so that physiology keeps going whatever the device software does. On the device, the pump and the guardian
@@ -40,6 +51,7 @@ constexpr int kPrioPatient = 50;   // bench: simulated physiology
 constexpr int kPrioMonitor = 49;   // bench: observer's frame reader (must not miss frames)
 constexpr int kPrioHttp = 12;      // bench: dashboard HTTP serving (round-robin): above the untrusted primary so a runaway
                                    // controller cannot blind the observer, below fallback, guardian and pump
+constexpr int kPrioHttpLow = 6;   // bench: dashboard HTTP once its sporadic CPU budget is spent: below every device process
 constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
 constexpr int kPrioGuardian = 40;  // device: safety layer
 constexpr int kPrioFallback = 39;  // device: simple backup controller (round-robin): above 38, the most an unprivileged
@@ -136,9 +148,12 @@ inline int write_text(resmgr_context_t* ctp, io_write_t* msg, std::string& out) 
 }
 
 // Read the current value of a small text device from offset 0.
+// Arm a kernel timeout for the calling thread's next blocking message (send or reply phase).
+inline void timeout_next(uint64_t ns) { TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &ns, nullptr); }
+
 inline std::string read_dev(int fd) {
-    char buf[1024];
-    ssize_t n = pread(fd, buf, sizeof buf - 1, 0);
+    char buf[4096];  // a status line, or a model file (2832 bytes)
+    ssize_t n = pread(fd, buf, sizeof buf, 0);
     return n > 0 ? std::string(buf, size_t(n)) : "";
 }
 
@@ -156,6 +171,15 @@ inline int open_or_die(const char* path, int flags, bool may_fail = false) {
         if (!said) { std::fprintf(stderr, "waiting for %s\n", path); said = true; }
         usleep(100000);  // server not up yet
     }
+    return fd;
+}
+
+// Open path, retrying on any error until it works (a server that is restarting can briefly refuse connections).
+// For readers that must survive a restart of the server they follow (monitor, guardian).
+inline int open_wait(const char* path, int flags) {
+    int fd;
+    for (bool said = false; (fd = open(path, flags)) == -1; usleep(100000))
+        if (!said) { std::fprintf(stderr, "reconnecting to %s (%s)\n", path, strerror(errno)); said = true; }
     return fd;
 }
 

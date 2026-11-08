@@ -1,9 +1,13 @@
 // vl-pump: simulated infusion pump as a resource manager.
-//   echo 120 > /dev/pump0     set rate in mL/min (clamped to the pump's hardware limit)
-//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid>"
+//   echo 120 4 > /dev/pump0   set the fluid rate in mL/min (clamped to the pump's hardware limit) and, optionally,
+//                             the second channel: norepinephrine in ug/min (syringe channel, 0-100)
+//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min>"
 // It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
 // silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
 // Only the guardian should write it; the security policy enforces that (policy/vitalloop.pol).
+//   echo hang > /dev/pump0    test bench only (pump-hang fault): the firmware stops answering for good. Clients time
+//                             out (TimerTimeout), the kernel's server-monitor sees the pump ignore the unblock and
+//                             kills it, SLM restarts it.
 #include <time.h>
 
 #include "../core/vitalloop.hpp"
@@ -13,7 +17,7 @@ using namespace vl::qnx;
 
 constexpr double kSilence = 2.0;  // seconds of wall time without a command
 
-static double rate = 0, last_write = 0;
+static double rate = 0, pressor = 0, last_write = 0;
 static pid_t writer = 0;
 static bool alarmed = false;
 static iofunc_attr_t attr;
@@ -23,8 +27,9 @@ static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return t
 static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
-    char b[64];
-    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d\n", rate, int(writer), alarmed ? "silence" : "none", int(getpid()));
+    char b[128];
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f\n", rate, int(writer), alarmed ? "silence" : "none",
+                  int(getpid()), pressor);
     return reply_text(ctp, msg, ocb, b);
 }
 
@@ -33,10 +38,16 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     if (st != EOK) return st;
     std::string s;
     if ((st = write_text(ctp, msg, s)) != EOK) return st;
+    if (s.rfind("hang", 0) == 0) {  // simulated firmware hang: never reply, never serve the silence timer again
+        std::fprintf(stderr, "vl-pump: firmware hang (bench fault), pid %d\n", int(getpid()));
+        for (;;) pause();
+    }
     char* end;
     double r = std::strtod(s.c_str(), &end);
     if (end == s.c_str() || !std::isfinite(r)) return EINVAL;  // reject the command, keep the current rate
     rate = std::clamp(r, 0.0, vl::kPumpMax);
+    double ne = std::strtod(end, &end);  // optional second channel; absent or invalid: 0
+    pressor = std::isfinite(ne) ? std::clamp(ne, 0.0, 100.0) : 0;
     writer = ctp->info.pid;
     last_write = now();
     alarmed = false;
@@ -44,9 +55,9 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
 }
 
 static int on_check(message_context_t*, int, unsigned, void*) {
-    if (rate > 0 && now() - last_write > kSilence) {
+    if ((rate > 0 || pressor > 0) && now() - last_write > kSilence) {
         std::fprintf(stderr, "vl-pump: no command for %.1f s, stopping (was %.1f mL/min)\n", kSilence, rate);
-        rate = 0;
+        rate = pressor = 0;
         alarmed = true;
     }
     return 0;

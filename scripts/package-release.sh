@@ -13,7 +13,7 @@ cp build-qnx/vl-pump build-qnx/vl-patient build-qnx/vl-guardian build-qnx/vl-con
 if [ -n "${1:-}" ]; then
   cp build-qnx/vl-patient-pulse "$STAGE/build-qnx/"
   mkdir -p "$STAGE/pulse-data/states"
-  (cd "$1" && cp -r substances environments patients config ecg nutrition PulseConfiguration.json "$STAGE/pulse-data/" && cp states/StandardMale@0s.json "$STAGE/pulse-data/states/")
+  (cd "$1" && cp -r substances environments patients config ecg nutrition PulseConfiguration.json "$STAGE/pulse-data/" && cp states/StandardMale@0s.json states/VitalLoopShock@900s.json "$STAGE/pulse-data/states/")
 fi
 git rev-parse --short HEAD > "$STAGE/build-qnx/VERSION"
 tar -czf dist/vitalloop-qnx8-x86_64.tar.gz -C "$STAGE" .

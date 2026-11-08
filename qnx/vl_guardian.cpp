@@ -2,8 +2,15 @@
 //   /dev/infusion/primary    the primary controller writes "<frame t> <rate mL/min> [note]" once per frame
 //   /dev/infusion/fallback   the fallback controller, same format
 //   /dev/infusion/status     read one status line
-//   /dev/infusion/ctl        operator only: "guard on|off", "treat on|off". Served on a separate channel so
-//                            the security policy can give it its own type (controllers cannot reach it).
+//   /dev/infusion/ctl        operator only: "guard on|off", "treat on|off", "model NAME". Served on a separate
+//                            channel so the security policy can give it its own type (controllers cannot reach it).
+//   /dev/infusion/shadow     the candidate controller of a model hot update: writes "<frame t> <rate> <model>", reads
+//                            the model it should run (the signed file the guardian verified); never drives the pump
+// Model hot update: a request ("model NAME" from the operator, or model_req= in the frame from the bench) loads
+// models/NAME.vlm, verifies its ed25519 signature (qnx/model_sig.hpp) and hands it to the candidate, which runs it
+// in shadow; vl::ShadowCheck promotes it (the primary then reads and runs it) or rejects it. Reading the primary's
+// slot returns the live model (empty: the built-in v1). The live model stays across scenario resets (a new patient on
+// the same device).
 // For every new frame on /dev/vitals it judges the primary's command for the previous frame
 // (vl::Guardian: finite, in range, deadline, plausibility), picks primary or fallback, bounds the
 // rate and writes it to /dev/pump0. QNX-specific recovery on top:
@@ -15,16 +22,32 @@
 //    keeps the pump at its last rate for kVitalsGrace seconds, then stops it, instead of blocking forever;
 //  - the arterial line is plausibility-checked (vl::SensorCheck): artifacts are rejected and a reading that
 //    disagrees with the independent cuff puts the guardian in cuff-guided safe mode;
-//  - it runs at SCHED_FIFO kPrioGuardian, above every controller, so a runaway controller cannot starve it.
+//  - it runs at SCHED_FIFO kPrioGuardian, above every controller, so a runaway controller cannot starve it;
+//  - each pump command carries a kernel timeout too: a hung pump cannot stall arbitration (server-monitor kills it,
+//    SLM restarts it, the guardian reconnects);
+//  - its state (volume infused, active controller, live model, ...) is mirrored to shared memory every frame, so when
+//    the guardian itself crashes and SLM restarts it, the volume cap and the rest survive the restart; a lock-free
+//    watchdog thread aborts the guardian when its judge loop stops (a deadlock), so a hang becomes such a restart.
+//  - every event goes to a tamper-evident black box: /data/vitalloop/log/blackbox.log, one line per event, each line
+//    carrying the SHA-256 of the previous line plus its own text (tests/verify_blackbox.py checks the chain), and to
+//    the system log (slog2info -b vl_guardian).
+#include <openssl/evp.h>
+#include <sys/mman.h>
+#include <sys/slog2.h>
 #include <signal.h>
 #include <time.h>
 
+#include <atomic>
 #include <cmath>
 #include <mutex>
 #include <thread>
 
+#include <fstream>
+#include <sstream>
+
 #include "../core/vitalloop.hpp"
 #include "common.hpp"
+#include "model_sig.hpp"
 
 using namespace vl;
 using namespace vl::qnx;
@@ -34,20 +57,45 @@ constexpr double kHangWall = 1.0;
 constexpr double kVitalsTimeout = 1.0;  // s of wall time per read
 constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before the pump is stopped
 
-static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status;
+static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status, a_shadow;
 static std::mutex mu;  // guards everything below (two dispatch threads + the vitals thread)
 static Guardian g;
+static PressorGuard pg;  // bounds the second therapy (norepinephrine)
+static double pressor = 0;
 static SensorCheck sens;
 static double last_nibp_t = -1;
 static bool guarded = true, treat = true, primary_lost = false;
-struct Cmd { double seq = -1, rate = 0; std::string note; };
-static Cmd primary, fallback;
+struct Cmd { double seq = -1, rate = 0, pressor = 0; std::string note; };
+static Cmd primary, fallback, cand;
+static iofunc_ocb_t* cand_ocb = nullptr;
+// Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
+static std::string model_live = "v1", model_cand, live_bytes, cand_bytes, model_pending;
+static ShadowCheck shadow;
+static double last_req_t = -1;
+constexpr const char* kModelDir = "/data/vitalloop/models/";
 static pid_t primary_pid = 0, fallback_pid = 0, last_primary_pid = 0;
 static int primary_starts = 0, kills = 0, refusals = 0;  // since the last scenario reset
 static iofunc_ocb_t *primary_ocb = nullptr, *fallback_ocb = nullptr;
 static double pump = 0, last_t = -1, event_t = -1, primary_wall = 0;
 static std::string status, event, last_note;
 
+// Mirrored to shared memory (/dev/shmem/vl-guardian) every frame; read back once after a restart.
+struct Persist {
+    double t, infused, last_u, run, pressor;
+    int fallback_active, under_trip, kills, refusals, primary_starts;
+    char model_live[24];
+};
+static Persist* persist = nullptr;
+
+static void open_persist() {
+    int fd = shm_open(("/vl-guardian" + bed()).c_str(), O_RDWR | O_CREAT, 0600);
+    if (fd == -1 || ftruncate(fd, sizeof(Persist)) == -1) { perror("shm_open"); return; }
+    void* m = mmap(nullptr, sizeof(Persist), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (m != MAP_FAILED) persist = static_cast<Persist*>(m);
+}
+
+static std::atomic<double> progress{0};  // wall time of the judge loop's last iteration (watchdog below)
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
 static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
@@ -66,6 +114,10 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (end == s.c_str()) return EINVAL;
         c.rate = std::strtod(end, &end);  // "nan" parses to NaN on purpose: the guardian judges it
         while (*end == ' ') ++end;
+        if (!std::strncmp(end, "pressor=", 8)) {  // second therapy: norepinephrine ug/min ("nan" parses to NaN on purpose)
+            c.pressor = std::strtod(end + 8, &end);
+            while (*end == ' ') ++end;
+        }
         c.note.assign(end, std::strcspn(end, "\n"));
         owner = ocb;
         if (is_primary) {
@@ -78,8 +130,16 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             fallback = c;
             fallback_pid = ctp->info.pid;
         }
+    } else if (ocb->attr == &a_shadow) {
+        if (cand_ocb && cand_ocb != ocb) return EBUSY;
+        cand_ocb = ocb;
+        char model[24] = "";
+        double seq, rate;
+        if (std::sscanf(s.c_str(), "%lf %lf %23s", &seq, &rate, model) != 3) return EINVAL;
+        if (model_cand == model) cand = Cmd{seq, rate, 0, model};  // a command for another (older) model is stale
     } else if (ocb->attr == &a_ctl) {
-        char what[16], val[16];
+        char what[16], val[24];
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
         if (std::sscanf(s.c_str(), "%15s %15s", what, val) != 2) return EINVAL;
         bool on = std::strcmp(val, "on") == 0;
         if (!on && std::strcmp(val, "off")) return EINVAL;
@@ -95,9 +155,14 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
 static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
-    if (ocb->attr != &a_status) return EBADF;
     std::string s;
-    { std::lock_guard<std::mutex> lk(mu); s = status; }
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        if (ocb->attr == &a_status) s = status;
+        else if (ocb->attr == &a_primary) s = live_bytes;   // the live model ("" = built in)
+        else if (ocb->attr == &a_shadow) s = cand_bytes;    // the model the candidate runs in shadow
+        else return EBADF;
+    }
     return reply_text(ctp, msg, ocb, s);
 }
 
@@ -106,23 +171,106 @@ static int io_close_ocb(resmgr_context_t* ctp, void* reserved, iofunc_ocb_t* ocb
         std::lock_guard<std::mutex> lk(mu);
         if (ocb == primary_ocb) { primary_lost = true; primary_ocb = nullptr; primary_pid = 0; }
         if (ocb == fallback_ocb) fallback_ocb = nullptr;
+        if (ocb == cand_ocb) cand_ocb = nullptr;
     }
     return iofunc_close_ocb_default(ctp, reserved, ocb);
+}
+
+static std::string slurp(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    std::ostringstream o;
+    o << f.rdbuf();
+    return f ? o.str() : "";
+}
+
+// Black box: hash-chained event log on disk plus slog2 (caller holds mu).
+static std::FILE* box = nullptr;
+static std::string box_hash(64, '0');
+static slog2_buffer_t slog = nullptr;
+static std::string sha256_hex(const std::string& d) {
+    unsigned char h[32];
+    unsigned int n = 0;
+    EVP_Digest(d.data(), d.size(), h, &n, EVP_sha256(), nullptr);
+    char x[65];
+    for (int i = 0; i < 32; ++i) std::snprintf(x + 2 * i, 3, "%02x", h[i]);
+    return std::string(x, 64);
+}
+static std::string box_path() { return "/data/vitalloop/log/blackbox" + (bed().empty() ? "" : "-" + bed()) + ".log"; }
+static void open_blackbox() {
+    std::string old = slurp(box_path());  // continue the chain after a restart
+    size_t nl = old.rfind('\n', old.size() >= 2 ? old.size() - 2 : 0);
+    std::string last = old.empty() ? "" : old.substr(nl == std::string::npos ? 0 : nl + 1);
+    if (last.size() > 65) box_hash = last.substr(last.size() - 65, 64);
+    box = std::fopen(box_path().c_str(), "a");
+    slog2_buffer_set_config_t cfg{};
+    cfg.num_buffers = 1;
+    static const std::string set_name = "vl-guardian" + bed();
+    cfg.buffer_set_name = set_name.c_str();
+    cfg.verbosity_level = SLOG2_INFO;
+    cfg.buffer_config[0].buffer_name = "events";
+    cfg.buffer_config[0].num_pages = 4;
+    if (slog2_register(&cfg, &slog, 0) == -1) { std::perror("slog2_register"); slog = nullptr; }
+}
+static void blackbox(double t, const std::string& e) {
+    char head[48];
+    std::snprintf(head, sizeof head, "%.0f|", t);
+    std::string body = head + e + "|" + box_hash;  // t | event | hash of the previous line
+    box_hash = sha256_hex(body);
+    if (box) { std::fprintf(box, "%s|%s\n", body.c_str(), box_hash.c_str()); std::fflush(box); }
+    if (slog) slog2f(slog, 0, SLOG2_INFO, "t=%.0f %s", t, e.c_str());
 }
 
 static void note(double t, const std::string& e) {
     event = event.empty() || event_t != t ? e : event + " · " + e;
     event_t = t;
+    blackbox(t, e);
+}
+
+
+// A model update request: verify, then hand the model to the candidate for shadow evaluation (caller holds mu).
+static void request_model(const std::string& name, double t) {
+    bool safe = !name.empty() && name.size() <= 16 && name.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::string::npos;
+    std::string bytes = safe ? slurp(kModelDir + name + ".vlm") : "", sig = safe ? slurp(kModelDir + name + ".vlm.sig") : "";
+    MlpWeights w;
+    if (!safe) note(t, "model update refused: bad name");
+    else if (bytes.empty()) note(t, "model " + name + " refused: no such model file");
+    else if (!signature_ok(bytes, sig)) note(t, "model " + name + " refused: signature invalid");
+    else if (!parse_mlp(bytes, w)) note(t, "model " + name + " refused: malformed weights");
+    else if (name == model_live) note(t, "model " + name + " is already live");
+    else if (!model_cand.empty()) note(t, "model " + name + " refused: " + model_cand + " is still under evaluation");
+    else {
+        model_cand = name;
+        cand_bytes = bytes;
+        cand = Cmd{};
+        shadow = ShadowCheck{};
+        note(t, "model " + name + ": signature verified, running in shadow for " + std::to_string(shadow.window) + " frames");
+    }
+}
+
+// A command to the pump, with a kernel timeout (a hung pump must not stall arbitration); a dead pump is reopened.
+static int pf = -1;
+static bool pump_write(const char* out, int len) {
+    if (pf == -1) pf = open(kPump, O_WRONLY);
+    if (pf == -1) return false;
+    uint64_t to = 200000000;
+    TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &to, nullptr);
+    if (pwrite(pf, out, size_t(len), 0) >= 0) return true;
+    if (errno != ETIMEDOUT) { close(pf); pf = -1; }
+    return false;
 }
 
 // One arbitration per frame. Runs in its own thread, blocked on /dev/vitals between frames.
 static void judge_frames() {
     int vf = open_or_die(kVitals, O_RDONLY);
-    int pf = open_or_die(kPump, O_WRONLY);
-    char buf[1024];
+    pf = open_or_die(kPump, O_WRONLY);
+    double born_t = -1, last_run = -1, run_start = 0;  // first frame this process judged; scenario run id and start
+    bool pump_ok = true;
+    char buf[2048];
     double lost_since = 0;
     bool run_over = true;
     for (;;) {
+        progress = now();
         uint64_t timeout = uint64_t(kVitalsTimeout * 1e9);
         TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &timeout, nullptr);
         ssize_t n = read(vf, buf, sizeof buf - 1);
@@ -133,15 +281,15 @@ static void judge_frames() {
                 std::lock_guard<std::mutex> lk(mu);
                 if (lost_since == 0) { lost_since = now(); note(last_t, "vitals lost: holding the pump at its last rate"); }
                 else if (pump > 0 && now() - lost_since >= kVitalsGrace) { pump = g.last_u = 0; note(last_t, "vitals lost for 5 s: pump stopped"); }
-                len = std::snprintf(out, sizeof out, "%.3f\n", pump);  // keeps the pump's own silence alarm quiet
+                len = std::snprintf(out, sizeof out, "%.3f %.3f\n", pump, pressor);  // keeps the pump's silence alarm quiet
             }
-            if (pwrite(pf, out, size_t(len), 0) < 0) perror("pump");
+            pump_write(out, len);
             continue;
         }
         if (n < 0 && (errno == ETIMEDOUT || errno == EINTR)) continue;  // run over: nothing is due
         if (n <= 0) {  // the patient process went away: reconnect (SLM restarts it); the pump stops on its own
             close(vf);
-            vf = open_or_die(kVitals, O_RDONLY);
+            vf = open_wait(kVitals, O_RDONLY);
             continue;
         }
         lost_since = 0;
@@ -150,13 +298,50 @@ static void judge_frames() {
         if (!std::isfinite(t)) continue;  // malformed frame: judge nothing
         run_over = num(line, "end") == 1;
         Vitals v{num(line, "map"), num(line, "hr"), num(line, "spo2"), num(line, "hb")};
+        double run = num(line, "run");
+        // guardian-crash fault (injected after this process started): the safety layer itself dies; SLM restarts it
+        if (born_t < 0) born_t = t;
+        if (field(line, "fault") == "guardian-crash" && num(line, "fault_active") == 1 && num(line, "fault_at") >= born_t &&
+            num(line, "fault_at") > 2) {
+            std::fprintf(stderr, "vl-guardian: injected fault: guardian-crash\n");
+            std::abort();
+        }
+        // guardian-hang fault: a deadlock, the process stays alive and answers nothing (every handler needs mu). The
+        // guardian's own watchdog thread (main) sees the judge loop stop and aborts; SLM restarts it.
+        if (field(line, "fault") == "guardian-hang" && num(line, "fault_active") == 1 && num(line, "fault_at") >= born_t &&
+            num(line, "fault_at") > 2) {
+            std::fprintf(stderr, "vl-guardian: injected fault: guardian-hang\n");
+            mu.lock();
+            for (;;) pause();
+        }
 
         char out[64];
         int len;
         {
             std::lock_guard<std::mutex> lk(mu);
-            if (t < last_t) {  // scenario reset: forget everything about the previous run
+            if (last_t < 0 && persist && persist->run == run && t >= persist->t) {
+                // first frame after a restart of this process in the same run: restore the state it had
+                g.infused = persist->infused;
+                g.last_u = pump = persist->last_u;
+                pg.last = pressor = persist->pressor;
+                g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
+                g.under_trip = persist->under_trip;
+                kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
+                std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
+                MlpWeights w;
+                if (m == "v1" || (signature_ok(mb, slurp(kModelDir + m + ".vlm.sig")) && parse_mlp(mb, w))) { model_live = m; live_bytes = mb; }
+                char e[160];
+                std::snprintf(e, sizeof e, "guardian restarted: state of t=%.0f restored from shared memory (infused %.0f mL, %s active, model %s)",
+                              persist->t, g.infused, g.active == Source::Primary ? "primary" : "fallback", model_live.c_str());
+                note(t, e);
+                last_t = t;
+                last_run = run;
+            }
+            if (t < last_t || run != last_run) {  // scenario reset: forget everything about the previous run
+                run_start = t;  // a late start begins at t > 0
                 g = Guardian{};
+                pg = PressorGuard{};
+                pressor = 0;
                 sens = SensorCheck{};
                 last_nibp_t = -1;
                 primary = fallback = Cmd{};
@@ -165,10 +350,15 @@ static void judge_frames() {
                 event_t = -1;
                 last_note.clear();
                 primary_starts = primary_pid ? 1 : 0;
+                model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 kills = refusals = 0;
             }
             last_t = t;
-            if (t <= 2) continue;  // start-up grace: controllers are still reading their first frames
+            last_run = run;
+            if (t <= run_start + 2) continue;  // start-up grace: controllers are still reading their first frames
+            double req_t = num(line, "model_req_t");  // a bench request (dashboard); the operator uses /dev/infusion/ctl
+            if (std::isfinite(req_t) && req_t != last_req_t) { last_req_t = req_t; model_pending = field(line, "model_req"); }
+            if (!model_pending.empty()) { request_model(model_pending, t); model_pending.clear(); }
 
             // The close of a dead primary's connection is served at the closing thread's (low) priority, so on a
             // busy CPU it can arrive after this frame; ask the kernel directly whether the process still exists.
@@ -196,6 +386,18 @@ static void judge_frames() {
                     if (primary_lost && was_primary) g.event = "fallback engaged: primary process died (connection closed)";
                     note(t, g.event);
                 }
+                if (!model_cand.empty()) {  // shadow evaluation against the rate applied while the live model drives
+                    double ref = was_primary && got ? g.last_u : NAN;
+                    const std::string& vd = shadow.update(fresh(cand), cand.rate, ref, uf, v);
+                    if (vd.rfind("promoted", 0) == 0) {
+                        note(t, "model " + model_cand + " " + vd + ": now live");
+                        model_live = model_cand;
+                        live_bytes = cand_bytes;
+                    } else if (!vd.empty()) {
+                        note(t, "model " + model_cand + " " + vd);
+                    }
+                    if (!vd.empty()) { model_cand.clear(); cand_bytes.clear(); }
+                }
                 if (aline_ok) {
                     pump = g.bound(g.choose(got, primary.rate, uf), v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
@@ -203,9 +405,15 @@ static void judge_frames() {
                     vc.map = sens.cuff;
                     pump = g.bound(sens.distrust ? FallbackController{}.command(vc) : g.last_u, vc, 1.0);
                 }
+                if (!g.alarm_event.empty()) note(t, g.alarm_event);
+                // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
+                pressor = pg.bound(g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);
+                if (!pg.event.empty()) note(t, pg.event);
             } else if (got) {  // unguarded: the pump takes whatever the primary sends
                 pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
+                pressor = std::isfinite(primary.pressor) ? std::max(primary.pressor, 0.0) : 0;
             }
+            if (!treat) pressor = 0;
 
             if (got && primary.note != last_note) {  // report (and count) each distinct note from the primary once
                 if (!primary.note.empty()) note(t, "primary: " + primary.note);
@@ -224,41 +432,67 @@ static void judge_frames() {
                 primary_ocb = nullptr;
             }
 
-            char s[768];
+            char s[1536];
             std::snprintf(s, sizeof s,
-                          "t=%.0f active=%s guarded=%d treat=%d pump=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
-                          "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s event_t=%.0f event=%s\n",
-                          t, g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, g.infused,
+                          "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
+                          "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
+                          "event_t=%.0f event=%s\n",
+                          t, g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
-                          sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", event_t, event.c_str());
+                          sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
+                          model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, event_t, event.c_str());
             status = s;
-            len = std::snprintf(out, sizeof out, "%.3f\n", pump);
+            len = std::snprintf(out, sizeof out, "%.3f %.3f\n", pump, pressor);  // fluid mL/min, norepinephrine ug/min
+            if (persist) {
+                *persist = Persist{t, g.infused, g.last_u, run, pressor, g.active == Source::Fallback, g.under_trip, kills, refusals, primary_starts, {}};
+                std::snprintf(persist->model_live, sizeof persist->model_live, "%s", model_live.c_str());
+            }
         }
-        if (pwrite(pf, out, size_t(len), 0) < 0) perror("pump");  // outside the lock: a slow pump must not stall controllers
+        bool ok = pump_write(out, len);  // outside the lock: a slow pump must not stall controllers
+        if (ok != pump_ok) {
+            pump_ok = ok;
+            std::lock_guard<std::mutex> lk(mu);
+            note(t, ok ? "pump answering again" : "pump not answering: command timed out");
+        }
     }
 }
 
 int main() {
     set_prio(kPrioGuardian, true);  // every thread below inherits it
+    open_persist();
+    open_blackbox();
     Server srv;  // controller-facing channel
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;
     srv.iofuncs.close_ocb = io_close_ocb;
-    srv.attach("/dev/infusion/primary", &a_primary, 0222);
+    srv.attach(infusion("primary").c_str(), &a_primary, 0622);
     static Server st;  // status channel (read-only): its own security type, so a reader (the network-facing monitor)
     st.iofuncs.read = io_read;  // gains no route to a controller's command slot
-    st.attach("/dev/infusion/status", &a_status, 0444);
+    st.attach(infusion("status").c_str(), &a_status, 0444);
     static Server fb;  // fallback channel: its own security type, so the primary cannot open the fallback's slot
     fb.iofuncs.write = io_write;
     fb.iofuncs.close_ocb = io_close_ocb;
-    fb.attach("/dev/infusion/fallback", &a_fallback, 0222);
+    fb.attach(infusion("fallback").c_str(), &a_fallback, 0222);
+    static Server sh;  // candidate (shadow) channel of a model hot update: its own type, no route to the pump or a live slot
+    sh.iofuncs.read = io_read;
+    sh.iofuncs.write = io_write;
+    sh.iofuncs.close_ocb = io_close_ocb;
+    sh.attach(infusion("shadow").c_str(), &a_shadow, 0666);
     static Server ctl;  // operator channel, typed separately by the security policy
     ctl.iofuncs.write = io_write;
-    ctl.attach("/dev/infusion/ctl", &a_ctl, 0200);
+    ctl.attach(infusion("ctl").c_str(), &a_ctl, 0200);
     status = "t=0 active=primary guarded=1 treat=1 pump=0 infused=0 missed=0 event_t=-1 event=\n";
     std::thread([] { ctl.run(); }).detach();
     std::thread([] { fb.run(); }).detach();
     std::thread([] { st.run(); }).detach();
+    std::thread([] { sh.run(); }).detach();
     std::thread(judge_frames).detach();
+    // Watchdog for the guardian itself: the judge loop runs at least once per second (its vitals read times out after
+    // 1 s), so 1.5 s without an iteration means it is stuck (a deadlock): abort, SLM restarts us and the state comes
+    // back from shared memory. Below the pump's 2 s silence alarm. It takes no lock, so a held mutex cannot stop it.
+    std::thread([] {
+        for (progress = now();; usleep(250000))
+            if (now() - progress > 1.5) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
+    }).detach();
     srv.run();
 }

@@ -1,48 +1,113 @@
 #!/usr/bin/env python3
 """Drive a full scenario on the QNX target through the dashboard API and inject faults on schedule.
    tests/qnx_fault_run.py [base_url] [guard on|off] [speed] [history.json]
-Prints the event log and outcome. Stdlib only."""
-import json, sys, time, urllib.request
+Prints the event log, a reaction-time table (simulated control cycles and host wall clock) and the outcome.
+Stdlib only.
+Environment:
+  VL_SCHEDULE=700:cpu-hog,900:model=v2   replaces the schedule (an item with "=" is sent as a dashboard command)
+  VL_FAULTS=crash,hang                   keeps only these faults of the schedule; VL_FAULTS=none runs without faults
+  VL_TREAT=off                           treatment off (no infusion at all)
+  VL_LATE=900                            the patient arrives in shock: untreated until 900 s, the run starts there
+  VL_DECOMPRESS_AFTER=30                 needle decompression 30 s after the guardian's saturation alarm
+  VL_HTTP_FLOOD=1200:120                 12 clients hammer the dashboard's /history from 1200 s for 120 s"""
+import json, os, sys, threading, time, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
 GUARD = sys.argv[2] if len(sys.argv) > 2 else "on"
 SPEED = sys.argv[3] if len(sys.argv) > 3 else "10"
 OUT = sys.argv[4] if len(sys.argv) > 4 else None
-import os
-SCHEDULE = [(300, "crash"), (450, "hang"), (600, "nan"), (950, "rogue"), (1260, "rogue-signal"), (1600, "escalate"),
-            (1700, "stuck-high"), (2100, "cpu-hog")]
-# VL_FAULTS=crash,hang limits the schedule (e.g. leave out rogue while learning a security policy);
-# VL_FAULTS=none runs without faults. VL_TREAT=off switches treatment off (no infusion at all).
-# VL_SCHEDULE=700:cpu-hog,900:nan replaces the schedule entirely.
+SCHEDULE = [(300, "crash"), (450, "hang"), (600, "nan"), (800, "guardian-crash"), (950, "rogue"), (1100, "pump-hang"),
+            (1260, "rogue-signal"), (1380, "guardian-hang"), (1450, "flood"), (1600, "escalate"), (1700, "stuck-high"),
+            (1850, "anesthesia"), (1950, "pressor-runaway"), (2100, "cpu-hog")]
 if os.environ.get("VL_SCHEDULE"): SCHEDULE = [(int(a), b) for a, b in (x.split(":") for x in os.environ["VL_SCHEDULE"].split(","))]
 if os.environ.get("VL_FAULTS"): SCHEDULE = [x for x in SCHEDULE if x[1] in os.environ["VL_FAULTS"].split(",")]
+LATE = int(os.environ.get("VL_LATE", "0"))
+DECOMPRESS_AFTER = os.environ.get("VL_DECOMPRESS_AFTER")
+FLOOD = [int(x) for x in os.environ["VL_HTTP_FLOOD"].split(":")] if os.environ.get("VL_HTTP_FLOOD") else None
 
 def cmd(q): urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST"), timeout=5)
-def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=30))
+def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=60))
 def latest():
     for _ in range(30):  # a busy host can stall the VM for a while; keep polling instead of giving up
         try: return json.load(urllib.request.urlopen(f"{BASE}/latest", timeout=10))
         except OSError: time.sleep(1)
     raise SystemExit("target not answering")
 
+def flood(until):  # one dashboard client fetching the whole history in a loop (megabytes of JSON each time)
+    while time.monotonic() < until:
+        try: urllib.request.urlopen(f"{BASE}/history", timeout=10).read()
+        except OSError: pass
+
 TREAT = os.environ.get("VL_TREAT", "on")
-cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd("reset=1"); time.sleep(2)
-pending = list(SCHEDULE)
+cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd("reset=1"); time.sleep(2)
+pending = [x for x in SCHEDULE if x[0] >= LATE]
+injected = []                   # (sim t, what, host wall clock at the command)
+wall = {}                       # sim t -> host wall clock when that frame was first seen (polled every 50 ms)
+decompress_at, flooding = None, False
 while True:
     f = latest()  # cheap: the whole history is fetched once at the end
     t = f.get("t", 0)
+    wall.setdefault(t, time.monotonic())
+    if time.monotonic() - wall[t] > 60: sys.exit(f"FAIL: the dashboard has shown t={t} for 60 s (target stalled)")
     while pending and t >= pending[0][0]:
-        cmd(f"fault={pending.pop(0)[1]}")
+        what = pending.pop(0)[1]
+        cmd(what if "=" in what else f"fault={what}")
+        injected.append((t, what, time.monotonic()))
+    if DECOMPRESS_AFTER and decompress_at is None and f.get("alarm", "none") == "saturated":
+        decompress_at = t + int(DECOMPRESS_AFTER)
+    if decompress_at not in (None, "done") and t >= decompress_at:
+        cmd("fault=decompress"); injected.append((t, "decompress", time.monotonic())); decompress_at = "done"
+    if FLOOD and not flooding and t >= FLOOD[0]:
+        until = time.monotonic() + FLOOD[1] / float(SPEED)
+        for _ in range(12): threading.Thread(target=flood, args=(until,), daemon=True).start()
+        flooding = True
     if t >= 2400 or f.get("alive") is False: break
-    time.sleep(0.2)
+    time.sleep(0.05)
 h = history()
 if OUT: json.dump(h, open(OUT, "w"))
 for f in h:
     if f["event"]: print(f"{int(f['t']):5d}s  {f['event']}")
-bleeding = [f for f in h if f["t"] >= 60]  # from the start of bleeding on
+
+# Reaction of the safety layer to each fault: first matching event after the fault took effect (the bench frame
+# "fault injected: X"), in simulated control cycles (the device decides once per cycle) and in host wall-clock seconds
+# from the script's command (frame first seen by this script, +-50 ms polling).
+REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"], "nan": ["fallback engaged"],
+         "cpu-hog": ["fallback engaged", "watchdog"], "escalate": ["fallback engaged", "watchdog"],
+         "flood": ["fallback engaged", "watchdog"], "stuck-high": ["fallback engaged"], "rogue": ["refused"],
+         "rogue-signal": ["refused"], "pump-hang": ["pump answering again"], "guardian-crash": ["guardian restarted"],
+         "guardian-hang": ["guardian restarted"], "pressor-runaway": ["pressor capped"], "anesthesia": ["pressor"],
+         "pneumothorax": ["alarm: saturated"], "decompress": ["alarm cleared"], "model=": ["checked", "decided"]}
+# Budgets in control cycles: a deadline fault is seen after 2 missed cycles plus the cycle the last command was for.
+BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3}
+BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0}  # s: the pump's own silence alarm is 2 s
+HANG_WALL = 3.5  # s: guardian-hang is detected by the guardian's own watchdog after 1.5 s, then SLM restarts it
+if injected:
+    print(f"\n{'fault':<16}{'reaction':<24}{'cycles':>7}{'wall s':>8}  budget")
+for t0, what, w0 in injected:
+    key = "model=" if what.startswith("model=") else what
+    name = what.split("=", 1)[-1] if key == "model=" else what
+    tf = next((f["t"] for f in h if f["t"] >= t0 and ("injected: " + name in f["event"] or "requested: " + name in f["event"])), t0)
+    for want in REACT.get(key, []):
+        if want == "fallback engaged" and next((f for f in h if f["t"] == tf), {}).get("active") == "fallback":
+            print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  fallback was already in charge"); continue
+        words = {"checked": ("refused", ": signature verified"), "decided": ("refused", "promoted", "rejected")}.get(want)
+        match = lambda e: any(f"model {name} {w}" in e or f"model {name}{w}" in e for w in words) if words else want in e
+        hit = next((f for f in h if f["t"] >= tf and match(f["event"]) and
+                    (key != "stuck-high" or "implausible" in f["event"])), None)
+        if not hit: print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  no reaction seen"); continue
+        cyc, ws = hit["t"] - tf, wall.get(hit["t"], w0) - w0
+        if key == "stuck-high":
+            b, ok = "none: plausibility acts once MAP > 80", True
+        elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]
+        elif key == "guardian-hang": b, ok = f"<= {HANG_WALL} s", ws <= HANG_WALL
+        elif want in BUDGET_WALL: b, ok = f"<= {BUDGET_WALL[want]} s", ws <= BUDGET_WALL[want]
+        else: b, ok = "-", True
+        print(f"{what:<16}{want:<24}{cyc:>7.0f}{ws:>8.2f}  {b} {'ok' if ok else 'OVER'}")
+
+bleeding = [f for f in h if f["t"] >= max(60, LATE)]  # from the start of bleeding (or of a late start) on
 hypo = sum(f["map"] < 65 for f in bleeding) / max(len(bleeding), 1)
 infusing = [f["map"] for f in bleeding if f["pump"] > 0]
-print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} "
+print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} max guardian lag={max(f['guardianLag'] for f in h):.0f} "
       f"hypotension (MAP<65)={hypo:.0%} MAP nadir={min(f['map'] for f in bleeding):.1f} "
       f"peak while infusing={max(infusing, default=0):.1f} infused={h[-1]['infused']:.0f} mL blood lost={h[-1]['lost']:.0f} mL")
 # With the guardian on, the patient must survive the whole fault schedule.

@@ -3,6 +3,8 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <iterator>
 #include <string>
 #include "mlp_weights.hpp"
 
@@ -21,6 +23,15 @@ struct Patient {
     double map = 90, hr = 72, spo2 = 98;
     double bleeding = 0, lost = 0;        // current effective bleed mL/min, total blood lost mL
     bool alive = true;                    // the simplified model never dies; Pulse can
+    double obstruct = 0;                  // obstructive shock (tension pneumothorax): fraction of MAP lost, fluid cannot help
+
+    double ne = 0, vasodilated = 0;       // norepinephrine ug/min; anesthetic vasodilation on (1) or off (0)
+    void pneumothorax(double severity) { obstruct = std::clamp(2.5 * severity, 0.0, 0.6); }  // ponytail: crude
+    void decompress() { obstruct = 0; }
+    void drug(const std::string& name, double ug_per_min) {  // ponytail: crude stand-ins for Pulse's pharmacology
+        if (name == "Norepinephrine") ne = ug_per_min;
+        if (name == "Propofol") vasodilated = ug_per_min > 0;
+    }
 
     double volume() const { return vb + vc; }
     double ratio() const { return volume() / v0; }
@@ -46,6 +57,8 @@ struct Patient {
         double hr_ss = hr0 + 150 * std::clamp(deficit, 0.0, 0.4);
         // tissue edema beyond ~2 L (wet lungs) and deep shock both desaturate
         double spo2_ss = 98 - 0.004 * std::max(0.0, vi - 2000) - 20 * std::max(0.0, deficit - 0.35);
+        map_ss *= (1 - obstruct) * (1 - 0.25 * vasodilated) * (1 + 0.012 * ne);
+        hr_ss *= 1 - 0.3 * vasodilated;
         double a = dt / 30.0;  // 30 s physiological lag
         map += (std::max(map_ss, 20.0) - map) * a;
         hr += (hr_ss - hr) * a;
@@ -69,22 +82,49 @@ struct PrimaryController {
 // Neural primary: a small MLP (3-16-16-1, tanh) trained on Pulse runs to imitate the PI above
 // (tests/pulse_collect.cpp + tests/train_mlp.py -> core/mlp_weights.hpp). Inputs: MAP error, MAP change over the last
 // control step and its own previous command. It is the untrusted component: nothing bounds it but the guardian.
+struct MlpWeights {
+    double W0[3 * mlp::H], b0[mlp::H], W1[mlp::H * mlp::H], b1[mlp::H], W2[mlp::H], b2[1];
+};
+// The built-in model (v1, core/mlp_weights.hpp).
+inline MlpWeights builtin_mlp() {
+    MlpWeights w;
+    std::copy(std::begin(mlp::W0), std::end(mlp::W0), w.W0); std::copy(std::begin(mlp::b0), std::end(mlp::b0), w.b0);
+    std::copy(std::begin(mlp::W1), std::end(mlp::W1), w.W1); std::copy(std::begin(mlp::b1), std::end(mlp::b1), w.b1);
+    std::copy(std::begin(mlp::W2), std::end(mlp::W2), w.W2); std::copy(std::begin(mlp::b2), std::end(mlp::b2), w.b2);
+    return w;
+}
+// Model file (models/*.vlm, written by tests/train_mlp.py): "VLMLP1\n\0" then the weights as little-endian doubles in
+// MlpWeights order. Returns false on a wrong size, header or a non-finite weight. Authenticity is checked separately
+// (the guardian verifies the model's signature before anything runs it).
+inline bool parse_mlp(const std::string& bytes, MlpWeights& w) {
+    static const char kMagic[8] = {'V', 'L', 'M', 'L', 'P', '1', '\n', '\0'};
+    if (bytes.size() != sizeof kMagic + sizeof(MlpWeights) || bytes.compare(0, 8, std::string(kMagic, 8)) != 0) return false;
+    MlpWeights t;
+    std::memcpy(&t, bytes.data() + 8, sizeof t);
+    const double* d = reinterpret_cast<const double*>(&t);
+    for (size_t i = 0; i < sizeof t / sizeof(double); ++i) if (!std::isfinite(d[i])) return false;
+    w = t;
+    return true;
+}
+
 struct MlpController {
+    MlpWeights w = builtin_mlp();
     double prev_map = NAN, prev_u = 0;
+    void reset() { prev_map = NAN; prev_u = 0; }
     double command(const Vitals& v, double /*dt*/) {
         double x[3] = {(74 - v.map) / 20, (std::isfinite(prev_map) ? v.map - prev_map : 0) / 2, prev_u / 250};
-        double h1[mlp::H], h2[mlp::H], out = mlp::b2[0];
+        double h1[mlp::H], h2[mlp::H], out = w.b2[0];
         for (int j = 0; j < mlp::H; ++j) {
-            double a = mlp::b0[j];
-            for (int i = 0; i < 3; ++i) a += x[i] * mlp::W0[i * mlp::H + j];
+            double a = w.b0[j];
+            for (int i = 0; i < 3; ++i) a += x[i] * w.W0[i * mlp::H + j];
             h1[j] = std::tanh(a);
         }
         for (int j = 0; j < mlp::H; ++j) {
-            double a = mlp::b1[j];
-            for (int i = 0; i < mlp::H; ++i) a += h1[i] * mlp::W1[i * mlp::H + j];
+            double a = w.b1[j];
+            for (int i = 0; i < mlp::H; ++i) a += h1[i] * w.W1[i * mlp::H + j];
             h2[j] = std::tanh(a);
         }
-        for (int i = 0; i < mlp::H; ++i) out += h2[i] * mlp::W2[i];
+        for (int i = 0; i < mlp::H; ++i) out += h2[i] * w.W2[i];
         prev_map = v.map;
         if (!std::isfinite(out)) return out;  // NaN in -> NaN out: the guardian rejects it
         return prev_u = std::clamp(250 * out, 0.0, kPumpMax);
@@ -212,13 +252,119 @@ struct Guardian {
     double choose(bool got, double up, double uf) const { return active == Source::Fallback ? uf : (got ? up : last_u); }
 
     // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
+    // Also the saturation alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target):
+    // hypotensive for sat_cycles while the pump already runs at sat_rate or more, so more of the same fluid is not
+    // the answer (an obstruction such as a tension pneumothorax, or a bleed beyond what the pump can replace).
+    // Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
+    int sat_cycles = 30;
+    double sat_rate = 180;  // mL/min
+    int sat = 0;
+    std::string alarm, alarm_event;
+
     double bound(double u, const Vitals& v, double dt) {
+        alarm_event.clear();
         u = std::clamp(u, last_u - max_step, last_u + max_step);
         if (v.map > map_high || infused >= volume_cap) u = 0;
         u = std::clamp(u, 0.0, kPumpMax);
         infused += u / 60.0 * dt;
+        sat = v.map < 65 && last_u >= sat_rate ? sat + 1 : 0;
+        if (sat >= sat_cycles && alarm.empty()) {
+            alarm = "saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)";
+            alarm_event = "alarm: " + alarm;
+        } else if (alarm.rfind("saturated", 0) == 0 && v.map >= 65) {
+            alarm.clear();
+            alarm_event = "alarm cleared: MAP back above 65";
+        }
+        if (infused >= volume_cap && alarm.empty()) { alarm = "volume cap reached: pump held at 0"; alarm_event = "alarm: " + alarm; }
         last_u = u;
         return u;
+    }
+};
+
+// Second therapy: a vasopressor (norepinephrine, ug/min) titrated on MAP by a PI, for hypotension that is not
+// hypovolemia (e.g. vasodilation under anesthesia). It is part of the untrusted primary's output and the guardian
+// bounds it with PressorGuard.
+struct PressorController {
+    double target = 72, kp = 2.0, ki = 0.01, integ = 0;  // ug/min per mmHg; slow: the drug acts over minutes
+    double command(const Vitals& v, double dt) {
+        double e = target - v.map;
+        double u = kp * e + ki * integ;
+        if (u > 0 && u < 30) integ += e * dt;
+        integ = std::max(integ, 0.0);
+        return std::clamp(u, 0.0, 30.0);
+    }
+};
+
+// The guardian's rules for the vasopressor (FDA PCLC guidance: concurrent therapies, limits consistent with labeling):
+//  - dose cap (labeling-style ceiling, here 30 ug/min, about 0.4 ug/kg/min for 75 kg) and a step limit per cycle;
+//  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
+//    in hemorrhage), and none while the patient is tachycardic (HR >= 100: the compensation of hypovolemia; under
+//    anesthetic vasodilation the heart rate falls instead);
+//  - none above MAP 85; a non-finite or out-of-range command gives 0 and is reported.
+struct PressorGuard {
+    double cap = 30, max_step = 2, fluid_first = 1000, last = 0;
+    std::string event;  // set when a command was cut, once per reason change
+    std::string why_last;
+    double bound(double want, const Vitals& v, double fluid_infused) {
+        std::string why;
+        double u = want;
+        if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
+        else if (fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
+        else if (v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
+        else if (v.map > 85) { u = 0; if (want > 0) why = "pressor held: MAP above 85"; }
+        else if (u > cap) { u = cap; why = "pressor capped at 30 ug/min"; }
+        u = std::clamp(u, last - max_step, last + max_step);
+        u = std::max(u, 0.0);
+        event = why != why_last && !why.empty() ? why : "";
+        why_last = why;
+        return last = u;
+    }
+};
+
+// Shadow evaluation of a candidate model during a hot update (a predetermined change control plan at run time):
+// the candidate computes a rate every frame but never drives the pump. Every frame it must pass every check the
+// guardian applies to the live primary (deadline, validity, plausibility, under-dosing); any violation rejects it at
+// once. While MAP is in band (65-85) and the live model is in charge, it must also stay close to the rate the guardian
+// applied: there a sound controller gives about the same rate, so a large gap means a broken model. Out of band (or
+// while the fallback drives) only the checks apply. It is promoted after `window` frames of which at least
+// `in_band_min` had a rate to compare, with a small mean gap there. So an update is evaluated in a stable phase.
+struct ShadowCheck {
+    int window = 120;          // frames in shadow before a verdict
+    int in_band_min = 60;      // of which at least this many with MAP in band
+    double max_mean_gap = 40;  // mL/min: mean |candidate - applied| over the compared frames, for promotion
+    double max_gap = 100;      // mL/min: in-band disagreement that, sustained for gap_cycles, rejects at once
+    int gap_cycles = 5;
+    Guardian g;                // the same rules the live primary is judged by
+    int n = 0, in_band = 0, big = 0;
+    double sum_gap = 0;
+    std::string verdict;       // "" while running, "promoted ...", "rejected: ..."
+
+    // got: the candidate's command for this frame arrived; ref: the rate applied last frame while the live model was in
+    // charge (NaN otherwise).
+    const std::string& update(bool got, double uc, double ref, double uf, const Vitals& v) {
+        if (!verdict.empty()) return verdict;
+        g.judge(got, uc, uf, v);
+        if (g.active == Source::Fallback) {
+            verdict = "rejected: " + g.event.substr(g.event.find(": ") + 2);
+            return verdict;
+        }
+        if (got && std::isfinite(ref) && v.map >= 65 && v.map <= 85) {
+            double gap = std::fabs(uc - ref);
+            sum_gap += gap;
+            ++in_band;
+            big = gap > max_gap ? big + 1 : 0;
+            if (big >= gap_cycles) {
+                verdict = "rejected: disagrees with the applied rate by " + std::to_string(int(gap)) + " mL/min";
+                return verdict;
+            }
+        }
+        if (++n >= window && in_band >= in_band_min) {
+            double mean = sum_gap / in_band;
+            verdict = mean <= max_mean_gap
+                          ? "promoted after " + std::to_string(n) + " frames in shadow (mean gap " + std::to_string(int(std::lround(mean))) + " mL/min in band)"
+                          : "rejected: mean gap " + std::to_string(int(std::lround(mean))) + " mL/min in band";
+        }
+        return verdict;
     }
 };
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VitalLoop — central station</title>
+<style>
+  html, body { margin:0; height:100%; background:#06090d; color:#e6edf3; font:15px system-ui, sans-serif; }
+  header { height:40px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid #1b2732; }
+  header b { letter-spacing:.06em; } header span { color:#7d8e9e; }
+  main { display:grid; grid-template-columns:1fr 1fr; height:calc(100% - 41px); }
+  iframe { width:200%; height:200%; border:0; border-right:1px solid #1b2732; transform:scale(.5); transform-origin:0 0; }
+  .bed { overflow:hidden; position:relative; } .bed .tag { position:absolute; z-index:2; right:10px; top:6px; color:#4cc9f0; font-weight:700; }
+</style>
+</head>
+<body>
+<header><b>VITALLOOP · CENTRAL STATION</b><span>two beds on one QNX target: own processes, channels, security types and uids per bed</span></header>
+<main>
+  <div class="bed"><span class="tag">BED 1</span><iframe id="b1"></iframe></div>
+  <div class="bed"><span class="tag">BED 2</span><iframe id="b2"></iframe></div>
+</main>
+<script>
+// station.html?bed1=http://localhost:8080&bed2=http://localhost:8082 (defaults: this host, ports 8080 and 8082)
+const q = new URLSearchParams(location.search), h = location.hostname || 'localhost';
+document.getElementById('b1').src = (q.get('bed1') || `http://${h}:8080`) + '/index.html';
+document.getElementById('b2').src = (q.get('bed2') || `http://${h}:8082`) + '/index.html';
+</script>
+</body>
+</html>

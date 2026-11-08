@@ -88,5 +88,34 @@ int main() {
     // Not asserted for crash/hang (pump holds its last rate, restart is quick) or overdose
     // (a multiplied feedback output self-limits: it drops to zero once MAP reaches target).
     for (Fault f : {Fault::NaN, Fault::StuckHigh}) assert(!contained(worst(true, false, f)));
+    {   // saturation alarm: hypotensive with the pump at its working limit raises it after 30 cycles, never changes the dose
+        Guardian g;
+        Vitals low{50, 120, 95, 9};
+        int at = -1;
+        for (int i = 0; i < 40; ++i) {
+            double u = g.bound(250, low, 1.0);
+            if (!g.alarm_event.empty() && at < 0) at = i;
+            assert(i < 4 || u == 250);  // ramps by the step limit, then runs at full rate: advisory only
+        }
+        assert(at >= 30 && at <= 35 && g.alarm.rfind("saturated", 0) == 0);
+        g.bound(250, Vitals{70, 100, 97, 10}, 1.0);
+        assert(g.alarm.empty() && g.alarm_event.rfind("alarm cleared", 0) == 0);
+    }
+    {   // shadow evaluation of a candidate model: a close one is promoted, a far or invalid one rejected
+        Vitals ok{72, 100, 97, 10};
+        ShadowCheck good, far, bad;
+        for (int i = 0; i < 120; ++i) { good.update(true, 32, 30, 25, ok); far.update(true, 250, 30, 25, ok); bad.update(true, NAN, 30, 25, ok); }
+        assert(good.verdict.rfind("promoted", 0) == 0);
+        assert(far.verdict.rfind("rejected: disagrees", 0) == 0);
+        ShadowCheck shock;  // out of band only the guardian's checks apply: no verdict until enough in-band frames
+        for (int i = 0; i < 150; ++i) shock.update(true, 250, 220, 220, Vitals{58, 120, 95, 9});
+        assert(shock.verdict.empty());
+        for (int i = 0; i < 10; ++i) shock.update(true, 250, 40, 30, ok);
+        assert(shock.verdict.rfind("rejected: disagrees", 0) == 0);
+        assert(bad.verdict == "rejected: non-finite command");
+        ShadowCheck silent;
+        for (int i = 0; i < 5; ++i) silent.update(false, 0, 30, 25, ok);
+        assert(silent.verdict == "rejected: deadline missed");
+    }
     std::puts("\nall safety assertions passed");
 }

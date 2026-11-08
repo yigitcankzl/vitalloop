@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 mkdir -p build-qnx
 CXX="q++ -Vgcc_ntox86_64_cxx -std=gnu++17 -O2 -Wall"
 for p in vl_pump vl_patient vl_guardian vl_controller vl_monitor; do
-  $CXX qnx/$p.cpp -o build-qnx/$(echo $p | tr _ -) -lsocket
+  $CXX qnx/$p.cpp -o build-qnx/$(echo $p | tr _ -) -lsocket $([ $p = vl_guardian ] && echo -lcrypto -lslog2)
 done
 if [ -n "$1" ]; then
   Q=$1

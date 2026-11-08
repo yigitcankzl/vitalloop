@@ -11,6 +11,11 @@
 #include "cdm/engine/SEPatientActionCollection.h"
 #include "cdm/patient/actions/SEHemorrhage.h"
 #include "cdm/patient/actions/SESubstanceCompoundInfusion.h"
+#include "cdm/patient/actions/SETensionPneumothorax.h"
+#include "cdm/patient/actions/SENeedleDecompression.h"
+#include "cdm/patient/actions/SESubstanceInfusion.h"
+#include "cdm/properties/SEScalarMassPerVolume.h"
+#include "cdm/substance/SESubstance.h"
 #include "cdm/properties/SEScalar0To1.h"
 #include "cdm/properties/SEScalarFrequency.h"
 #include "cdm/properties/SEScalarMass.h"
@@ -34,7 +39,9 @@ struct PulsePatient {
     bool alive = true;
     double wound_set = 0, rate_set = 0, pending = 0;
 
-    explicit PulsePatient(const std::string& state = "./states/StandardMale@0s.json") {
+    // VL_STATE picks another saved Pulse patient (states/*.json) for the default constructor.
+    static std::string default_state() { return std::getenv("VL_STATE") ? std::getenv("VL_STATE") : "./states/StandardMale@0s.json"; }
+    explicit PulsePatient(const std::string& state = default_state()) {
         pe = CreatePulseEngine();
         pe->GetLogger()->LogToConsole(false);
         if (!pe->SerializeFromFile(state)) throw std::runtime_error("cannot load Pulse state " + state);
@@ -67,6 +74,32 @@ struct PulsePatient {
         lost = cv->GetTotalHemorrhagedVolume(VolumeUnit::mL);
         spo2 = bc->GetOxygenSaturation() * 100;
         hbc = bc->GetHemoglobinContent(MassUnit::g) / (vol / 100.0);  // g/dL
+    }
+
+    // Obstructive shock that fluid cannot fix (a "foreseeable clinical disturbance" for a fluid controller):
+    // a closed left tension pneumothorax, relieved only by needle decompression.
+    void pneumothorax(double severity) {
+        SETensionPneumothorax tp;
+        tp.SetType(eGate::Closed);
+        tp.SetSide(eSide::Left);
+        tp.GetSeverity().SetValue(severity);
+        pe->ProcessAction(tp);
+    }
+    // Drug infusion in ug/min (Pulse substance name, e.g. "Norepinephrine", "Propofol"); 0 stops it.
+    void drug(const std::string& name, double ug_per_min) {
+        const SESubstance* sub = pe->GetSubstanceManager().GetSubstance(name);
+        if (!sub) throw std::runtime_error("unknown Pulse substance " + name);
+        SESubstanceInfusion inf(*sub);
+        inf.GetConcentration().SetValue(1000, MassPerVolumeUnit::ug_Per_mL);  // 1 mg/mL
+        inf.GetRate().SetValue(ug_per_min / 1000, VolumePerTimeUnit::mL_Per_min);
+        pe->ProcessAction(inf);
+    }
+    bool save(const std::string& path) { return pe->SerializeToFile(path); }
+    void decompress() {
+        SENeedleDecompression nd;
+        nd.SetState(eSwitch::On);
+        nd.SetSide(eSide::Left);
+        pe->ProcessAction(nd);
     }
 
     // Same call pattern as vl::Patient; Pulse is advanced once per accumulated second.

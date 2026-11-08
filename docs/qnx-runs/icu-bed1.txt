@@ -1,0 +1,7 @@
+    1s  scenario reset
+  779s  pressor held: fluid first (< 1 L given)
+ 1210s  pressor held: tachycardic (hypovolemia likely)
+ 1313s  pressor held: tachycardic (hypovolemia likely)
+ 1325s  pressor held: tachycardic (hypovolemia likely)
+
+guard=on treat=on alive=True t=2400 max guardian lag=1 hypotension (MAP<65)=0% MAP nadir=69.3 peak while infusing=90.0 infused=1846 mL blood lost=3691 mL

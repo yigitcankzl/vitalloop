@@ -2,6 +2,8 @@
 //   vl-monitor [web dir] [port]
 // Follows /dev/vitals and /dev/infusion/status, turns each cycle into a JSON frame for the dashboard,
 // and forwards dashboard commands to /dev/patient (reset, speed, fault) and /dev/infusion/ctl.
+#include <sys/resource.h>
+
 #include "../sim/http.hpp"
 #include "common.hpp"
 
@@ -17,28 +19,45 @@ static double jnum(const std::string& line, const std::string& key) {
 int main(int argc, char** argv) {
     std::string web = argc > 1 ? argv[1] : "/data/vitalloop/web";
     int port = argc > 2 ? std::atoi(argv[2]) : 8080;
+    // network-facing: cap open files (connections) so a flood of clients cannot exhaust the process
+    rlimit nofile{128, 128};
+    setrlimit(RLIMIT_NOFILE, &nofile);
     http::Hub hub;
 
     // The guardian's operator channel: refused to this process when the security policy is enforced,
     // so nobody on the network can switch the safety layer off.
-    int gctl = open_or_die("/dev/infusion/ctl", O_WRONLY, true);
+    int gctl = open_or_die(infusion("ctl").c_str(), O_WRONLY, true);
     if (gctl == -1) std::fprintf(stderr, "vl-monitor: guardian control not permitted; guard/treat buttons disabled\n");
     bool flat = std::getenv("VL_FLAT_PRIO") != nullptr;
 
     std::thread([&hub, gctl, flat] {
         set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved
         int vf = open_or_die(kVitals, O_RDONLY);
-        int sf = open_or_die("/dev/infusion/status", O_RDONLY);
-        double last_t = -1, last_event_t = -1, last_bench_t = -1;
-        char buf[1024];
+        int sf = open_or_die(infusion("status").c_str(), O_RDONLY);
+        double last_t = -1, last_event_t = -1, last_bench_t = -1, last_run = -1;
+        char buf[2048];
         for (;;) {
             ssize_t n = read(vf, buf, sizeof buf - 1);
-            if (n <= 0) { close(vf); vf = open_or_die(kVitals, O_RDONLY); continue; }  // patient restarted
-            std::string f(buf, size_t(n)), st = read_dev(sf);
-            if (st.empty()) { close(sf); sf = open_or_die("/dev/infusion/status", O_RDONLY); st = read_dev(sf); }
+            if (n <= 0) { close(vf); vf = open_wait(kVitals, O_RDONLY); continue; }  // patient restarted
+            // the guardian's status; while the guardian restarts it is empty and the frame still goes out
+            if (sf == -1) sf = open(infusion("status").c_str(), O_RDONLY);
+            // a hung guardian must not stall the observer: kernel timeout, and no close() (a close would block too);
+            // reconnect only when the guardian is gone (server-monitor kills a hung one, SLM restarts it)
+            std::string f(buf, size_t(n)), st;
+            if (sf != -1) {
+                char sb[4096];
+                timeout_next(200000000);
+                ssize_t m = pread(sf, sb, sizeof sb, 0);
+                if (m > 0) st.assign(sb, size_t(m));
+                else if (errno != ETIMEDOUT) { close(sf); sf = -1; }
+            }
+            static std::string last_st;  // guardian restarting: show its last status (its lag then grows frame by frame)
+            if (st.empty()) st = last_st; else last_st = st;
             double t = jnum(f, "t");
-            if (t < last_t) { hub.clear(); last_event_t = last_bench_t = -1; }
+            double run = jnum(f, "run");
+            if (t < last_t || run != last_run) { hub.clear(); last_event_t = last_bench_t = -1; }
             last_t = t;
+            last_run = run;
             // Each event is reported once, by its time; guardian events newer than this frame belong to a run
             // the guardian has not caught up with yet (e.g. right after a reset), so they wait.
             std::string ev, bev = field(f, "event"), gev = field(st, "event");
@@ -46,27 +65,41 @@ int main(int argc, char** argv) {
             if (!bev.empty() && bt != last_bench_t) { ev = bev; last_bench_t = bt; }
             if (!gev.empty() && et != last_event_t && et <= t) { ev += (ev.empty() ? "" : " · ") + gev; last_event_t = et; }
             for (char& c : ev) if (c == '"' || c == '\\') c = '\'';
-            char j[1536];
+            char j[3072];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"
                 "\"pump\":%.1f,\"pumpCmd\":%.1f,\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,"
                 "\"infused\":%.0f,\"alive\":%s,\"guardianLag\":%.0f,\"platform\":\"QNX 8.0\","
                 "\"qnx\":{\"patientPid\":%.0f,\"pumpPid\":%.0f,\"pumpWriter\":%.0f,\"pumpAlarm\":\"%s\",\"guardianPid\":%.0f,"
                 "\"primaryPid\":%.0f,\"fallbackPid\":%.0f,\"primaryStarts\":%.0f,\"kills\":%.0f,\"refusals\":%.0f,"
-                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"event\":\"%s\"}",
+                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,\"event\":\"%s\"}",
                 t, jnum(f, "map_true"), jnum(f, "map"), jnum(f, "nibp"), field(st, "sensor").c_str(), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(f, "pump"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
                 jnum(st, "infused"), jnum(f, "alive") ? "true" : "false", t - jnum(st, "t"),
                 jnum(f, "pid"), jnum(f, "pump_pid"), jnum(f, "pump_writer"), field(f, "pump_alarm").c_str(), jnum(st, "pid"),
                 jnum(st, "primary_pid"), jnum(st, "fallback_pid"), jnum(st, "primary_starts"), jnum(st, "kills"),
-                jnum(st, "refusals"), int(getpid()), gctl == -1 ? "true" : "false", flat ? "false" : "true", ev.c_str());
+                jnum(st, "refusals"), int(getpid()), gctl == -1 ? "true" : "false", flat ? "false" : "true", jnum(f, "pressor"), field(st, "alarm").c_str(),
+                field(st, "model").c_str(), field(st, "candidate").c_str(), jnum(st, "shadow_n"), ev.c_str());
             hub.publish(j);
         }
     }).detach();
 
-    // Serving the dashboard (history can be megabytes of JSON) must never compete with the device.
-    set_prio(kPrioHttp, false, SCHED_RR);
+    // Serving the dashboard (history can be megabytes of JSON) must never compete with the device, and a flood of
+    // requests from the network must not even starve the untrusted primary: SCHED_SPORADIC with a CPU budget of
+    // 10 ms per 50 ms at kPrioHttp; once the budget is spent the server drops below every device process until it
+    // is replenished. Threads it creates for connections inherit this.
+    if (!flat) {
+        sched_param sp{};
+        sp.sched_priority = kPrioHttp;
+        sp.sched_ss_low_priority = kPrioHttpLow;
+        sp.sched_ss_max_repl = 8;
+        sp.sched_ss_repl_period = timespec{0, 50000000};
+        sp.sched_ss_init_budget = timespec{0, 10000000};
+        if (int e = pthread_setschedparam(pthread_self(), SCHED_SPORADIC, &sp)) std::fprintf(stderr, "sporadic: %s\n", strerror(e));
+    } else {
+        set_prio(kPrioHttp, false, SCHED_RR);
+    }
     int pctl = open_or_die(kPatientCtl, O_WRONLY);
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };
     return http::serve(port, hub, web, [&](const std::string& path) {
@@ -75,6 +108,8 @@ int main(int argc, char** argv) {
         if (!(v = http::query(path, "speed")).empty()) say(pctl, "speed " + v);
         if (gctl != -1 && !(v = http::query(path, "guard")).empty()) say(gctl, "guard " + v);
         if (gctl != -1 && !(v = http::query(path, "treat")).empty()) say(gctl, "treat " + v);
+        if (!(v = http::query(path, "model")).empty()) say(pctl, "model " + v);
+        if (!(v = http::query(path, "late")).empty()) say(pctl, "late " + v);
         if (!http::query(path, "reset").empty()) say(pctl, "reset");
     });
 }

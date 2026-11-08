@@ -1,6 +1,8 @@
 // vl-patient: the virtual patient (test bench), paced by a QNX timer pulse.
 //   /dev/vitals    blocking stream: each read returns the next frame (one per control cycle)
-//   /dev/patient   write "reset", "speed N" (sim seconds per wall second), "fault NAME"; read the current frame.
+//   /dev/patient   write "reset", "speed N" (sim seconds per wall second), "late S" (the next reset starts at S with a
+//                  patient who bled untreated until then), "fault NAME", "model NAME" (a model
+//                  hot-update request, passed to the guardian in the frame); read the current frame.
 //                  Test-bench control, served on a separate channel so the security policy can type it apart
 //                  (controllers cannot reach it).
 // Each cycle it reads the infusion rate from /dev/pump0, advances physiology one second and wakes every
@@ -30,7 +32,7 @@ using namespace vl::qnx;
 static iofunc_attr_t vitals_attr, ctl_attr;
 static Scenario sc;
 static std::unique_ptr<PatientT> p;
-static double t = 0, speed = 10, pump = 0;
+static double t = 0, speed = 10, pump = 0, pressor = 0;
 static double aline = 0, nibp = std::nan(""), nibp_t = -1;  // sensor readings: arterial line, cuff (every minute)
 static std::string pump_info = "pump_writer=0 pump_alarm=none pump_pid=0";  // from the pump's status line
 static Fault fault = Fault::None;
@@ -38,6 +40,8 @@ static double fault_at = -1;
 static std::string pending;  // event to publish with the next frame
 static std::string last_event;  // repeated in every frame with its time, so a reader that skips frames loses nothing
 static double last_event_t = -1;
+static std::string model_req = "none";  // latest model hot-update request from the bench, and when it was made
+static double model_req_t = -1;
 static std::string frame;
 static unsigned long seq = 0;
 static std::map<iofunc_ocb_t*, unsigned long> seen;  // last frame each reader got
@@ -47,6 +51,23 @@ static int pump_fd = -1;
 static timer_t timer;
 static std::mutex mu;  // the bench-control channel runs in its own thread
 static double last_tick = 0;
+static double late = 0;
+static unsigned long run_id = 0;  // incremented on every reset: readers detect a new scenario even when t jumps forward  // late start: the patient arrives in shock, untreated until then (scenario starts at t=late)
+constexpr uint64_t kPumpTimeout = 100000000;  // ns: a pump that does not answer in time is treated as hung
+
+// One message to the pump with a kernel timeout, so a hung pump cannot stall the simulated body. On a timeout the
+// kernel also sends the pump an unblock pulse, which a hung pump never answers: that is what server-monitor acts on.
+// A dead pump (restarted by SLM) is reopened on the next call.
+static std::string pump_io(const char* write_this = nullptr) {
+    if (pump_fd == -1) pump_fd = open(kPump, O_RDWR);
+    if (pump_fd == -1) return "";
+    uint64_t to = kPumpTimeout;
+    TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &to, nullptr);
+    char b[128];
+    ssize_t n = write_this ? pwrite(pump_fd, write_this, std::strlen(write_this), 0) : pread(pump_fd, b, sizeof b, 0);
+    if (n < 0 && errno != ETIMEDOUT) { close(pump_fd); pump_fd = -1; }
+    return n > 0 && !write_this ? std::string(b, size_t(n)) : "";
+}
 
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
@@ -62,22 +83,31 @@ static void set_speed(double s) {
 }
 
 static void reset() {
+#ifdef VL_PULSE
+    // A late start loads a Pulse state saved after `late` s of untreated bleeding (tests/pulse_collect VL_SAVE).
+    p = late > 0 ? std::make_unique<PatientT>("./states/VitalLoopShock@" + std::to_string(int(late)) + "s.json")
+                 : std::make_unique<PatientT>();
+#else
     p = std::make_unique<PatientT>();
-    t = 0; pump = 0; fault = Fault::None; fault_at = -1;
+    for (double s = sc.bleed_start; s < late; s += 1) p->step(1.0, sc.bleed_rate, 0);
+#endif
+    t = late; pump = 0; pressor = 0; fault = Fault::None; fault_at = -1;
+    ++run_id;
     aline = p->map; nibp = p->map; nibp_t = 0;
     last_event.clear(); last_event_t = -1;
+    model_req = "none"; model_req_t = -1;
     pending = "scenario reset";
 }
 
 static void publish() {
     if (!pending.empty()) { last_event = pending; last_event_t = t; pending.clear(); }
-    char b[768];
+    char b[1024];
     std::snprintf(b, sizeof b,
-        "t=%.0f map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f alive=%d "
-        "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s event_t=%.0f event=%s\n",
-        t, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, p->alive ? 1 : 0,
+        "t=%.0f run=%lu map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f pressor=%.1f alive=%d "
+        "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f event_t=%.0f event=%s\n",
+        t, run_id, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, pressor, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),
-        pump_info.c_str(), last_event_t, last_event.c_str());
+        pump_info.c_str(), model_req.c_str(), model_req_t, last_event_t, last_event.c_str());
     frame = b;
     ++seq;
     for (auto& w : waiters) {
@@ -94,9 +124,18 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     if (w - last_tick < 0.5 / speed) return 0;  // drop pulses queued while a slow reset held the lock
     last_tick = w;
     if (t >= sc.duration || !p->alive) return 0;  // the run is over: hold the last frame
-    std::string ps = read_dev(pump_fd);  // "<rate> writer=.. alarm=.. pid=.."
+    std::string ps = pump_io();  // "<rate> writer=.. alarm=.. pid=.."; "" while the pump is hung or restarting
+    static bool pump_lost = false;
+    if (ps.empty() != pump_lost) {
+        pump_lost = ps.empty();
+        pending += std::string(pending.empty() ? "" : " · ") + (pump_lost ? "pump not answering" : "pump answering again");
+    }
+    if (ps.empty()) ps = "0 writer=0 alarm=noresp pid=0";  // ponytail: a hung pump is treated as stopped
     pump = std::strtod(ps.c_str(), nullptr);
     if (!std::isfinite(pump)) pump = 0;
+    double ne = num(" " + ps, "pressor");  // second pump channel: norepinephrine ug/min
+    if (!std::isfinite(ne)) ne = 0;
+    if (ne != pressor) { p->drug("Norepinephrine", ne); pressor = ne; }
     char wr[16] = "0", al[16] = "none", pp[16] = "0";
     if (const char* q = std::strstr(ps.c_str(), "writer=")) std::sscanf(q, "writer=%15s alarm=%15s pid=%15s", wr, al, pp);
     char info[64];
@@ -150,10 +189,19 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     char arg[64] = "";
     if (cmd.rfind("reset", 0) == 0) reset();
     else if (std::sscanf(cmd.c_str(), "speed %63s", arg) == 1) set_speed(std::atof(arg));
+    else if (std::sscanf(cmd.c_str(), "late %63s", arg) == 1) late = std::max(0.0, std::atof(arg));  // for the next reset
     else if (std::sscanf(cmd.c_str(), "fault %63s", arg) == 1) {
         fault = parse_fault(arg);
         fault_at = t;
+        if (fault == Fault::Pneumothorax) p->pneumothorax(kPneumothoraxSeverity);  // clinical bench events act on the body
+        if (fault == Fault::Decompress) p->decompress();
+        if (fault == Fault::Anesthesia) p->drug("Propofol", kPropofolDose);
+        if (fault == Fault::PumpHang) pump_io("hang\n");  // returns after the timeout; the pump never answers again
         pending = std::string("fault injected: ") + name(fault);
+    } else if (std::sscanf(cmd.c_str(), "model %16s", arg) == 1) {
+        model_req = arg;
+        model_req_t = t;
+        pending = std::string("model update requested: ") + arg;
     } else return EINVAL;
     return EOK;
 }
@@ -187,7 +235,7 @@ int main(int argc, char** argv) {
     set_prio(kPrioPatient, false);  // the simulated body never waits for the device's CPU
     reset();
     pending.clear();
-    pump_fd = open_or_die(kPump, O_RDONLY);
+    open_or_die(kPump, O_RDONLY);  // wait for the pump; pump_io() keeps its own connection
 
     Server srv;
     srv.iofuncs.read = io_read;

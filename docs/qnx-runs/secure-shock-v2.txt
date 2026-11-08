@@ -1,0 +1,9 @@
+  901s  scenario reset
+  905s  pressor held: fluid first (< 1 L given)
+  937s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+  975s  alarm cleared: MAP back above 65
+ 1190s  pressor held: tachycardic (hypovolemia likely)
+ 1406s  pressor held: tachycardic (hypovolemia likely)
+ 1421s  pressor held: tachycardic (hypovolemia likely)
+
+guard=on treat=on alive=True t=2400 max guardian lag=1 hypotension (MAP<65)=5% MAP nadir=59.6 peak while infusing=81.7 infused=1893 mL blood lost=3661 mL

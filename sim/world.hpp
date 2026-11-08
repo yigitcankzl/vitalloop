@@ -15,7 +15,21 @@ namespace vl {
 // they simply see wrong data.
 // Escalate / RogueSignal: the primary tries to raise its priority above the guardian, or to signal the guardian
 // and the pump; only meaningful on QNX (in the harness they behave like a hang / nothing).
-enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal };
+// Pneumothorax / Decompress are clinical bench events, not device faults: a tension pneumothorax (obstructive shock
+// that fluid cannot fix) and the needle decompression that relieves it.
+// Flood: the primary floods the guardian's channels with messages from threads at the highest priority it can get.
+// PumpHang: the pump's firmware stops answering (bench fault; the kernel's server-monitor kills it, SLM restarts it).
+// GuardianCrash: the guardian itself crashes (it restores its state from shared memory when SLM restarts it).
+// All three are only meaningful on QNX.
+enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
+                   Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
+                   RogueNeighbor };
+// RogueNeighbor (ICU mode): a compromised primary of one bed goes after another bed's pump, guardian and slots.
+// GuardianHang: the guardian deadlocks (alive, answering nothing); server-monitor kills it, SLM restarts it.
+// Anesthesia: bench event, a propofol infusion starts (vasodilation: hypotension that is not hypovolemia).
+// PressorRunaway: the primary commands a norepinephrine dose far above any labeled range.
+constexpr double kPneumothoraxSeverity = 0.15;
+constexpr double kPropofolDose = 10000;  // ug/min (10 mg/min), the anesthesia bench event  // Pulse: lethal in ~5 min during a bleed unless decompressed
 
 inline const char* name(Fault f) {
     switch (f) {
@@ -30,12 +44,21 @@ inline const char* name(Fault f) {
         case Fault::SensorArtifact: return "sensor-artifact";
         case Fault::Escalate: return "escalate";
         case Fault::RogueSignal: return "rogue-signal";
+        case Fault::Pneumothorax: return "pneumothorax";
+        case Fault::Decompress: return "decompress";
+        case Fault::Flood: return "flood";
+        case Fault::PumpHang: return "pump-hang";
+        case Fault::GuardianCrash: return "guardian-crash";
+        case Fault::Anesthesia: return "anesthesia";
+        case Fault::PressorRunaway: return "pressor-runaway";
+        case Fault::GuardianHang: return "guardian-hang";
+        case Fault::RogueNeighbor: return "rogue-neighbor";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -51,7 +74,8 @@ inline double fault_length(Fault f) {
         case Fault::Crash: return 3;   // process restart by the service launcher
         case Fault::Hang:
         case Fault::CpuHog:
-        case Fault::Escalate: return 15;   // heartbeat timeout, then restart
+        case Fault::Escalate:
+        case Fault::Flood: return 15;   // heartbeat timeout, then restart
         case Fault::SensorArtifact: return 10;  // kinked or flushed line
         default: return 300;
     }
@@ -68,6 +92,8 @@ struct WorldT {
 
     P p;
     PrimaryController pc;
+    MlpController nn;
+    bool neural = false;  // the primary is the neural network (as on QNX) instead of the PI
     FallbackController fc;
     Guardian g;
     SensorCheck sens;
@@ -79,7 +105,12 @@ struct WorldT {
 
     static constexpr double kDt = 0.1, kControl = 1.0;
 
-    void inject(Fault f) { fault = f; fault_at = t; pending = std::string("fault injected: ") + name(f); }
+    void inject(Fault f) {
+        fault = f; fault_at = t; pending = std::string("fault injected: ") + name(f);
+        if (f == Fault::Pneumothorax) p.pneumothorax(kPneumothoraxSeverity);
+        if (f == Fault::Decompress) p.decompress();
+        if (f == Fault::Anesthesia) p.drug("Propofol", kPropofolDose);
+    }
 
     bool fault_active() const { return fault != Fault::None && t >= fault_at && t < fault_at + fault_length(fault); }
 
@@ -103,7 +134,7 @@ struct WorldT {
             if (!primary_enabled || (in && (fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog || fault == Fault::Escalate))) {
                 got = false;
             } else {
-                up = pc.command(v, kControl);
+                up = neural ? nn.command(v, kControl) : pc.command(v, kControl);
                 if (in && fault == Fault::NaN) up = std::numeric_limits<double>::quiet_NaN();
                 if (in && fault == Fault::Overdose) up *= 10;
                 if (in && fault == Fault::StuckHigh) up = 200;
@@ -112,6 +143,7 @@ struct WorldT {
             if ((fault == Fault::Crash || fault == Fault::Hang || fault == Fault::CpuHog || fault == Fault::Escalate) && fault_at >= 0 &&
                 t < fault_at + fault_length(fault) && t + kControl >= fault_at + fault_length(fault)) {
                 pc = PrimaryController{};
+                nn.reset();
                 note("primary restarted");
             }
 
@@ -127,6 +159,7 @@ struct WorldT {
                     vc.map = sens.cuff;
                     pump = g.bound(sens.distrust ? fc.command(vc) : g.last_u, vc, kControl);
                 }
+                if (!g.alarm_event.empty()) note(g.alarm_event);
             } else if (got) {
                 // no guardian: the pump takes what it gets; invalid input stops it
                 pump = std::isfinite(up) ? std::clamp(up, 0.0, kPumpMax) : 0;

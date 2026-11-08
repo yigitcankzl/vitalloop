@@ -12,7 +12,7 @@
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; height:100vh; background:var(--bg); color:var(--txt); font:16px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
-         display:grid; grid-template-rows:64px 58px 1fr 116px 168px; overflow:hidden; }
+         display:grid; grid-template-rows:64px 58px 1fr 116px 250px; overflow:hidden; }
   .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
 
   header { display:flex; align-items:center; gap:12px; padding:0 20px; border-bottom:1px solid var(--line); }
@@ -63,6 +63,12 @@
   #log div { padding:2px 0; border-bottom:1px solid #111a22; }
   #log .bad { color:#ff8f9b; } #log .warn { color:var(--warn); } #log .ok { color:var(--ok); } #log .info { color:var(--info); }
   #log .tm { color:var(--dim); margin-right:8px; }
+  #handover { position:absolute; top:34px; right:14px; width:380px; background:rgba(12,18,24,.94); border:1px solid #6b4c10; border-radius:6px;
+              padding:12px 14px; font-size:15px; box-shadow:0 6px 24px rgba(0,0,0,.5); }
+  #handover.bad { border-color:#6b1f28; } #handover h3 { margin:0 0 6px; font-size:15px; letter-spacing:.06em; color:var(--warn); }
+  #handover.bad h3 { color:var(--bad); } #handover .r { display:flex; justify-content:space-between; gap:10px; color:var(--dim); }
+  #handover .r b { color:var(--txt); font-weight:600; text-align:right; } #handover .why { margin:6px 0; color:var(--txt); }
+  #replaybar { display:none; } body.replay #replaybar { display:inline; } body.replay footer button { pointer-events:none; opacity:.4; }
 </style>
 </head>
 <body>
@@ -73,12 +79,21 @@
   <span id="c-policy" class="chip" hidden></span>
   <span id="c-prio" class="chip" hidden></span>
   <span id="c-guard" class="chip">GUARDIAN</span>
+  <span id="c-model" class="chip info" hidden></span>
+  <span id="c-alarm" class="chip bad alarm" hidden></span>
+  <span id="replaybar" class="chip warn">REPLAY of a recorded run</span>
   <span id="c-alive" class="chip bad" hidden>PATIENT DECEASED</span>
   <span class="clock mono">sim <b id="clock">00:00</b> <span id="speed" class="note"></span></span>
 </header>
 <div id="banner" class="stale"><span class="t mono" id="b-t"></span><span id="b-txt">waiting for the first frame…</span></div>
 <main>
-  <div class="chart"><canvas id="trends"></canvas></div>
+  <div class="chart"><canvas id="trends"></canvas>
+    <div id="handover" hidden><h3 id="h-title">HANDOVER</h3><div class="why" id="h-why"></div>
+      <div class="r"><span>mode</span><b id="h-mode"></b></div>
+      <div class="r"><span>fluid delivered</span><b id="h-vol"></b></div>
+      <div class="r"><span>MAP last 5 min</span><b id="h-map"></b></div>
+      <div class="r"><span>pump last 5 min</span><b id="h-pump"></b></div>
+      <div class="r"><span>check</span><b id="h-do"></b></div></div></div>
   <div class="nums">
     <div class="num"><div class="lbl"><span>MAP mmHg · patient</span><span>alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
       <div class="sub" id="v-sens">a-line -- · cuff --</div><div class="sub" id="v-hypo">hypotensive 0:00</div></div>
@@ -110,8 +125,25 @@
       <button class="fault" onclick="cmd('fault=escalate')">escalate priority</button>
       <button class="fault" onclick="cmd('fault=sensor-drift')">a-line drift +25</button>
       <button class="fault" onclick="cmd('fault=sensor-artifact')">a-line artifact</button>
+      <button class="fault" onclick="cmd('fault=flood')">rogue: message flood</button>
+      <button class="fault" onclick="cmd('fault=pump-hang')">pump firmware hang</button>
+      <button class="fault" onclick="cmd('fault=guardian-crash')">guardian crash</button>
+      <button class="fault" onclick="cmd('fault=pressor-runaway')">pressor runaway</button>
     </div>
-    <div class="note">Severe hemorrhage. The primary controller titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Controller faults hit the primary; sensor faults corrupt the arterial line it reads, without telling it.</div>
+    <div class="row"><span class="k">clinical</span>
+      <button class="fault" onclick="cmd('fault=pneumothorax')">tension pneumothorax</button>
+      <button onclick="cmd('fault=decompress')">needle decompression</button>
+      <button class="fault" onclick="cmd('fault=anesthesia')">anesthesia (propofol)</button>
+      <button onclick="cmd('late=900'); cmd('reset=1')">patient arrives in shock (15:00)</button>
+      <button onclick="cmd('late=0'); cmd('reset=1')">normal start</button>
+    </div>
+    <div class="row"><span class="k">AI model</span>
+      <button onclick="cmd('model=v2')">update to v2 (signed)</button>
+      <button onclick="cmd('model=v3')">update to v3 (signed, broken)</button>
+      <button onclick="cmd('model=v2-tampered')">update to v2-tampered</button>
+      <span class="note">a candidate runs in shadow; the guardian promotes or rejects it</span>
+    </div>
+    <div class="note">Severe hemorrhage. The primary controller (a neural network) titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Controller faults hit the primary; sensor faults corrupt the arterial line it reads, without telling it.</div>
   </div>
   <div id="log"></div>
 </footer>
@@ -123,7 +155,9 @@ const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); if (q.startsWith('speed=')) { speedNow = +q.slice(6); renderSpeeds(); } }
 function kind(e) {
-  if (/refused|rejected/.test(e)) return 'info';
+  if (/^alarm:|not answering|guardian-crash/.test(e)) return 'bad';
+  if (/promoted|restored|answering again|alarm cleared/.test(e)) return 'ok';
+  if (/refused|rejected|shadow|requested|pressor held|pressor capped/.test(e)) return 'info';
   if (/agrees with the cuff/.test(e)) return 'ok';
   if (/died|injected|bypass|switched the guardian off|drove|lost for|stopped itself/.test(e)) return 'bad';
   if (/fallback|watchdog|lost|stopped|deadline/.test(e)) return 'warn';
@@ -194,7 +228,7 @@ function onFrame(f, replay) {
   $('v-hr').textContent = s.hr.toFixed(0); $('v-pump').textContent = s.pump.toFixed(0);
   $('v-src').textContent = !s.treat ? 'treatment off' : s.active === 'primary' ? 'from primary' : 'from FALLBACK';
   $('v-src').style.color = s.active === 'primary' ? 'var(--dim)' : 'var(--warn)';
-  $('v-fluid').textContent = `infused ${s.infused} mL`;
+  $('v-fluid').textContent = `infused ${s.infused} mL` + (s.pressor > 0 ? ` · norepinephrine ${s.pressor.toFixed(1)} µg/min` : '');
   $('v-lost').textContent = Math.round(s.lost);
   $('v-bleed').textContent = s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped';
   $('v-bleed').style.color = s.bleed > 0 ? 'var(--bad)' : 'var(--ok)';
@@ -211,10 +245,43 @@ function onFrame(f, replay) {
   gb.textContent = 'guardian: ' + (s.guarded ? 'on' : 'off'); gb.className = s.guarded ? 'on' : 'off'; gb.disabled = locked;
   tb.textContent = 'treatment: ' + (s.treat ? 'on' : 'off'); tb.className = s.treat ? 'on' : 'off'; tb.disabled = locked;
   $('opnote').textContent = locked ? 'guardian controls: operator on the device only' : '';
+  if (s.model !== undefined) {
+    chip('c-model', 'MODEL ' + s.model + (s.candidate && s.candidate !== 'none' ? ` · SHADOW ${s.candidate} ${s.shadowN}/120` : ''), 'info');
+    chip('c-alarm', 'ALARM: ' + (s.alarm || '').toUpperCase(), 'bad alarm', s.alarm && s.alarm !== 'none');
+  }
+  renderHandover();
   if (!replay) { renderProcs(); renderSpeeds(); draw(); }
 }
 
-fetch('/history').then(r => r.json()).then(h => {
+// Handover to the clinician (FDA PCLC guidance: say why the device left closed loop, what it delivered, what it saw).
+function renderHandover() {
+  const H = $('handover'), alarm = s.alarm && s.alarm !== 'none', fb = s.active === 'fallback' && s.guarded;
+  H.hidden = !(alarm || fb) || !s.qnx;
+  if (H.hidden) return;
+  const ev = [...frames].reverse().map(f => f.event || '').flatMap(e => e.split(' · '))
+    .find(e => alarm ? e.startsWith('alarm:') : e.startsWith('fallback engaged')) || '';
+  const last = frames.filter(f => f.t > s.t - 300), maps = last.map(f => f.map), pumps = last.map(f => f.pump);
+  H.className = alarm ? 'bad' : '';
+  $('h-title').textContent = alarm ? 'ALARM · CLINICIAN ATTENTION' : 'FALLBACK CONTROLLER IN CHARGE';
+  $('h-why').textContent = ev.replace(/^alarm: |^fallback engaged: /, '') || '—';
+  $('h-mode').textContent = (s.active === 'fallback' ? 'fallback (rule-based)' : 'primary (' + (s.model || 'v1') + ')') + (s.sensor === 'cuff' ? ' · on cuff' : '');
+  $('h-vol').textContent = s.infused + ' mL';
+  $('h-map').textContent = maps.length ? `${Math.min(...maps).toFixed(0)}–${Math.max(...maps).toFixed(0)} mmHg, now ${s.map.toFixed(0)}` : '—';
+  $('h-pump').textContent = pumps.length ? `mean ${(pumps.reduce((a, b) => a + b, 0) / pumps.length).toFixed(0)} mL/min` : '—';
+  $('h-do').textContent = alarm ? 'obstruction (pneumothorax, tamponade)? surgical bleed?' : 'primary rejoins after 10 valid cycles';
+}
+
+// Replay of a recorded run (index.html?replay=../docs/qnx-runs/<run>.json[&x=20]): plays the frames the QNX
+// dashboard served during that run, so it can be watched without a QNX target.
+const RP = new URLSearchParams(location.search);
+if (RP.get('replay')) {
+  document.body.classList.add('replay');
+  fetch(RP.get('replay')).then(r => r.json()).then(h => {
+    let i = 0; speedNow = +(RP.get('x') || 20);
+    const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / speedNow); } };
+    step();
+  });
+} else fetch('/history').then(r => r.json()).then(h => {
   h.forEach(f => onFrame(f, true));
   const le = [...h].reverse().find(f => f.event);
   if (le) { $('b-t').textContent = fmt2(le.t); $('b-txt').textContent = le.event; }

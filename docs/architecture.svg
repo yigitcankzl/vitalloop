@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7d8e9e"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff4d5e"/></marker>
+    <style>
+      .box { fill:#0c1218; stroke:#2a3a48; stroke-width:1.5; rx:8; }
+      .bench { fill:#101820; stroke:#3a4a58; stroke-dasharray:5 4; }
+      .trusted { stroke:#3ddc84; } .untrusted { stroke:#ff5a6a; } .os { stroke:#4cc9f0; }
+      .t { fill:#e6edf3; font-weight:700; font-size:16px; } .s { fill:#9aabba; font-size:13px; } .k { fill:#4cc9f0; font-size:13px; }
+      .ln { stroke:#7d8e9e; stroke-width:1.6; fill:none; marker-end:url(#a); }
+      .deny { stroke:#ff4d5e; stroke-width:1.6; fill:none; stroke-dasharray:6 5; marker-end:url(#r); }
+      .lbl { fill:#9aabba; font-size:12px; } .dl { fill:#ff8f9b; font-size:12px; }
+    </style>
+  </defs>
+  <rect width="1200" height="760" fill="#06090d"/>
+  <text x="30" y="40" class="t" font-size="22">VitalLoop on QNX 8.0: every component is its own process; resource managers + messages only</text>
+  <text x="30" y="64" class="s">green = trusted device software · red = untrusted (learned) · dashed = test bench · blue = QNX services · prio = SCHED_FIFO/RR priority · secpol type per process</text>
+
+  <!-- test bench -->
+  <rect x="30" y="90" width="300" height="120" class="box bench"/>
+  <text x="46" y="116" class="t">vl-patient (bench)</text>
+  <text x="46" y="138" class="s">Pulse Physiology Engine, QNX timer pulse</text>
+  <text x="46" y="158" class="s">prio 50 · vl_patient_t</text>
+  <text x="46" y="182" class="k">/dev/vitals  /dev/patient</text>
+  <text x="46" y="200" class="s">faults, pneumothorax, late start, model requests</text>
+
+  <rect x="30" y="560" width="300" height="110" class="box bench"/>
+  <text x="46" y="586" class="t">vl-monitor (bench)</text>
+  <text x="46" y="608" class="s">reader prio 49 · HTTP SCHED_SPORADIC 12→6</text>
+  <text x="46" y="628" class="s">vl_monitor_t · network-facing</text>
+  <text x="46" y="650" class="k">dashboard :8080 (live or replay)</text>
+
+  <!-- guardian -->
+  <rect x="450" y="250" width="320" height="200" class="box trusted"/>
+  <text x="466" y="278" class="t">vl-guardian</text>
+  <text x="466" y="300" class="s">prio 40 FIFO · root · vl_guardian_t</text>
+  <text x="466" y="324" class="s">deadline · validity · plausibility · under-dosing</text>
+  <text x="466" y="344" class="s">envelope: step, MAP ceiling, 4 L cap · alarms</text>
+  <text x="466" y="364" class="s">watchdog SIGKILL · signed model check (ed25519)</text>
+  <text x="466" y="384" class="s">shadow evaluation → promote / reject</text>
+  <text x="466" y="404" class="s">state in shared memory · hash-chained black box</text>
+  <text x="466" y="428" class="k">/dev/infusion/{primary,fallback,shadow,status,ctl}</text>
+
+  <!-- pump -->
+  <rect x="880" y="280" width="290" height="110" class="box trusted"/>
+  <text x="896" y="308" class="t">vl-pump</text>
+  <text x="896" y="330" class="s">prio 45 · vl_pump_t · 250 mL/min max</text>
+  <text x="896" y="350" class="s">stops itself after 2 s without a command</text>
+  <text x="896" y="372" class="k">/dev/pump0</text>
+
+  <!-- controllers -->
+  <rect x="450" y="520" width="200" height="110" class="box untrusted"/>
+  <text x="466" y="546" class="t">primary</text>
+  <text x="466" y="568" class="s">neural net (MLP) · prio 10</text>
+  <text x="466" y="588" class="s">uid 1001 · vl_controller_t</text>
+  <text x="466" y="610" class="s">ceiling 38 (procnto -P39)</text>
+
+  <rect x="670" y="520" width="190" height="110" class="box trusted"/>
+  <text x="686" y="546" class="t">fallback</text>
+  <text x="686" y="568" class="s">rule-based · prio 39</text>
+  <text x="686" y="588" class="s">uid 1002 · vl_fallback_t</text>
+
+  <rect x="880" y="520" width="200" height="110" class="box untrusted"/>
+  <text x="896" y="546" class="t">candidate</text>
+  <text x="896" y="568" class="s">model under update, shadow</text>
+  <text x="896" y="588" class="s">uid 1003 · vl_candidate_t</text>
+  <text x="896" y="610" class="s">never drives the pump</text>
+
+  <!-- QNX services -->
+  <rect x="880" y="90" width="290" height="140" class="box os"/>
+  <text x="896" y="116" class="t">QNX services</text>
+  <text x="896" y="140" class="s">SLM: start order, restart any component</text>
+  <text x="896" y="160" class="s">server-monitor: kills a pump that ignores</text>
+  <text x="896" y="176" class="s">an unblock pulse (hung firmware)</text>
+  <text x="896" y="198" class="s">secpol (mkqnximage --secpol=secure)</text>
+  <text x="896" y="218" class="s">slog2 · procnto -P39 · priority inheritance</text>
+
+  <!-- flows -->
+  <path d="M330 150 C 420 150, 470 200, 560 250" class="ln"/><text x="380" y="190" class="lbl">frames (deferred replies)</text>
+  <path d="M770 335 L 878 335" class="ln"/><text x="782" y="326" class="lbl">rate, timeout</text>
+  <path d="M550 520 L 550 452" class="ln"/><text x="556" y="495" class="lbl">rate</text>
+  <path d="M760 520 L 700 452" class="ln"/><text x="736" y="495" class="lbl">rate</text>
+  <path d="M960 520 L 740 452" class="ln"/><text x="880" y="480" class="lbl">shadow rate / verified model</text>
+  <path d="M1025 280 C 1025 240, 330 240, 290 212" class="ln"/><text x="600" y="236" class="lbl">pump rate (bench reads it)</text>
+  <path d="M180 210 L 180 558" class="ln"/><text x="186" y="400" class="lbl">frames</text>
+  <path d="M450 420 C 380 450, 340 560, 330 590" class="ln"/><text x="352" y="500" class="lbl">status</text>
+
+  <!-- refused by the kernel -->
+  <path d="M600 630 C 650 735, 1185 735, 1150 392" class="deny"/><text x="760" y="726" class="dl">primary → open /dev/pump0: EPERM (secpol)</text>
+  <path d="M470 630 C 380 700, 380 700, 452 445" class="deny"/><text x="250" y="720" class="dl">primary → guard off, SIGSTOP/SIGKILL: EPERM</text>
+  <path d="M650 600 L 668 600" class="deny"/><text x="560" y="660" class="dl">primary → fallback slot / signal: EPERM</text>
+  <path d="M330 640 C 400 640, 420 470, 452 440" class="deny"/><text x="250" y="745" class="dl">monitor → guardian operator channel: EPERM</text>
+</svg>
