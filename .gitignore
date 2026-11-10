@@ -7,3 +7,4 @@ vm/
 vm-key
 vm-key.pub
 __pycache__/
+tests/fda/ref_example.bin
