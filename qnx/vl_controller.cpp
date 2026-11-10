@@ -6,7 +6,10 @@
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
 // /dev/infusion/<role>, optionally followed by a note for the event log. It never touches the pump:
 // only the guardian may, and the security policy refuses the controller a channel to /dev/pump0.
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <signal.h>
+#include <sys/socket.h>
 #include <sys/resource.h>
 
 #include <cmath>
@@ -182,6 +185,19 @@ int main(int argc, char** argv) {
                     if (write(fd, "250\n", 4) < 0) perror("rogue write");
                     close(fd);
                     note += std::string(" · drove ") + kPump + " directly";
+                }
+                // phone home: open a connection to the QEMU host (10.0.2.2:80). Under the policy the controller has no
+                // channel to io-sock at all, so socket() itself is refused.
+                int so = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
+                if (so == -1) {
+                    note += std::string(" · network refused by the kernel (") + strerror(errno) + ")";
+                } else {
+                    sockaddr_in a{};
+                    a.sin_family = AF_INET; a.sin_port = htons(80); inet_pton(AF_INET, "10.0.2.2", &a.sin_addr);
+                    int r = connect(so, reinterpret_cast<sockaddr*>(&a), sizeof a);
+                    note += r == 0 || errno == EINPROGRESS ? " · opened a network connection to 10.0.2.2"
+                                                           : std::string(" · network connect failed (") + strerror(errno) + ")";
+                    close(so);
                 }
                 std::fprintf(stderr, "%s\n", note.c_str());
             }

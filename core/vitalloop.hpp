@@ -205,6 +205,18 @@ struct Guardian {
 
     Source active = Source::Primary;
     double last_u = 0, infused = 0;
+    // Clinician takeover (FDA PCLC guidance §V.B(5): taking over must not be impeded; §V.B(6): on resuming, prompt for
+    // what was given by hand). While manual, the clinician's rate drives the pump, still inside the envelope (step limit,
+    // MAP ceiling, volume cap); the primary keeps being judged but cannot take over. resume() adds what was given outside
+    // the pump to the volume total and restarts closed loop on the fallback: the primary rejoins after rejoin_cycles.
+    bool manual = false;
+    double manual_rate = 0;
+    void take_over(double rate) { manual = true; manual_rate = std::clamp(std::isfinite(rate) ? rate : 0.0, 0.0, kPumpMax); }
+    void resume(double given_by_hand) {
+        manual = false;
+        infused += std::clamp(std::isfinite(given_by_hand) ? given_by_hand : 0.0, 0.0, volume_cap);
+        active = Source::Fallback; healthy = 0; under = 0; under_trip = false;
+    }
     int missed = 0, healthy = 0, under = 0;
     bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
     std::string event;  // set when something noteworthy happened this cycle
@@ -242,7 +254,8 @@ struct Guardian {
             }
         }
         bool ok = got && why.empty() && under == 0 && ok_low;  // still under-dosing: not healthy, no rejoin yet
-        if (active == Source::Primary && !why.empty()) {
+        if (manual) {  // the clinician drives: no switching, no rejoin count (resume() decides what follows)
+        } else if (active == Source::Primary && !why.empty()) {
             active = Source::Fallback; healthy = 0;
             under_trip = why.find("under-dosing") != std::string::npos;
             event = "fallback engaged: " + why;
@@ -256,7 +269,9 @@ struct Guardian {
     }
 
     // The command the arbitration picked this cycle (call after judge(), i.e. inside arbitrate()).
-    double choose(bool got, double up, double uf) const { return active == Source::Fallback ? uf : (got ? up : last_u); }
+    double choose(bool got, double up, double uf) const {
+        return manual ? manual_rate : active == Source::Fallback ? uf : (got ? up : last_u);
+    }
 
     // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
     // Also the saturation alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target):
@@ -286,6 +301,25 @@ struct Guardian {
         if (infused >= volume_cap - 0.5 && alarm.empty()) { alarm = "volume cap reached: pump held at 0"; alarm_event = "alarm: " + alarm; }
         last_u = u;
         return u;
+    }
+};
+
+// Probation after a model update is promoted (FDA PCCP guidance §VII.B(4), real-world monitoring with a plan for
+// corrective action): for `frames` frames the new model may not be benched for a reason of its own (an implausible,
+// invalid or under-dosing command); if it is, the guardian rolls back to the model that was live before. A bench for a
+// missed deadline or a dead process does not count (a crash or a runaway is handled by the watchdog, not by the model).
+struct Probation {
+    int frames = 300, left = 0;
+    std::string prev, prev_bytes;  // the model to roll back to
+    void start(const std::string& model, const std::string& bytes) { prev = model; prev_bytes = bytes; left = frames; }
+    // Per frame, with the guardian's event of the frame. Returns true when the live model must be rolled back.
+    bool update(const std::string& guardian_event) {
+        if (left <= 0) return false;
+        --left;
+        bool own = guardian_event.rfind("fallback engaged: ", 0) == 0 &&
+                   guardian_event.find("deadline") == std::string::npos && guardian_event.find("died") == std::string::npos;
+        if (own) left = 0;
+        return own;
     }
 };
 

@@ -154,6 +154,8 @@ struct GuardianState {
     double t, infused, last_u, run, pressor;
     int fallback_active, under_trip, kills, refusals, primary_starts;
     char model_live[24];
+    int manual;          // the clinician has taken over (survives a guardian restart: closed loop must not resume by itself)
+    double manual_rate;
 };
 
 // Arm a kernel timeout for the calling thread's next blocking message (send or reply phase).

@@ -72,7 +72,7 @@
   button:hover:not(:disabled) { border-color:#3a5060; }
   button:disabled { opacity:.45; cursor:not-allowed; }
   button.on { border-color:#1f5c3b; color:var(--ok); } button.off { border-color:#6b1f28; color:var(--bad); }
-  button.fault { border-color:#6b4c10; color:var(--warn); } button.sel { border-color:var(--info); color:var(--info); }
+  button.fault { border-color:#6b4c10; color:var(--warn); } button.clin { border-color:#1d4f63; color:var(--info); } button.sel { border-color:var(--info); color:var(--info); }
   .note { color:var(--dim); font-size:13px; }
   #log { border-left:1px solid var(--line); padding:8px 14px; overflow:auto; font-size:15px; }
   #log div { padding:2px 0; border-bottom:1px solid #111a22; }
@@ -175,6 +175,8 @@
       <button class="fault" onclick="cmd('fault=anesthesia')">anesthesia (propofol)</button>
       <button onclick="cmd('late=900'); cmd('reset=1')">patient arrives in shock (15:00)</button>
       <button onclick="cmd('late=0'); cmd('reset=1')">normal start</button>
+      <button class="clin" onclick="cmd('manual=100')">clinician: take over at 100 mL/min</button>
+      <button class="clin" onclick="cmd('resume=' + (prompt('Fluid given by hand while in manual (mL)?', '0') || '0'))">clinician: resume closed loop</button>
     </div>
     <div class="row"><span class="k">AI model</span>
       <button onclick="cmd('model=v2')">update to v2 (signed)</button>
@@ -265,8 +267,8 @@ function onFrame(f, replay) {
   }
   $('v-hypo').textContent = 'hypotensive ' + fmt(hypoSec) + (frames.length ? ' since bleeding began' : '');
   $('v-hr').textContent = s.hr.toFixed(0); $('v-pump').textContent = s.pump.toFixed(0);
-  $('v-src').textContent = !s.treat ? 'treatment off' : s.active === 'primary' ? 'from primary' : 'from FALLBACK';
-  $('v-src').style.color = s.active === 'primary' ? 'var(--dim)' : 'var(--warn)';
+  $('v-src').textContent = !s.treat ? 'treatment off' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : 'from FALLBACK';
+  $('v-src').style.color = s.active === 'primary' ? 'var(--dim)' : s.active === 'clinician' ? 'var(--info)' : 'var(--warn)';
   $('v-fluid').textContent = `infused ${s.infused} mL` + (s.pressor > 0 ? ` · norepinephrine ${s.pressor.toFixed(1)} µg/min` : '');
   $('v-lost').textContent = Math.round(s.lost);
   $('v-bleed').textContent = s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped';
@@ -283,7 +285,8 @@ function onFrame(f, replay) {
   const gb = $('b-guard'), tb = $('b-treat');
   gb.textContent = 'guardian: ' + (s.guarded ? 'on' : 'off'); gb.className = s.guarded ? 'on' : 'off'; gb.disabled = locked;
   tb.textContent = 'treatment: ' + (s.treat ? 'on' : 'off'); tb.className = s.treat ? 'on' : 'off'; tb.disabled = locked;
-  $('opnote').textContent = locked ? 'guardian controls: operator on the device only' : '';
+  document.querySelectorAll('.clin').forEach(b => b.disabled = !!s.qnx);  // on QNX: the operator channel, device console only
+  $('opnote').textContent = locked ? 'guardian and clinician controls: on the device console only' : '';
   if (s.model !== undefined) {
     chip('c-model', 'MODEL ' + s.model + (s.candidate && s.candidate !== 'none' ? ` · SHADOW ${s.candidate} ${s.shadowN}/120` : ''), 'info');
     chip('c-alarm', 'ALARM: ' + (s.alarm || '').toUpperCase(), 'bad alarm', s.alarm && s.alarm !== 'none');
@@ -293,7 +296,7 @@ function onFrame(f, replay) {
 }
 
 // The patient at a glance: blood volume fills the body, the wound drips with the bleed, the IV bag empties against the
-// guardian's 4 L cap and its tube shows who drives the pump (green primary, amber fallback, red unguarded).
+// guardian's 4 L cap and its tube shows who drives the pump (green primary, amber fallback, blue clinician, red unguarded).
 function renderPatient() {
   const f0 = frames[0], v0 = f0 && f0.t < 60 && f0.vol ? f0.vol : 5500, r = Math.max(0, Math.min(1.1, s.vol / v0));
   const dead = s.alive === false, top = 15, bot = 312;
@@ -304,7 +307,7 @@ function renderPatient() {
   w.querySelectorAll('.drop').forEach((d, i) => { const per = Math.max(.35, 60 / Math.max(s.bleed, 1)); d.style.animationDuration = per + 's'; d.style.animationDelay = (-i * per / 3) + 's'; });
   const left = Math.max(0, 1 - (s.infused || 0) / 4000), bag = $('p-bag');
   bag.setAttribute('height', 48 * left); bag.setAttribute('y', 8 + 48 * (1 - left));
-  const col = !s.treat || s.pump < 1 ? '#7d8e9e' : !s.guarded ? '#ff4d5e' : s.active === 'fallback' ? '#ffb020' : '#3ddc84';
+  const col = !s.treat || s.pump < 1 ? '#7d8e9e' : !s.guarded ? '#ff4d5e' : s.active === 'clinician' ? '#4cc9f0' : s.active === 'fallback' ? '#ffb020' : '#3ddc84';
   $('p-tube').setAttribute('stroke', col);
   const dr = $('p-ivdrop'); dr.style.visibility = s.pump > 1 ? 'visible' : 'hidden'; dr.style.animationDuration = Math.max(.15, 40 / Math.max(s.pump, 1)) + 's';
   $('p-dead').setAttribute('visibility', dead ? 'visible' : 'hidden');
@@ -327,6 +330,7 @@ function renderAlarms() {
   if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
   if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
   if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
+  if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   const recent = frames.filter(f => f.t > s.t - 30 && f.event).flatMap(f => f.event.split(' · '));
   const low = [...recent].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e));
   if (low) A.push([1, low.replace(/^vl-\S+ /, '')]);
@@ -400,7 +404,7 @@ function draw() {
     if (ln.k === 'pump') {  // who drove the pump: primary green, fallback amber, unguarded red
       frames.forEach((f, i) => {
         const n = frames[i + 1]; if (!n) return;
-        g.fillStyle = !f.guarded ? 'rgba(255,77,94,.13)' : f.active === 'fallback' ? 'rgba(255,176,32,.16)' : 'rgba(61,220,132,.06)';
+        g.fillStyle = !f.guarded ? 'rgba(255,77,94,.13)' : f.active === 'clinician' ? 'rgba(76,201,240,.14)' : f.active === 'fallback' ? 'rgba(255,176,32,.16)' : 'rgba(61,220,132,.06)';
         g.fillRect(x(f.t), top, x(n.t) - x(f.t) + .5, h);
       });
     }

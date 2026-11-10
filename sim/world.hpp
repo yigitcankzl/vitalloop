@@ -186,7 +186,7 @@ struct WorldT {
             "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.1f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.0f,\"pump\":%.1f,"
             "\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,\"infused\":%.0f,\"event\":\"%s\"}",
             t, p.map, aline, std::isfinite(nibp) ? nibp : p.map, sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", p.hr, p.spo2, p.hb(), p.volume(), p.lost, p.bleeding, pump,
-            g.active == Source::Primary ? "primary" : "fallback", guarded ? "true" : "false",
+            g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded ? "true" : "false",
             treat ? "true" : "false", name(fault), fault_active() ? "true" : "false",
             guarded ? g.infused : 0.0, event.c_str());
         return buf;

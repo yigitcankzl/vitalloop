@@ -2,8 +2,12 @@
 //   /dev/infusion/primary    the primary controller writes "<frame t> <rate mL/min> [note]" once per frame
 //   /dev/infusion/fallback   the fallback controller, same format
 //   /dev/infusion/status     read one status line
-//   /dev/infusion/ctl        operator only: "guard on|off", "treat on|off", "model NAME". Served on a separate
-//                            channel so the security policy can give it its own type (controllers cannot reach it).
+//   /dev/infusion/ctl        operator only: "guard on|off", "treat on|off", "model NAME", and the clinician's
+//                            "manual RATE" (take over: the pump runs at RATE mL/min, still bounded by the guardian) and
+//                            "resume ML" (back to closed loop; ML = fluid given by hand meanwhile, added to the volume
+//                            total; the fallback restarts, the primary rejoins after 10 valid cycles). Served on a
+//                            separate channel so the security policy can give it its own type (controllers cannot reach
+//                            it); every command is written to the black box.
 //   /dev/infusion/shadow     the candidate controller of a model hot update: writes "<frame t> <rate> <model>", reads
 //                            the model it should run (the signed file the guardian verified); never drives the pump
 // Model hot update: a request ("model NAME" from the operator, or model_req= in the frame from the bench) loads
@@ -76,6 +80,7 @@ static iofunc_ocb_t* cand_ocb = nullptr;
 // Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
 static std::string model_live = "v1", model_cand, live_bytes, cand_bytes, model_pending;
 static ShadowCheck shadow;
+static Probation probation;  // after a promotion: rolled back to the previous model if benched for its own fault
 static double last_req_t = -1;
 constexpr const char* kModelDir = "/data/vitalloop/models/";
 static pid_t primary_pid = 0, fallback_pid = 0, last_primary_pid = 0;
@@ -137,6 +142,8 @@ static void open_plms() {
 static std::atomic<double> progress{0};  // wall time of the judge loop's last iteration (watchdog below)
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
+static void note(double t, const std::string& e);  // black box + event line (below; caller holds mu)
+
 static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_write_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
@@ -179,6 +186,22 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     } else if (ocb->attr == &a_ctl) {
         char what[16], val[24];
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && (!std::strcmp(what, "manual") || !std::strcmp(what, "resume"))) {
+            char* end;
+            double x = std::strtod(val, &end);
+            if (*end || !std::isfinite(x) || x < 0 || x > (what[0] == 'm' ? kPumpMax : g.volume_cap)) return EINVAL;
+            char e[160];
+            if (what[0] == 'm') {
+                g.take_over(x);
+                std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (bounded by the guardian), closed loop suspended", x);
+            } else {
+                if (!g.manual) return EINVAL;  // nothing to resume
+                g.resume(x);
+                std::snprintf(e, sizeof e, "clinician resumed closed loop: %.0f mL given by hand added (infused %.0f mL), fallback first", x, g.infused);
+            }
+            note(last_t, e);
+            return EOK;
+        }
         if (std::sscanf(s.c_str(), "%15s %15s", what, val) != 2) return EINVAL;
         bool on = std::strcmp(val, "on") == 0;
         if (!on && std::strcmp(val, "off")) return EINVAL;
@@ -397,6 +420,7 @@ static void judge_frames() {
                 pg.last = pressor = persist->pressor;
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
                 g.under_trip = persist->under_trip;
+                g.manual = persist->manual; g.manual_rate = persist->manual_rate;
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -464,7 +488,8 @@ static void judge_frames() {
                     double ref = was_primary && got ? g.last_u : NAN;
                     const std::string& vd = shadow.update(fresh(cand), cand.rate, ref, uf, v);
                     if (vd.rfind("promoted", 0) == 0) {
-                        note(t, "model " + model_cand + " " + vd + ": now live");
+                        note(t, "model " + model_cand + " " + vd + ": now live, on probation for " + std::to_string(probation.frames) + " frames");
+                        probation.start(model_live, live_bytes);
                         model_live = model_cand;
                         live_bytes = cand_bytes;
                     } else if (!vd.empty()) {
@@ -472,16 +497,22 @@ static void judge_frames() {
                     }
                     if (!vd.empty()) { model_cand.clear(); cand_bytes.clear(); }
                 }
+                if (probation.update(g.event)) {  // the new model failed in use: back to the one before it
+                    note(t, "model " + model_live + " rolled back to " + probation.prev + ": benched during probation (" +
+                                g.event.substr(std::strlen("fallback engaged: ")) + ")");
+                    model_live = probation.prev;
+                    live_bytes = probation.prev_bytes;
+                }
                 if (aline_ok) {
                     pump = g.bound(g.choose(got, primary.rate, uf), v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
-                    pump = g.bound(sens.distrust ? FallbackController{}.command(vc) : g.last_u, vc, 1.0);
+                    pump = g.bound(g.manual ? g.manual_rate : sens.distrust ? FallbackController{}.command(vc) : g.last_u, vc, 1.0);
                 }
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
                 // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
-                pressor = pg.bound(g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);
+                pressor = pg.bound(g.manual ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
                 if (!pg.event.empty()) note(t, pg.event);
             } else if (got) {  // unguarded: the pump takes whatever the primary sends
                 pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
@@ -511,14 +542,14 @@ static void judge_frames() {
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "event_t=%.0f event=%s\n",
-                          t, g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
+                          t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
                           model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, event_t, event.c_str());
             status = s;
             len = std::snprintf(out, sizeof out, "%.3f %.3f\n", pump, pressor);  // fluid mL/min, norepinephrine ug/min
             if (persist) {
-                *persist = Persist{t, g.infused, g.last_u, run, pressor, g.active == Source::Fallback, g.under_trip, kills, refusals, primary_starts, {}};
+                *persist = Persist{t, g.infused, g.last_u, run, pressor, g.active == Source::Fallback, g.under_trip, kills, refusals, primary_starts, {}, g.manual, g.manual_rate};
                 std::snprintf(persist->model_live, sizeof persist->model_live, "%s", model_live.c_str());
             }
             if (view && persist) *view = *persist;

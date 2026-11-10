@@ -11,6 +11,8 @@ target_compile_definitions(vitalloop-sim PRIVATE WEB_DIR="${CMAKE_SOURCE_DIR}/we
 add_executable(fault_matrix tests/fault_matrix.cpp)
 add_executable(falsify tests/falsify.cpp)
 add_test(NAME falsify COMMAND falsify 2000 7)
+add_executable(core_checks tests/core_checks.cpp)
+add_test(NAME core_checks COMMAND core_checks)
 add_executable(fda_cohort tests/fda_cohort.cpp)
 add_test(NAME fda_cohort COMMAND fda_cohort ${CMAKE_SOURCE_DIR}/data/fda/relevant-seed2.txt 2)
 target_compile_options(fault_matrix PRIVATE -UNDEBUG)  # asserts must run in every build type

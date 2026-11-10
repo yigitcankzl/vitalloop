@@ -45,6 +45,14 @@ int main(int argc, char** argv) {
         if (!(v = http::query(path, "fault")).empty()) world.inject(parse_fault(v));
         if (!(v = http::query(path, "guard")).empty()) world.guarded = v == "on";
         if (!(v = http::query(path, "treat")).empty()) world.treat = v == "on";
+        if (!(v = http::query(path, "manual")).empty()) {  // clinician takeover (on QNX: the operator channel, console only)
+            world.g.take_over(std::atof(v.c_str()));
+            world.pending = "clinician took over: pump at " + std::to_string(int(world.g.manual_rate)) + " mL/min (bounded by the guardian), closed loop suspended";
+        }
+        if (!(v = http::query(path, "resume")).empty() && world.g.manual) {
+            world.g.resume(std::atof(v.c_str()));
+            world.pending = "clinician resumed closed loop: " + v + " mL given by hand added, fallback first";
+        }
         if (!(v = http::query(path, "speed")).empty()) speed = std::clamp(std::atof(v.c_str()), 1.0, 200.0);
         if (!http::query(path, "reset").empty()) {
             bool g = world.guarded, t = world.treat;

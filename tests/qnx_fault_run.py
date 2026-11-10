@@ -4,13 +4,16 @@
 Prints the event log, a reaction-time table (simulated control cycles and host wall clock) and the outcome.
 Stdlib only.
 Environment:
-  VL_SCHEDULE=700:cpu-hog,900:model=v2   replaces the schedule (an item with "=" is sent as a dashboard command)
+  VL_SCHEDULE=700:cpu-hog,900:model=v2   replaces the schedule (an item with "=" is sent as a dashboard command;
+                                         "@manual 120" is written to the guardian's operator channel on the device
+                                         console, through VL_SSH, as a clinician at the bedside would)
+  VL_SSH="ssh -p 2223 -i KEY root@127.0.0.1"   the console used for "@" items
   VL_FAULTS=crash,hang                   keeps only these faults of the schedule; VL_FAULTS=none runs without faults
   VL_TREAT=off                           treatment off (no infusion at all)
   VL_LATE=900                            the patient arrives in shock: untreated until 900 s, the run starts there
   VL_DECOMPRESS_AFTER=30                 needle decompression 30 s after the guardian's saturation alarm
   VL_HTTP_FLOOD=1200:120                 12 clients hammer the dashboard's /history from 1200 s for 120 s"""
-import json, os, sys, threading, time, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
 GUARD = sys.argv[2] if len(sys.argv) > 2 else "on"
@@ -57,7 +60,10 @@ while True:
     if time.monotonic() - wall[t] > 60: sys.exit(f"FAIL: the dashboard has shown t={t} for 60 s (target stalled)")
     while pending and t >= pending[0][0]:
         what = pending.pop(0)[1]
-        cmd(what if "=" in what else f"fault={what}")
+        if what.startswith("@"):  # clinician/operator command on the device console, not through the network-facing dashboard
+            subprocess.run(os.environ["VL_SSH"].split() + [f"echo {what[1:]} > /dev/infusion/ctl"], timeout=30)
+        else:
+            cmd(what if "=" in what else f"fault={what}")
         injected.append((t, what, time.monotonic()))
     if DECOMPRESS_AFTER and decompress_at is None and f.get("alarm", "none") == "saturated":
         decompress_at = t + int(DECOMPRESS_AFTER)
