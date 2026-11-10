@@ -1,0 +1,86 @@
+# Instructions for use (draft, test bench)
+
+Laid out as the FDA PCLC guidance's labeling section (§VIII) asks. VitalLoop is a test bench, not a medical device;
+this page shows what its labeling would have to say, and where the bench falls short of it.
+
+## What the device does
+VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near **74 mmHg** in a
+bleeding patient.
+- A **learned controller** (a neural network) proposes a rate every second.
+- A **guardian** checks each proposal, and limits whatever reaches the pump:
+  - at most 250 mL/min, changing by at most 60 mL/min per second;
+  - no fluid while MAP is above 90;
+  - at most 4 L in total.
+- A **simpler fallback controller** takes over whenever the guardian rejects the learned one.
+- The clinician can **take over** at any time.
+
+The device uses machine learning and has a predetermined change control plan ([`pccp.md`](pccp.md)). The dashboard header
+shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHADOW v1 37/120`).
+
+## Before use
+- Validated conditions (where the evidence comes from):
+  - adult patients;
+  - hemorrhagic shock, resuscitated with whole blood;
+  - an arterial line, plus a non-invasive cuff for cross-checks;
+  - bleeding up to severe (Pulse severity 1.0).
+- Not validated:
+  - children;
+  - other fluids;
+  - head injury (which needs a higher MAP target);
+  - cardiogenic or septic shock.
+- **Missing on the bench: a pre-use self-test.** The guardian does not yet refuse closed loop until the pump answers, the
+  a-line and cuff agree, the fallback is alive and the model's signature is valid (see the README, known gaps).
+
+## Modes, and what to do
+| Mode (dashboard: pump source) | Means | What to do |
+|---|---|---|
+| primary (green) | the learned controller is dosing, under the guardian | watch |
+| FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles |
+| CLINICIAN (blue) | you have taken over: `manual RATE` on the device console | you set the rate; the guardian still enforces the limits above. Closed loop resumes only when you say so |
+| cuff-guided | the arterial line disagrees with the cuff | check the line (kink, flush, zeroing); dosing runs on the cuff until they agree |
+
+**Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
+enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the
+4 L limit, and closed loop restarts on the fallback.
+
+Only an operator logged in on the device can do either. The network dashboard cannot.
+
+## Alarms
+The priorities follow IEC 60601-1-8, by how soon harm can follow:
+- **!!!** high, red, fast flashing
+- **!!** medium, yellow
+- **!** low, cyan, steady
+
+Alarms cannot be acknowledged yet.
+
+| Alarm | Priority | Likely cause | Response |
+|---|---|---|---|
+| not fluid-responsive: MAP < 65 with the pump at its limit (after 30 s) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
+| pump stopped: no command for 2 s | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
+| guardian switched off / starved | !!! | operator action, or the device is overloaded | take over by hand |
+| severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
+| hypotension: MAP < 65 | !! | an ongoing bleed | watch the trend and the mode |
+| AI benched: fallback in charge | !! | the learned controller misbehaved; the reason is shown | check the reason |
+| a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
+| volume cap reached: pump held at 0 | !! | 4 L given | decide on more volume yourself (take over) |
+| closed loop suspended: the clinician drives | ! | you took over | resume when ready |
+| a-line artifact / an attack refused / a model update rejected / pressor held | ! | for information | none |
+
+**Alarm delays:**
+- under-dosing is detected after 10 cycles;
+- an a-line artifact is held for up to 12 frames;
+- saturation alarms after 30 s.
+
+## Records
+- Every mode change and its reason, every alarm, refusal, model update and clinician command goes to:
+  - a hash-chained black box on the device (`/data/vitalloop/log/blackbox.log`, checked with
+    `tests/verify_blackbox.py`);
+  - the QNX system log (`slog2info -b vl_guardian`).
+- The archive can be kept encrypted (fsencrypt).
+- Both are read on the device console; the network dashboard shows events but cannot change or delete them.
+
+## After a software update
+A model update is verified, evaluated in shadow and put on probation by the device itself ([`pccp.md`](pccp.md)).
+
+There is no separate pre-use verification of the device modes after an update. That belongs with the missing
+self-test above.

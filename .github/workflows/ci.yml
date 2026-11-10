@@ -14,6 +14,8 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Black box chain of the committed QNX runs
         run: python3 tests/verify_blackbox.py docs/qnx-runs/blackbox.log
+      - name: Risk file traceability (every hazard has a control, a verification and existing evidence files)
+        run: python3 tests/trace_check.py
       - name: Scripts parse
         run: |
           python3 -m py_compile tests/*.py scripts/*.py
