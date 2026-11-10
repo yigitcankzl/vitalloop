@@ -33,7 +33,7 @@ v2: 48950 training samples, threshold 0.202 (99.9th percentile of held-out neare
 
 What it shows:
 - **The patient who arrives in shock (v1).** The monitor fires on the first frames after arrival (901 s). That is 13 s before
-  the guardian benches v1 for under-dosing (914 s), and before any harm the under-dosing rule has to wait for.
+  the guardian benches v1 for under-dosing (914 s), whose rule has to wait for 10 cycles of under-dosing.
 - **The same patient with v2.** v2 was retrained on late starts, and its envelope covers the arrival: 3 frames are flagged, once.
 - **No false flags in normal runs.** The model update run has none (0%), and the dashboard flood and pneumothorax runs
   stay at 0.4% or less.
