@@ -38,7 +38,7 @@
   <text x="466" y="344" class="s">envelope: step, MAP ceiling, 4 L cap · alarms</text>
   <text x="466" y="364" class="s">watchdog SIGKILL · signed model check (ed25519)</text>
   <text x="466" y="384" class="s">shadow evaluation → promote / reject</text>
-  <text x="466" y="404" class="s">state in shared memory · hash-chained black box</text>
+  <text x="466" y="404" class="s">shm state · black-box hash chain, own writer</text>
   <text x="466" y="428" class="k">/dev/infusion/{primary,fallback,shadow,status,ctl}</text>
 
   <!-- pump -->

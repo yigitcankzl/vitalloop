@@ -198,6 +198,10 @@ struct Guardian {
     int deadline_cycles = 2, rejoin_cycles = 10;
     int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
     double under_margin = 30;   // mL/min below the fallback's command
+    // bpm: tachycardia counts as hidden hypovolemia for the under-dosing check. Off by default: a candidate rule
+    // (docs/falsification.md). On Pulse the heart rate stays above 100 through the bleed, and replayed on the recorded
+    // QNX runs the rule would also bench v1 while it ramps up after a restart, so it ships only after a Pulse validation.
+    double under_hr = HUGE_VAL;
 
     Source active = Source::Primary;
     double last_u = 0, infused = 0;
@@ -226,10 +230,13 @@ struct Guardian {
             else if (v.map > 80 && up > 120) why = "implausible: high rate while MAP above the band";
             // A learned controller can be confidently wrong in states it never saw (a patient arriving in shock):
             // hypotensive for under_cycles while asking for clearly less than the simple fallback would give.
+            // Also while tachycardic (compensated shock): the baroreflex holds MAP near normal while volume is lost, so a
+            // primary can withhold fluid above 65 and leave a deficit the fallback cannot make up (tests/falsify.cpp).
             bool low = std::isfinite(uf) && up < uf - under_margin;
             if (under_trip && low) ok_low = false;
-            if (v.map < 65 && low) {
-                if (++under >= under_cycles && why.empty()) why = "implausible: under-dosing while hypotensive";
+            if ((v.map < 65 || v.hr >= under_hr) && low) {
+                if (++under >= under_cycles && why.empty())
+                    why = v.map < 65 ? "implausible: under-dosing while hypotensive" : "implausible: under-dosing while tachycardic (compensated shock)";
             } else {
                 under = 0;
             }

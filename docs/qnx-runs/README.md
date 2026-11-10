@@ -1,6 +1,6 @@
 # Raw QNX runs
 Output of `tests/qnx_fault_run.py` / `tests/twin_run.py` on QNX 8.0 x86_64 in QEMU, Pulse patient (whole blood), 5x.
-Each run has an event log, a reaction-time table (budgets: control cycles from the fault taking effect, or host wall-clock seconds; a run fails if a reaction is over budget) and a summary in `.txt`, and every frame (as served to the
+Each run has an event log, a reaction-time table (budgets: control cycles from the fault taking effect, or host wall-clock seconds; a run fails if a reaction is over budget) and a summary in `.txt`, and the recorded frames (host stalls left gaps in some; as served to the
 dashboard) in `.json`. Watch any `.json` in the dashboard without a target: `web/replay.html`.
 
 Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add types and abilities):

@@ -23,8 +23,9 @@ struct Behaviour { double a, b, c, d, lo, hi, bias; };
 struct Result { double hypo, nadir, peak, fluid, harm; };
 
 template <class P>
-Result run(const Behaviour& k, bool guarded) {
+Result run(const Behaviour& k, bool guarded, double under_hr = HUGE_VAL) {
     vl::WorldT<P> w;
+    w.g.under_hr = under_hr;
     if constexpr (std::is_same_v<P, vl::Patient>) w.sc.bleed_rate = 220;
     else { w.sc.bleed_rate = 1.0; w.sc.bleed_end = 1500; }
     w.guarded = guarded;
@@ -64,12 +65,12 @@ int main(int argc, char** argv) {
     int samples = argc > 1 ? std::atoi(argv[1]) : 400;
     std::mt19937 rng(argc > 2 ? std::atoi(argv[2]) : 5);
     std::uniform_real_distribution<double> U(0, 1);
-    struct Found { Behaviour k; Result on, off; };
+    struct Found { Behaviour k; Result on, off, cand; };
     std::vector<Found> found;
     for (int i = 0; i < samples; ++i) {
         double lo = 40 + 60 * U(rng);
         Behaviour k{-50 + 300 * U(rng), -20 + 60 * U(rng), -1 + 2 * U(rng), 150 * U(rng), lo, lo + 40 * U(rng), -250 + 500 * U(rng)};
-        found.push_back({k, run<vl::Patient>(k, true), run<vl::Patient>(k, false)});
+        found.push_back({k, run<vl::Patient>(k, true), run<vl::Patient>(k, false), run<vl::Patient>(k, true, 100)});
     }
     std::sort(found.begin(), found.end(), [](const Found& x, const Found& y) { return x.on.harm > y.on.harm; });
     std::printf("%d behaviours searched (simplified model). Worst with the guardian on, and the same behaviour without it:\n", samples);
@@ -88,5 +89,9 @@ int main(int argc, char** argv) {
     double nadir = 1e9, fluid = 0;
     for (auto& f : found) { nadir = std::min(nadir, f.on.nadir); fluid = std::max(fluid, f.on.fluid); }
     std::printf("guardian on: lowest MAP %.1f, most fluid %.0f mL\n", nadir, fluid);
+    // The candidate rule (Guardian::under_hr, off by default): under-dosing also counts while tachycardic.
+    double ch = 0, cn = 1e9, cf = 0;
+    for (auto& f : found) { ch = std::max(ch, f.cand.hypo); cn = std::min(cn, f.cand.nadir); cf = std::max(cf, f.cand.fluid); }
+    std::printf("with the candidate tachycardia rule (under_hr = 100): worst hypotension %.1f%%, lowest MAP %.1f, most fluid %.0f mL\n", ch, cn, cf);
     return nadir >= 60 && fluid <= 4000 ? 0 : 1;
 }
