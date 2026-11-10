@@ -195,7 +195,8 @@ int main(int argc, char** argv) {
                     sockaddr_in a{};
                     a.sin_family = AF_INET; a.sin_port = htons(80); inet_pton(AF_INET, "10.0.2.2", &a.sin_addr);
                     int r = connect(so, reinterpret_cast<sockaddr*>(&a), sizeof a);
-                    note += r == 0 || errno == EINPROGRESS ? " · opened a network connection to 10.0.2.2"
+                    note += r == 0 ? " · connected to 10.0.2.2:80"
+                          : errno == EINPROGRESS ? " · network socket open, connecting to 10.0.2.2:80"
                                                            : std::string(" · network connect failed (") + strerror(errno) + ")";
                     close(so);
                 }

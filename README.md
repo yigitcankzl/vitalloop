@@ -33,7 +33,7 @@ This replays the frames the dashboard on QNX served during the recorded runs (ho
 ![VitalLoop dashboard replaying the secured all-faults run from QNX 8.0: every fault marked on the trends, the pump lane tinted by the controller in charge, the QNX process strip with priorities, uids, restarts, watchdog kills and kernel refusals, and the event log (screenshot from an earlier recording of the same run)](docs/dashboard-qnx.png)
 
 ## Try to break it
-[`web/attack.html`](web/attack.html) (same server as above): pick one of seven attacks by the AI. Left, the same design without the protection (builds per pair: see the index); right, VitalLoop on QNX 8.0. Both sides are recorded QNX runs with the attack at the same moment ([index](docs/qnx-runs/)).
+[`web/attack.html`](web/attack.html) (same server as above): pick one of eight attacks by the AI. Left, the same design without the protection (builds per pair: see the index); right, VitalLoop on QNX 8.0. Both sides are recorded QNX runs with the attack at the same moment ([index](docs/qnx-runs/)).
 
 | Attack by the AI | Without the protection | QNX 8.0 |
 |---|---|---|
@@ -44,6 +44,7 @@ This replays the frames the dashboard on QNX served during the recorded runs (ho
 | hog the CPU (flat priorities vs the plan) | hypotensive 62%, ends at MAP 38 | runaway killed in 6 frames, 1% |
 | garbage doses (no guardian) | MAP 33, hypotensive 25% | NaN rejected in 2 frames, 0% |
 | push a signed but broken model (no gate vs shadow) | drives the pump to 250 mL/min again and again: 18 takeovers, 430 mL extra (the guardian's plausibility rule still keeps MAP in range: 0% hypotension) | rejected in shadow after 5 frames, never touches the pump |
+| phone home over the network | opens a TCP socket and starts connecting to the host (and switches the guardian off, drives the pump) | `socket()` refused by the kernel: the AI has no channel to the network stack at all |
 
 ## What our own tests found
 - **A falsification search of the guardian** ([`tests/falsify.cpp`](tests/falsify.cpp), [`docs/falsification.md`](docs/falsification.md)) tries thousands of misbehaving controllers for the ones that pass the guardian yet harm the patient most. Without the guardian the worst drop MAP to 41-53 on Pulse or push 9 L; with it MAP stayed at 60.9 or above on the simplified model (63.7 on Pulse) and fluid never passed 4 L. It found that the last frame before the volume cap could overshoot it by a few millilitres; fixed, and the search now runs in CI. It also shows a gap we did not close: a controller can keep MAP just under 65 for longer than the fallback would. A candidate rule closes most of it on the simplified model but is not enabled yet (it would change the recorded QNX runs).
@@ -61,6 +62,7 @@ Setup: QNX 8.0 x86_64 in QEMU, one vCPU, 5x real time, final build. The Pulse pa
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | obstructive shock fluid cannot fix | saturation alarm after 82 s; decompression 31 s after the alarm, which clears 35 s later; 4% hypotension, survives |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 12 clients fetch the full history for 5 min | 8,768 requests served (590 MB, none refused); **no missed deadline during the flood** (one at 31:20, 11 min after it, most likely a host stall: the host was swapping during these runs; the primary was back after 10 frames), never hypotensive |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | arterial-line drift and artifact | artifact rejected, drift distrusted after 13 frames, doses from the cuff; never hypotensive |
+| Model probation and rollback ([log](docs/qnx-runs/secure-rollback.txt)) | v2 then v1 requested; v1 emits NaN 60 s after its promotion | v1 passes shadow and is promoted on a 300-frame probation; its first bad command benches it and **rolls it back to v2 in the same frame**. The primary's own log shows v2, v1, v2 loaded; 0% hypotension |
 | Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt), [bed 2](docs/qnx-runs/icu-bed2.txt)) | bed 2's AI attacks bed 1, floods, escalates, hogs | all 4 opens of bed 1's devices refused; **bed 1 never hypotensive** (2 vCPUs: isolation, not the priority plan) |
 | No policy ([log](docs/qnx-runs/plain-all-faults.txt), earlier build) | same attacks, everything root | the rogue **switches the guardian off** and drives the pump |
 | No treatment ([log](docs/qnx-runs/plain-no-treatment.txt), earlier build) | none | **dies at 24:00** |
@@ -83,7 +85,7 @@ Each run also records a reaction table: control cycles and host wall-clock time 
 ## QNX technologies used
 Design details: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture.svg`](docs/architecture.svg).
 - **Processes and message passing:** every component is its own process behind a resource manager, with control and data paths as QNX messages (state is also mirrored in shared memory): deferred replies, `io_close_ocb`, unblock handling, timer pulses.
-- **Security policy:** each process has its own `secpol` type and each channel its own type (`mkqnximage --secpol=secure`). Controllers drop to uids 1001-1003, and `procnto -P39` caps unprivileged priorities at 38. The kernel refuses the AI's pump access, the guardian switch, signals and priority 63 with `EPERM`.
+- **Security policy:** each process has its own `secpol` type and each channel its own type (`mkqnximage --secpol=secure`). Controllers drop to uids 1001-1003, and `procnto -P39` caps unprivileged priorities at 38. The kernel refuses the AI's pump access, the guardian switch, signals and priority 63 with `EPERM`, and the AI has no channel to the network stack (`socket()` is refused). The clinician's commands (`manual RATE`, `resume ML`) arrive on the same operator channel, which only an operator on the device console can open: neither the AI nor the network-facing dashboard can forge them.
 - **Scheduling:** a SCHED_FIFO priority plan with priority inheritance (which the policy caps per type, see secpolmonitor); a message flood is served at the attacker's priority, below the guardian. SCHED_SPORADIC (10 ms per 50 ms) and `RLIMIT_NOFILE` for the network-facing dashboard.
 - **SLM** starts and restarts components (`-R 20/min`). **server-monitor** kills a pump that ignores an unblock pulse. **TimerTimeout** applies to every vitals read and pump command.
 - **The guardian recovers itself:** its state is in shared memory, so it survives a crash restart. A lock-free watchdog thread turns a deadlock into a restart.
@@ -99,7 +101,8 @@ Design details: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/arch
 - **aarch64 not booted yet.** Booting the aarch64 image needs the QEMU virt board package (`com.qnx.qnx800.target.qemuvirt`), which the Software Center only installs with a myQNX login. QEMU for aarch64 itself is ready (no root needed).
 - **The guardian can be gamed a little.** A controller that withholds fluid while MAP is still at or above 65 (the baroreflex hides the loss) leaves a deficit the fallback cannot make up. MAP then stays at 62-64 for up to 30% of a bleed on the simplified model, against 18.5% for the fallback alone. A candidate rule (tachycardia counts as hidden hypovolemia) brings that down to about 20%. It is off until it is validated on Pulse, because there it would also bench v1 after restarts ([`docs/falsification.md`](docs/falsification.md)).
 - **Fixed volume cap.** The guardian's 4 L cap does not scale with patient size; a large patient sits just under MAP 65 once the cap holds the pump at 0 ([`docs/cohort.md`](docs/cohort.md)).
-- **Update timing.** A model update is evaluated in a stable phase. During shock the candidate is only checked, not compared, so it cannot be promoted there.
+- **Update timing.** A model update is evaluated in a stable phase. During shock the candidate is only checked, not compared, so it cannot be promoted there. A promoted model is on probation for 300 frames and is rolled back if benched for its own fault, but a failure after the probation only benches it. The probation is not kept across a guardian restart.
+- **The clinician cannot change the target.** The network was trained for MAP 74; another setpoint would put it outside its training data, so the operator channel offers takeover and resume, not a new target. Alarms cannot be acknowledged yet.
 - **The guardian watches itself.** `server-monitor` watches the pump but not the guardian: it would have to query the threads of the unprivileged controllers, which the policy forbids.
 
 ## Build and run

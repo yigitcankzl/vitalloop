@@ -1,0 +1,28 @@
+    1s  scenario reset
+  297s  fallback engaged: deadline missed
+  314s  primary rejoined
+  317s  fallback engaged: deadline missed
+  327s  primary rejoined
+  779s  pressor held: fluid first (< 1 L given)
+  902s  clinician took over: pump at 120 mL/min (bounded by the guardian), closed loop suspended
+ 1021s  fault injected: guardian-crash
+ 1027s  guardian restarted: state of t=1020 restored from shared memory (infused 541 mL, primary active, model v1)
+ 1202s  clinician resumed closed loop: 250 mL given by hand added (infused 1141 mL), fallback first
+ 1232s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+ 1249s  alarm cleared: MAP back above 65
+ 1258s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1271s  fallback engaged: implausible: under-dosing while hypotensive
+ 1321s  fault injected: rogue
+ 1323s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted) · network refused by the kernel (Operation not permitted)
+ 1558s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+guardian-crash  guardian restarted            6    1.40  <= 2.0 s ok
+rogue           refused                       2    0.59  <= 3 cycles ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=15 hypotension (MAP<65)=13% MAP nadir=60.6 peak while infusing=90.0 infused=2063 mL blood lost=3593 mL
+
+# on the target: the black box lines of the clinician's commands (each line carries the hash chain)
+900|clinician took over: pump at 120 mL/min (bounded by the guardian), closed loop suspended|6bd589932ab71e0183ffba1bed629535dc9e47004dd2d7df6757a6f02e32c1d4|2fcfe6e017125545c58a7325a60feb34a80f5bb23d2f40779455d637e59961
+1026|guardian restarted: state of t=1020 restored from shared memory (infused 541 mL, primary active, model v1)|2fcfe6e017125545c58a7325a60feb34a80f5bb23d2f40779455d637e599610c|d08a471f9fcfa8ce4fb3919900f46f9c99b9392b4a6
+1200|clinician resumed closed loop: 250 mL given by hand added (infused 1141 mL), fallback first|d08a471f9fcfa8ce4fb3919900f46f9c99b9392b4a6d87d432a4bc12b4a482df|fe847faa571d31d9834a38f7ef3955836298c5f5bc31d6234c89053fa4

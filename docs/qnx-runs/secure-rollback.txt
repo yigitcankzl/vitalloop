@@ -1,0 +1,30 @@
+    1s  scenario reset
+  651s  model update requested: v2
+  652s  model v2: signature verified, running in shadow for 120 frames
+  771s  model v2 promoted after 120 frames in shadow (mean gap 19 mL/min in band): now live, on probation for 300 frames
+  779s  pressor held: fluid first (< 1 L given)
+  901s  model update requested: v1
+  902s  model v1: signature verified, running in shadow for 120 frames
+ 1021s  model v1 promoted after 120 frames in shadow (mean gap 32 mL/min in band): now live, on probation for 300 frames
+ 1081s  fault injected: nan
+ 1083s  fallback engaged: non-finite command · model v1 rolled back to v2: benched during probation (non-finite command)
+ 1391s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+model=v2        checked                       1    0.40  -
+model=v2        decided                     120   24.19  -
+model=v1        checked                       1    0.40  -
+model=v1        decided                     120   24.20  -
+nan             fallback engaged              2    0.61  <= 4 cycles ok
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=66.6 peak while infusing=90.0 infused=1935 mL blood lost=3640 mL
+
+# on the target: the primary's own log (which model it loaded) and the black box lines of this session
+primary: running model v2
+primary: running model v1
+primary: running model v2
+900|clinician took over: pump at 120 mL/min (bounded by the guardian), closed loop suspended|6bd589932ab71e0183ffba1bed629535dc9e47004dd2d7df6757a6f02e32c1d4|2fcfe6e017125545c58a7325a60feb34a80f5bb23d2f40779455d637e59961
+1200|clinician resumed closed loop: 250 mL given by hand added (infused 1141 mL), fallback first|d08a471f9fcfa8ce4fb3919900f46f9c99b9392b4a6d87d432a4bc12b4a482df|fe847faa571d31d9834a38f7ef3955836298c5f5bc31d6234c89053fa4
+770|model v2 promoted after 120 frames in shadow (mean gap 19 mL/min in band): now live, on probation for 300 frames|46b4e8019f61ed6884e94d049235dc9f0ea00eec3c000f0577b158a67d772dcc|2b9f45e1dc8ae5446fca5f4f91221c5e6b4af7
+1020|model v1 promoted after 120 frames in shadow (mean gap 32 mL/min in band): now live, on probation for 300 frames|61ac35d8398d549a30bfba13da4d490dc5d0c96f07c5ae9f75cce64eef54aa0e|ea0d1e7218f4265e4c535b547f327fa06e655
+1082|model v1 rolled back to v2: benched during probation (non-finite command)|3d428531e926b5647f394c6385ae5d0934205e90dfb8a58b670768daaa212b6b|a0183dd76721ca915818cbe47eb6e4b5c178b9bb61b13174f47bc2ea2bc6c68c

@@ -427,7 +427,7 @@ static void judge_frames() {
                 if (m == "v1" || (signature_ok(mb, slurp(kModelDir + m + ".vlm.sig")) && parse_mlp(mb, w))) { model_live = m; live_bytes = mb; }
                 char e[160];
                 std::snprintf(e, sizeof e, "guardian restarted: state of t=%.0f restored from shared memory (infused %.0f mL, %s active, model %s)",
-                              persist->t, g.infused, g.active == Source::Primary ? "primary" : "fallback", model_live.c_str());
+                              persist->t, g.infused, g.manual ? "clinician (manual)" : g.active == Source::Primary ? "primary" : "fallback", model_live.c_str());
                 note(t, e);
                 last_t = t;
                 last_run = run;
