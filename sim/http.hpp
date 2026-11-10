@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -45,22 +46,29 @@ inline std::string query(const std::string& path, const std::string& key) {
 }
 
 // Latest frame plus the history of the current run, streamed to every open dashboard.
+// The history is copy-on-write: an HTTP thread holds mu only to take a reference, and builds its megabytes of reply
+// outside the lock. (Copying the history under mu let a request, via priority inheritance on mu, run at the frame
+// reader's priority 49, above the pump and guardian; QNX review.) The publisher copies only when a reader holds the old
+// snapshot.
 struct Hub {
     std::mutex mu;
     std::condition_variable cv;
-    std::string frame, history;  // history: comma-joined frames
+    std::string frame;
+    std::shared_ptr<std::string> history = std::make_shared<std::string>();  // comma-joined frames
     unsigned long seq = 0;
 
     void publish(const std::string& f) {
         {
             std::lock_guard<std::mutex> lk(mu);
             frame = f;
-            history += (history.empty() ? "" : ",") + f;
+            if (history.use_count() > 1) history = std::make_shared<std::string>(*history);
+            *history += (history->empty() ? "" : ",") + f;
             ++seq;
         }
         cv.notify_all();
     }
-    void clear() { std::lock_guard<std::mutex> lk(mu); history.clear(); }
+    std::shared_ptr<const std::string> snapshot() { std::lock_guard<std::mutex> lk(mu); return history; }
+    void clear() { std::lock_guard<std::mutex> lk(mu); history = std::make_shared<std::string>(); }
 };
 
 inline void reply(int fd, const char* type, const std::string& body) {
@@ -83,9 +91,8 @@ inline void handle(int fd, Hub& hub, const std::string& web_dir, const std::func
         body << f.rdbuf();
         reply(fd, "text/html; charset=utf-8", body.str());
     } else if (path == "/history") {
-        std::string b;
-        { std::lock_guard<std::mutex> lk(hub.mu); b = "[" + hub.history + "]"; }
-        reply(fd, "application/json", b);
+        auto h = hub.snapshot();
+        reply(fd, "application/json", "[" + *h + "]");
     } else if (path == "/latest") {
         std::string b;
         { std::lock_guard<std::mutex> lk(hub.mu); b = hub.frame.empty() ? "{}" : hub.frame; }
@@ -115,7 +122,9 @@ inline void handle(int fd, Hub& hub, const std::string& web_dir, const std::func
 }
 
 // Blocks forever serving the dashboard on port.
-inline int serve(int port, Hub& hub, const std::string& web_dir, std::function<void(const std::string&)> on_cmd) {
+// The listening socket, opened separately so a server can open it while privileged and give up its privileges before
+// serving (QNX: a process that dropped root can no longer open a new channel to io-sock).
+inline int listen_on(int port) {
     std::signal(SIGPIPE, SIG_IGN);  // a closed browser tab must not kill the server
     int srv = socket(AF_INET, SOCK_STREAM, 0);
     int one = 1;
@@ -124,12 +133,19 @@ inline int serve(int port, Hub& hub, const std::string& web_dir, std::function<v
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(uint16_t(port));
-    if (bind(srv, (sockaddr*)&addr, sizeof addr) < 0 || listen(srv, 16) < 0) { perror("bind/listen"); return 1; }
+    if (srv < 0 || bind(srv, (sockaddr*)&addr, sizeof addr) < 0 || listen(srv, 16) < 0) { perror("bind/listen"); return -1; }
     std::fprintf(stderr, "VitalLoop dashboard: http://localhost:%d\n", port);
+    return srv;
+}
+inline int serve_on(int srv, Hub& hub, const std::string& web_dir, std::function<void(const std::string&)> on_cmd) {
+    if (srv < 0) return 1;
     for (;;) {
         int fd = accept(srv, nullptr, nullptr);
         if (fd >= 0) std::thread(handle, fd, std::ref(hub), web_dir, on_cmd).detach();
     }
+}
+inline int serve(int port, Hub& hub, const std::string& web_dir, std::function<void(const std::string&)> on_cmd) {
+    return serve_on(listen_on(port), hub, web_dir, on_cmd);
 }
 
 }  // namespace vl::http

@@ -311,7 +311,7 @@ function renderBed() {
     $('b-src').textContent = s.ventSrc === 'fallback' ? 'from FALLBACK (ARDSnet)' : 'from controller';
     $('b-src').style.color = s.ventSrc === 'fallback' ? 'var(--warn)' : 'var(--dim)';
     $('b-val').textContent = `FiO2 ${(+s.fio2).toFixed(2)} · PEEP ${s.peep}`;
-    $('b-sub').textContent = `tidal ${s.tv} mL (${s.pbw ? (s.tv / s.pbw).toFixed(1) : '-'} mL/kg) · plateau ${(+s.plateau).toFixed(0)} cmH2O`;
+    $('b-sub').textContent = `tidal ${s.tv} mL (${s.pbw ? (s.tv / s.pbw).toFixed(1) : '-'} mL/kg)` + (s.vte ? `, exhaled ${s.vte}` : '') + ` · plateau ${(+s.plateau).toFixed(0)} cmH2O`;
     $('b-sub2').textContent = `SpO2 ${(+s.spo2).toFixed(0)}% · EtCO2 ${(+s.etco2).toFixed(0)} · sedation ${s.midazolam} µg/min` + (s.midazolamOrder > 0 && !s.midazolam ? ' (HELD)' : '');
   } else {
     $('b-title').textContent = 'PCA · FENTANYL';
@@ -358,7 +358,9 @@ function renderAlarms() {
   if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
   if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
   if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
-  if (s.ventAlarm && s.ventAlarm !== 'none') A.push([3, 'ventilator: ' + s.ventAlarm]);
+  const VA = { leak: 'ventilator: low exhaled volume, leak or disconnection', hypoxemia: 'ventilator: refractory hypoxemia at FiO2 ≥ 0.9',
+              plateau: 'ventilator: plateau above 30 cmH2O at 4 mL/kg', refractory: 'ventilator: refractory hypoxemia at FiO2 ≥ 0.9' };
+  if (s.ventAlarm && s.ventAlarm !== 'none') s.ventAlarm.split('|').forEach(c => A.push([3, VA[c] || 'ventilator: ' + c]));
   if (s.pcaHold) A.push([3, 'opioid and sedative held by the interlock: a clinician must resume']);
   if (bedMode() === 'icu' && s.spo2 < 88) A.push([3, `hypoxemia: SpO2 ${(+s.spo2).toFixed(0)}%`]);
   if (bedMode() === 'ward' && (s.etco2 > 45 || s.rr < 9)) A.push([2, `hypoventilation: RR ${(+s.rr).toFixed(0)}, EtCO2 ${(+s.etco2).toFixed(0)}`]);

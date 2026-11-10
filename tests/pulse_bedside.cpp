@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
         mida = guard && sedative_held ? 0 : mida_want;
         if (mida != mida_set) { w.p.drug("Midazolam", mida); mida_set = mida; }
         held_s += sedative_held;
-        if (guard && sedation_hypotension(v, mida_want > 0) && int(t) % 60 == 0) note(t, "advisory: hypotension after sedation with a slow heart rate: likely the drug, not a bleed");
+        if (guard && sedation_hypotension(v, mida_want > 0) && int(t) % 60 == 0) note(t, "advisory: hypotension during sedation: the drug may contribute, hypovolemia not excluded");
 
         w.tick();
         fluid += w.pump / 60;

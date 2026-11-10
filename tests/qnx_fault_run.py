@@ -113,6 +113,11 @@ for t0, what, w0 in injected:
         if want == "pressor running": match = None  # the first frame with a norepinephrine dose, not an event
         hit = next((f for f in h if f["t"] >= tf and (f.get("pressor", 0) > 0 if match is None else match(f["event"])) and
                     (key != "stuck-high" or "implausible" in f["event"])), None)
+        if want == "guardian restarted":  # also the first frame judged by a new guardian process (its restart event can be
+            pid0 = next((f["qnx"]["guardianPid"] for f in reversed(h) if f["t"] < tf and "qnx" in f), None)  # overwritten
+            new = next((f for f in h if f["t"] >= tf and "qnx" in f and f["qnx"]["guardianPid"] not in (pid0, 0) and
+                        f.get("guardianLag", 9) <= 2), None)  # by the next frame's event before the dashboard reads it)
+            if new and (not hit or new["t"] < hit["t"]): hit = new
         if not hit: print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  no reaction seen"); continue
         cyc, ws = hit["t"] - tf, wall.get(hit["t"], w0) - w0
         if key == "stuck-high":

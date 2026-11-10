@@ -8,6 +8,8 @@
 // patient's real MAP (bench truth, never used by the device), nibp the latest cuff reading taken at nibp_t.
 // `event=` is always last and may contain spaces. `cat /dev/vitals` streams frames live.
 #pragma once
+#include <cstddef>
+#include <cstdint>
 // Handlers take iofunc_ocb_t* (must be defined before the resmgr headers).
 #define RESMGR_OCB_T struct _iofunc_ocb
 #define IOFUNC_OCB_T struct _iofunc_ocb
@@ -156,7 +158,17 @@ struct GuardianState {
     char model_live[24];
     int manual;          // the clinician has taken over (survives a guardian restart: closed loop must not resume by itself)
     double manual_rate;
+    int selftest_passed;  // the pre-use self-test is per patient, not per guardian process
+    uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
+constexpr uint32_t kStateMagic = 0x564c5333;  // "VLS3": bump when the layout changes
+// FNV-1a over every byte before `sum`.
+inline uint32_t state_sum(const GuardianState& g) {
+    const auto* b = reinterpret_cast<const unsigned char*>(&g);
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < offsetof(GuardianState, sum); ++i) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
 
 // Arm a kernel timeout for the calling thread's next blocking message (send or reply phase).
 inline void timeout_next(uint64_t ns) { TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &ns, nullptr); }

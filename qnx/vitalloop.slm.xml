@@ -30,7 +30,7 @@
         <SLM:depend>vl-patient</SLM:depend>
         <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>
         <SLM:stderr iomode="a">/data/vitalloop/log/guardian.log</SLM:stderr>
-        <SLM:repair backoff="1">restart</SLM:repair>
+        <SLM:repair backoff="0">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-fallback">
         <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>

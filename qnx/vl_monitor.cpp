@@ -5,6 +5,8 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 
+#include <future>
+
 #include "../sim/http.hpp"
 #include "common.hpp"
 
@@ -31,17 +33,32 @@ int main(int argc, char** argv) {
     if (gctl == -1) std::fprintf(stderr, "vl-monitor: guardian control not permitted; guard/treat buttons disabled\n");
     bool flat = std::getenv("VL_FLAT_PRIO") != nullptr;
 
-    std::thread([&hub, gctl, flat] {
-        set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved
-        int vf = open_or_die(kVitals, O_RDONLY);
-        int sf = open_or_die(infusion("status").c_str(), O_RDONLY);
+    // Every device this process needs is opened now, as root, and then root is given up (VL_UID below): a compromised
+    // dashboard must not share a uid with the guardian, pump or SLM (same-uid signals need no ability, and the guardian's
+    // persisted state is a root-owned 0600 object). A reconnect that the dropped uid is refused ends the process; SLM
+    // restarts it.
+    int vf0 = open_or_die(kVitals, O_RDONLY);
+    int sf0 = open_or_die(infusion("status").c_str(), O_RDONLY);
+    std::promise<void> prio_set;
+    std::thread([&hub, gctl, flat, vf0, sf0, &prio_set] {
+        set_prio(kPrioMonitor, false);  // the observer must see the device even when it is starved (set while still root)
+        prio_set.set_value();
+        int vf = vf0, sf = sf0;
         double last_t = -1, last_event_t = -1, last_bench_t = -1, last_run = -1;
         char buf[2048];
         for (;;) {
             ssize_t n = read(vf, buf, sizeof buf - 1);
-            if (n <= 0) { close(vf); vf = open_wait(kVitals, O_RDONLY); continue; }  // patient restarted
+            if (n <= 0) {  // patient restarted
+                close(vf);
+                while ((vf = open(kVitals, O_RDONLY)) == -1 && errno == ENOENT) usleep(100000);  // the patient is coming back
+                if (vf == -1) { std::fprintf(stderr, "vl-monitor: cannot reopen vitals (%s): restart\n", strerror(errno)); std::exit(1); }
+                continue;
+            }
             // the guardian's status; while the guardian restarts it is empty and the frame still goes out
-            if (sf == -1) sf = open(infusion("status").c_str(), O_RDONLY);
+            if (sf == -1 && (sf = open(infusion("status").c_str(), O_RDONLY)) == -1 && errno != ENOENT) {
+                std::fprintf(stderr, "vl-monitor: cannot reopen the guardian status (%s): restart\n", strerror(errno));
+                std::exit(1);
+            }
             // a hung guardian must not stall the observer: kernel timeout, and no close() (a close would block too);
             // reconnect only when the guardian is gone (server-monitor kills a hung one, SLM restarts it)
             std::string f(buf, size_t(n)), st;
@@ -92,7 +109,7 @@ int main(int argc, char** argv) {
                 "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"stateView\":{\"t\":%.0f,\"infused\":%.0f,\"writable\":%s},\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,"
                 "\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,\"tv\":%.0f,\"pbw\":%.1f,"
                 "\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%.0f,\"pcaHold\":%s,\"midazolam\":%.0f,"
-                "\"midazolamOrder\":%.0f,\"selftest\":\"%s\",\"audioPaused\":%s,\"latched\":\"%s\",\"event\":\"%s\"}",
+                "\"midazolamOrder\":%.0f,\"selftest\":\"%s\",\"audioPaused\":%s,\"latched\":\"%s\",\"vte\":%.0f,\"event\":\"%s\"}",
                 t, jnum(f, "map_true"), jnum(f, "map"), jnum(f, "nibp"), field(st, "sensor").c_str(), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(f, "pump"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
@@ -105,7 +122,7 @@ int main(int argc, char** argv) {
                 field(f, "bed").c_str(), jnum(f, "rr"), jnum(f, "etco2"), jnum(f, "plateau"), jnum(f, "fio2"), jnum(f, "peep"), jnum(f, "tv"),
                 jnum(f, "pbw"), field(st, "vent_src").c_str(), field(st, "vent_alarm").c_str(), jnum(f, "fentanyl"), jnum(st, "pca_boluses"),
                 jnum(st, "pca_hold") ? "true" : "false", jnum(f, "midazolam"), jnum(f, "midazolam_order"), field(st, "selftest").c_str(),
-                jnum(st, "audio_paused") ? "true" : "false", field(st, "latched").c_str(), ev.c_str());
+                jnum(st, "audio_paused") ? "true" : "false", field(st, "latched").c_str(), jnum(f, "vte"), ev.c_str());
             hub.publish(j);
         }
     }).detach();
@@ -126,8 +143,15 @@ int main(int argc, char** argv) {
         set_prio(kPrioHttp, false, SCHED_RR);
     }
     int pctl = open_or_die(kPatientCtl, O_WRONLY);
+    prio_set.get_future().wait();
+    int lsock = http::listen_on(port);  // before giving up root (see above)
+    if (const char* uid = std::getenv("VL_UID")) {  // give up root (see above); fail closed
+        uid_t u = uid_t(std::atoi(uid));
+        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("vl-monitor: drop privileges"); return 1; }
+        std::fprintf(stderr, "vl-monitor: running as uid %d\n", int(getuid()));
+    }
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };
-    return http::serve(port, hub, web, [&](const std::string& path) {
+    return http::serve_on(lsock, hub, web, [&](const std::string& path) {
         std::string v;
         if (!(v = http::query(path, "fault")).empty()) say(pctl, "fault " + v);
         if (!(v = http::query(path, "speed")).empty()) say(pctl, "speed " + v);

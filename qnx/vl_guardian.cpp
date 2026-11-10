@@ -360,18 +360,25 @@ static void note(double t, const std::string& e) {
 }
 
 
-// A model update request: verify, then hand the model to the candidate for shadow evaluation (caller holds mu).
-static void request_model(std::string name, double t) {
+// A model update request: verify, then hand the model to the candidate for shadow evaluation. The files are read and
+// the signature checked in a worker thread without mu: a disk read waits for the disk driver, whose threads cannot be
+// raised above 38, so doing it in the judge loop with mu held let a runaway at 38 stall the safety layer (QNX review).
+static void decide_model(std::string name, double t, const std::string& bytes, const std::string& sig, bool safe, bool ungated);
+static void request_model(std::string name, double t) {  // caller holds mu
+    bool ungated = !name.empty() && name[0] == '!';
+    std::string n = ungated ? name.substr(1) : name;
+    bool safe = !n.empty() && n.size() <= 16 && n.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::string::npos;
+    std::thread([n, t, safe, ungated] {
+        std::string bytes = safe ? slurp(kModelDir + n + ".vlm") : "", sig = safe ? slurp(kModelDir + n + ".vlm.sig") : "";
+        std::lock_guard<std::mutex> lk(mu);
+        decide_model(n, t, bytes, sig, safe, ungated);
+    }).detach();
+}
+static void decide_model(std::string name, double t, const std::string& bytes, const std::string& sig, bool safe, bool ungated) {
     // "!NAME" with VL_UNGATED_UPDATES=1 in the guardian's environment: install the (signed) model at once, without the
     // shadow evaluation. Only for the update-twin comparison (scripts/deploy-qnx.sh VL_UNGATED=1); off otherwise.
-    bool ungated = !name.empty() && name[0] == '!';
-    if (ungated) {
-        name = name.substr(1);
-        if (!std::getenv("VL_UNGATED_UPDATES")) { note(t, "model " + name + " refused: ungated install is disabled"); return; }
-    }
-    bool safe = !name.empty() && name.size() <= 16 && name.find_first_not_of(
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::string::npos;
-    std::string bytes = safe ? slurp(kModelDir + name + ".vlm") : "", sig = safe ? slurp(kModelDir + name + ".vlm.sig") : "";
+    if (ungated && !std::getenv("VL_UNGATED_UPDATES")) { note(t, "model " + name + " refused: ungated install is disabled"); return; }
     MlpWeights w;
     if (!safe) note(t, "model update refused: bad name");
     else if (bytes.empty()) note(t, "model " + name + " refused: no such model file");
@@ -391,6 +398,15 @@ static void request_model(std::string name, double t) {
         shadow = ShadowCheck{};
         note(t, "model " + name + ": signature verified, running in shadow for " + std::to_string(shadow.window) + " frames");
     }
+}
+
+// The ventilator's concurrent alarms as codes for the status line ("leak|hypoxemia|plateau", or "none").
+static std::string vent_alarm_codes() {
+    std::string c;
+    if (vg.a_leak) c += "leak";
+    if (vg.a_hypox) c += std::string(c.empty() ? "" : "|") + "hypoxemia";
+    if (vg.a_plateau) c += std::string(c.empty() ? "" : "|") + "plateau";
+    return c.empty() ? "none" : c;
 }
 
 // A command to the pump, with a kernel timeout (a hung pump must not stall arbitration); a dead pump is reopened.
@@ -467,7 +483,8 @@ static void judge_frames() {
         int len;
         {
             std::lock_guard<std::mutex> lk(mu);
-            if (last_t < 0 && persist && persist->run == run && t >= persist->t) {
+            if (last_t < 0 && persist && persist->magic == kStateMagic && persist->sum == state_sum(*persist) && persist->run == run &&
+                t >= persist->t) {
                 // first frame after a restart of this process in the same run: restore the state it had
                 g.infused = persist->infused;
                 g.last_u = pump = persist->last_u;
@@ -475,6 +492,7 @@ static void judge_frames() {
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
                 g.under_trip = persist->under_trip;
                 g.manual = persist->manual; g.manual_rate = persist->manual_rate;
+                selftest.passed = persist->selftest_passed;  // a restart mid-run must not gate the infusion again
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -534,7 +552,7 @@ static void judge_frames() {
 
             // Bedside: the ventilator, judged every 10 frames (its loop is slower than the fluid's), before the fluid so
             // the lung-protective fluid rule can use what the ventilator needs.
-            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau")};
+            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau"), num(line, "vte")};
             last_bv = bv;
             ventilated = num(line, "ventilated") == 1;
             if (double kg = num(line, "pbw"); std::isfinite(kg)) { vg.kg = kg; vfb.kg = kg; }
@@ -635,7 +653,7 @@ static void judge_frames() {
                     sed_hold = false;
                 }
                 bool sh_now = guarded && sedation_hypotension(bv, num(line, "midazolam_order") > 0);
-                if (sh_now && !sed_adv) note(t, "advisory: hypotension after sedation with a slow heart rate: likely the drug, not a bleed");
+                if (sh_now && !sed_adv) note(t, "advisory: hypotension during sedation: the drug may contribute, hypovolemia not excluded");
                 sed_adv = sh_now;
             }
 
@@ -679,7 +697,7 @@ static void judge_frames() {
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
                           model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, int(ventilated), vent_out.fio2,
                           vent_out.peep, vent_out.tv, vent_out.rr, vg.fallback ? "fallback" : "primary",
-                          vg.alarm.empty() ? "none" : vg.alarm.substr(0, vg.alarm.find(':')).c_str(), pca_basal, pca_boluses, int(pcag.hold),
+                          vent_alarm_codes().c_str(), pca_basal, pca_boluses, int(pcag.hold),
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
                           latched.empty() ? "none" : latched.c_str(), event_t, event.c_str());
             status = s;
@@ -688,10 +706,19 @@ static void judge_frames() {
             len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d sedhold=%d\n", pump, pressor,
                                 vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, int(sed_hold));
             if (persist) {
-                *persist = Persist{t, g.infused, g.last_u, run, pressor, g.active == Source::Fallback, g.under_trip, kills, refusals, primary_starts, {}, g.manual, g.manual_rate};
-                std::snprintf(persist->model_live, sizeof persist->model_live, "%s", model_live.c_str());
+                // Byte-exact: padding zeroed and the whole object copied with memcpy, so the checksum over its bytes holds in
+                // shared memory too (a member-wise struct copy may leave padding behind, and the state was then refused).
+                Persist ps;
+                std::memset(&ps, 0, sizeof ps);
+                ps.t = t; ps.infused = g.infused; ps.last_u = g.last_u; ps.run = run; ps.pressor = pressor;
+                ps.fallback_active = g.active == Source::Fallback; ps.under_trip = g.under_trip; ps.kills = kills;
+                ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
+                std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
+                ps.magic = kStateMagic;
+                ps.sum = state_sum(ps);
+                std::memcpy(persist, &ps, sizeof ps);  // a crash mid-copy leaves a bad sum, so that state is not restored
             }
-            if (view && persist) *view = *persist;
+            if (view && persist) std::memcpy(view, persist, sizeof *persist);
         }
         bool ok = pump_write(out, len);  // outside the lock: a slow pump must not stall controllers
         if (ok != pump_ok) {

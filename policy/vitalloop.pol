@@ -491,7 +491,7 @@ allow sshd_t self:ability {
     pgrp
     map_fixed
     chroot:0
-    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t
+    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
     settypeid:sshd_t__privsep,user_root_t
     network/privport
     network/jailroot
@@ -518,16 +518,19 @@ allow_attach user_root_t {
     /dev/vlt0-fs
     /data/vault
 };
+# The non-root part of the operator type has to cover the non-root abilities of every type it switches into (the
+# superset rule of settypeid): vl_monitor_t keeps its read-side channels after dropping root. No non-root process of
+# this type runs on the target.
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1005
-    setgid:0,1001-1005
+    setuid:0,1001-1006
+    setgid:0,1001-1006
     fork
-    channel_connect:devb_t,io_sock_t
+    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1005
+    setgid:0,1001-1006
     pathspace
     spawn
     prot_exec
@@ -626,8 +629,8 @@ allow vl_slm_t self:ability {
     signal
     spawn
     priority:50
-    setuid:1001-1005
-    setgid:1001-1005
+    setuid:1001-1006
+    setgid:1001-1006
     channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t
     settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t
 };
@@ -681,7 +684,7 @@ allow_attach vl_guardian_t /dev/infusion/ctl vl_guardian_ctl_t;
 allow_attach vl_guardian_t /dev/infusion/vent vl_vent_in_t;
 allow_attach vl_guardian_t /dev/infusion/pca vl_pca_in_t;
 allow vl_guardian_t self:ability {
-    signal
+    signal:9
     priority:40
     pathspace
     prot_exec
@@ -692,12 +695,25 @@ allow vl_guardian_t self:ability {
 };
 
 # === Rules for type vl_monitor_t ============
+# The network-facing monitor gives up root after opening its devices (uid 1006): it then shares no uid with the guardian,
+# pump or SLM, so it can neither signal them nor open the guardian's persisted state. Its second allow block
+# (`nonroot`) lets it reconnect to the read side after the drop; abilities apply to root only otherwise. (Each type that
+# can switch into vl_monitor_t, user_root_t and through it sshd_t, must hold those non-root channels too: the superset
+# rule of settypeid. They are read-only channels.)
 allow vl_monitor_t self:ability {
     priority:49
+    setuid:1006
+    setgid:1006
     prot_exec
     map_fixed
     channel_connect:io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_signedfs_t
     network/jailroot
+};
+# After the drop (nonroot): only reconnecting to the read side (vitals, the guardian's status, the bench) when the
+# patient or the guardian restarts; no priority, no uid change, no route to a command slot, the pump or the operator channel.
+allow vl_monitor_t self:ability {
+    nonroot
+    channel_connect:vl_vitals_t,vl_status_t,vl_bench_ctl_t
 };
 
 # === Rules for type vl_patient_t ============

@@ -120,7 +120,9 @@ static void reset() {
 static double rr() { return p->rr; }
 static double etco2() { return p->etco2; }
 static double plateau() { return std::isfinite(p->plateau) ? p->plateau : NAN; }
+static double vte() { return p->vte; }
 #else
+static double vte() { return NAN; }
 static double rr() { return NAN; }
 static double etco2() { return NAN; }
 static double plateau() { return NAN; }
@@ -154,6 +156,10 @@ static void bedside(const std::string& ps, bool pump_silent) {
     bool hold = tok("sedhold=") == "1";
     double mida = hold ? 0 : mida_order;
     if (mida != mida_applied) { p->drug("Midazolam", mida); mida_applied = mida; }
+    static bool leak_on = false;  // a bench leak lasts as long as the fault (5 min)
+    bool leak_now = fault == Fault::VentLeak && fault_active();
+    if (leak_on && !leak_now) p->leak(0);
+    leak_on = leak_now;
     // the ward patient presses for a bolus every 10 min, every minute while the PCA's controller runs away
     bool runaway = fault == Fault::PcaRunaway && fault_active();
     pca_demand = bedmode == "ward" && int(t) % (runaway ? 60 : 600) == 300 % (runaway ? 60 : 600) ? 1 : 0;
@@ -169,11 +175,11 @@ static void publish() {
         "t=%.0f run=%lu map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f pressor=%.1f alive=%d "
         "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f "
         "bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f pca_demand=%d fentanyl=%.2f "
-        "midazolam_order=%.0f midazolam=%.0f event_t=%.0f event=%s\n",
+        "midazolam_order=%.0f midazolam=%.0f vte=%.0f event_t=%.0f event=%s\n",
         t, run_id, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, pressor, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),
         pump_info.c_str(), model_req.c_str(), model_req_t, bedmode.c_str(), bedmode == "icu" ? 1 : 0, pbw_kg, rr(), etco2(), plateau(),
-        vent_applied.fio2, vent_applied.peep, vent_applied.tv, pca_demand, fent_basal, mida_order, mida_applied, last_event_t, last_event.c_str());
+        vent_applied.fio2, vent_applied.peep, vent_applied.tv, pca_demand, fent_basal, mida_order, mida_applied, vte(), last_event_t, last_event.c_str());
     frame = b;
     ++seq;
     for (auto& w : waiters) {
@@ -268,6 +274,9 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (fault == Fault::PumpHang) pump_io("hang\n");  // returns after the timeout; the pump never answers again
 #ifdef VL_PULSE
         if (fault == Fault::Ards) p->ards(0.6);
+        if (fault == Fault::VentLeak) p->leak(0.6);
+        if (fault == Fault::AirwayObstruction) p->airway_obstruction(0.9);
+        if (fault == Fault::Naloxone) { p->airway_obstruction(0); p->bolus("Naloxone", 400); }
         if (fault == Fault::Sedation) {  // the clinician's order; the guardian's interlock may hold it (sedhold)
             mida_order = bedmode == "ward" ? 80 : 40;
             if (bedmode == "ward") p->bolus("Midazolam", 3000);

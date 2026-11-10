@@ -16,7 +16,7 @@
 
 namespace vl {
 
-struct BedVitals { double map, hr, spo2, rr, etco2, plateau; };
+struct BedVitals { double map, hr, spo2, rr, etco2, plateau, vte = NAN; };  // vte: exhaled tidal volume, mL (ventilated)
 
 // Predicted body weight (ARDSnet), kg, from height in cm.
 inline double pbw(double height_cm, bool male) { return (male ? 50.0 : 45.5) + 0.91 * (height_cm - 152.4); }
@@ -76,6 +76,8 @@ struct VentGuard {
     int hypoxic_cycles = 6, rejoin_cycles = 10;  // cycles of the ventilator loop (10 s each)
     bool fallback = false;
     int healthy = 0, wrong_way = 0, refractory = 0, stiff = 0;
+    bool a_hypox = false, a_plateau = false, a_leak = false;
+    int low_vte = 0;
     VentSettings last;
     std::string event, alarm, last_note;
 
@@ -115,12 +117,21 @@ struct VentGuard {
         s.peep = std::clamp(s.peep, std::max(5.0, last.peep - peep_step), std::min(20.0, last.peep + peep_step));
         s.rr = std::clamp(s.rr, 10.0, 35.0);
         // At 4 mL/kg the volume cannot go lower: a plateau still above the limit is the lungs, and needs a clinician.
+        // The alarms are a set (concurrent alarms must all show), joined into `alarm`.
         stiff = std::isfinite(v.plateau) && v.plateau > plateau_max && s.tv <= lo + 1e-6 ? stiff + 1 : 0;
-        if (stiff >= 6 && alarm.empty()) alarm = "plateau above 30 cmH2O at 4 mL/kg: compliance very low (PEEP? recruitment? sedation/paralysis?)";
-        else if (alarm.rfind("plateau", 0) == 0 && std::isfinite(v.plateau) && v.plateau <= plateau_max) alarm.clear();
+        if (stiff >= 6) a_plateau = true;
+        else if (std::isfinite(v.plateau) && v.plateau <= plateau_max) a_plateau = false;
         refractory = v.spo2 < 88 && s.fio2 >= 0.9 ? refractory + 1 : 0;
-        if (refractory >= 4 && alarm.empty()) alarm = "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
-        else if (alarm.rfind("refractory", 0) == 0 && v.spo2 >= 88) alarm.clear();
+        if (refractory >= 4) a_hypox = true;
+        else if (v.spo2 >= 88) a_hypox = false;
+        // leak or disconnection (ISO 80601-2-12 low exhaled volume): exhaled below 70% of the set volume for 3 cycles
+        low_vte = std::isfinite(v.vte) && v.vte < 0.7 * last.tv ? low_vte + 1 : 0;
+        if (low_vte >= 3) a_leak = true;
+        else if (std::isfinite(v.vte) && v.vte >= 0.85 * last.tv) a_leak = false;
+        alarm.clear();
+        if (a_leak) alarm = "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";
+        if (a_hypox) alarm += std::string(alarm.empty() ? "" : " | ") + "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
+        if (a_plateau) alarm += std::string(alarm.empty() ? "" : " | ") + "plateau above 30 cmH2O at 4 mL/kg: compliance very low (PEEP? recruitment? sedation/paralysis?)";
         if (!note.empty() && note != last_note && event.empty()) event = note;  // once per change, not every cycle
         last_note = note;
         return last = s;
@@ -147,7 +158,8 @@ struct PcaController {
 struct PcaGuard {
     double bolus_max = 25, basal_max = 1.0, lockout = 360, limit_4h = 300;  // ug, ug/min, s, ug
     double rr_min = 9, etco2_max = 45, etco2_rise = 6, spo2_min = 92, map_min = 65;
-    double etco2_base = NAN, last_bolus = -1e9;
+    double etco2_base = NAN, last_bolus = -1e9, base_sum = 0, persist = 15, bad_since = -1;  // persist: s a finding must last
+    int base_n = 0;
     bool ventilated = false;  // on a ventilator the breathing is the machine's: only the pressure criterion applies
     std::deque<std::pair<double, double>> given;  // (t, ug) over the last 4 h
     bool hold = false;
@@ -162,20 +174,35 @@ struct PcaGuard {
     // Returns {basal ug/min, bolus ug} to deliver now; *hold_sedative tells the caller to stop the sedative infusion too.
     std::pair<double, double> bound(const PcaCommand& c, const BedVitals& v, double t, double dt, bool* hold_sedative) {
         event.clear();
-        if (!std::isfinite(etco2_base) && t > 120) etco2_base = v.etco2;  // baseline after a couple of minutes
+        // EtCO2 baseline: the mean of the first two minutes (30-120 s), not one sample
+        if (!std::isfinite(etco2_base) && t >= 30 && std::isfinite(v.etco2)) { base_sum += v.etco2; ++base_n; }
+        if (!std::isfinite(etco2_base) && t >= 120 && base_n > 0) etco2_base = base_sum / base_n;
         std::string why;
-        if (ventilated) { if (v.map < map_min) why = "MAP " + std::to_string(int(std::lround(v.map))) + " (no sedation while hypotensive)"; }
+        if (ventilated) {  // on a ventilator: never stop analgesia/sedation (awareness, dyssynchrony); alert on hypotension
+            bool low = v.map < map_min;
+            if (low && alarm.empty()) { alarm = "hypotension during sedation: consider reducing it; hypovolemia not excluded"; event = "advisory: " + alarm; }
+            else if (!low) alarm.clear();
+            if (hold_sedative) *hold_sedative = false;
+        }
+        bool apnea = !ventilated && (v.rr < 4 || (std::isfinite(v.etco2) && v.etco2 < 5));  // no breath: act at once
+        if (ventilated) why.clear();
+        else if (apnea) why = "no breath (apnea): clear the airway, consider naloxone";
         else if (v.rr < rr_min) why = "respiration rate " + std::to_string(int(std::lround(v.rr))) + "/min";
         else if (v.etco2 > etco2_max) why = "EtCO2 " + std::to_string(int(std::lround(v.etco2))) + " mmHg";
         else if (std::isfinite(etco2_base) && v.etco2 - etco2_base >= etco2_rise) why = "EtCO2 up " + std::to_string(int(std::lround(v.etco2 - etco2_base))) + " mmHg";
         else if (v.spo2 < spo2_min) why = "SpO2 " + std::to_string(int(std::lround(v.spo2))) + "%";
         else if (v.map < map_min) why = "MAP " + std::to_string(int(std::lround(v.map))) + " (no sedation while hypotensive)";
-        if (!why.empty() && !hold) {
+        // a finding must last `persist` s (one noisy sample must not lock analgesia away), SpO2 < 85 acts at once
+        bool now_bad = !why.empty();
+        if (!now_bad) bad_since = -1;
+        else if (bad_since < 0) bad_since = t;
+        bool act = now_bad && (t - bad_since >= persist || v.spo2 < 85 || apnea);
+        if (act && !hold) {
             hold = true;
             alarm = "opioid and sedative held: " + why + " (resume by a clinician)";
             event = "interlock: " + alarm;
         }
-        if (hold_sedative) *hold_sedative = hold;
+        if (hold_sedative && !ventilated) *hold_sedative = hold;
         if (hold) return {0, 0};
         double basal = std::isfinite(c.basal) ? std::clamp(c.basal, 0.0, basal_max) : 0;
         double bolus = 0;
@@ -203,7 +230,8 @@ inline double lung_protective_fluid(double u, const VentSettings& vent, const Be
     if (ventilated && vent.fio2 >= 0.8 && v.spo2 < 90 && v.map >= 65) return std::min(u, 50.0);
     return u;
 }
-// Hypotension that follows sedation with a slow heart rate is likely the drug, not a bleed: advisory only.
-inline bool sedation_hypotension(const BedVitals& v, bool sedative_running) { return sedative_running && v.map < 65 && v.hr < 60; }
+// Hypotension while a sedative runs: the drug may contribute, but hypovolemia is not excluded (relative bradycardia is
+// common in bleeding trauma patients, and sedation can unmask hypovolemia). Advisory only.
+inline bool sedation_hypotension(const BedVitals& v, bool sedative_running) { return sedative_running && v.map < 65; }
 
 }  // namespace vl

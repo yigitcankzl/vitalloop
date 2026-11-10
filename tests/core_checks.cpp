@@ -13,7 +13,7 @@ int main() {
     g.take_over(400);  // clamped to the pump's maximum
     assert(g.manual_rate == kPumpMax);
     double u = g.arbitrate(true, 0, 0, low, 1);
-    assert(u == g.max_step);  // step limit still applies
+    assert(u == kPumpMax);  // not impeded: no step limit, only the pump's range
     for (int i = 0; i < 20; ++i) g.arbitrate(true, NAN, 0, low, 1);  // a broken primary while manual: no switch
     assert(g.active == Source::Primary && g.manual);
     g.take_over(100);
@@ -28,6 +28,14 @@ int main() {
     assert(g.active == Source::Primary && n == g.rejoin_cycles);
     g.resume(NAN);  // garbage input adds nothing
     assert(std::isfinite(g.infused));
+    {  // the clinician may pass the volume cap and the MAP ceiling; an alarm says so once
+        Guardian c; c.infused = 3990; c.take_over(200);
+        Vitals high{95, 80, 97, 10};
+        double r = c.arbitrate(true, 0, 0, high, 6);
+        assert(r == 200 && c.infused > c.volume_cap && c.alarm_event.find("passed the 4 L") != std::string::npos);
+        c.arbitrate(true, 0, 0, high, 1);
+        assert(c.alarm_event.empty());
+    }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;
@@ -62,6 +70,19 @@ int main() {
         for (int i = 0; i < 20; ++i) vg.judge(true, {0.3, 5, 420, 14}, {80, 100, 89, 14, 38, 22}, 1.0);
         assert(vg.fallback);                          // the benched controller still asks too little: no rejoin
     }
+    {  // leak alarm: exhaled volume below 70% of the set volume for 3 cycles; concurrent alarms all shown
+        VentGuard vg; vg.kg = 70; vg.last = {0.95, 14, 420, 14};
+        BedVitals leaky{80, 90, 85, 14, 38, 22, 250};
+        for (int i = 0; i < 4; ++i) vg.bound({0.95, 14, 420, 14}, leaky);
+        assert(vg.a_leak && vg.a_hypox && vg.alarm.find("leak") != std::string::npos && vg.alarm.find("refractory") != std::string::npos);
+        vg.bound({0.95, 14, 420, 14}, {80, 90, 95, 14, 38, 22, 410});
+        assert(!vg.a_leak && !vg.a_hypox);
+    }
+    {  // apnea on the ward: no breath holds at once (no 15 s wait) and says what to do
+        PcaGuard pg; bool held = false;
+        pg.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
+        assert(held && pg.alarm.find("naloxone") != std::string::npos);
+    }
     // PCA guardian: bolus limit and lockout, 4-hour limit, respiratory interlock held until a clinician resumes
     {
         PcaGuard pg;
@@ -77,20 +98,23 @@ int main() {
         r = lim.bound({0, true}, fine, 800, 1, nullptr);
         assert(r.second == 0);                        // the 4-hour limit leaves no room for a second bolus
         bool held = false;
-        r = pg.bound({0.5, true}, slow, 2000, 1, &held);
+        for (double t = 2000; t < 2014; ++t) pg.bound({0.5, false}, slow, t, 1, &held);
+        assert(!held);                                // one finding must last 15 s
+        r = pg.bound({0.5, true}, slow, 2015, 1, &held);
         assert(held && r.first == 0 && r.second == 0 && pg.hold);
         assert(!pg.resume(slow) && pg.hold);          // not while still hypoventilating
         assert(pg.resume(fine) && !pg.hold);
-        PcaGuard vent; vent.ventilated = true;        // on a ventilator only the pressure criterion applies
+        PcaGuard vent; vent.ventilated = true;        // on a ventilator: never stop sedation, alert on hypotension
         vent.bound({0, false}, slow, 200, 1, &held);
         assert(!held);
         vent.bound({0, false}, {60, 55, 95, 14, 38, 20}, 201, 1, &held);
-        assert(held);
+        assert(!held && !vent.hold && vent.event.find("hypovolemia not excluded") != std::string::npos);
     }
     // between therapies: restrictive fluid while the lungs fail and the pressure holds; sedation hypotension advisory
     assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {70, 90, 87, 14, 38, 25}, true) == 50);
     assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {60, 90, 87, 14, 38, 25}, true) == 200);  // hypotensive: no cap
-    assert(sedation_hypotension({60, 52, 97, 12, 40, NAN}, true) && !sedation_hypotension({60, 110, 97, 12, 40, NAN}, true));
+    assert(sedation_hypotension({60, 52, 97, 12, 40, NAN}, true) && sedation_hypotension({60, 110, 97, 12, 40, NAN}, true) &&
+           !sedation_hypotension({70, 110, 97, 12, 40, NAN}, true));
     // pre-use self-test: closed loop only after every check held 3 frames; a missing pump is reported after 20
     {
         SelfTest st;
@@ -109,10 +133,13 @@ int main() {
         assert(!al.update("pump stopped", 10));
         assert(!al.update("", 20) && al.latched == "pump stopped");  // ended, unacknowledged: latched
         al.ack(30);
-        assert(al.latched.empty() && al.update("", 31) && al.update("x", 149) && !al.update("x", 151));
-        al.update("y | x", 160);
+        assert(al.latched.empty() && al.update("", 31) && al.update("", 149) && !al.update("", 151));  // 2 min pause
+        al.update("x", 160);
+        al.ack(161);
+        assert(al.update("x", 162));                // acknowledged while active: paused
+        assert(!al.update("x | y", 163));           // a new high-priority alarm breaks the pause
         al.update("x", 170);
-        assert(al.latched == "y");                  // y began after the acknowledgement: latched
+        assert(al.latched == "y");                  // y ended unacknowledged: latched
         al.ack(171); al.update("", 180);
         assert(al.latched.empty());                 // x was acknowledged while active: not latched when it ends
     }

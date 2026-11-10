@@ -39,7 +39,7 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
 |---|---|---|
 | primary (green) | the learned controller is dosing, under the guardian | watch |
 | FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles |
-| CLINICIAN (blue) | you have taken over: `manual RATE` on the device console | you set the rate; the guardian still enforces the limits above. Closed loop resumes only when you say so |
+| CLINICIAN (blue) | you have taken over: `manual RATE` on the device console | you set the rate, within the pump's own range only: no step limit, no MAP ceiling, no volume cap (passing 4 L raises an alarm and is logged). Closed loop resumes only when you say so |
 | cuff-guided | the arterial line disagrees with the cuff | check the line (kink, flush, zeroing); dosing runs on the cuff until they agree |
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
@@ -56,8 +56,7 @@ The priorities follow IEC 60601-1-8, by how soon harm can follow:
 
 **Acknowledging:** `echo ack > /dev/infusion/ctl` on the device console pauses the audible signal for 2 minutes (the
 visual signal stays; the dashboard shows AUDIO PAUSED). A high-priority alarm whose condition has ended stays on the list
-as "ended, latched until acknowledged" until you acknowledge it. Not built yet: a new high-priority alarm during the
-pause does not break it.
+as "ended, latched until acknowledged" until you acknowledge it. A new high-priority alarm during the pause sounds again.
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|

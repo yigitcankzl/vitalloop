@@ -2,4 +2,17 @@
 - **A falsification search of the guardian** ([`tests/falsify.cpp`](../tests/falsify.cpp), [`docs/falsification.md`](falsification.md)) tries thousands of misbehaving controllers for the ones that pass the guardian yet harm the patient most. Without the guardian the worst drop MAP to 41-53 on Pulse or push 9 L; with it MAP stayed at 60.9 or above on the simplified model (63.7 on Pulse) and fluid never passed 4 L. It found that the last frame before the volume cap could overshoot it by a few millilitres; fixed, and the search now runs in CI. It also shows a gap we did not close: a controller can keep MAP just under 65 for longer than the fallback would. A candidate rule closes most of it on the simplified model but is not enabled yet (it would change the recorded QNX runs).
 - **A priority inversion through the disk.** Once, the escalate attack froze the whole secured target. The black box stopped at the line before the fault: the guardian (priority 40) appended to it from its judge loop, and a write that has to wait for the disk driver, whose threads run below the runaway at 38, blocked the guardian, so nothing killed the runaway. The black box is now written by its own thread. Supporting evidence: secpolmonitor shows the policy denying the disk driver inheritance to priority 40 (`devb-eide … lacks ability PRIORITY(40)`, [log](qnx-runs/secpolmonitor.txt)). The fix was verified by repeated escalate runs and the full suite, but because the freeze was intermittent the explanation rests on that evidence, not on a reproduction.
 - **Host stalls are not hangs.** On a swapping host QEMU pauses for seconds, and the guardian's own watchdog took the pause for a stuck judge loop and restarted a healthy guardian. It now ignores pauses in which its own sleep overran.
+  later. The step was SLM's repair `backoff="1"`: with `backoff="0"` for the guardian all five crashes take 0.6 s
+  review pointed at it from the exact 1.00 s difference.
+- **A checksum that refused good state.** Adding a checksum to the guardian's persisted state, we copied the struct
+  member-wise into shared memory; padding bytes differed, the checksum failed and two of five restarts started from
+  zero (the volume total lost). Found by the restart run; now written byte-exact with `memcpy`.
+- **An interlock on the wrong bed.** The PCA interlock ran for every patient, so a pneumothorax with no PCA held an
+  "opioid". Found in a QNX run; it now runs only on the bedside beds.
+- **Review findings fixed** (an external clinical and QNX review of the code): the clinician's manual rate was still
+  capped at 4 L (now unimpeded, with an alarm); the network-facing dashboard ran as root (now drops to uid 1006); a
+  dashboard request could inherit priority 49 through the history lock (now copy-on-write); the model file was read in
+  the judge loop under its lock (now in a worker thread); one ventilator alarm could hide another (now a set); stopping
+  a ventilated patient's sedation on hypotension (now an alert); a single noisy sample could latch the PCA interlock
+  (now 15 s persistence, apnea at once).
 - **A contaminated recording.** The first unprotected flood recording ran right after the signal attack on the same VM, with the guardian still stopped from it, and seemed to show the flood killing the patient. It was discarded and re-recorded on a fresh stack: the target stops answering, so the outcome is not observable.

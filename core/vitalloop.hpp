@@ -207,10 +207,11 @@ struct Guardian {
     Source active = Source::Primary;
     double last_u = 0, infused = 0;
     // Clinician takeover (FDA PCLC guidance §V.B(5): taking over must not be impeded; §V.B(6): on resuming, prompt for
-    // what was given by hand). While manual, the clinician's rate drives the pump, still inside the envelope (step limit,
-    // MAP ceiling, volume cap); the primary keeps being judged but cannot take over. resume() adds what was given outside
+    // what was given by hand). While manual, the clinician's rate drives the pump within the pump's own range only: no
+    // step limit, MAP ceiling or volume cap (passing the cap raises an alarm and is logged); the primary keeps being
+    // judged but cannot take over. resume() adds what was given outside
     // the pump to the volume total and restarts closed loop on the fallback: the primary rejoins after rejoin_cycles.
-    bool manual = false;
+    bool manual = false, cap_passed = false;
     double manual_rate = 0;
     void take_over(double rate) { manual = true; manual_rate = std::clamp(std::isfinite(rate) ? rate : 0.0, 0.0, kPumpMax); }
     void resume(double given_by_hand) {
@@ -286,6 +287,16 @@ struct Guardian {
 
     double bound(double u, const Vitals& v, double dt) {
         alarm_event.clear();
+        if (manual) {  // the clinician's rate is not impeded (PCLC §V.B(5)): only the pump's own range; past the cap, an alarm
+            u = std::clamp(std::isfinite(u) ? u : 0.0, 0.0, kPumpMax);
+            infused += u / 60.0 * dt;
+            if (infused > volume_cap && !cap_passed) {
+                cap_passed = true;
+                alarm_event = "alarm: the clinician's manual rate has passed the 4 L volume cap (allowed, logged)";
+            }
+            last_u = u;
+            return u;
+        }
         u = std::clamp(u, last_u - max_step, last_u + max_step);
         if (v.map > map_high) u = 0;
         // never past the volume cap, not even by the last frame's worth (found by tests/falsify.cpp: 4004 mL)
@@ -358,7 +369,7 @@ struct SelfTest {
 };
 
 // Alarm acknowledgement after IEC 60601-1-8: an operator's acknowledgement pauses the audible signal for
-// `audio_paused` seconds (the visual signal stays); a high-priority alarm latches: it stays shown, as ended, until it is
+// `audio_paused` seconds (the visual signal stays), unless a new high-priority alarm begins, which sounds again; a high-priority alarm latches: it stays shown, as ended, until it is
 // acknowledged, even when its condition has cleared (so a clinician who was away still learns it happened).
 struct AlarmLatch {
     double audio_paused = 120, ack_t = -1e9;
@@ -374,6 +385,8 @@ struct AlarmLatch {
             if (end == std::string::npos) break;
             start = end + 3;
         }
+        for (auto& [a, began] : now)  // a new high-priority alarm after an acknowledgement sounds again (breaks the pause)
+            if (!since.count(a) && began > ack_t) ack_t = -1e9;
         for (auto& [a, began] : since)  // ended: latched unless it was acknowledged while it was active
             if (!now.count(a) && ack_t < began && latched.find(a) == std::string::npos) latched += (latched.empty() ? "" : " | ") + a;
         since = now;

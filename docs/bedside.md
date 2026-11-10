@@ -18,7 +18,8 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 - **Fallback.** The ARDSnet table, walked one row per minute. Taking over a hypoxemic patient, it starts at FiO2 1.0
   and weans.
 - **Rejoin.** The benched controller only rejoins once it asks for about as much oxygen as the fallback gives.
-- **Alarms:**
+- **Alarms** (a set: concurrent alarms all show):
+  - low exhaled volume (below 70% of the set volume for 30 s): leak or disconnection;
   - refractory hypoxemia: SpO2 < 88 at FiO2 ≥ 0.9;
   - plateau above 30 even at 4 mL/kg.
 - **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
@@ -36,15 +37,18 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   - SpO2 < 92;
   - MAP < 65.
 
-  The hold **latches**. Only a clinician can resume it (`pca resume` on the device console), and only once breathing and
+  A finding must last 15 s (one noisy sample must not lock analgesia away); no breath at all (apnea) acts at once and
+  says "clear the airway, consider naloxone". The hold **latches**. Only a clinician can resume it (`pca resume` on the device console), and only once breathing and
   pressure are back.
 - **Fail-safe.** If the pump goes silent, the PCA stops.
 
 **Between therapies:**
 - **Restrictive fluid when the lungs fail.** While the ventilator needs FiO2 ≥ 0.8, SpO2 < 90 and MAP ≥ 65, fluid is
   capped at 50 mL/min (the conservative strategy in ARDS).
-- **No sedation while hypotensive.** On the ventilator, only the pressure criterion holds the sedative.
-- **Hypotension after sedation.** With a slow heart rate this is flagged as likely the drug, not a bleed (advisory only).
+- **Sedation and hypotension.** On the ward, MAP < 65 holds the sedative with the opioid. On the ventilator it only
+  raises an alert ("hypovolemia not excluded"): stopping a ventilated patient's sedation risks awareness and
+  dyssynchrony.
+- **Hypotension during sedation.** Flagged as "the drug may contribute, hypovolemia not excluded" (advisory only).
 - **One therapy's AI cannot touch another's device.** The ventilator's controller has no channel to the fluid slot, the
   pump or the PCA (QNX security policy, `policy/vitalloop.pol`).
 
