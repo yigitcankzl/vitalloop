@@ -8,6 +8,9 @@
 #   vl_fallback_t    the fallback (uid 1002) may connect only to vl_vitals_t and vl_fallback_in_t (/dev/infusion/fallback)
 #   vl_candidate_t   the candidate of a model hot update (uid 1003): may connect only to vl_vitals_t, vl_shadow_t
 #                    (/dev/infusion/shadow: its shadow slot, from which it also reads the verified model) and vl_status_t
+#   vl_ventctl_t     the ventilator's controller (uid 1004): may connect only to vl_vitals_t and vl_vent_in_t
+#                    (/dev/infusion/vent); vl_pcactl_t, the PCA's (uid 1005): vl_vitals_t and vl_pca_in_t (/dev/infusion/pca).
+#                    Neither reaches the fluid slot, the pump, the other therapy's slot or the operator channel.
 #   vl_srvmon_t      QNX's server-monitor: the kernel tells it when a server ignores an unblock (the pump hung); it may
 #                    only do that (ability server_monitor) and log to slog2; it kills the hung pump (same uid)
 #   vl_guardian_t    may connect to vl_pump_t (/dev/pump0), vl_vitals_t, devb_t (model files, black box) and slogger_t
@@ -86,6 +89,10 @@ type vl_plms_t;
 type vl_signedfs_t;
 type vl_slm_t;
 type vl_shadow_t;
+type vl_ventctl_t;
+type vl_pcactl_t;
+type vl_vent_in_t;
+type vl_pca_in_t;
 
 ability iofunc/chown allow { root };
 ability iofunc/dup allow { root };
@@ -513,14 +520,14 @@ allow_attach user_root_t {
 };
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1003
-    setgid:0,1001-1003
+    setuid:0,1001-1005
+    setgid:0,1001-1005
     fork
     channel_connect:devb_t,io_sock_t
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1003
+    setgid:0,1001-1005
     pathspace
     spawn
     prot_exec
@@ -530,7 +537,7 @@ allow user_root_t self:ability {
     public_channel
     xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
     channel_connect:slogger_t,devb_t,random_t,pipe_t,fsevmgr_t,user_root_t,vl_signedfs_t,vl_slm_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t
-    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl_slm_t
+    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl_slm_t,vl_ventctl_t,vl_pcactl_t
     server_monitor
     trace
     mem_lock
@@ -573,6 +580,24 @@ allow vl_candidate_t self:ability {
     channel_connect:vl_vitals_t,vl_shadow_t,vl_status_t,vl_signedfs_t
 };
 
+# === Rules for types vl_ventctl_t and vl_pcactl_t ============
+# The bedside therapies' controllers (qnx/vl_bedctl.cpp): each its own type and uid, with a channel to the vitals and to
+# its own command slot only.
+allow vl_ventctl_t self:ability {
+    setuid:1004
+    setgid:1004
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_vent_in_t,vl_signedfs_t
+};
+allow vl_pcactl_t self:ability {
+    setuid:1005
+    setgid:1005
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_pca_in_t,vl_signedfs_t
+};
+
 # === Rules for type vl_srvmon_t ============
 allow vl_srvmon_t self:ability {
     server_monitor
@@ -601,10 +626,10 @@ allow vl_slm_t self:ability {
     signal
     spawn
     priority:50
-    setuid:1001-1003
-    setgid:1001-1003
-    channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t
-    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t
+    setuid:1001-1005
+    setgid:1001-1005
+    channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t
+    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t
 };
 
 # === Rules for type vl_signedfs_t ============
@@ -653,6 +678,8 @@ allow_attach vl_guardian_t /dev/infusion/primary vl_infusion_t;
 allow_attach vl_guardian_t /dev/infusion/fallback vl_fallback_in_t;
 allow_attach vl_guardian_t /dev/infusion/status vl_status_t;
 allow_attach vl_guardian_t /dev/infusion/ctl vl_guardian_ctl_t;
+allow_attach vl_guardian_t /dev/infusion/vent vl_vent_in_t;
+allow_attach vl_guardian_t /dev/infusion/pca vl_pca_in_t;
 allow vl_guardian_t self:ability {
     signal
     priority:40

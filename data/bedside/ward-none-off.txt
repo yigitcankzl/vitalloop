@@ -1,0 +1,1 @@
+bed=ward fault=none guard=off alive=1 | SpO2<88 0.0% minSpO2 93.1 | MAP<65 0.0% minMAP 69.9 | minRR 7.3 maxEtCO2 43.8 | max plateau 0.0 (>30 for 0.0%) max TV 0.0 mL/kg | fentanyl 112 ug | sedative held 0 s | fluid 0 mL

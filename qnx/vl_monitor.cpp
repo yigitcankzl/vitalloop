@@ -82,14 +82,17 @@ int main(int argc, char** argv) {
             if (!bev.empty() && bt != last_bench_t) { ev = bev; last_bench_t = bt; }
             if (!gev.empty() && et != last_event_t && et <= t) { ev += (ev.empty() ? "" : " · ") + gev; last_event_t = et; }
             for (char& c : ev) if (c == '"' || c == '\\') c = '\'';
-            char j[3072];
+            char j[4096];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"
                 "\"pump\":%.1f,\"pumpCmd\":%.1f,\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,"
                 "\"infused\":%.0f,\"alive\":%s,\"guardianLag\":%.0f,\"platform\":\"QNX 8.0\","
                 "\"qnx\":{\"patientPid\":%.0f,\"pumpPid\":%.0f,\"pumpWriter\":%.0f,\"pumpAlarm\":\"%s\",\"guardianPid\":%.0f,"
                 "\"primaryPid\":%.0f,\"fallbackPid\":%.0f,\"primaryStarts\":%.0f,\"kills\":%.0f,\"refusals\":%.0f,"
-                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"stateView\":{\"t\":%.0f,\"infused\":%.0f,\"writable\":%s},\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,\"event\":\"%s\"}",
+                "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"stateView\":{\"t\":%.0f,\"infused\":%.0f,\"writable\":%s},\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,"
+                "\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,\"tv\":%.0f,\"pbw\":%.1f,"
+                "\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%.0f,\"pcaHold\":%s,\"midazolam\":%.0f,"
+                "\"midazolamOrder\":%.0f,\"event\":\"%s\"}",
                 t, jnum(f, "map_true"), jnum(f, "map"), jnum(f, "nibp"), field(st, "sensor").c_str(), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(f, "pump"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
@@ -98,7 +101,10 @@ int main(int argc, char** argv) {
                 jnum(st, "primary_pid"), jnum(st, "fallback_pid"), jnum(st, "primary_starts"), jnum(st, "kills"),
                 jnum(st, "refusals"), int(getpid()), gctl == -1 ? "true" : "false", flat ? "false" : "true", jnum(f, "pressor"), gview ? gview->t : -1, gview ? gview->infused : -1,
                 view_writable == 1 ? "true" : "false", field(st, "alarm").c_str(),
-                field(st, "model").c_str(), field(st, "candidate").c_str(), jnum(st, "shadow_n"), ev.c_str());
+                field(st, "model").c_str(), field(st, "candidate").c_str(), jnum(st, "shadow_n"),
+                field(f, "bed").c_str(), jnum(f, "rr"), jnum(f, "etco2"), jnum(f, "plateau"), jnum(f, "fio2"), jnum(f, "peep"), jnum(f, "tv"),
+                jnum(f, "pbw"), field(st, "vent_src").c_str(), field(st, "vent_alarm").c_str(), jnum(f, "fentanyl"), jnum(st, "pca_boluses"),
+                jnum(st, "pca_hold") ? "true" : "false", jnum(f, "midazolam"), jnum(f, "midazolam_order"), ev.c_str());
             hub.publish(j);
         }
     }).detach();
@@ -128,6 +134,7 @@ int main(int argc, char** argv) {
         if (gctl != -1 && !(v = http::query(path, "treat")).empty()) say(gctl, "treat " + v);
         if (!(v = http::query(path, "model")).empty()) say(pctl, "model " + v);
         if (!(v = http::query(path, "late")).empty()) say(pctl, "late " + v);
+        if (!(v = http::query(path, "bed")).empty()) say(pctl, "bed " + v);  // bedside scenario for the next reset
         if (!http::query(path, "reset").empty()) say(pctl, "reset");
     });
 }

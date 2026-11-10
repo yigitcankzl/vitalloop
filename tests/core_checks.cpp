@@ -48,12 +48,19 @@ int main() {
         assert(s.tv == 560 - 35);                     // plateau 34 > 30: stepped down by 0.5 mL/kg
         s = vg.bound({1.0, 5, 420, 14}, ok_lung);
         assert(std::fabs(s.fio2 - 0.6) < 1e-9);       // at most +0.2 per cycle
-        for (int i = 0; i < 3; ++i) { vg.judge(true, {0.3, 5, 420, 14}, hypox); vg.last.fio2 = 0.6; }
-        assert(vg.fallback);                          // FiO2 lowered while SpO2 < 88, three cycles: fallback
+        vg.last.fio2 = 0.3;
+        for (int i = 0; i < vg.hypoxic_cycles - 1; ++i) vg.judge(true, {0.3, 5, 420, 14}, hypox);
+        assert(!vg.fallback);
+        vg.judge(true, {0.3, 5, 420, 14}, hypox);
+        assert(vg.fallback);                          // hypoxemic and no more oxygen asked for, 6 cycles: fallback
         VentGuard v2; v2.judge(true, {NAN, 5, 420, 14}, ok_lung);
         assert(v2.fallback);
         VentFallback fb; fb.row = 3; fb.command(hypox, 60);
         assert(fb.row == 4);                          // the table steps up on hypoxemia
+        fb.engage(hypox, 0.3);
+        assert(fb.command(hypox, 0).fio2 == 1.0);     // taking over a hypoxemic patient: FiO2 1.0 first
+        for (int i = 0; i < 20; ++i) vg.judge(true, {0.3, 5, 420, 14}, {80, 100, 89, 14, 38, 22}, 1.0);
+        assert(vg.fallback);                          // the benched controller still asks too little: no rejoin
     }
     // PCA guardian: bolus limit and lockout, 4-hour limit, respiratory interlock held until a clinician resumes
     {

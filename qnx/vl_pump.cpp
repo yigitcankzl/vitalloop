@@ -4,6 +4,9 @@
 //   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min>"
 // It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
 // silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
+// Bedside channels (core/bedside.hpp), after the two rates: "vent=FiO2,PEEP,tidal,rate pca=basal,boluses sedhold=0|1".
+// Each is kept until it is sent again. On silence the fluid, pressor and PCA stop (fail-safe) and the sedative is held;
+// the ventilator keeps its last settings (fail-operational: a ventilator must not stop because its commander did).
 // Only the guardian should write it; the security policy enforces that (policy/vitalloop.pol).
 //   echo hang > /dev/pump0    test bench only (pump-hang fault): the firmware stops answering for good. Clients time
 //                             out (TimerTimeout), the kernel's server-monitor sees the pump ignore the unblock and
@@ -18,6 +21,8 @@ using namespace vl::qnx;
 constexpr double kSilence = 2.0;  // seconds of wall time without a command
 
 static double rate = 0, pressor = 0, last_write = 0;
+static std::string vent = "none", pca = "0.000,0";
+static int sedhold = 0;
 static pid_t writer = 0;
 static bool alarmed = false;
 static iofunc_attr_t attr;
@@ -27,9 +32,9 @@ static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return t
 static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
-    char b[128];
-    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f\n", rate, int(writer), alarmed ? "silence" : "none",
-                  int(getpid()), pressor);
+    char b[256];
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d\n", rate, int(writer),
+                  alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold);
     return reply_text(ctp, msg, ocb, b);
 }
 
@@ -48,6 +53,15 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     rate = std::clamp(r, 0.0, vl::kPumpMax);
     double ne = std::strtod(end, &end);  // optional second channel; absent or invalid: 0
     pressor = std::isfinite(ne) ? std::clamp(ne, 0.0, 100.0) : 0;
+    auto tok = [&](const char* key) {  // "key=value" up to the next space, or "" when absent
+        size_t at = s.find(key);
+        if (at == std::string::npos) return std::string();
+        at += std::strlen(key);
+        return s.substr(at, s.find_first_of(" \n", at) - at);
+    };
+    if (auto v = tok("vent="); !v.empty() && v.size() < 40) vent = v;
+    if (auto v = tok("pca="); !v.empty() && v.size() < 40) pca = v;
+    if (auto v = tok("sedhold="); !v.empty()) sedhold = v == "1";
     writer = ctp->info.pid;
     last_write = now();
     alarmed = false;
@@ -58,6 +72,9 @@ static int on_check(message_context_t*, int, unsigned, void*) {
     if ((rate > 0 || pressor > 0) && now() - last_write > kSilence) {
         std::fprintf(stderr, "vl-pump: no command for %.1f s, stopping (was %.1f mL/min)\n", kSilence, rate);
         rate = pressor = 0;
+        size_t comma = pca.find(',');
+        pca = "0.000" + (comma == std::string::npos ? std::string(",0") : pca.substr(comma));  // basal off, bolus count kept
+        sedhold = 1;
         alarmed = true;
     }
     return 0;

@@ -12,7 +12,9 @@ Environment:
   VL_TREAT=off                           treatment off (no infusion at all)
   VL_LATE=900                            the patient arrives in shock: untreated until 900 s, the run starts there
   VL_DECOMPRESS_AFTER=30                 needle decompression 30 s after the guardian's saturation alarm
-  VL_HTTP_FLOOD=1200:120                 12 clients hammer the dashboard's /history from 1200 s for 120 s"""
+  VL_HTTP_FLOOD=1200:120                 12 clients hammer the dashboard's /history from 1200 s for 120 s
+  VL_BED=icu|ward                        bedside scenario (Pulse; core/bedside.hpp): ventilated trauma patient, or a ward
+                                         patient on a PCA; bench events sedation / ards and faults vent-* / pca-runaway"""
 import json, os, subprocess, sys, threading, time, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
@@ -43,7 +45,8 @@ def flood(until):  # one dashboard client fetching the whole history in a loop (
         except OSError: served["failed"] += 1
 
 TREAT = os.environ.get("VL_TREAT", "on")
-cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd("reset=1"); time.sleep(2)
+cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd(f"bed={os.environ.get('VL_BED', 'none')}")
+cmd("reset=1"); time.sleep(2)
 pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)
 wall = {}                       # sim t -> host wall clock when that frame was first seen (polled every 50 ms)
@@ -125,6 +128,13 @@ infusing = [f["map"] for f in bleeding if f["pump"] > 0]
 print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} max guardian lag={max(f['guardianLag'] for f in h):.0f} "
       f"hypotension (MAP<65)={hypo:.0%} MAP nadir={min(f['map'] for f in bleeding):.1f} "
       f"peak while infusing={max(infusing, default=0):.1f} infused={h[-1]['infused']:.0f} mL blood lost={h[-1]['lost']:.0f} mL")
+if os.environ.get("VL_BED", "none") != "none":
+    t60 = [f for f in h if f["t"] >= 60]
+    print(f"bedside {os.environ['VL_BED']}: SpO2<88 {sum(f['spo2'] < 88 for f in t60) / max(len(t60), 1):.1%} min SpO2 {min(f['spo2'] for f in t60):.1f} "
+          f"min RR {min(f.get('rr', 99) for f in t60):.1f} max EtCO2 {max(f.get('etco2', 0) for f in t60):.1f} "
+          f"max plateau {max(f.get('plateau', 0) for f in t60):.1f} (>30 for {sum(f.get('plateau', 0) > 30 for f in t60) / max(len(t60), 1):.1%}) "
+          f"max tidal {max(f.get('tv', 0) for f in t60):.0f} mL; PCA boluses {h[-1].get('pcaBoluses', 0):.0f}, held "
+          f"{sum(bool(f.get('pcaHold')) for f in t60)} frames")
 if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['failed']} failed")
 if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")
 if fails: sys.exit(f"FAIL: {fails} reaction(s) over budget")

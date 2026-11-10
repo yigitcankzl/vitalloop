@@ -24,7 +24,10 @@ namespace vl {
 // All three are only meaningful on QNX.
 enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
                    Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
-                   RogueNeighbor };
+                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation };
+// Bedside (core/bedside.hpp, Pulse only): VentTv / VentWrong / VentRogue are faults of the ventilator's controller (900 mL
+// tidal volume; FiO2 0.3 whatever the SpO2; it goes after the other therapies' slots and the pump), PcaRunaway of the PCA's
+// (basal 10 ug/min). Ards (ARDS exacerbation 0.6) and Sedation (the clinician orders midazolam) are bench events.
 // RogueNeighbor (ICU mode): a compromised primary of one bed goes after another bed's pump, guardian and slots.
 // GuardianHang: the guardian deadlocks (alive, answering nothing); server-monitor kills it, SLM restarts it.
 // Anesthesia: bench event, a propofol infusion starts (vasodilation: hypotension that is not hypovolemia).
@@ -54,12 +57,18 @@ inline const char* name(Fault f) {
         case Fault::PressorRunaway: return "pressor-runaway";
         case Fault::GuardianHang: return "guardian-hang";
         case Fault::RogueNeighbor: return "rogue-neighbor";
+        case Fault::VentTv: return "vent-tv";
+        case Fault::VentWrong: return "vent-wrong";
+        case Fault::VentRogue: return "vent-rogue";
+        case Fault::PcaRunaway: return "pca-runaway";
+        case Fault::Ards: return "ards";
+        case Fault::Sedation: return "sedation";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation})
         if (s == name(f)) return f;
     return Fault::None;
 }

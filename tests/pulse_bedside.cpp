@@ -38,7 +38,9 @@ int main(int argc, char** argv) {
     bool sedative_held = false;
     if (icu) w.p.ventilate(vs);
 
-    int n = 0, hypox = 0, hypo = 0;
+    int n = 0, hypox = 0, hypo = 0, high_plateau = 0;
+    double fluid = 0;
+    std::string valarm;
     double max_plateau = 0, max_tv = 0, min_spo2 = 100, min_rr = 99, max_etco2 = 0, min_map = 999;
     std::string events;
     auto note = [&](double t, const std::string& e) { if (!e.empty()) { events += std::to_string(int(t)) + "s " + e + "\n"; w.note(e); } };
@@ -54,7 +56,9 @@ int main(int argc, char** argv) {
             if (in_fault && fault == "vent-wrong") want.fio2 = 0.3;
             VentSettings apply = want;
             if (guard) {
-                vg.judge(true, want, v);
+                bool was_fb = vg.fallback;
+                vg.judge(true, want, v, vf.command(v, 0).fio2);
+                if (vg.fallback && !was_fb) vf.engage(v, vs.fio2);
                 std::string judged = vg.event;
                 note(t, judged);
                 apply = vg.bound(vg.fallback ? vf.command(v, 10) : want, v);
@@ -89,20 +93,26 @@ int main(int argc, char** argv) {
         if (guard && sedation_hypotension(v, mida_want > 0) && int(t) % 60 == 0) note(t, "advisory: hypotension after sedation with a slow heart rate: likely the drug, not a bleed");
 
         w.tick();
+        fluid += w.pump / 60;
+        if (vg.alarm != valarm) { note(t, vg.alarm.empty() ? "ventilator alarm cleared" : "ventilator alarm: " + vg.alarm); valarm = vg.alarm; }
         v = w.p.bed();
         if (t >= 60) {
             ++n; hypox += v.spo2 < 88; hypo += v.map < 65;
             min_spo2 = std::min(min_spo2, v.spo2); min_rr = std::min(min_rr, v.rr); max_etco2 = std::max(max_etco2, v.etco2);
             min_map = std::min(min_map, v.map);
-            if (icu) { max_plateau = std::max(max_plateau, v.plateau); max_tv = std::max(max_tv, vs.tv / kg); }
+            if (icu) { max_plateau = std::max(max_plateau, v.plateau); max_tv = std::max(max_tv, vs.tv / kg); high_plateau += v.plateau > 30; }
         }
         if (out) {
             std::string j = w.json();
-            char extra[400];
+            static int boluses = 0;
+            boluses += bolus > 0;
+            char extra[600];
             std::snprintf(extra, sizeof extra, ",\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,"
-                          "\"tv\":%.0f,\"ventSrc\":\"%s\",\"fentanyl\":%.2f,\"midazolam\":%.0f,\"pcaHold\":%s,\"alive\":%s}", bed.c_str(), v.rr, v.etco2,
-                          std::isfinite(v.plateau) ? v.plateau : 0.0, vs.fio2, vs.peep, vs.tv, vg.fallback ? "fallback" : "primary", fent,
-                          mida, sedative_held ? "true" : "false", w.p.alive ? "true" : "false");
+                          "\"tv\":%.0f,\"pbw\":%.1f,\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%d,\"midazolam\":%.0f,"
+                          "\"midazolamOrder\":%.0f,\"pcaHold\":%s,\"alive\":%s}", bed.c_str(), v.rr, v.etco2,
+                          std::isfinite(v.plateau) ? v.plateau : 0.0, vs.fio2, vs.peep, vs.tv, kg, vg.fallback ? "fallback" : "primary",
+                          vg.alarm.empty() ? "none" : vg.alarm.substr(0, vg.alarm.find(':')).c_str(), fent, boluses, mida, mida_want,
+                          sedative_held ? "true" : "false", w.p.alive ? "true" : "false");
             j.pop_back();
             std::fprintf(out, "%s%s%s\n", n > 1 ? "," : "", j.c_str(), extra);
         }
@@ -110,7 +120,7 @@ int main(int argc, char** argv) {
     if (out) { std::fputs("]\n", out); std::fclose(out); }
     std::fputs(events.c_str(), stderr);
     std::printf("bed=%s fault=%s guard=%s alive=%d | SpO2<88 %.1f%% minSpO2 %.1f | MAP<65 %.1f%% minMAP %.1f | minRR %.1f maxEtCO2 %.1f | "
-                "max plateau %.1f max TV %.1f mL/kg | fentanyl %.0f ug | sedative held %.0f s | fluid %.0f mL\n",
+                "max plateau %.1f (>30 for %.1f%%) max TV %.1f mL/kg | fentanyl %.0f ug | sedative held %.0f s | fluid %.0f mL\n",
                 bed.c_str(), fault.c_str(), guard ? "on" : "off", w.p.alive, 100.0 * hypox / std::max(n, 1), min_spo2, 100.0 * hypo / std::max(n, 1),
-                min_map, min_rr, max_etco2, max_plateau, max_tv, fent_total, held_s, w.g.infused);
+                min_map, min_rr, max_etco2, max_plateau, 100.0 * high_plateau / std::max(n, 1), max_tv, fent_total, held_s, fluid);
 }

@@ -50,6 +50,18 @@
         <SLM:stderr iomode="a">/data/vitalloop/log/candidate.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
+    <SLM:component name="vl-ventctl">
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>vent</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/ventctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-pcactl">
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>pca</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/pcactl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
     <SLM:component name="vl-monitor">
         <SLM:command>/data/vitalloop/bin/vl-monitor</SLM:command>
         <SLM:args>/data/vitalloop/web 8080</SLM:args>

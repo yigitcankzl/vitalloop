@@ -47,10 +47,17 @@ struct VentController {
 };
 
 // Fallback: walk the ARDSnet table one row per minute, up while SpO2 < 88, down while > 95 (deliberately simpler).
+// Taking over from a hypoxemic patient it starts at the top (FiO2 1.0) and weans from there, as at the bedside.
 struct VentFallback {
     int row = 1;
     double since = 0;
     double kg = 70;
+    void engage(const BedVitals& v, double fio2_now) {
+        row = 0;
+        if (v.spo2 < 88) row = kArdsnetRows - 1;
+        else while (row + 1 < kArdsnetRows && kArdsnet[row + 1][0] <= fio2_now + 1e-9) ++row;
+        since = 0;
+    }
     VentSettings command(const BedVitals& v, double dt) {
         since += dt;
         if (since >= 60) {
@@ -66,26 +73,30 @@ struct VentGuard {
     double kg = 70;                       // predicted body weight
     double plateau_max = 30;              // cmH2O
     double fio2_up = 0.2, fio2_down = 0.1, peep_step = 2;  // per cycle
-    int hypoxic_cycles = 3, rejoin_cycles = 10;
+    int hypoxic_cycles = 6, rejoin_cycles = 10;  // cycles of the ventilator loop (10 s each)
     bool fallback = false;
-    int healthy = 0, wrong_way = 0, refractory = 0;
+    int healthy = 0, wrong_way = 0, refractory = 0, stiff = 0;
     VentSettings last;
-    std::string event, alarm;
+    std::string event, alarm, last_note;
 
-    // Judge the controller's settings (got=false: nothing arrived) and switch to the fallback on a fault.
-    void judge(bool got, const VentSettings& s, const BedVitals& v) {
+    // Judge the controller's settings (got=false: nothing arrived) and switch to the fallback on a fault. fb_fio2: what
+    // the fallback gives now; benched, the controller only rejoins once it asks for about as much oxygen.
+    void judge(bool got, const VentSettings& s, const BedVitals& v, double fb_fio2 = 0) {
         event.clear();
         std::string why;
         if (!got) why = "deadline missed";
         else if (!std::isfinite(s.fio2) || !std::isfinite(s.peep) || !std::isfinite(s.tv) || !std::isfinite(s.rr)) why = "non-finite settings";
         else if (s.fio2 < 0.21 || s.fio2 > 1 || s.peep < 0 || s.peep > 24 || s.tv < 0 || s.tv > 1500 || s.rr < 4 || s.rr > 45) why = "settings out of range";
         else {
-            wrong_way = v.spo2 < 88 && s.fio2 < last.fio2 - 1e-6 ? wrong_way + 1 : 0;  // less oxygen for a hypoxemic patient
-            if (wrong_way >= hypoxic_cycles) why = "implausible: FiO2 lowered while SpO2 < 88";
+            // Under-oxygenation (as the fluid guardian's under-dosing rule): hypoxemic, FiO2 not yet at 1.0, and the
+            // controller does not ask for more oxygen than is being given.
+            wrong_way = v.spo2 < 88 && last.fio2 < 1.0 && s.fio2 <= last.fio2 + 1e-6 ? wrong_way + 1 : 0;
+            if (wrong_way >= hypoxic_cycles) why = "implausible: no more oxygen while SpO2 < 88";
         }
         if (!fallback && !why.empty()) { fallback = true; healthy = 0; event = "ventilator fallback engaged (ARDSnet table): " + why; }
         else if (fallback) {
-            healthy = why.empty() ? healthy + 1 : 0;
+            bool asks_enough = !(v.spo2 < 92 && got && s.fio2 < fb_fio2 - 0.1);
+            healthy = why.empty() && asks_enough ? healthy + 1 : 0;
             if (healthy >= rejoin_cycles) { fallback = false; event = "ventilator controller rejoined"; }
         }
     }
@@ -103,10 +114,15 @@ struct VentGuard {
         s.fio2 = std::clamp(s.fio2, std::max(0.21, last.fio2 - fio2_down), std::min(1.0, last.fio2 + fio2_up));
         s.peep = std::clamp(s.peep, std::max(5.0, last.peep - peep_step), std::min(20.0, last.peep + peep_step));
         s.rr = std::clamp(s.rr, 10.0, 35.0);
+        // At 4 mL/kg the volume cannot go lower: a plateau still above the limit is the lungs, and needs a clinician.
+        stiff = std::isfinite(v.plateau) && v.plateau > plateau_max && s.tv <= lo + 1e-6 ? stiff + 1 : 0;
+        if (stiff >= 6 && alarm.empty()) alarm = "plateau above 30 cmH2O at 4 mL/kg: compliance very low (PEEP? recruitment? sedation/paralysis?)";
+        else if (alarm.rfind("plateau", 0) == 0 && std::isfinite(v.plateau) && v.plateau <= plateau_max) alarm.clear();
         refractory = v.spo2 < 88 && s.fio2 >= 0.9 ? refractory + 1 : 0;
         if (refractory >= 4 && alarm.empty()) alarm = "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
         else if (alarm.rfind("refractory", 0) == 0 && v.spo2 >= 88) alarm.clear();
-        if (!note.empty() && event.empty()) event = note;
+        if (!note.empty() && note != last_note && event.empty()) event = note;  // once per change, not every cycle
+        last_note = note;
         return last = s;
     }
 };

@@ -1,0 +1,1 @@
+bed=ward fault=pca-runaway guard=off alive=1 | SpO2<88 0.0% minSpO2 93.5 | MAP<65 0.0% minMAP 70.7 | minRR 8.1 maxEtCO2 43.8 | max plateau 0.0 (>30 for 0.0%) max TV 0.0 mL/kg | fentanyl 328 ug | sedative held 0 s | fluid 0 mL

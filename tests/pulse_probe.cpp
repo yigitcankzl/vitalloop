@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
             if (m == 15) { vc(500, 0.6); ev = "FiO2 0.6"; }
             if (m == 25) { vc(750, 0.6); ev = "tidal volume 750 mL"; }
         } else if (mode == "glucose") {
-            if (m == 10) { infuse("Insulin", 5.8); ev = "insulin ~10 U/h (5.8 ug/min)"; }
+            if (m == 10) { infuse("Insulin", argc > 2 ? std::atof(argv[2]) : 5.8); ev = "insulin infusion (ug/min; 5.8 ~ 10 U/h)"; }
             if (m == 50) { infuse("Insulin", 0); ev = "insulin off"; }
         }
         double plateau = mode == "vent" && m >= 1 ? pe->GetMechanicalVentilator()->GetPlateauPressure(PressureUnit::cmH2O) : NAN;

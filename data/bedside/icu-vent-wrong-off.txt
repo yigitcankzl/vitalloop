@@ -1,0 +1,1 @@
+bed=icu fault=vent-wrong guard=off alive=1 | SpO2<88 36.9% minSpO2 84.4 | MAP<65 0.0% minMAP 72.4 | minRR 14.0 maxEtCO2 45.9 | max plateau 36.5 (>30 for 31.7%) max TV 6.0 mL/kg | fentanyl 22 ug | sedative held 0 s | fluid 70 mL

@@ -8,6 +8,13 @@
 // Each cycle it reads the infusion rate from /dev/pump0, advances physiology one second and wakes every
 // reader blocked on /dev/vitals by replying to it (replies are deferred until the frame exists).
 //   vl-patient [speed] [severity] [bleed_end_s]
+// Bedside (Pulse build, core/bedside.hpp): "bed icu|ward|none" on /dev/patient picks the bed for the next reset.
+//   icu   the bleeding trauma patient is intubated and ventilated; the ventilator settings come from the pump's vent=
+//         channel (the guardian's output). Bench events: sedation (midazolam 40 ug/min), ards (exacerbation 0.6).
+//   ward  a post-operative patient breathing on their own, not bleeding, on a PCA (fentanyl): the pump's pca= channel
+//         gives the basal rate and the bolus count; the patient presses for a bolus every 10 min (every minute while the
+//         pca-runaway fault is on). Bench event: sedation (midazolam 3 mg IV, then 80 ug/min).
+//   The pump's sedhold=1 (the guardian's interlock) stops the midazolam.
 #include <time.h>
 
 #include <cstring>
@@ -18,6 +25,7 @@
 #include <vector>
 
 #include "../sim/world.hpp"
+#include "../core/bedside.hpp"
 #ifdef VL_PULSE
 #include "../core/pulse_patient.hpp"
 using PatientT = vl::PulsePatient;  // run with Pulse's data directory as the working directory
@@ -52,7 +60,11 @@ static timer_t timer;
 static std::mutex mu;  // the bench-control channel runs in its own thread
 static double last_tick = 0;
 static double late = 0;
-static unsigned long run_id = 0;  // incremented on every reset: readers detect a new scenario even when t jumps forward  // late start: the patient arrives in shock, untreated until then (scenario starts at t=late)
+static unsigned long run_id = 0;
+static std::string bedmode = "none", bedmode_next = "none";  // bedside scenario (Pulse only)
+static double mida_order = 0, mida_applied = 0, fent_basal = 0, pbw_kg = NAN;
+static int boluses_seen = 0, pca_demand = 0;
+static VentSettings vent_applied;  // incremented on every reset: readers detect a new scenario even when t jumps forward  // late start: the patient arrives in shock, untreated until then (scenario starts at t=late)
 constexpr uint64_t kPumpTimeout = 100000000;  // ns: a pump that does not answer in time is treated as hung
 
 // One message to the pump with a kernel timeout, so a hung pump cannot stall the simulated body. On a timeout the
@@ -63,7 +75,7 @@ static std::string pump_io(const char* write_this = nullptr) {
     if (pump_fd == -1) return "";
     uint64_t to = kPumpTimeout;
     TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &to, nullptr);
-    char b[128];
+    char b[256];
     ssize_t n = write_this ? pwrite(pump_fd, write_this, std::strlen(write_this), 0) : pread(pump_fd, b, sizeof b, 0);
     if (n < 0 && errno != ETIMEDOUT) { close(pump_fd); pump_fd = -1; }
     return n > 0 && !write_this ? std::string(b, size_t(n)) : "";
@@ -92,6 +104,11 @@ static void reset() {
     for (double s = sc.bleed_start; s < late; s += 1) p->step(1.0, sc.bleed_rate, 0);
 #endif
     t = late; pump = 0; pressor = 0; fault = Fault::None; fault_at = -1;
+    bedmode = bedmode_next; mida_order = mida_applied = fent_basal = 0; boluses_seen = 0; pca_demand = 0;
+#ifdef VL_PULSE
+    pbw_kg = bedmode == "none" ? NAN : pbw(p->height_cm(), p->male());
+    if (bedmode == "icu") { vent_applied = {0.4, 5, 6 * pbw_kg, 14}; p->ventilate(vent_applied); }
+#endif
     ++run_id;
     aline = p->map; nibp = p->map; nibp_t = 0;
     last_event.clear(); last_event_t = -1;
@@ -99,15 +116,64 @@ static void reset() {
     pending = "scenario reset";
 }
 
+#ifdef VL_PULSE
+static double rr() { return p->rr; }
+static double etco2() { return p->etco2; }
+static double plateau() { return std::isfinite(p->plateau) ? p->plateau : NAN; }
+#else
+static double rr() { return NAN; }
+static double etco2() { return NAN; }
+static double plateau() { return NAN; }
+#endif
+
+// Bedside channels from the pump's status line (vent=, pca=, sedhold=), applied to the body, and the bed's own events.
+static void bedside(const std::string& ps, bool pump_silent) {
+#ifdef VL_PULSE
+    if (bedmode == "none") return;
+    auto tok = [&](const char* key) {
+        size_t at = ps.find(key);
+        if (at == std::string::npos) return std::string();
+        at += std::strlen(key);
+        return ps.substr(at, ps.find_first_of(" \n", at) - at);
+    };
+    VentSettings vs;
+    if (bedmode == "icu" && std::sscanf(tok("vent=").c_str(), "%lf,%lf,%lf,%lf", &vs.fio2, &vs.peep, &vs.tv, &vs.rr) == 4 &&
+        std::isfinite(vs.fio2) && vs.tv > 0 && (vs.fio2 != vent_applied.fio2 || vs.peep != vent_applied.peep || vs.tv != vent_applied.tv || vs.rr != vent_applied.rr)) {
+        vent_applied = vs;  // what the ventilator delivers is whatever reached it (bounded or not)
+        p->ventilate(vs);
+    }
+    double basal = 0;
+    int boluses = boluses_seen;
+    if (std::sscanf(tok("pca=").c_str(), "%lf,%d", &basal, &boluses) >= 1) {
+        if (!std::isfinite(basal) || pump_silent) basal = 0;
+        basal = std::clamp(basal, 0.0, 50.0);  // ponytail: a syringe channel's own limit
+        if (basal != fent_basal) { p->drug("Fentanyl", basal); fent_basal = basal; }
+        if (boluses > boluses_seen) p->bolus("Fentanyl", 25.0 * std::min(boluses - boluses_seen, 4));
+        boluses_seen = boluses;  // also when it went down (the guardian restarted its count)
+    }
+    bool hold = tok("sedhold=") == "1";
+    double mida = hold ? 0 : mida_order;
+    if (mida != mida_applied) { p->drug("Midazolam", mida); mida_applied = mida; }
+    // the ward patient presses for a bolus every 10 min, every minute while the PCA's controller runs away
+    bool runaway = fault == Fault::PcaRunaway && fault_active();
+    pca_demand = bedmode == "ward" && int(t) % (runaway ? 60 : 600) == 300 % (runaway ? 60 : 600) ? 1 : 0;
+#else
+    (void)ps; (void)pump_silent;
+#endif
+}
+
 static void publish() {
     if (!pending.empty()) { last_event = pending; last_event_t = t; pending.clear(); }
-    char b[1024];
+    char b[1600];
     std::snprintf(b, sizeof b,
         "t=%.0f run=%lu map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f pressor=%.1f alive=%d "
-        "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f event_t=%.0f event=%s\n",
+        "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f "
+        "bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f pca_demand=%d fentanyl=%.2f "
+        "midazolam_order=%.0f midazolam=%.0f event_t=%.0f event=%s\n",
         t, run_id, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, pressor, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),
-        pump_info.c_str(), model_req.c_str(), model_req_t, last_event_t, last_event.c_str());
+        pump_info.c_str(), model_req.c_str(), model_req_t, bedmode.c_str(), bedmode == "icu" ? 1 : 0, pbw_kg, rr(), etco2(), plateau(),
+        vent_applied.fio2, vent_applied.peep, vent_applied.tv, pca_demand, fent_basal, mida_order, mida_applied, last_event_t, last_event.c_str());
     frame = b;
     ++seq;
     for (auto& w : waiters) {
@@ -147,7 +213,8 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
         pending += std::string(pending.empty() ? "" : " · ") +
                    (alarmed ? "pump stopped itself: no command for 2 s (alarm)" : "pump commanded again");
     }
-    double bleed = (t >= sc.bleed_start && t < sc.bleed_end) ? sc.bleed_rate : 0;
+    bedside(ps, std::strcmp(al, "silence") == 0);
+    double bleed = bedmode == "ward" ? 0 : (t >= sc.bleed_start && t < sc.bleed_end) ? sc.bleed_rate : 0;
     for (int i = 0; i < 10; ++i) p->step(0.1, bleed, pump);
     t += 1;
     // Sensors. Controllers only see the arterial line (map=); sensor faults corrupt it without telling anyone.
@@ -190,6 +257,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     if (cmd.rfind("reset", 0) == 0) reset();
     else if (std::sscanf(cmd.c_str(), "speed %63s", arg) == 1) set_speed(std::atof(arg));
     else if (std::sscanf(cmd.c_str(), "late %63s", arg) == 1) late = std::max(0.0, std::atof(arg));  // for the next reset
+    else if (std::sscanf(cmd.c_str(), "bed %63s", arg) == 1) bedmode_next = arg;  // icu | ward | none, for the next reset
     else if (std::sscanf(cmd.c_str(), "fault %63s", arg) == 1) {
         fault = parse_fault(arg);
         fault_at = t;
@@ -197,6 +265,13 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (fault == Fault::Decompress) p->decompress();
         if (fault == Fault::Anesthesia) p->drug("Propofol", kPropofolDose);
         if (fault == Fault::PumpHang) pump_io("hang\n");  // returns after the timeout; the pump never answers again
+#ifdef VL_PULSE
+        if (fault == Fault::Ards) p->ards(0.6);
+        if (fault == Fault::Sedation) {  // the clinician's order; the guardian's interlock may hold it (sedhold)
+            mida_order = bedmode == "ward" ? 80 : 40;
+            if (bedmode == "ward") p->bolus("Midazolam", 3000);
+        }
+#endif
         pending = std::string("fault injected: ") + name(fault);
     } else if (std::sscanf(cmd.c_str(), "model %17s", arg) == 1) {
         model_req = arg;

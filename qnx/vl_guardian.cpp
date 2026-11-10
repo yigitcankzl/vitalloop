@@ -55,6 +55,7 @@
 #include <sstream>
 
 #include "../core/vitalloop.hpp"
+#include "../core/bedside.hpp"
 #include "common.hpp"
 #include "model_sig.hpp"
 
@@ -66,7 +67,7 @@ constexpr double kHangWall = 1.0;
 constexpr double kVitalsTimeout = 1.0;  // s of wall time per read
 constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before the pump is stopped
 
-static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status, a_shadow;
+static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status, a_shadow, a_vent, a_pca;
 static std::mutex mu;  // guards everything below (two dispatch threads + the vitals thread)
 static Guardian g;
 static PressorGuard pg;  // bounds the second therapy (norepinephrine)
@@ -76,6 +77,21 @@ static double last_nibp_t = -1;
 static bool guarded = true, treat = true, primary_lost = false;
 struct Cmd { double seq = -1, rate = 0, pressor = 0; std::string note; };
 static Cmd primary, fallback, cand;
+// Bedside therapies (core/bedside.hpp): the ventilator's and the PCA's controllers, each its own process, type and slot.
+struct VentCmd { double seq = -1; VentSettings s; std::string note; };
+struct PcaCmd { double seq = -1; PcaCommand c; std::string note; };
+static VentCmd ventc;
+static PcaCmd pcac;
+static iofunc_ocb_t *vent_ocb = nullptr, *pca_ocb = nullptr;
+static VentGuard vg;
+static VentFallback vfb;
+static PcaGuard pcag;
+static VentSettings vent_out;
+static BedVitals last_bv{NAN, NAN, NAN, NAN, NAN, NAN};
+static double pca_basal = 0;
+static int pca_boluses = 0;
+static bool sed_hold = false, sed_adv = false, ventilated = false;
+static std::string valarm, last_vent_note;
 static iofunc_ocb_t* cand_ocb = nullptr;
 // Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
 static std::string model_live = "v1", model_cand, live_bytes, cand_bytes, model_pending;
@@ -183,8 +199,32 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         double seq, rate;
         if (std::sscanf(s.c_str(), "%lf %lf %23s", &seq, &rate, model) != 3) return EINVAL;
         if (model_cand == model) cand = Cmd{seq, rate, 0, model};  // a command for another (older) model is stale
+    } else if (ocb->attr == &a_vent || ocb->attr == &a_pca) {
+        bool is_vent = ocb->attr == &a_vent;
+        iofunc_ocb_t*& owner = is_vent ? vent_ocb : pca_ocb;
+        if (owner && owner != ocb) return EBUSY;
+        owner = ocb;
+        int used = 0;
+        if (is_vent) {
+            VentCmd c;
+            if (std::sscanf(s.c_str(), "%lf %lf %lf %lf %lf %n", &c.seq, &c.s.fio2, &c.s.peep, &c.s.tv, &c.s.rr, &used) < 5) return EINVAL;
+            c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
+            ventc = c;
+        } else {
+            PcaCmd c;
+            int bolus = 0;
+            if (std::sscanf(s.c_str(), "%lf %lf %d %n", &c.seq, &c.c.basal, &bolus, &used) < 3) return EINVAL;
+            c.c.give_bolus = bolus == 1;
+            c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
+            pcac = c;
+        }
     } else if (ocb->attr == &a_ctl) {
         char what[16], val[24];
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
+            pcag.resume(last_bv);
+            note(last_t, "clinician: " + pcag.event);
+            return EOK;
+        }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && (!std::strcmp(what, "manual") || !std::strcmp(what, "resume"))) {
             char* end;
@@ -238,6 +278,8 @@ static int io_close_ocb(resmgr_context_t* ctp, void* reserved, iofunc_ocb_t* ocb
         if (ocb == primary_ocb) { primary_lost = true; primary_ocb = nullptr; primary_pid = 0; }
         if (ocb == fallback_ocb) fallback_ocb = nullptr;
         if (ocb == cand_ocb) cand_ocb = nullptr;
+        if (ocb == vent_ocb) vent_ocb = nullptr;
+        if (ocb == pca_ocb) pca_ocb = nullptr;
     }
     return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
@@ -369,13 +411,14 @@ static void judge_frames() {
         TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &timeout, nullptr);
         ssize_t n = read(vf, buf, sizeof buf - 1);
         if (n < 0 && (errno == ETIMEDOUT || errno == EINTR) && !run_over) {  // vitals overdue
-            char out[64];
+            char out[192];
             int len;
             {
                 std::lock_guard<std::mutex> lk(mu);
                 if (lost_since == 0) { lost_since = now(); note(last_t, "vitals lost: holding the pump at its last rate"); }
                 else if (pump > 0 && now() - lost_since >= kVitalsGrace) { pump = g.last_u = 0; note(last_t, "vitals lost for 5 s: pump stopped"); }
-                len = std::snprintf(out, sizeof out, "%.3f %.3f\n", pump, pressor);  // keeps the pump's silence alarm quiet
+                // keeps the pump's silence alarm quiet; no opioid while the vitals are unknown (the ventilator keeps its settings)
+                len = std::snprintf(out, sizeof out, "%.3f %.3f pca=0.000,%d sedhold=1\n", pump, pressor, pca_boluses);
             }
             pump_write(out, len);
             continue;
@@ -409,7 +452,7 @@ static void judge_frames() {
             for (;;) pause();
         }
 
-        char out[64];
+        char out[192];
         int len;
         {
             std::lock_guard<std::mutex> lk(mu);
@@ -446,6 +489,8 @@ static void judge_frames() {
                 last_note.clear();
                 primary_starts = primary_pid ? 1 : 0;
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
+                vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
+                pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear();
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
                          " candidate=none event_t=-1 event=\n";  // until the first judged frame of the new run
@@ -474,6 +519,36 @@ static void judge_frames() {
             double nibp = num(line, "nibp"), nibp_t = num(line, "nibp_t");
             bool nibp_new = std::isfinite(nibp_t) && nibp_t != last_nibp_t;
             if (nibp_new) last_nibp_t = nibp_t;
+
+            // Bedside: the ventilator, judged every 10 frames (its loop is slower than the fluid's), before the fluid so
+            // the lung-protective fluid rule can use what the ventilator needs.
+            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau")};
+            last_bv = bv;
+            ventilated = num(line, "ventilated") == 1;
+            if (double kg = num(line, "pbw"); std::isfinite(kg)) { vg.kg = kg; vfb.kg = kg; }
+            auto fresh_s = [t](double seq) { return seq >= t - 10 && seq <= t; };
+            if (ventilated && int(t) % 10 == 0) {
+                bool vgot = fresh_s(ventc.seq);
+                if (guarded) {
+                    bool was = vg.fallback;
+                    vg.judge(vgot, ventc.s, bv, vfb.command(bv, 0).fio2);
+                    if (vg.fallback && !was) vfb.engage(bv, vent_out.fio2);
+                    std::string judged = vg.event;
+                    if (!judged.empty()) note(t, judged);
+                    vent_out = vg.bound(vg.fallback ? vfb.command(bv, 10) : ventc.s, bv);
+                    if (!vg.event.empty() && vg.event != judged) note(t, "ventilator: " + vg.event);
+                    if (vg.alarm != valarm) { note(t, vg.alarm.empty() ? "alarm cleared: ventilator" : "alarm: ventilator: " + vg.alarm); valarm = vg.alarm; }
+                } else if (vgot) {
+                    vent_out = ventc.s;  // unguarded: the ventilator takes whatever arrives
+                }
+            }
+            if (!ventc.note.empty() && ventc.note != last_vent_note) {  // the ventilator controller's own report (an attack)
+                note(t, "ventilator controller: " + ventc.note);
+                for (size_t at = 0; (at = ventc.note.find("refused", at)) != std::string::npos; ++at) ++refusals;
+            }
+            last_vent_note = ventc.note;
+            const double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated) : HUGE_VAL;
+
             if (!treat) {
                 pump = 0;
             } else if (guarded) {
@@ -504,7 +579,7 @@ static void judge_frames() {
                     live_bytes = probation.prev_bytes;
                 }
                 if (aline_ok) {
-                    pump = g.bound(g.choose(got, primary.rate, uf), v, 1.0);
+                    pump = g.bound(std::min(g.choose(got, primary.rate, uf), fluid_cap), v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
@@ -519,6 +594,27 @@ static void judge_frames() {
                 pressor = std::isfinite(primary.pressor) ? std::max(primary.pressor, 0.0) : 0;
             }
             if (!treat) pressor = 0;
+
+            // Bedside: the PCA, every frame. Its interlock also holds the clinician's sedative (sedhold to the pump).
+            {
+                pcag.ventilated = ventilated;
+                bool pgot = pcac.seq >= t - 1 && pcac.seq <= t;
+                if (guarded) {
+                    bool sh = false;
+                    auto r = pcag.bound(pgot ? pcac.c : PcaCommand{0, false}, bv, t, 1.0, &sh);
+                    pca_basal = r.first;
+                    if (r.second > 0) ++pca_boluses;
+                    sed_hold = sh;
+                    if (!pcag.event.empty()) note(t, "PCA: " + pcag.event);
+                } else {
+                    pca_basal = pgot && std::isfinite(pcac.c.basal) ? std::max(pcac.c.basal, 0.0) : 0;
+                    if (pgot && pcac.c.give_bolus) ++pca_boluses;
+                    sed_hold = false;
+                }
+                bool sh_now = guarded && sedation_hypotension(bv, num(line, "midazolam_order") > 0);
+                if (sh_now && !sed_adv) note(t, "advisory: hypotension after sedation with a slow heart rate: likely the drug, not a bleed");
+                sed_adv = sh_now;
+            }
 
             if (got && primary.note != last_note) {  // report (and count) each distinct note from the primary once
                 if (!primary.note.empty()) note(t, "primary: " + primary.note);
@@ -541,13 +637,20 @@ static void judge_frames() {
             std::snprintf(s, sizeof s,
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
-                          "event_t=%.0f event=%s\n",
+                          "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
+                          "pca_hold=%d sed_hold=%d event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
-                          model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, event_t, event.c_str());
+                          model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, int(ventilated), vent_out.fio2,
+                          vent_out.peep, vent_out.tv, vent_out.rr, vg.fallback ? "fallback" : "primary",
+                          vg.alarm.empty() ? "none" : vg.alarm.substr(0, vg.alarm.find(':')).c_str(), pca_basal, pca_boluses, int(pcag.hold),
+                          int(sed_hold), event_t, event.c_str());
             status = s;
-            len = std::snprintf(out, sizeof out, "%.3f %.3f\n", pump, pressor);  // fluid mL/min, norepinephrine ug/min
+            // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
+            // whether the sedative is held
+            len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d sedhold=%d\n", pump, pressor,
+                                vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, int(sed_hold));
             if (persist) {
                 *persist = Persist{t, g.infused, g.last_u, run, pressor, g.active == Source::Fallback, g.under_trip, kills, refusals, primary_starts, {}, g.manual, g.manual_rate};
                 std::snprintf(persist->model_live, sizeof persist->model_live, "%s", model_live.c_str());
@@ -585,6 +688,15 @@ int main() {
     sh.iofuncs.write = io_write;
     sh.iofuncs.close_ocb = io_close_ocb;
     sh.attach(infusion("shadow").c_str(), &a_shadow, 0666);
+    static Server vs, ps;  // the bedside controllers' slots: one type each, so neither reaches the other's or the fluid's
+    vs.iofuncs.write = io_write;
+    vs.iofuncs.close_ocb = io_close_ocb;
+    vs.attach(infusion("vent").c_str(), &a_vent, 0222);
+    ps.iofuncs.write = io_write;
+    ps.iofuncs.close_ocb = io_close_ocb;
+    ps.attach(infusion("pca").c_str(), &a_pca, 0222);
+    std::thread([] { vs.run(); }).detach();
+    std::thread([] { ps.run(); }).detach();
     static Server ctl;  // operator channel, typed separately by the security policy
     ctl.iofuncs.write = io_write;
     ctl.attach(infusion("ctl").c_str(), &a_ctl, 0200);

@@ -10,7 +10,7 @@ R="ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p ${2:-22
 cd "$(dirname "$0")/.."; W=$(mktemp -d)
 { echo "[blksize=4096]"; echo "[num_sectors=98304]"; echo "[uid=0 gid=0 dperms=755 type=dir] /"
   echo "[uid=0 gid=0 dperms=755 type=dir] /bin"; echo "[uid=0 gid=0 perms=555]"
-  for b in vl-pump vl-patient vl-guardian vl-controller vl-monitor; do echo "bin/$b=$PWD/build-qnx/$b"; done; } > $W/vl.build
+  for b in vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl; do echo "bin/$b=$PWD/build-qnx/$b"; done; } > $W/vl.build
 mkqnx6fsimg $W/vl.build $W/vl.qnx6 >/dev/null
 openssl genpkey -algorithm ed448 -out $W/priv.pem && openssl pkey -in $W/priv.pem -pubout -out $W/pub.pem
 mkqfs qtd -B 4096 -H sha512-256 -K $W/priv.pem -S eddsa-448 -o $W/vl-signed.qtd $W/vl.qnx6 >/dev/null
