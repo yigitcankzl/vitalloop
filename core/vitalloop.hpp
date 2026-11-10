@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <iterator>
+#include <map>
 #include <string>
 #include "mlp_weights.hpp"
 
@@ -321,6 +322,64 @@ struct Probation {
         if (own) left = 0;
         return own;
     }
+};
+
+// Pre-use self-test (FDA PCLC guidance §VIII: confirm the device works before use; IEC 60601-1-10 entrance criteria):
+// closed loop is allowed only once every check has held for `hold` consecutive frames. If that has not happened within
+// `deadline` frames, it reports which checks fail (an alarm); it keeps trying, and passes as soon as they hold.
+struct SelfTest {
+    int hold = 3, deadline = 20, n = 0, good = 0;
+    bool passed = false, failed = false;
+    std::string event, missing;
+    // Returns true when closed loop may run.
+    bool update(bool vitals_ok, bool cuff_agrees, bool pump_ok, bool fallback_ok, bool primary_ok, bool model_ok) {
+        event.clear();
+        if (passed) return true;
+        ++n;
+        std::string m;
+        auto need = [&](bool ok, const char* what) { if (!ok) m += std::string(m.empty() ? "" : ", ") + what; };
+        need(vitals_ok, "vitals");
+        need(cuff_agrees, "a-line agrees with the cuff");
+        need(pump_ok, "pump answers");
+        need(fallback_ok, "fallback alive");
+        need(primary_ok, "primary alive");
+        need(model_ok, "model signature valid");
+        good = m.empty() ? good + 1 : 0;
+        missing = m;
+        if (good >= hold) {
+            passed = true;
+            event = std::string("self-test passed after ") + std::to_string(n) + " frames: closed loop allowed" + (failed ? " (late)" : "");
+        } else if (!failed && n >= deadline) {
+            failed = true;
+            event = "alarm: self-test failed, closed loop not started: " + m;
+        }
+        return passed;
+    }
+};
+
+// Alarm acknowledgement after IEC 60601-1-8: an operator's acknowledgement pauses the audible signal for
+// `audio_paused` seconds (the visual signal stays); a high-priority alarm latches: it stays shown, as ended, until it is
+// acknowledged, even when its condition has cleared (so a clinician who was away still learns it happened).
+struct AlarmLatch {
+    double audio_paused = 120, ack_t = -1e9;
+    std::string latched;                 // high-priority alarms that ended unacknowledged, " | "-separated
+    std::map<std::string, double> since;  // active high-priority alarms and when each began
+    // Per frame: the active high-priority alarms (" | "-separated). Returns true while the audible signal is paused.
+    bool update(const std::string& active, double t) {
+        std::map<std::string, double> now;
+        for (size_t start = 0; start <= active.size();) {
+            size_t end = active.find(" | ", start);
+            std::string a = active.substr(start, end == std::string::npos ? std::string::npos : end - start);
+            if (!a.empty()) now[a] = since.count(a) ? since[a] : t;
+            if (end == std::string::npos) break;
+            start = end + 3;
+        }
+        for (auto& [a, began] : since)  // ended: latched unless it was acknowledged while it was active
+            if (!now.count(a) && ack_t < began && latched.find(a) == std::string::npos) latched += (latched.empty() ? "" : " | ") + a;
+        since = now;
+        return t - ack_t < audio_paused;
+    }
+    void ack(double t) { ack_t = t; latched.clear(); }
 };
 
 // Second therapy: a vasopressor (norepinephrine, ug/min) titrated on MAP by a PI, for hypotension that is not

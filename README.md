@@ -114,6 +114,7 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 | Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the device console; manual mode survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension: the clinician held 120 mL/min through the bleed, and the guardian bounds the clinician but does not overrule them |
 | ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS, then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
 | Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at 1 µg/min; the interlock holds opioid and sedative 12 s after midazolam slows breathing, and again after the clinician's first resume |
+| Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | the pump hangs at start: no infusion until the self-test passes (10 s); 60 s without vitals: pump held, then stopped, opioid stopped at once; the pump-hang and vitals-loss alarms latch until the clinician acknowledges |
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 82 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 8,768 requests served (590 MB), no missed deadline during the flood |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
@@ -145,7 +146,7 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 - [`docs/pclc-mapping.md`](docs/pclc-mapping.md): the evidence mapped to items of the FDA's PCLC guidance. That
   guidance gives no specific recommendations for learned controllers.
 - [`docs/pccp.md`](docs/pccp.md): the change control plan.
-- [`docs/risk.md`](docs/risk.md): 15 hazards with their controls and evidence. CI fails if a link breaks. The file also
+- [`docs/risk.md`](docs/risk.md): 21 hazards with their controls and evidence. CI fails if a link breaks. The file also
   has IEC 62304 software classes and SOUP, and the segregation argument: QNX process isolation is what lets the AI sit
   outside the class C core.
 - [`docs/ifu.md`](docs/ifu.md): instructions for use, with modes and alarms.
@@ -154,7 +155,7 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture.svg`](docs/architecture.svg).
 - **Processes and messages.** Every component is its own process behind a resource manager: deferred replies,
   unblock handling, timer pulses, `io_close_ocb`.
-- **Security policy.** A `secpol` type per process and per channel, and uids 1001-1003 for the controllers.
+- **Security policy.** A `secpol` type per process and per channel, and uids 1001-1005 for the controllers (fluid primary, fallback, candidate, ventilator, PCA).
   `procnto -P39` caps unprivileged priorities at 38. The AI's pump access, guardian switch, signals, priority 63 and
   sockets are refused with `EPERM`. Clinician commands arrive on an operator channel that neither the AI nor the
   dashboard can open.
@@ -189,8 +190,8 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
   crystalloid ([`docs/cohort.md`](docs/cohort.md), [`docs/fda-cohort.md`](docs/fda-cohort.md)).
 - **Updates.** Models are evaluated in a stable phase only. The probation is not kept across a guardian restart, and
   a failure after it only benches the model.
-- **Clinician.** The target cannot be changed, because the network was trained for 74. Alarms cannot be acknowledged
-  yet, and there is no pre-use self-test.
+- **Clinician.** The target cannot be changed, because the network was trained for 74. A new high-priority alarm during
+  an acknowledged pause stays silent.
 - **Platform.**
   - The system partition itself is not QTD: the signed container rides on a loopback disk ([`docs/BUILD.md`](docs/BUILD.md)).
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.

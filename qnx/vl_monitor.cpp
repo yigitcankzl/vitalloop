@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
                 "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"stateView\":{\"t\":%.0f,\"infused\":%.0f,\"writable\":%s},\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,"
                 "\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,\"tv\":%.0f,\"pbw\":%.1f,"
                 "\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%.0f,\"pcaHold\":%s,\"midazolam\":%.0f,"
-                "\"midazolamOrder\":%.0f,\"event\":\"%s\"}",
+                "\"midazolamOrder\":%.0f,\"selftest\":\"%s\",\"audioPaused\":%s,\"latched\":\"%s\",\"event\":\"%s\"}",
                 t, jnum(f, "map_true"), jnum(f, "map"), jnum(f, "nibp"), field(st, "sensor").c_str(), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(f, "pump"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
@@ -104,7 +104,8 @@ int main(int argc, char** argv) {
                 field(st, "model").c_str(), field(st, "candidate").c_str(), jnum(st, "shadow_n"),
                 field(f, "bed").c_str(), jnum(f, "rr"), jnum(f, "etco2"), jnum(f, "plateau"), jnum(f, "fio2"), jnum(f, "peep"), jnum(f, "tv"),
                 jnum(f, "pbw"), field(st, "vent_src").c_str(), field(st, "vent_alarm").c_str(), jnum(f, "fentanyl"), jnum(st, "pca_boluses"),
-                jnum(st, "pca_hold") ? "true" : "false", jnum(f, "midazolam"), jnum(f, "midazolam_order"), ev.c_str());
+                jnum(st, "pca_hold") ? "true" : "false", jnum(f, "midazolam"), jnum(f, "midazolam_order"), field(st, "selftest").c_str(),
+                jnum(st, "audio_paused") ? "true" : "false", field(st, "latched").c_str(), ev.c_str());
             hub.publish(j);
         }
     }).detach();

@@ -91,5 +91,30 @@ int main() {
     assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {70, 90, 87, 14, 38, 25}, true) == 50);
     assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {60, 90, 87, 14, 38, 25}, true) == 200);  // hypotensive: no cap
     assert(sedation_hypotension({60, 52, 97, 12, 40, NAN}, true) && !sedation_hypotension({60, 110, 97, 12, 40, NAN}, true));
+    // pre-use self-test: closed loop only after every check held 3 frames; a missing pump is reported after 20
+    {
+        SelfTest st;
+        for (int i = 0; i < 19; ++i) assert(!st.update(true, true, false, true, true, true));
+        assert(!st.update(true, true, false, true, true, true) && st.failed && st.event.find("pump answers") != std::string::npos);
+        assert(!st.update(true, true, true, true, true, true) && !st.update(true, true, true, true, true, true));
+        assert(st.update(true, true, true, true, true, true) && st.passed && st.event.find("(late)") != std::string::npos);
+        assert(st.update(false, false, false, false, false, false));  // once passed, for the run
+        SelfTest cuff;
+        for (int i = 0; i < 5; ++i) cuff.update(true, false, true, true, true, true);
+        assert(!cuff.passed && cuff.missing == "a-line agrees with the cuff");
+    }
+    // alarm acknowledgement: audio paused for 2 min, an ended high-priority alarm latched until acknowledged
+    {
+        AlarmLatch al;
+        assert(!al.update("pump stopped", 10));
+        assert(!al.update("", 20) && al.latched == "pump stopped");  // ended, unacknowledged: latched
+        al.ack(30);
+        assert(al.latched.empty() && al.update("", 31) && al.update("x", 149) && !al.update("x", 151));
+        al.update("y | x", 160);
+        al.update("x", 170);
+        assert(al.latched == "y");                  // y began after the acknowledgement: latched
+        al.ack(171); al.update("", 180);
+        assert(al.latched.empty());                 // x was acknowledged while active: not latched when it ends
+    }
     std::puts("core checks passed");
 }

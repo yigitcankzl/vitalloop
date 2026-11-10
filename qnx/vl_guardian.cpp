@@ -92,6 +92,9 @@ static double pca_basal = 0;
 static int pca_boluses = 0;
 static bool sed_hold = false, sed_adv = false, ventilated = false;
 static std::string valarm, last_vent_note;
+static SelfTest selftest;  // per run: closed loop (fluid, pressor, PCA) only once the pre-use checks pass
+static AlarmLatch alarms;  // acknowledgement (console "ack") and latching of high-priority alarms
+static bool audio_paused = false;
 static iofunc_ocb_t* cand_ocb = nullptr;
 // Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
 static std::string model_live = "v1", model_cand, live_bytes, cand_bytes, model_pending;
@@ -220,6 +223,13 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         }
     } else if (ocb->attr == &a_ctl) {
         char what[16], val[24];
+        if (std::sscanf(s.c_str(), "%15s", what) == 1 && !std::strcmp(what, "ack")) {  // IEC 60601-1-8 acknowledgement
+            std::string was = alarms.latched;
+            alarms.ack(last_t);
+            audio_paused = true;
+            note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")"));
+            return EOK;
+        }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
             pcag.resume(last_bv);
             note(last_t, "clinician: " + pcag.event);
@@ -415,8 +425,9 @@ static void judge_frames() {
             int len;
             {
                 std::lock_guard<std::mutex> lk(mu);
-                if (lost_since == 0) { lost_since = now(); note(last_t, "vitals lost: holding the pump at its last rate"); }
+                if (lost_since == 0) { lost_since = now(); note(last_t, "vitals lost: holding the pump at its last rate, opioid stopped"); }
                 else if (pump > 0 && now() - lost_since >= kVitalsGrace) { pump = g.last_u = 0; note(last_t, "vitals lost for 5 s: pump stopped"); }
+                audio_paused = alarms.update("vitals lost", last_t);
                 // keeps the pump's silence alarm quiet; no opioid while the vitals are unknown (the ventilator keeps its settings)
                 len = std::snprintf(out, sizeof out, "%.3f %.3f pca=0.000,%d sedhold=1\n", pump, pressor, pca_boluses);
             }
@@ -491,6 +502,7 @@ static void judge_frames() {
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
                 pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear();
+                selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
                          " candidate=none event_t=-1 event=\n";  // until the first judged frame of the new run
@@ -549,6 +561,13 @@ static void judge_frames() {
             last_vent_note = ventc.note;
             const double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated) : HUGE_VAL;
 
+            // Pre-use self-test: no closed-loop infusion (fluid, pressor, PCA) until the device has checked itself. The
+            // ventilator is exempt (life support), and so is the clinician's manual rate.
+            const bool st_ok = !guarded || selftest.update(std::isfinite(v.map) && v.map > 20 && v.map < 200,
+                                                           std::isfinite(nibp) && std::fabs(v.map - nibp) <= 15, pump_ok,
+                                                           fresh(fallback), got, model_live == "v1" || !live_bytes.empty());
+            if (!selftest.event.empty()) note(t, selftest.event);
+
             if (!treat) {
                 pump = 0;
             } else if (guarded) {
@@ -579,7 +598,7 @@ static void judge_frames() {
                     live_bytes = probation.prev_bytes;
                 }
                 if (aline_ok) {
-                    pump = g.bound(std::min(g.choose(got, primary.rate, uf), fluid_cap), v, 1.0);
+                    pump = g.bound(g.manual ? g.manual_rate : st_ok ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0, v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
@@ -587,7 +606,7 @@ static void judge_frames() {
                 }
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
                 // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
-                pressor = pg.bound(g.manual ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
+                pressor = pg.bound(g.manual || !st_ok ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
                 if (!pg.event.empty()) note(t, pg.event);
             } else if (got) {  // unguarded: the pump takes whatever the primary sends
                 pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
@@ -595,13 +614,17 @@ static void judge_frames() {
             }
             if (!treat) pressor = 0;
 
-            // Bedside: the PCA, every frame. Its interlock also holds the clinician's sedative (sedhold to the pump).
-            {
+            // Bedside: the PCA, every frame. Its interlock also holds the clinician's sedative (sedhold to the pump). Only on
+            // a bedside bed: a patient without a PCA has nothing to hold.
+            if (const std::string bedm = field(line, "bed"); bedm != "icu" && bedm != "ward") {
+                pca_basal = 0;
+                sed_hold = false;
+            } else {
                 pcag.ventilated = ventilated;
                 bool pgot = pcac.seq >= t - 1 && pcac.seq <= t;
                 if (guarded) {
                     bool sh = false;
-                    auto r = pcag.bound(pgot ? pcac.c : PcaCommand{0, false}, bv, t, 1.0, &sh);
+                    auto r = pcag.bound(pgot && st_ok ? pcac.c : PcaCommand{0, false}, bv, t, 1.0, &sh);
                     pca_basal = r.first;
                     if (r.second > 0) ++pca_boluses;
                     sed_hold = sh;
@@ -633,19 +656,32 @@ static void judge_frames() {
                 primary_ocb = nullptr;
             }
 
-            char s[1536];
+            {  // the high-priority alarms this frame, for acknowledgement and latching
+                std::string hi;
+                auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
+                add(g.alarm.rfind("saturated", 0) == 0, "not fluid-responsive");
+                add(!vg.alarm.empty(), "ventilator alarm");
+                add(pcag.hold, "opioid held by the interlock");
+                add(!pump_ok, "pump not answering");
+                add(selftest.failed && !selftest.passed, "self-test failed");
+                audio_paused = alarms.update(hi, t);
+            }
+            std::string latched = alarms.latched;
+            for (char& c : latched) if (c == ' ') c = '_';
+            char s[1700];
             std::snprintf(s, sizeof s,
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
-                          "pca_hold=%d sed_hold=%d event_t=%.0f event=%s\n",
+                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
                           model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, int(ventilated), vent_out.fio2,
                           vent_out.peep, vent_out.tv, vent_out.rr, vg.fallback ? "fallback" : "primary",
                           vg.alarm.empty() ? "none" : vg.alarm.substr(0, vg.alarm.find(':')).c_str(), pca_basal, pca_boluses, int(pcag.hold),
-                          int(sed_hold), event_t, event.c_str());
+                          int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
+                          latched.empty() ? "none" : latched.c_str(), event_t, event.c_str());
             status = s;
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
             // whether the sedative is held

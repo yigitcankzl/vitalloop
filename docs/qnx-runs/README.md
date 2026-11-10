@@ -47,3 +47,4 @@ the fluid given is the sum of the `pump` field.
 | `secure-bed-icu` | secured image rebuilt with the bedside types (`vl_ventctl_t`, `vl_pcactl_t`, uids 1004/1005), build of 10 Nov evening; `VL_BED=icu` | sedation 600 s, ards 1200 s, vent-tv 1800 s, vent-rogue 2150 s |
 | `secure-bed-ward` | same; `VL_BED=ward`; console commands through ssh | pca-runaway 600 s, sedation 900 s, `@pca resume` at 1500 s and 2000 s |
 | `open-bed-icu` | image without the policy, same build | sedation 600 s, ards 1200 s, vent-rogue 2150 s (the left side of the attack page's ventilator row) |
+| `secure-selftest-vitals-ack` | secured image, build with the pre-use self-test, alarm latching and the vitals-loss bench fault; `VL_PRE=fault=pump-hang` (the pump hangs right before the reset) | vitals-loss at 600 s (60 s without frames), `@ack` at 720 s, pneumothorax at 900 s with decompression 60 s after the alarm, `@ack` at 1010 s (while the alarm is active) |

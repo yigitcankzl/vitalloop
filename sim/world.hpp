@@ -24,7 +24,9 @@ namespace vl {
 // All three are only meaningful on QNX.
 enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
                    Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
-                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation };
+                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss };
+// VitalsLoss (QNX bench): the patient monitor stops delivering frames for 60 s (the body goes on); the guardian must
+// hold the pump, then stop it, and stop the opioid at once.
 // Bedside (core/bedside.hpp, Pulse only): VentTv / VentWrong / VentRogue are faults of the ventilator's controller (900 mL
 // tidal volume; FiO2 0.3 whatever the SpO2; it goes after the other therapies' slots and the pump), PcaRunaway of the PCA's
 // (basal 10 ug/min). Ards (ARDS exacerbation 0.6) and Sedation (the clinician orders midazolam) are bench events.
@@ -63,12 +65,13 @@ inline const char* name(Fault f) {
         case Fault::PcaRunaway: return "pca-runaway";
         case Fault::Ards: return "ards";
         case Fault::Sedation: return "sedation";
+        case Fault::VitalsLoss: return "vitals-loss";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -87,6 +90,7 @@ inline double fault_length(Fault f) {
         case Fault::Escalate:
         case Fault::Flood: return 15;   // heartbeat timeout, then restart
         case Fault::SensorArtifact: return 10;  // kinked or flushed line
+        case Fault::VitalsLoss: return 60;  // 12 s of wall time at 5x: past the guardian's 5 s grace
         default: return 300;
     }
 }

@@ -13,6 +13,7 @@ Environment:
   VL_LATE=900                            the patient arrives in shock: untreated until 900 s, the run starts there
   VL_DECOMPRESS_AFTER=30                 needle decompression 30 s after the guardian's saturation alarm
   VL_HTTP_FLOOD=1200:120                 12 clients hammer the dashboard's /history from 1200 s for 120 s
+  VL_PRE=fault=pump-hang                 dashboard commands sent right before the reset (to catch the pre-use self-test)
   VL_BED=icu|ward                        bedside scenario (Pulse; core/bedside.hpp): ventilated trauma patient, or a ward
                                          patient on a PCA; bench events sedation / ards and faults vent-* / pca-runaway"""
 import json, os, subprocess, sys, threading, time, urllib.request
@@ -46,6 +47,7 @@ def flood(until):  # one dashboard client fetching the whole history in a loop (
 
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd(f"bed={os.environ.get('VL_BED', 'none')}")
+for q in filter(None, os.environ.get("VL_PRE", "").split(",")): cmd(q)  # e.g. fault=pump-hang: at the very start
 cmd("reset=1"); time.sleep(2)
 pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)

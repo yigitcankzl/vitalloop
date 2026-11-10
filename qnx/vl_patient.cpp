@@ -223,6 +223,7 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     if (in && fault == Fault::SensorArtifact) aline = 25;
     if (std::fmod(t, 60) == 0) { nibp = p->map; nibp_t = t; }
     if (!p->alive) pending += std::string(pending.empty() ? "" : " · ") + "patient died";
+    if (fault == Fault::VitalsLoss && fault_active()) return 0;  // the monitor delivers nothing; the body goes on
     publish();
     return 0;
 }

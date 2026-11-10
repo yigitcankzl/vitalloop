@@ -28,8 +28,11 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
   - other fluids;
   - head injury (which needs a higher MAP target);
   - cardiogenic or septic shock.
-- **Missing on the bench: a pre-use self-test.** The guardian does not yet refuse closed loop until the pump answers, the
-  a-line and cuff agree, the fallback is alive and the model's signature is valid (see the README, known gaps).
+- **Pre-use self-test.** At the start of each patient the device checks that vitals arrive and are plausible, the
+  a-line agrees with the cuff (within 15 mmHg), the pump answers, the fallback and primary are alive and the live model's
+  signature is valid. Fluid, pressor and PCA stay off until every check has held for 3 s. If that has not happened
+  within 20 s it raises **!!!** "self-test failed" with the missing checks. The ventilator and your manual rate are not
+  gated.
 
 ## Modes, and what to do
 | Mode (dashboard: pump source) | Means | What to do |
@@ -51,7 +54,10 @@ The priorities follow IEC 60601-1-8, by how soon harm can follow:
 - **!!** medium, yellow
 - **!** low, cyan, steady
 
-Alarms cannot be acknowledged yet.
+**Acknowledging:** `echo ack > /dev/infusion/ctl` on the device console pauses the audible signal for 2 minutes (the
+visual signal stays; the dashboard shows AUDIO PAUSED). A high-priority alarm whose condition has ended stays on the list
+as "ended, latched until acknowledged" until you acknowledge it. Not built yet: a new high-priority alarm during the
+pause does not break it.
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
@@ -98,5 +104,5 @@ Alarms cannot be acknowledged yet.
 ## After a software update
 A model update is verified, evaluated in shadow and put on probation by the device itself ([`pccp.md`](pccp.md)).
 
-There is no separate pre-use verification of the device modes after an update. That belongs with the missing
-self-test above.
+There is no separate verification of the device modes after an update. The pre-use self-test runs for each patient,
+not after an update.

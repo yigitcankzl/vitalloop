@@ -97,6 +97,7 @@
   <span id="c-guard" class="chip">GUARDIAN</span>
   <span id="c-model" class="chip info" hidden></span>
   <span id="c-alarm" class="chip bad alarm" hidden></span>
+  <span id="c-audio" class="chip warn" hidden>AUDIO PAUSED</span>
   <span id="replaybar" class="chip warn">REPLAY of a recorded run</span>
   <span id="c-alive" class="chip bad" hidden>PATIENT DECEASED</span>
   <span class="clock mono">sim <b id="clock">00:00</b> <span id="speed" class="note"></span></span>
@@ -362,6 +363,9 @@ function renderAlarms() {
   if (bedMode() === 'icu' && s.spo2 < 88) A.push([3, `hypoxemia: SpO2 ${(+s.spo2).toFixed(0)}%`]);
   if (bedMode() === 'ward' && (s.etco2 > 45 || s.rr < 9)) A.push([2, `hypoventilation: RR ${(+s.rr).toFixed(0)}, EtCO2 ${(+s.etco2).toFixed(0)}`]);
   if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
+  if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
+  else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
+  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, 'ended, latched until acknowledged: ' + a.replace(/_/g, ' ')]));
   if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   const recent = frames.filter(f => f.t > s.t - 30 && f.event).flatMap(f => f.event.split(' · '));
   const low = [...recent].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e));
@@ -369,7 +373,8 @@ function renderAlarms() {
   A.sort((a, b) => b[0] - a[0]);
   const L = $('al-list'); L.className = A.length ? '' : 'none';
   L.innerHTML = A.length ? A.map(([p, t]) => `<div class="a a${p}"><span class="p mono">${'!'.repeat(p)}</span><span></span></div>`).join('') : 'none';
-  L.querySelectorAll('.a span:last-child').forEach((e, i) => e.textContent = A[i][1]);
+  L.querySelectorAll('.a span:last-child').forEach((e, i) => e.textContent = A[i][1] + (s.audioPaused && A[i][0] === 3 ? ' (audio paused)' : ''));
+  $('c-audio').hidden = !s.audioPaused;
 }
 
 // Handover to the clinician (FDA PCLC guidance: say why the device left closed loop, what it delivered, what it saw).

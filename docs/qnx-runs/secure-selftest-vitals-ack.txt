@@ -1,0 +1,21 @@
+    1s  scenario reset
+    6s  pump answering again
+    8s  pump answering again
+   10s  self-test passed after 6 frames: closed loop allowed
+  660s  fault injected: vitals-loss
+  661s  vitals lost: holding the pump at its last rate, opioid stopped · vitals lost for 5 s: pump stopped
+  723s  clinician: alarms acknowledged, audio paused for 2 min (latched cleared: pump not answering | vitals lost)
+  790s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: pneumothorax
+  961s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
+  971s  fallback engaged: implausible: under-dosing while hypotensive
+ 1013s  clinician: alarms acknowledged, audio paused for 2 min
+ 1022s  fault injected: decompress
+ 1092s  alarm cleared: MAP back above 65
+ 1573s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+
+fault           reaction                 cycles  wall s  budget
+pneumothorax    alarm: saturated             60   12.19  -
+decompress      alarm cleared                70   14.20  -
+
+guard=on treat=on alive=True t=2400 max guardian lag=60 hypotension (MAP<65)=7% MAP nadir=51.5 peak while infusing=90.0 infused=2183 mL blood lost=3630 mL
