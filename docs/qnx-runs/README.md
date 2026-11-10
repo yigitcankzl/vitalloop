@@ -48,3 +48,6 @@ the fluid given is the sum of the `pump` field.
 | `secure-bed-ward` | same; `VL_BED=ward`; console commands through ssh | pca-runaway 600 s, sedation 900 s, `@pca resume` at 1500 s and 2000 s |
 | `open-bed-icu` | image without the policy, same build | sedation 600 s, ards 1200 s, vent-rogue 2150 s (the left side of the attack page's ventilator row) |
 | `secure-selftest-vitals-ack` | secured image, build with the pre-use self-test, alarm latching and the vitals-loss bench fault; `VL_PRE=fault=pump-hang` (the pump hangs right before the reset) | vitals-loss at 600 s (60 s without frames), `@ack` at 720 s, pneumothorax at 900 s with decompression 60 s after the alarm, `@ack` at 1010 s (while the alarm is active) |
+| `secure-rogue-net` | same build | rogue at 900 s: guardian switch, pump and `socket()` refused; the right side of the attack page's phone-home row (the left is `open-rogue-net`, same moment) |
+| `secure-bed-leak` | same build, `VL_BED=icu` | sedation 600 s, vent-leak 1200 s (circuit leak for 5 min) |
+| `secure-bed-apnea` | same build, `VL_BED=ward`; console commands through ssh | sedation 900 s, airway-obstruction 1200 s (apnea), naloxone 1290 s (airway cleared, 0.4 mg), `@pca resume` 1500 s |

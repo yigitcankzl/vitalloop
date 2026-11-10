@@ -124,10 +124,11 @@ struct VentGuard {
         refractory = v.spo2 < 88 && s.fio2 >= 0.9 ? refractory + 1 : 0;
         if (refractory >= 4) a_hypox = true;
         else if (v.spo2 >= 88) a_hypox = false;
-        // leak or disconnection (ISO 80601-2-12 low exhaled volume): exhaled below 70% of the set volume for 3 cycles
-        low_vte = std::isfinite(v.vte) && v.vte < 0.7 * last.tv ? low_vte + 1 : 0;
+        // leak or disconnection (ISO 80601-2-12 low exhaled volume): exhaled below 80% of the set volume for 3 cycles
+        // (a sound circuit exhales about the set volume or more)
+        low_vte = std::isfinite(v.vte) && v.vte < 0.8 * last.tv ? low_vte + 1 : 0;
         if (low_vte >= 3) a_leak = true;
-        else if (std::isfinite(v.vte) && v.vte >= 0.85 * last.tv) a_leak = false;
+        else if (std::isfinite(v.vte) && v.vte >= 0.9 * last.tv) a_leak = false;
         alarm.clear();
         if (a_leak) alarm = "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";
         if (a_hypox) alarm += std::string(alarm.empty() ? "" : " | ") + "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";

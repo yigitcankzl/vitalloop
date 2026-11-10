@@ -94,7 +94,7 @@ static bool sed_hold = false, sed_adv = false, ventilated = false;
 static std::string valarm, last_vent_note;
 static SelfTest selftest;  // per run: closed loop (fluid, pressor, PCA) only once the pre-use checks pass
 static AlarmLatch alarms;  // acknowledgement (console "ack") and latching of high-priority alarms
-static bool audio_paused = false;
+static bool audio_paused = false, apnea_on = false;
 static iofunc_ocb_t* cand_ocb = nullptr;
 // Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
 static std::string model_live = "v1", model_cand, live_bytes, cand_bytes, model_pending;
@@ -682,6 +682,11 @@ static void judge_frames() {
                 add(pcag.hold, "opioid held by the interlock");
                 add(!pump_ok, "pump not answering");
                 add(selftest.failed && !selftest.passed, "self-test failed");
+                // no breath on the ward bed, whether or not the PCA is already held: its own high-priority alarm
+                const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));
+                add(apnea, "no breath (apnea)");
+                if (apnea && !apnea_on) note(t, "alarm: no breath (apnea): clear the airway, consider naloxone");
+                apnea_on = apnea;
                 audio_paused = alarms.update(hi, t);
             }
             std::string latched = alarms.latched;

@@ -118,6 +118,7 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 | Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the device console; manual mode survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension: the clinician held 120 mL/min through the bleed, and the guardian does not overrule them (two deadline misses at 5:00, before any fault, are host stalls) |
 | ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS, then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
 | Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at 1 µg/min; the interlock holds opioid and sedative 12 s after midazolam slows breathing, and again after the clinician's first resume |
+| Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | a circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.5), "no breath: consider naloxone" in 16 s, recovery after naloxone |
 | Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | the pump hangs at start: no infusion until the self-test passes (10 s); 60 s without vitals: pump held, then stopped, opioid stopped at once; the pump-hang and vitals-loss alarms latch until the clinician acknowledges |
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 82 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 8,768 requests served (590 MB), no missed deadline during the flood (one 11 min after it, and recording gaps, are host stalls) |
@@ -224,6 +225,10 @@ patient outcomes, and the regulatory mapping around it.
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian.
+  - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
+    `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
+    hung controller is found by polling `kill(pid, 0)` rather than process-death events.
+- **Clinical review items not built yet** are listed in [`docs/bedside.md`](docs/bedside.md) (end).
 
 ## Build and run
 - Step by step: [`docs/codelab.md`](docs/codelab.md), about an hour, no Pulse needed.
