@@ -76,6 +76,7 @@ Each run also records a reaction table: control cycles and host wall-clock time 
 
   In one run it needs 1.6 L less fluid than fluid alone, which hits the 4 L cap ([`docs/pressor-eval.txt`](docs/pressor-eval.txt)).
 - **Held-out evaluation, run once.** 20 random scenarios with patients and severities no training run used (arrival times fall within v2's training range; 12 of the 20 are 0% for every controller, so 8 separate them). v1 is hypotensive more than 10% of the time in 6 of them (mean 11.5%), v2 in 2 (mean 2.8%, the same as the PI), and v1 under the guardian in 2 (mean 3.2%) ([`docs/heldout-eval.md`](docs/heldout-eval.md)).
+- **Performance and training envelope, from the recorded frames.** Steady-state deviation, overshoot, settling time and MDPE/MDAPE/wobble per QNX run ([`docs/performance.md`](docs/performance.md)). An offline monitor flags the network's input as outside its training data. On the patient in shock it fires on arrival, 13 s before the guardian benches v1, with no false flags in the model-update run ([`docs/ood-monitor.md`](docs/ood-monitor.md)).
 - **Virtual cohort.** 15 saved patients (137 of 150 Pulse runs completed), faults at random times, guardian on vs off. With the guardian on, the median hypotension under NaN and sensor drift falls from about a third of the bleed to 0-3% ([`docs/cohort.md`](docs/cohort.md)).
 
 ## QNX technologies used
