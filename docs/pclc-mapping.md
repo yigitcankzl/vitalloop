@@ -5,12 +5,13 @@ controlled (PCLC) devices to what VitalLoop does, and links each claim to a file
 
 Source: FDA, *Technical Considerations for Medical Devices with Physiologic Closed-Loop Control Technology*, final
 guidance, 29 Sep 2023 (https://www.fda.gov/media/154994/download). Section numbers below are that document's. The
-guidance puts machine-learning controllers out of its scope (it asks for a pre-submission instead). VitalLoop's answer
+guidance gives no specific recommendations for machine-learning controllers (it asks for a pre-submission), though §V.B(1)
+still lists what to describe for them: model architecture, training process, data partitioning and representativeness. VitalLoop's answer
 is to keep the learned controller untrusted, check it with a guardian, and have the OS enforce the isolation.
 
 Related standards: IEC 60601-1-10 (physiologic closed-loop controllers), IEC 62304 (software life cycle), ISO 14971
 (risk management), FDA's guidance on predetermined change control plans for AI-enabled device software (final Dec
-2024). We have not checked clause numbers of those standards, so none are cited.
+2024, reissued Aug 18, 2025). We have not checked clause numbers of those standards, so none are cited.
 
 ## Guidance items and where VitalLoop meets them
 

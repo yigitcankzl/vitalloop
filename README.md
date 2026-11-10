@@ -2,7 +2,7 @@
 
 **An untrusted AI doses blood to a bleeding virtual patient; QNX 8.0 limits the harm it can do, and gates its updates.**
 
-VitalLoop is a test bench for closed-loop medical device software. It runs the device software on the RTOS that would ship in the device, against the published, open Pulse Physiology Engine, before any hardware exists. The intended user is a medical-device team building a physiologic closed-loop controller (PCLC). They get fault-injection evidence mapped to items of the FDA's PCLC guidance, which itself excludes learned controllers ([`docs/pclc-mapping.md`](docs/pclc-mapping.md)).
+VitalLoop is a test bench for closed-loop medical device software. It runs the device software on the RTOS that would ship in the device, against the published, open Pulse Physiology Engine, before any hardware exists. The intended user is a medical-device team building a physiologic closed-loop controller (PCLC). They get fault-injection evidence mapped to items of the FDA's PCLC guidance (which gives no specific recommendations for machine-learning controllers) ([`docs/pclc-mapping.md`](docs/pclc-mapping.md)).
 
 The controller is a neural network. Nothing inside it guarantees a sane dose, so VitalLoop treats it as untrusted, as any vendor's learned controller should be. A guardian checks every command, and a simpler fallback takes over on any fault (a "Simplex" architecture). QNX enforces the isolation: a security policy, a priority plan, SLM restarts and kernel timeouts.
 
