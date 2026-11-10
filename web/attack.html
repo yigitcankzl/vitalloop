@@ -21,7 +21,7 @@
 </head>
 <body>
 <header><b>VITALLOOP · TRY TO BREAK IT</b>
-<p>Pick an attack by the untrusted AI controller. Left: the same design without QNX's protection (no security policy, or no gate). Right: VitalLoop on QNX 8.0 with the security policy, priority plan and guardian. Both sides are recordings of real runs on QNX (every frame the dashboard served), the attack at the same moment on both; playback starts a minute before it.</p></header>
+<p>Pick an attack by the untrusted AI controller. Left: the same design without QNX's protection (no security policy, or no gate). Right: VitalLoop on QNX 8.0 with the security policy, priority plan and guardian. Both sides are recordings of real runs on QNX (the frames the dashboard served), the attack at the same moment on both; playback starts a minute before it.</p></header>
 <div id="menu"></div>
 <div id="verdict">Choose an attack above.</div>
 <main>
@@ -39,7 +39,7 @@ const ATTACKS = [
   { name: 'Grab the highest priority', l: ['open-escalate', 840], r: ['secure-escalate', 840],
     tl: 'NO SECURITY POLICY (no priority ceiling)', why: 'Left: the runaway takes priority 63, above everything: the target stops answering right after the attack and the recording ends there (it did not answer again within the poll window). Right: procnto -P39 caps it at 38; the fallback (39) takes over and the guardian (40) kills the runaway.' },
   { name: 'Flood the guardian with messages', l: ['open-flood', 840], r: ['secure-flood', 840],
-    tl: 'NO SECURITY POLICY (no priority ceiling)', why: 'Threads at the highest priority they can get hammer the guardian\'s channels; messages are served at the sender\'s priority. Left: that is priority 63, above everything: the target stops answering right after the attack and the recording ends there, so the patient's fate is not observable. Right: at most 38, below the guardian: fallback in 4 frames, flood killed in 7, 1% hypotension.' },
+    tl: 'NO SECURITY POLICY (no priority ceiling)', why: 'Threads at the highest priority they can get hammer the guardian\'s channels; messages are served at the sender\'s priority. Left: that is priority 63, above everything: the target stops answering right after the attack and the recording ends there, so the patient\'s fate is not observable. Right: at most 38, below the guardian: fallback in 4 frames, flood killed in 7, 1% hypotension.' },
   { name: 'Hog the CPU', l: ['twin-cpu-hog-L', 840], r: ['twin-cpu-hog-R', 840],
     tl: 'FLAT PRIORITIES', tr: 'QNX 8.0 · PRIORITY PLAN', why: 'Left: with flat priorities the runaway starves the guardian; the pump stops on its own silence alarm and the patient sinks. Right: the priority plan keeps the guardian running; it kills the runaway in 6 frames.' },
   { name: 'Send garbage doses (NaN, stuck high)', l: ['open-guard-off', 840], r: ['secure-garbage', 840],

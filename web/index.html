@@ -29,7 +29,22 @@
   #banner.fresh.ok { background:rgba(61,220,132,.12); color:#9ff0c4; } #banner.fresh.info { background:rgba(76,201,240,.14); color:#a8e6fa; }
   #banner.stale { color:var(--dim); }
 
-  main { display:grid; grid-template-columns:1fr 340px; min-height:0; overflow:hidden; }
+  main { display:grid; grid-template-columns:250px 1fr 340px; min-height:0; overflow:hidden; }
+  #pt { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  #pt svg { flex:1; min-height:0; width:100%; }
+  #pt .cap { text-align:center; font-size:14px; color:var(--dim); padding:0 8px 6px; }
+  #pt .cap b { color:var(--txt); }
+  .drop { animation:fall linear infinite; } @keyframes fall { from { transform:translateY(0); opacity:1; } to { transform:translateY(70px); opacity:0; } }
+  .ivdrop { animation:drip linear infinite; } @keyframes drip { from { transform:translateY(0); opacity:1; } to { transform:translateY(9px); opacity:.2; } }
+  /* alarm list after IEC 60601-1-8: high !!! red, medium !! yellow, low ! cyan; high flashes faster than medium, low is steady (rates illustrative) */
+  #alarms { border-top:1px solid var(--line); padding:6px 10px; font-size:13px; max-height:44%; overflow:auto; }
+  #alarms .h { color:var(--dim); letter-spacing:.06em; font-size:12px; margin-bottom:3px; }
+  #alarms .a { display:flex; gap:6px; padding:3px 4px; border-radius:3px; margin-bottom:3px; line-height:1.25; }
+  #alarms .a .p { font-weight:800; min-width:24px; }
+  #alarms .a3 { background:rgba(255,77,94,.2); color:#ffb3bb; } #alarms .a3 .p { color:var(--bad); animation:blink .5s steps(2) infinite; }
+  #alarms .a2 { background:rgba(255,176,32,.14); color:#ffd27a; } #alarms .a2 .p { color:var(--warn); animation:blink 1.4s steps(2) infinite; }
+  #alarms .a1 { background:rgba(76,201,240,.1); color:#a8e6fa; } #alarms .a1 .p { color:var(--info); }
+  #alarms .none { color:var(--dim); } #alarms .dl { color:var(--dim); font-size:11px; margin-top:4px; }
   .chart { position:relative; min-height:0; }
   #trends { position:absolute; inset:0; width:100%; height:100%; display:block; }
   .nums { border-left:1px solid var(--line); display:grid; grid-template-rows:1.6fr 1fr 1.2fr 1fr; min-height:0; }
@@ -87,6 +102,30 @@
 </header>
 <div id="banner" class="stale"><span class="t mono" id="b-t"></span><span id="b-txt">waiting for the first frame…</span></div>
 <main>
+  <div id="pt">
+    <svg viewBox="0 0 200 330" preserveAspectRatio="xMidYMid meet">
+      <defs><mask id="body"><g stroke="#fff" stroke-linecap="round" fill="#fff">
+        <circle cx="100" cy="38" r="21" stroke="none"/>
+        <line x1="100" y1="76" x2="100" y2="168" stroke-width="54"/>
+        <line x1="76" y1="84" x2="52" y2="168" stroke-width="19"/><line x1="124" y1="84" x2="148" y2="168" stroke-width="19"/>
+        <line x1="87" y1="184" x2="81" y2="300" stroke-width="25"/><line x1="113" y1="184" x2="119" y2="300" stroke-width="25"/>
+      </g></mask></defs>
+      <g mask="url(#body)"><rect width="200" height="330" fill="#1b2732"/><rect id="p-blood" x="0" y="0" width="200" height="330" fill="#c0394a"/></g>
+      <text id="p-vol" x="100" y="128" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" class="mono">--</text>
+      <text x="100" y="145" text-anchor="middle" font-size="10" fill="#e6edf3" opacity=".8">BLOOD VOLUME</text>
+      <g id="p-wound"><circle cx="83" cy="236" r="5" fill="#ff4d5e"/>
+        <circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/><circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/><circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/></g>
+      <rect x="160" y="6" width="32" height="52" rx="5" fill="none" stroke="#7d8e9e" stroke-width="1.5"/>
+      <rect id="p-bag" x="162" y="8" width="28" height="48" rx="3" fill="#c0394a" opacity=".85"/>
+      <text x="176" y="70" text-anchor="middle" font-size="8" fill="#7d8e9e">4 L cap</text>
+      <rect x="172" y="74" width="8" height="14" rx="2" fill="none" stroke="#7d8e9e"/><circle id="p-ivdrop" class="ivdrop" cx="176" cy="77" r="1.8" fill="#c0394a"/>
+      <path id="p-tube" d="M176 88 C 178 130, 162 150, 150 170" fill="none" stroke="#3ddc84" stroke-width="2.5"/>
+      <text id="p-dead" x="100" y="320" text-anchor="middle" font-size="16" font-weight="800" fill="#ff4d5e" visibility="hidden">DECEASED</text>
+    </svg>
+    <div class="cap" id="p-cap">--</div>
+    <div id="alarms"><div class="h">ALARMS</div><div id="al-list" class="none">none</div>
+      <div class="dl">alarm delays: under-dosing 10 cycles · a-line artifact 12 frames · saturation 30 s</div></div>
+  </div>
   <div class="chart"><canvas id="trends"></canvas>
     <div id="handover" hidden><h3 id="h-title">HANDOVER</h3><div class="why" id="h-why"></div>
       <div class="r"><span>mode</span><b id="h-mode"></b></div>
@@ -250,7 +289,51 @@ function onFrame(f, replay) {
     chip('c-alarm', 'ALARM: ' + (s.alarm || '').toUpperCase(), 'bad alarm', s.alarm && s.alarm !== 'none');
   }
   renderHandover();
-  if (!replay) { renderProcs(); renderSpeeds(); draw(); }
+  if (!replay) { renderProcs(); renderSpeeds(); draw(); renderPatient(); }
+}
+
+// The patient at a glance: blood volume fills the body, the wound drips with the bleed, the IV bag empties against the
+// guardian's 4 L cap and its tube shows who drives the pump (green primary, amber fallback, red unguarded).
+function renderPatient() {
+  const f0 = frames[0], v0 = f0 && f0.t < 60 && f0.vol ? f0.vol : 5500, r = Math.max(0, Math.min(1.1, s.vol / v0));
+  const dead = s.alive === false, top = 15, bot = 312;
+  const b = $('p-blood'); b.setAttribute('y', bot - (bot - top) * Math.min(r, 1)); b.setAttribute('height', 330);
+  b.setAttribute('fill', dead ? '#4a4f55' : s.map < 50 ? '#6e2a33' : s.map < HYPO ? '#953241' : '#c0394a');
+  $('p-vol').textContent = s.vol ? Math.round(100 * r) + '%' : '--';
+  const w = $('p-wound'); w.style.visibility = s.bleed > 0 ? 'visible' : 'hidden';
+  w.querySelectorAll('.drop').forEach((d, i) => { const per = Math.max(.35, 60 / Math.max(s.bleed, 1)); d.style.animationDuration = per + 's'; d.style.animationDelay = (-i * per / 3) + 's'; });
+  const left = Math.max(0, 1 - (s.infused || 0) / 4000), bag = $('p-bag');
+  bag.setAttribute('height', 48 * left); bag.setAttribute('y', 8 + 48 * (1 - left));
+  const col = !s.treat || s.pump < 1 ? '#7d8e9e' : !s.guarded ? '#ff4d5e' : s.active === 'fallback' ? '#ffb020' : '#3ddc84';
+  $('p-tube').setAttribute('stroke', col);
+  const dr = $('p-ivdrop'); dr.style.visibility = s.pump > 1 ? 'visible' : 'hidden'; dr.style.animationDuration = Math.max(.15, 40 / Math.max(s.pump, 1)) + 's';
+  $('p-dead').setAttribute('visibility', dead ? 'visible' : 'hidden');
+  $('p-cap').innerHTML = `lost <b>${(s.lost / 1000).toFixed(1)} L</b> · given <b>${((s.infused || 0) / 1000).toFixed(1)} L</b>`;
+  renderAlarms();
+}
+
+// Alarm conditions with IEC 60601-1-8 priorities (by how soon harm can follow): high = act within seconds to
+// minutes, medium = act soon, low = be aware. Derived from the frame; acknowledging and latching are not built yet.
+function renderAlarms() {
+  const q = s.qnx || {}, A = [];
+  if (s.alive === false) A.push([3, 'patient deceased']);
+  if (q.pumpAlarm === 'silence') A.push([3, 'pump stopped: no command for 2 s']);
+  if ((s.alarm || '').startsWith('saturated')) A.push([3, 'not fluid-responsive: MAP < 65 with the pump at its limit']);
+  if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
+  if ((s.guardianLag || 0) > 5) A.push([3, `guardian starved (${s.guardianLag} frames behind)`]);
+  if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(0)}`]);
+  else if (s.alive !== false && s.map < HYPO && frames.length && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(0)}`]);
+  if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
+  if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
+  if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
+  if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
+  const recent = frames.filter(f => f.t > s.t - 30 && f.event).flatMap(f => f.event.split(' · '));
+  const low = [...recent].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e));
+  if (low) A.push([1, low.replace(/^vl-\S+ /, '')]);
+  A.sort((a, b) => b[0] - a[0]);
+  const L = $('al-list'); L.className = A.length ? '' : 'none';
+  L.innerHTML = A.length ? A.map(([p, t]) => `<div class="a a${p}"><span class="p mono">${'!'.repeat(p)}</span><span></span></div>`).join('') : 'none';
+  L.querySelectorAll('.a span:last-child').forEach((e, i) => e.textContent = A[i][1]);
 }
 
 // Handover to the clinician (FDA PCLC guidance: say why the device left closed loop, what it delivered, what it saw).
@@ -281,7 +364,7 @@ if (RP.get('replay')) {
     const from = +(RP.get('from') || 0);
     let i = 0; speedNow = +(RP.get('x') || 20);
     while (i < h.length && h[i].t < from) onFrame(h[i++], true);
-    if (i) { renderProcs(); renderSpeeds(); draw(); }
+    if (i) { renderProcs(); renderSpeeds(); draw(); renderPatient(); }
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / speedNow); } };
     step();
   });
@@ -289,7 +372,7 @@ if (RP.get('replay')) {
   h.forEach(f => onFrame(f, true));
   const le = [...h].reverse().find(f => f.event);
   if (le) { $('b-t').textContent = fmt2(le.t); $('b-txt').textContent = le.event; }
-  renderProcs(); renderSpeeds(); draw();
+  renderProcs(); renderSpeeds(); draw(); renderPatient();
   new EventSource('/events').onmessage = e => onFrame(JSON.parse(e.data));
 });
 
