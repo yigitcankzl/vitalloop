@@ -98,6 +98,7 @@ struct WorldT {
     // Falsification testing (tests/falsify.cpp): when set, this function is the primary (MAP etc., time, the fallback's
     // command), so a search can look for command sequences that pass the guardian yet harm the patient.
     std::function<double(const Vitals&, double, double)> probe;
+    double fluid_cap = HUGE_VAL;  // set by another therapy's interlock (restrictive fluid while the lungs fail)
     FallbackController fc;
     Guardian g;
     SensorCheck sens;
@@ -157,7 +158,8 @@ struct WorldT {
                 double uf = g.judge(got, up, fc.command(v), v);  // deadline and switching keep running in every mode
                 if (!g.event.empty()) note(g.event);
                 if (aline_ok) {
-                    pump = g.bound(g.choose(got, up, uf), v, kControl);
+                    // fluid_cap: an interlock from another therapy (core/bedside.hpp); inside the envelope, so it is counted right
+                    pump = g.bound(std::min(g.choose(got, up, uf), fluid_cap), v, kControl);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;

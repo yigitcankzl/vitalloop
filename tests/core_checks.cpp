@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdio>
 #include "../core/vitalloop.hpp"
+#include "../core/bedside.hpp"
 using namespace vl;
 
 int main() {
@@ -37,5 +38,51 @@ int main() {
     p.start("v1", "");
     for (int i = 0; i < p.frames; ++i) assert(!p.update(""));
     assert(!p.update("fallback engaged: non-finite command"));
+    // ventilator guardian: lung-protective tidal volume, plateau limit, FiO2 step limit, wrong-way and invalid settings
+    {
+        VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 420, 14};
+        BedVitals ok_lung{80, 80, 95, 14, 38, 20}, stiff{80, 80, 95, 14, 38, 34}, hypox{80, 110, 85, 14, 38, 22};
+        VentSettings s = vg.bound({0.4, 5, 900, 14}, ok_lung);
+        assert(s.tv == 8 * 70);                       // capped at 8 mL/kg
+        s = vg.bound({0.4, 5, 560, 14}, stiff);
+        assert(s.tv == 560 - 35);                     // plateau 34 > 30: stepped down by 0.5 mL/kg
+        s = vg.bound({1.0, 5, 420, 14}, ok_lung);
+        assert(std::fabs(s.fio2 - 0.6) < 1e-9);       // at most +0.2 per cycle
+        for (int i = 0; i < 3; ++i) { vg.judge(true, {0.3, 5, 420, 14}, hypox); vg.last.fio2 = 0.6; }
+        assert(vg.fallback);                          // FiO2 lowered while SpO2 < 88, three cycles: fallback
+        VentGuard v2; v2.judge(true, {NAN, 5, 420, 14}, ok_lung);
+        assert(v2.fallback);
+        VentFallback fb; fb.row = 3; fb.command(hypox, 60);
+        assert(fb.row == 4);                          // the table steps up on hypoxemia
+    }
+    // PCA guardian: bolus limit and lockout, 4-hour limit, respiratory interlock held until a clinician resumes
+    {
+        PcaGuard pg;
+        BedVitals fine{80, 75, 97, 12, 38, NAN}, slow{80, 60, 95, 7, 47, NAN};
+        auto r = pg.bound({0.5, true}, fine, 200, 1, nullptr);
+        assert(r.second == 25 && r.first == 0.5);
+        r = pg.bound({0.5, true}, fine, 300, 1, nullptr);
+        assert(r.second == 0);                        // lockout (6 min)
+        r = pg.bound({50, false}, fine, 301, 1, nullptr);
+        assert(r.first == pg.basal_max);              // basal capped
+        PcaGuard lim; lim.limit_4h = 30;
+        lim.bound({0, true}, fine, 200, 1, nullptr);
+        r = lim.bound({0, true}, fine, 800, 1, nullptr);
+        assert(r.second == 0);                        // the 4-hour limit leaves no room for a second bolus
+        bool held = false;
+        r = pg.bound({0.5, true}, slow, 2000, 1, &held);
+        assert(held && r.first == 0 && r.second == 0 && pg.hold);
+        assert(!pg.resume(slow) && pg.hold);          // not while still hypoventilating
+        assert(pg.resume(fine) && !pg.hold);
+        PcaGuard vent; vent.ventilated = true;        // on a ventilator only the pressure criterion applies
+        vent.bound({0, false}, slow, 200, 1, &held);
+        assert(!held);
+        vent.bound({0, false}, {60, 55, 95, 14, 38, 20}, 201, 1, &held);
+        assert(held);
+    }
+    // between therapies: restrictive fluid while the lungs fail and the pressure holds; sedation hypotension advisory
+    assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {70, 90, 87, 14, 38, 25}, true) == 50);
+    assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {60, 90, 87, 14, 38, 25}, true) == 200);  // hypotensive: no cap
+    assert(sedation_hypotension({60, 52, 97, 12, 40, NAN}, true) && !sedation_hypotension({60, 110, 97, 12, 40, NAN}, true));
     std::puts("core checks passed");
 }

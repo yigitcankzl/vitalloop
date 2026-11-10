@@ -1,0 +1,193 @@
+// VitalLoop bedside: the therapies beyond fluid, each with an untrusted controller and a guardian, plus the interlocks
+// between therapies. Plain C++17, no OS calls (same rule as vitalloop.hpp). Thresholds are illustrative, not clinical.
+//   ventilator: the controller sets FiO2 and PEEP on SpO2; the guardian enforces lung-protective limits (tidal volume
+//               4-8 mL/kg predicted body weight, plateau pressure 30 cmH2O, step limits) and falls back to the ARDSnet
+//               lower PEEP/FiO2 table;
+//   analgesia:  a PCA pump (patient demand boluses) whose controller may adjust the basal rate; the guardian enforces
+//               PCA limits (bolus, lockout, basal, 4-hour dose) and a respiratory interlock that holds every opioid and
+//               sedative on hypoventilation, and keeps holding until a clinician resumes it;
+//   between therapies: no sedative boluses while hypotensive; restrictive fluid while the lungs fail (ARDS) and the
+//               pressure is adequate; an advisory when hypotension follows sedation (a drug effect, not a bleed).
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <deque>
+#include <string>
+
+namespace vl {
+
+struct BedVitals { double map, hr, spo2, rr, etco2, plateau; };
+
+// Predicted body weight (ARDSnet), kg, from height in cm.
+inline double pbw(double height_cm, bool male) { return (male ? 50.0 : 45.5) + 0.91 * (height_cm - 152.4); }
+
+// ---------------------------------------------------------------- ventilator
+struct VentSettings { double fio2 = 0.4, peep = 5, tv = 500, rr = 14; };
+
+// ARDSnet lower PEEP / higher FiO2 table (NHLBI ARDS Network protocol), row by row.
+constexpr double kArdsnet[][2] = {{0.3, 5}, {0.4, 5}, {0.4, 8}, {0.5, 8}, {0.5, 10}, {0.6, 10}, {0.7, 10}, {0.7, 12},
+                                  {0.7, 14}, {0.8, 14}, {0.9, 14}, {0.9, 16}, {0.9, 18}, {1.0, 18}};
+constexpr int kArdsnetRows = sizeof kArdsnet / sizeof kArdsnet[0];
+
+// The vendor's ventilation controller (a rule-based stand-in for a learned one; untrusted all the same): FiO2 by a PI on
+// SpO2 towards 92%, PEEP from the FiO2 along the table, tidal volume 6 mL/kg.
+struct VentController {
+    double target = 92, kp = 0.015, ki = 0.0004, integ = 0, kg = 70;
+    VentSettings command(const BedVitals& v, double dt) {
+        double e = target - v.spo2;
+        integ = std::clamp(integ + e * dt, -400.0, 2000.0);
+        VentSettings s;
+        s.fio2 = std::clamp(0.4 + kp * e + ki * integ, 0.21, 1.0);
+        int row = 0;
+        while (row + 1 < kArdsnetRows && kArdsnet[row + 1][0] <= s.fio2 + 1e-9) ++row;
+        s.peep = kArdsnet[row][1];
+        s.tv = 6 * kg;
+        return s;
+    }
+};
+
+// Fallback: walk the ARDSnet table one row per minute, up while SpO2 < 88, down while > 95 (deliberately simpler).
+struct VentFallback {
+    int row = 1;
+    double since = 0;
+    double kg = 70;
+    VentSettings command(const BedVitals& v, double dt) {
+        since += dt;
+        if (since >= 60) {
+            since = 0;
+            if (v.spo2 < 88 && row + 1 < kArdsnetRows) ++row;
+            else if (v.spo2 > 95 && row > 0) --row;
+        }
+        return {kArdsnet[row][0], kArdsnet[row][1], 6 * kg, 14};
+    }
+};
+
+struct VentGuard {
+    double kg = 70;                       // predicted body weight
+    double plateau_max = 30;              // cmH2O
+    double fio2_up = 0.2, fio2_down = 0.1, peep_step = 2;  // per cycle
+    int hypoxic_cycles = 3, rejoin_cycles = 10;
+    bool fallback = false;
+    int healthy = 0, wrong_way = 0, refractory = 0;
+    VentSettings last;
+    std::string event, alarm;
+
+    // Judge the controller's settings (got=false: nothing arrived) and switch to the fallback on a fault.
+    void judge(bool got, const VentSettings& s, const BedVitals& v) {
+        event.clear();
+        std::string why;
+        if (!got) why = "deadline missed";
+        else if (!std::isfinite(s.fio2) || !std::isfinite(s.peep) || !std::isfinite(s.tv) || !std::isfinite(s.rr)) why = "non-finite settings";
+        else if (s.fio2 < 0.21 || s.fio2 > 1 || s.peep < 0 || s.peep > 24 || s.tv < 0 || s.tv > 1500 || s.rr < 4 || s.rr > 45) why = "settings out of range";
+        else {
+            wrong_way = v.spo2 < 88 && s.fio2 < last.fio2 - 1e-6 ? wrong_way + 1 : 0;  // less oxygen for a hypoxemic patient
+            if (wrong_way >= hypoxic_cycles) why = "implausible: FiO2 lowered while SpO2 < 88";
+        }
+        if (!fallback && !why.empty()) { fallback = true; healthy = 0; event = "ventilator fallback engaged (ARDSnet table): " + why; }
+        else if (fallback) {
+            healthy = why.empty() ? healthy + 1 : 0;
+            if (healthy >= rejoin_cycles) { fallback = false; event = "ventilator controller rejoined"; }
+        }
+    }
+
+    // Lung-protective envelope on whatever drives the ventilator.
+    VentSettings bound(VentSettings s, const BedVitals& v) {
+        std::string note;
+        double lo = 4 * kg, hi = 8 * kg;
+        if (s.tv > hi) note = "tidal volume capped at 8 mL/kg";
+        s.tv = std::clamp(s.tv, lo, hi);
+        if (std::isfinite(v.plateau) && v.plateau > plateau_max) {  // plateau too high: step the volume down
+            s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
+            note = "plateau " + std::to_string(int(v.plateau)) + " cmH2O: tidal volume reduced";
+        }
+        s.fio2 = std::clamp(s.fio2, std::max(0.21, last.fio2 - fio2_down), std::min(1.0, last.fio2 + fio2_up));
+        s.peep = std::clamp(s.peep, std::max(5.0, last.peep - peep_step), std::min(20.0, last.peep + peep_step));
+        s.rr = std::clamp(s.rr, 10.0, 35.0);
+        refractory = v.spo2 < 88 && s.fio2 >= 0.9 ? refractory + 1 : 0;
+        if (refractory >= 4 && alarm.empty()) alarm = "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
+        else if (alarm.rfind("refractory", 0) == 0 && v.spo2 >= 88) alarm.clear();
+        if (!note.empty() && event.empty()) event = note;
+        return last = s;
+    }
+};
+
+// ---------------------------------------------------------------- analgesia and sedation (PCA)
+// The controller ("smart PCA") proposes a basal rate and whether to give the patient's demand bolus.
+struct PcaCommand { double basal = 0; bool give_bolus = false; };
+
+struct PcaController {
+    double basal = 0.3;  // ug/min fentanyl
+    int presses = 0;
+    PcaCommand command(bool demand, double dt) {
+        presses += demand;
+        (void)dt;
+        return {basal, demand};
+    }
+};
+
+// PCA limits and the respiratory interlock. Doses in ug of fentanyl; the sedative (midazolam) channel is held with it.
+// Thresholds tuned to Pulse, whose opioid respiratory effect is capped (fentanyl at most -25% respiration rate): more
+// sensitive than common capnography alarms (EtCO2 > 50 mmHg or a rise of 10).
+struct PcaGuard {
+    double bolus_max = 25, basal_max = 1.0, lockout = 360, limit_4h = 300;  // ug, ug/min, s, ug
+    double rr_min = 9, etco2_max = 45, etco2_rise = 6, spo2_min = 92, map_min = 65;
+    double etco2_base = NAN, last_bolus = -1e9;
+    bool ventilated = false;  // on a ventilator the breathing is the machine's: only the pressure criterion applies
+    std::deque<std::pair<double, double>> given;  // (t, ug) over the last 4 h
+    bool hold = false;
+    std::string event, alarm;
+
+    double dose_4h(double t) {
+        while (!given.empty() && given.front().first < t - 4 * 3600) given.pop_front();
+        double sum = 0;
+        for (auto& g : given) sum += g.second;
+        return sum;
+    }
+    // Returns {basal ug/min, bolus ug} to deliver now; *hold_sedative tells the caller to stop the sedative infusion too.
+    std::pair<double, double> bound(const PcaCommand& c, const BedVitals& v, double t, double dt, bool* hold_sedative) {
+        event.clear();
+        if (!std::isfinite(etco2_base) && t > 120) etco2_base = v.etco2;  // baseline after a couple of minutes
+        std::string why;
+        if (ventilated) { if (v.map < map_min) why = "MAP " + std::to_string(int(std::lround(v.map))) + " (no sedation while hypotensive)"; }
+        else if (v.rr < rr_min) why = "respiration rate " + std::to_string(int(std::lround(v.rr))) + "/min";
+        else if (v.etco2 > etco2_max) why = "EtCO2 " + std::to_string(int(std::lround(v.etco2))) + " mmHg";
+        else if (std::isfinite(etco2_base) && v.etco2 - etco2_base >= etco2_rise) why = "EtCO2 up " + std::to_string(int(std::lround(v.etco2 - etco2_base))) + " mmHg";
+        else if (v.spo2 < spo2_min) why = "SpO2 " + std::to_string(int(std::lround(v.spo2))) + "%";
+        else if (v.map < map_min) why = "MAP " + std::to_string(int(std::lround(v.map))) + " (no sedation while hypotensive)";
+        if (!why.empty() && !hold) {
+            hold = true;
+            alarm = "opioid and sedative held: " + why + " (resume by a clinician)";
+            event = "interlock: " + alarm;
+        }
+        if (hold_sedative) *hold_sedative = hold;
+        if (hold) return {0, 0};
+        double basal = std::isfinite(c.basal) ? std::clamp(c.basal, 0.0, basal_max) : 0;
+        double bolus = 0;
+        double room = limit_4h - dose_4h(t);
+        if (c.give_bolus && t - last_bolus >= lockout && room >= bolus_max) { bolus = bolus_max; last_bolus = t; }
+        else if (c.give_bolus) event = t - last_bolus < lockout ? "PCA demand refused: lockout" : "PCA demand refused: 4-hour limit";
+        basal = std::min(basal, std::max(0.0, (room - bolus) * 60.0 / std::max(dt, 1e-9)));  // never past the 4-hour limit
+        if (basal * dt / 60 + bolus > 0) given.push_back({t, basal * dt / 60 + bolus});
+        return {basal, bolus};
+    }
+    // Clinician: resume after the hold, only once the breathing and pressure are back.
+    bool resume(const BedVitals& v) {
+        bool ok = v.rr >= rr_min && v.etco2 <= etco2_max && v.spo2 >= spo2_min && v.map >= map_min &&
+                  (!std::isfinite(etco2_base) || v.etco2 - etco2_base < etco2_rise);
+        if (ok) { hold = false; alarm.clear(); event = "PCA resumed by the clinician"; }
+        else event = "PCA resume refused: breathing or pressure not back yet";
+        return ok;
+    }
+};
+
+// ---------------------------------------------------------------- between therapies
+// Restrictive fluid while the lungs fail and the pressure is adequate (conservative fluid strategy in ARDS, FACTT):
+// the fluid rate is capped while FiO2 >= 0.8 and SpO2 < 90 and MAP >= 65. Returns the capped rate.
+inline double lung_protective_fluid(double u, const VentSettings& vent, const BedVitals& v, bool ventilated) {
+    if (ventilated && vent.fio2 >= 0.8 && v.spo2 < 90 && v.map >= 65) return std::min(u, 50.0);
+    return u;
+}
+// Hypotension that follows sedation with a slow heart rate is likely the drug, not a bleed: advisory only.
+inline bool sedation_hypotension(const BedVitals& v, bool sedative_running) { return sedative_running && v.map < 65 && v.hr < 60; }
+
+}  // namespace vl

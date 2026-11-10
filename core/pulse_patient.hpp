@@ -14,6 +14,14 @@
 #include "cdm/patient/actions/SETensionPneumothorax.h"
 #include "cdm/patient/actions/SENeedleDecompression.h"
 #include "cdm/patient/actions/SESubstanceInfusion.h"
+#include "cdm/patient/actions/SESubstanceBolus.h"
+#include "cdm/patient/actions/SEIntubation.h"
+#include "cdm/patient/actions/SEAcuteRespiratoryDistressSyndromeExacerbation.h"
+#include "cdm/system/equipment/mechanical_ventilator/SEMechanicalVentilator.h"
+#include "cdm/system/equipment/mechanical_ventilator/actions/SEMechanicalVentilatorVolumeControl.h"
+#include "cdm/system/physiology/SERespiratorySystem.h"
+#include "cdm/patient/SEPatient.h"
+#include "cdm/properties/SEScalarLength.h"
 #include "cdm/properties/SEScalarMassPerVolume.h"
 #include "cdm/substance/SESubstance.h"
 #include "cdm/properties/SEScalar0To1.h"
@@ -28,6 +36,7 @@
 #include "cdm/system/physiology/SEBloodChemistrySystem.h"
 #include "cdm/system/physiology/SECardiovascularSystem.h"
 #include "../core/vitalloop.hpp"
+#include "../core/bedside.hpp"
 
 namespace vl {
 
@@ -36,6 +45,8 @@ struct PulsePatient {
     SEHemorrhage hem;
     std::unique_ptr<SESubstanceCompoundInfusion> iv;
     double map = 0, hr = 0, spo2 = 0, hbc = 0, vol = 0, v0 = 0, bleeding = 0, lost = 0;
+    double rr = 0, etco2 = 0, plateau = NAN;  // respiration rate /min, end-tidal CO2 mmHg, plateau cmH2O (ventilated only)
+    bool ventilated = false;
     bool alive = true;
     double wound_set = 0, rate_set = 0, pending = 0;
 
@@ -74,6 +85,43 @@ struct PulsePatient {
         lost = cv->GetTotalHemorrhagedVolume(VolumeUnit::mL);
         spo2 = bc->GetOxygenSaturation() * 100;
         hbc = bc->GetHemoglobinContent(MassUnit::g) / (vol / 100.0);  // g/dL
+        rr = pe->GetRespiratorySystem()->GetRespirationRate(FrequencyUnit::Per_min);
+        etco2 = pe->GetRespiratorySystem()->GetEndTidalCarbonDioxidePressure(PressureUnit::mmHg);
+        if (ventilated) plateau = pe->GetMechanicalVentilator()->GetPlateauPressure(PressureUnit::cmH2O);
+    }
+    BedVitals bed() const { return {map, hr, spo2, rr, etco2, plateau}; }
+    double height_cm() const { return pe->GetPatient().GetHeight(LengthUnit::cm); }
+    bool male() const { return pe->GetPatient().GetSex() == ePatient_Sex::Male; }
+
+    // Bedside therapies (core/bedside.hpp).
+    void bolus(const std::string& name, double ug) {
+        const SESubstance* sub = pe->GetSubstanceManager().GetSubstance(name);
+        if (!sub) throw std::runtime_error("unknown Pulse substance " + name);
+        SESubstanceBolus b(*sub);
+        b.SetAdminRoute(eSubstanceAdministration_Route::Intravenous);
+        b.GetConcentration().SetValue(1000, MassPerVolumeUnit::ug_Per_mL);
+        b.GetDose().SetValue(ug / 1000, VolumeUnit::mL);
+        pe->ProcessAction(b);
+    }
+    void ventilate(const VentSettings& s) {  // intubates on the first call; volume control, assisted
+        if (!ventilated) { SEIntubation i; i.SetType(eIntubation_Type::Tracheal); pe->ProcessAction(i); ventilated = true; }
+        SEMechanicalVentilatorVolumeControl v;
+        v.SetConnection(eSwitch::On);
+        v.SetMode(eMechanicalVentilator_VolumeControlMode::AssistedControl);
+        v.SetInspirationWaveform(eDriverWaveform::Square);
+        v.GetFlow().SetValue(60, VolumePerTimeUnit::L_Per_min);
+        v.GetFractionInspiredOxygen().SetValue(s.fio2);
+        v.GetInspiratoryPeriod().SetValue(1.0, TimeUnit::s);
+        v.GetPositiveEndExpiratoryPressure().SetValue(s.peep, PressureUnit::cmH2O);
+        v.GetRespirationRate().SetValue(s.rr, FrequencyUnit::Per_min);
+        v.GetTidalVolume().SetValue(s.tv, VolumeUnit::mL);
+        pe->ProcessAction(v);
+    }
+    void ards(double severity) {
+        SEAcuteRespiratoryDistressSyndromeExacerbation a;
+        a.GetSeverity(eLungCompartment::LeftLung).SetValue(severity);
+        a.GetSeverity(eLungCompartment::RightLung).SetValue(severity);
+        pe->ProcessAction(a);
     }
 
     // Obstructive shock that fluid cannot fix (a "foreseeable clinical disturbance" for a fluid controller):
