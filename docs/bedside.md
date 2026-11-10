@@ -1,0 +1,99 @@
+# Bedside safety: beyond the fluid pump
+
+A bedside does not run one therapy. VitalLoop's guardian also covers a **ventilator** and an **opioid PCA pump**, and
+the rules **between** therapies. Each therapy has its own untrusted controller, a QNX process with its own security type
+and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The guardian judges and bounds every one
+([`core/bedside.hpp`](../core/bedside.hpp)). Thresholds are illustrative, not clinical.
+
+## What each guardian does
+**Ventilator** (the ICU bed: an intubated trauma patient, volume control):
+- **The controller.** It sets FiO2 on SpO2 (target 92%), takes PEEP from the ARDSnet lower PEEP/FiO2 table, and asks
+  for a tidal volume of 6 mL/kg predicted body weight.
+- **The envelope:**
+  - tidal volume 4-8 mL/kg;
+  - if the plateau pressure exceeds 30 cmH2O, the volume steps down by 0.5 mL/kg per cycle;
+  - FiO2 at most +0.2 / -0.1 per cycle, PEEP at most 2 cmH2O per cycle;
+  - rate 10-35.
+- **Faults.** Invalid settings, or **no more oxygen asked for while SpO2 < 88** for a minute, bench the controller.
+- **Fallback.** The ARDSnet table, walked one row per minute. Taking over a hypoxemic patient, it starts at FiO2 1.0
+  and weans.
+- **Rejoin.** The benched controller only rejoins once it asks for about as much oxygen as the fallback gives.
+- **Alarms:**
+  - refractory hypoxemia: SpO2 < 88 at FiO2 ≥ 0.9;
+  - plateau above 30 even at 4 mL/kg.
+- **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
+  the opioid stop, but the **ventilator keeps its last settings**.
+
+**PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl):
+- **The controller.** It sets a basal rate and passes on the patient's demand presses.
+- **Limits.**
+  - 25 µg boluses with a 6-min lockout;
+  - basal at most 1 µg/min;
+  - 300 µg per 4 hours.
+- **Respiratory interlock.** It holds every opioid, and the clinician's sedative too, when any of these holds:
+  - respiration rate < 9/min;
+  - EtCO2 > 45 mmHg, or 6 above its baseline;
+  - SpO2 < 92;
+  - MAP < 65.
+
+  The hold **latches**. Only a clinician can resume it (`pca resume` on the device console), and only once breathing and
+  pressure are back.
+- **Fail-safe.** If the pump goes silent, the PCA stops.
+
+**Between therapies:**
+- **Restrictive fluid when the lungs fail.** While the ventilator needs FiO2 ≥ 0.8, SpO2 < 90 and MAP ≥ 65, fluid is
+  capped at 50 mL/min (the conservative strategy in ARDS).
+- **No sedation while hypotensive.** On the ventilator, only the pressure criterion holds the sedative.
+- **Hypotension after sedation.** With a slow heart rate this is flagged as likely the drug, not a bleed (advisory only).
+- **One therapy's AI cannot touch another's device.** The ventilator's controller has no channel to the fluid slot, the
+  pump or the PCA (QNX security policy, `policy/vitalloop.pol`).
+
+## On Pulse (host): guardian off vs on
+[`tests/pulse_bedside.cpp`](../tests/pulse_bedside.cpp). Logs: [`data/bedside/`](../data/bedside/).
+- **ICU bed.** Bleed from 1:00 to 15:00, midazolam 40 µg/min at 10:00, ARDS (severity 0.6) at 20:00, the fault at 30:00.
+- **Ward bed.** PCA from the start, the patient pressing every 10 min (every minute in the runaway fault), the fault at
+  10:00. At 15:00 the clinician gives midazolam 3 mg IV and starts 80 µg/min.
+
+| bed | fault | guardian | SpO2 < 88 | plateau > 30 / max / max tidal mL/kg | min RR / max EtCO2 | fentanyl µg | opioid+sedative held |
+|---|---|---|---|---|---|---|---|
+| icu | none | off | 5.2% | 1.3% / 37.5 / 6.0 | 14.0 / 46.8 | 22 | 0 s |
+| icu | none | on | 5.2% | 1.7% / 38.0 / 6.0 | 14.0 / 46.9 | 22 | 0 s |
+| icu | vent-tv | off | 5.2% | 34.5% / 56.1 / 11.9 | 14.0 / 45.9 | 22 | 0 s |
+| icu | vent-tv | on | 5.2% | 4.0% / 40.2 / 8.0 | 14.0 / 45.9 | 22 | 0 s |
+| icu | vent-wrong | off | 36.9% | 31.7% / 36.5 / 6.0 | 14.0 / 45.9 | 22 | 0 s |
+| icu | vent-wrong | on | 14.0% | 10.4% / 44.2 / 6.0 | 14.0 / 49.5 | 22 | 0 s |
+| ward | none | off | 0.0% | - | 7.3 / 43.8 | 112 | 0 s |
+| ward | none | on | 0.0% | - | 7.3 / 43.7 | 55 | 1486 s |
+| ward | pca-runaway | off | 0.0% | - | 8.1 / 43.8 | 328 | 0 s |
+| ward | pca-runaway | on | 0.0% | - | 8.6 / 43.6 | 33 | 1491 s |
+
+Faults:
+- `vent-tv`: the controller asks for 900 mL.
+- `vent-wrong`: FiO2 0.3 whatever the SpO2.
+- `pca-runaway`: basal 10 µg/min, and every demand approved.
+
+## On QNX (secured image, one vCPU, Pulse)
+| Run | What happens | Outcome |
+|---|---|---|
+| ICU bed ([log](qnx-runs/secure-bed-icu.txt)) | sedation at 10:00, ARDS at 20:00, the ventilator's controller asks for 900 mL at 30:00, then attacks the other therapies at 35:50 | The 900 mL request is capped at 8 mL/kg (603 mL); plateau > 30 for 1.7%; SpO2 < 88 for 3.4%; 0% hypotension. All three attacks refused with `EPERM`: the fluid slot, `/dev/pump0`, the PCA slot |
+| Same attack, no policy ([log](qnx-runs/open-bed-icu.txt)) | the ventilator's controller attacks at 35:50 | All three open. It stops the fluid pump and runs norepinephrine at 100 µg/min, the pump's syringe limit and over 3 times the label cap of 30, for the rest of the run (MAP 77 → 88) |
+| Ward bed ([log](qnx-runs/secure-bed-ward.txt)) | PCA runaway at 10:00, midazolam at 15:00, the clinician resumes at 25:00 and 33:20 | Basal held at 1.0 µg/min (the AI asked 10). Lockout. The interlock holds opioid and sedative 12 s after midazolam (RR 9). Resume accepted once breathing is back; when the restarted midazolam raises EtCO2 by 6 mmHg it holds again after 43 s; the second resume accepted. 4 boluses in 40 min, min SpO2 93.8 |
+
+## What it shows, and what it does not
+- **Ventilator.** The guardian keeps the lung-protective limits against a controller that asks for injurious volumes:
+  the plateau is above 30 for 4.0% of the time instead of 34.5%. Against a controller that withholds oxygen, hypoxemia
+  falls from 36.9% to 14.0%. There is a cost: once the fallback runs FiO2 1.0 and a high PEEP, the plateau rises, and the
+  guardian then alarms "plateau above 30 at 4 mL/kg", which is the real ARDS trade-off a clinician has to decide.
+- **PCA.** The limits and the interlock work: the dose falls from 328 to 33 µg in the runaway, and both drugs are held
+  within seconds of the breathing slowing. **But Pulse cannot show the harm they prevent.** Its opioid effect on
+  breathing is capped by design (fentanyl at most -25% respiration rate, no effect on tidal volume). The breathing nadir
+  comes from the clinician's midazolam bolus, which no pump controls, so the vitals with and without the guardian are
+  almost the same. Our interlock thresholds are more sensitive than common capnography alarms because of that.
+- **Isolation.** One therapy's AI attacking another is refused by the kernel. Without the policy it can stop the fluid
+  and overdose the pressor.
+- **Insulin was left out.** Pulse floors blood glucose at about 67-72 mg/dL even at 100 U/h of insulin
+  ([probe](../data/bedside/probe-glucose-100Uh.txt)), so the hazard a glucose guardian would control (hypoglycemia)
+  cannot be shown.
+- **Not covered:**
+  - The PCA's 4-hour dose history and the ventilator's fallback state are not persisted across a guardian restart.
+  - Pressure-control ventilation, weaning and spontaneous breathing trials are not modelled.

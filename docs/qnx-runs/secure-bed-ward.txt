@@ -1,0 +1,18 @@
+    1s  scenario reset · pump stopped itself: no command for 2 s (alarm)
+    5s  pump commanded again
+  601s  fault injected: pca-runaway
+  603s  PCA: PCA demand refused: lockout
+  723s  PCA: PCA demand refused: lockout
+  783s  PCA: PCA demand refused: lockout
+  843s  PCA: PCA demand refused: lockout
+  901s  fault injected: sedation
+  903s  PCA: PCA demand refused: lockout
+  913s  PCA: interlock: opioid and sedative held: respiration rate 9/min (resume by a clinician)
+ 1502s  clinician: PCA resumed by the clinician
+ 1545s  PCA: interlock: opioid and sedative held: EtCO2 up 6 mmHg (resume by a clinician)
+ 2002s  clinician: PCA resumed by the clinician
+
+fault           reaction                 cycles  wall s  budget
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=73.0 peak while infusing=90.4 infused=207 mL blood lost=0 mL
+bedside ward: SpO2<88 0.0% min SpO2 93.8 min RR 8.6 max EtCO2 43.4 max plateau 0.0 (>30 for 0.0%) max tidal 452 mL; PCA boluses 4, held 1046 frames

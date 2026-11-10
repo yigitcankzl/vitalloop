@@ -71,7 +71,23 @@ Alarms cannot be acknowledged yet.
 - an a-line artifact is held for up to 12 frames;
 - saturation alarms after 30 s.
 
-## Records
+## Ventilator and PCA (bedside)
+- **Ventilator.**
+  - The dashboard's VENTILATOR box shows FiO2, PEEP, tidal volume (mL/kg) and plateau, and whether the controller or
+    the ARDSnet fallback drives.
+  - Alarms: **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!!** plateau above 30 cmH2O at 4 mL/kg (consider
+    PEEP, recruitment, sedation or paralysis).
+  - If the device's commander stops, the ventilator keeps its last settings.
+- **PCA.**
+  - The PCA box shows the basal rate, the boluses and whether the interlock holds.
+  - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
+    (MAP < 65). Assess the patient; consider naloxone.
+  - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console. It is refused until breathing and
+    pressure are back.
+- **Not validated:** the opioid thresholds were tuned to Pulse, whose opioid effect on breathing is weaker than in
+  patients. Clinical capnography alarms are usually at EtCO2 > 50 mmHg or a rise of 10.
+
+## Records## Records
 - Every mode change and its reason, every alarm, refusal, model update and clinician command goes to:
   - a hash-chained black box on the device (`/data/vitalloop/log/blackbox.log`, checked with
     `tests/verify_blackbox.py`);

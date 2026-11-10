@@ -30,6 +30,10 @@ shows it working. Paths are relative to the repository root.
 | H13 | Records altered after an incident | serious | editing the black box | hash-chained black box, also in slog2 (`qnx/vl_guardian.cpp`) | `tests/verify_blackbox.py`, `docs/qnx-runs/blackbox.log`; residual: the chain is not keyed |
 | H14 | Tampered device binaries run | catastrophic | a modified binary on the target | QTD signed read-only container, `procnto -qt` (`scripts/qtd-demo.sh`) | `docs/qnx-runs/qtd-signed-binaries.txt`, `docs/qnx-runs/secure-qtd-all-faults.txt` |
 | H15 | Vitals stop arriving | critical | patient monitor process dies or stalls | read with a kernel timeout, pump held 5 s, then stopped (`qnx/vl_guardian.cpp`) | OPEN: no recorded run injects a vitals loss |
+| H16 | Ventilator-induced lung injury (volutrauma, barotrauma) | critical | the ventilator's controller asks for large tidal volumes | tidal volume 4-8 mL/kg predicted body weight, plateau limit 30 cmH2O, step limits (`core/bedside.hpp` VentGuard) | `tests/pulse_bedside.cpp`, `data/bedside/icu-vent-tv-on.txt`, `docs/qnx-runs/secure-bed-icu.txt`, `tests/core_checks.cpp` |
+| H17 | Hypoxemia from the ventilator's controller | catastrophic | it withholds oxygen from a hypoxemic patient | under-oxygenation rule, ARDSnet fallback from FiO2 1.0, rejoin only when asking enough oxygen; ventilator fail-operational on silence (`core/bedside.hpp`, `qnx/vl_pump.cpp`) | `data/bedside/icu-vent-wrong-on.txt`, `tests/core_checks.cpp` |
+| H18 | Opioid-induced respiratory depression | catastrophic | PCA runaway, an opioid with a sedative | PCA limits (bolus, lockout, basal, 4-hour), respiratory interlock latched until a clinician resumes, the sedative held too (`core/bedside.hpp` PcaGuard) | `docs/qnx-runs/secure-bed-ward.txt`, `data/bedside/ward-pca-runaway-on.txt`, `tests/core_checks.cpp`; residual: Pulse caps the opioid effect, so the harm itself is not shown |
+| H19 | One therapy's AI interferes with another therapy | catastrophic | the ventilator's controller writes to the fluid slot, the pump or the PCA | a security type and uid per therapy controller, each with a channel to its own slot only (`policy/vitalloop.pol`) | `docs/qnx-runs/secure-bed-icu.txt`, `docs/qnx-runs/open-bed-icu.txt` |
 
 ## Software items and safety classes (IEC 62304)
 Each item is its own QNX process with its own security type. Classes are proposed for this design; they are not an
@@ -42,6 +46,7 @@ assessment.
 | Fallback controller | `vl-controller fallback` | simple proportional rule | C |
 | Primary controller (learned) | `vl-controller primary` | the neural network; untrusted | treated as a failing item: every hazard it can cause is controlled by the guardian (H1-H3, H7, H8) |
 | Candidate | `vl-controller candidate` | a model under shadow evaluation; never drives the pump | same as the primary |
+| Ventilator and PCA controllers | `vl-bedctl vent`, `vl-bedctl pca` | untrusted, uids 1004 and 1005 | treated as failing items, contained by the guardian (H16-H19) |
 | Monitor | `vl-monitor` | network-facing dashboard, read-only | A (no route to therapy; H12) |
 | Test bench | `vl-patient` | patient physiology and fault injection | not device software |
 

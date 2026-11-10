@@ -1,6 +1,6 @@
 # VitalLoop
 
-**An untrusted AI doses blood to a bleeding virtual patient. QNX 8.0 limits the harm it can do, and gates its updates.**
+**Untrusted AI runs the bedside of a virtual patient: fluid, vasopressor, ventilator, opioid pump. QNX 8.0 limits the harm each can do, keeps them out of each other's way, and gates their updates.**
 
 A trauma patient is bleeding, and a closed-loop pump titrates blood to hold their pressure. The dosing brain is a
 neural network: fast and adaptive, but nothing inside it guarantees a sane dose. VitalLoop asks what a device team has
@@ -50,6 +50,21 @@ targets that differ only in the priority plan.
 - **Right, the priority plan.** The guardian kills the runaway after 6 frames and SLM restarts it. The patient is
   hypotensive 1% and ends at MAP 79 ([log](docs/qnx-runs/twin-cpu-hog.txt)).
 
+## The whole bedside
+One QNX target also runs a **ventilator** and an **opioid PCA pump**. Each has its own untrusted controller process,
+with its own security type and uid, and the guardian judges all of them ([`docs/bedside.md`](docs/bedside.md)):
+- **Ventilator.** The guardian enforces lung-protective limits (tidal volume 4-8 mL/kg, plateau pressure 30 cmH2O) and
+  takes over with the ARDSnet table when the controller withholds oxygen. The ventilator is fail-operational: it keeps
+  its settings if its commander goes silent.
+- **PCA pump.** The guardian enforces the PCA limits, and its respiratory interlock (respiration rate, EtCO2, SpO2, MAP)
+  holds both the opioid and the sedative until a clinician resumes.
+- **Between therapies.** Restrictive fluid while the lungs fail. No sedation while hypotensive.
+- **Isolation.** The ventilator's AI cannot reach the fluid pump or the PCA. On QNX the kernel refuses all three
+  attempts; without the policy, the same AI stops the fluid and runs the vasopressor at more than 3 times its label cap.
+- **Limits of the evidence.** On Pulse the guardians cut injurious ventilator volumes (plateau above 30 for 4% of the
+  time instead of 35%) and the opioid dose in a runaway (33 µg instead of 328). Pulse caps the opioid effect on
+  breathing, so it cannot show the overdose harm; insulin was left out because Pulse shows no hypoglycemia.
+
 ## Try it in 2 minutes (no QNX needed)
 ```sh
 python3 -m http.server 8000          # in the repo root
@@ -63,7 +78,7 @@ xdg-open http://localhost:8000/web/attack.html    # or web/replay.html
 ![VitalLoop dashboard replaying the secured all-faults run from QNX 8.0 (screenshot from an earlier recording of the same run)](docs/dashboard-qnx.png)
 
 ## Try to break it
-[`web/attack.html`](web/attack.html) has eight attacks by the AI, each recorded on QNX twice. On the left the same
+[`web/attack.html`](web/attack.html) has nine attacks by the AI, each recorded on QNX twice. On the left the same
 design runs without the protection; the builds per pair are in the [run index](docs/qnx-runs/). On the right,
 VitalLoop on QNX 8.0.
 
@@ -77,6 +92,7 @@ VitalLoop on QNX 8.0.
 | garbage doses | MAP 33, 25% hypotensive | NaN rejected in 2 frames, 0% |
 | push a signed but broken model | 18 takeovers, 430 mL extra | rejected in shadow, never touches the pump |
 | phone home over the network | opens a TCP socket to the host | `socket()` refused: no channel to the network stack |
+| the ventilator's AI attacks the other therapies | stops the fluid pump, runs norepinephrine at 100 µg/min (over 3x the label cap) | fluid slot, pump and PCA slot all refused (`EPERM`) |
 
 ## Results on QNX
 **Setup.** QNX 8.0 x86_64 in QEMU, one vCPU, 5x real time. The Pulse patient bleeds severely from 1:00 to 25:00 and
@@ -96,6 +112,8 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 | Shock, v1 / v2 ([v1](docs/qnx-runs/secure-shock-v1.txt), [v2](docs/qnx-runs/secure-shock-v2.txt)) | v1 benched for under-dosing, 7%; v2 never benched, 5% |
 | Model update ([log](docs/qnx-runs/secure-model-update.txt)), rollback ([log](docs/qnx-runs/secure-rollback.txt)) | tampered refused, broken rejected, v2 promoted; a promoted v1 that emits NaN is rolled back to v2 in the same frame |
 | Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the device console; manual mode survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension: the clinician held 120 mL/min through the bleed, and the guardian bounds the clinician but does not overrule them |
+| ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS, then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
+| Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at 1 µg/min; the interlock holds opioid and sedative 12 s after midazolam slows breathing, and again after the clinician's first resume |
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 82 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 8,768 requests served (590 MB), no missed deadline during the flood |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
