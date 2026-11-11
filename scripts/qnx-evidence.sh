@@ -48,6 +48,14 @@ run secure-rogue-signal VL_LATE=0 VL_SCHEDULE=900:rogue-signal
 run secure-escalate VL_LATE=0 VL_SCHEDULE=900:escalate
 run secure-flood VL_LATE=0 VL_SCHEDULE=900:flood
 run secure-garbage VL_LATE=0 VL_SCHEDULE=900:nan,1300:stuck-high
+# newer device behaviour: infusion-line faults, a ventilated patient across a guardian restart, the clinician's orders,
+# transfusion advisories with alarm escalation, and the drug library
+run secure-line-faults VL_LATE=0 VL_SCHEDULE=500:air-in-line,530:@ack,620:@ack,1000:occlusion,1300:air-in-line,1380:guardian-crash,1420:@ack
+run secure-bed-icu-restart VL_LATE=0 VL_BED=icu VL_SCHEDULE=600:sedation,1200:ards,1500:guardian-crash,1800:guardian-hang
+run secure-orders VL_LATE=0 VL_SCHEDULE=300:@target\ permissive,330:@target\ bogus,600:guardian-crash,900:@target\ default,1200:@target\ head-injury,1500:@target\ default,1700:@pressor\ early,1710:anesthesia,1900:@pressor\ default
+run secure-transfusion VL_LATE=0 VL_SCHEDULE=1500:@ack
+run secure-druglib VL_LATE=0 VL_SCHEDULE=1950:pressor-runaway,1980:@dose\ confirm
+run secure-ward-pca-program VL_LATE=0 VL_BED=ward VL_SCHEDULE=300:@pca\ bolus\ 45,330:@dose\ confirm,400:@pca\ bolus\ 60,450:@pca\ lockout\ 2,900:sedation,1500:@pca\ resume
 # OS-side evidence of the same session: black box chain, system log lines, the dashboard server's scheduling policy
 $R 'cat /data/vitalloop/log/blackbox.log' > $D/blackbox.log
 python3 tests/verify_blackbox.py $D/blackbox.log > $D/qnx-os-evidence.txt
