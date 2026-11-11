@@ -12,7 +12,7 @@ without the policy runs everything as root); dumper from `scripts/build-image.sh
  vl-pump        dual-channel infusion pump (fluid 250        /dev/pump0                                 45 FIFO   1007
                 mL/min max + norepinephrine) and the bedside channels: after 2 s of silence fluid, pressor and PCA
                 stop (fail-safe), the ventilator keeps its last settings (fail-operational)
- vl-guardian    arbitrates the controllers, drives the pump  /dev/infusion/{primary,fallback,shadow,    40 FIFO   1008
+ vl-guardian    arbitrates the controllers, drives the pump  /dev/infusion/{primary,fallback,shadow,    40 FIFO   root
                                                              vent,pca,status}
                                                              /dev/infusion/ctl  operator console (docs/ifu.md, Console commands)
  vl-controller  fallback: rule-based                         writes /dev/infusion/fallback              39 RR     1002
@@ -66,14 +66,16 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - The PCA channel is **fail-safe**: it stops.
   - One therapy's controller has no channel to another's slot, to the fluid slot or to `/dev/pump0`. The
     `vent-rogue` fault tries all three (`docs/qnx-runs/secure-bed-icu.txt`).
-- **The guardian runs as uid 1008** once its slots are attached, its state mapped and its black box open
-  (`VL_UID` in the SLM file). What it does after that is granted by a `nonroot` block for `vl_guardian_t`: signal 0 and 9
-  (a hung controller), `xprocess_query` for the uids it serves (to identify its clients), priority 40, and its channels.
-  Every type that may switch into `vl_guardian_t` (the operator, sshd, SLM, PLMS) must hold the same, by the superset
-  rule of `settypeid`.
+- **The guardian runs as root under its own type.** `vl_guardian_t` holds only what the guardian does: its slots,
+  signal 9 (a hung controller), priority 40 and its channels, all in a root-only block. We dropped it to uid 1008 for one
+  evening and reverted: a `nonroot` block for `vl_guardian_t` must also be held, by the superset rule of `settypeid`, by
+  every type whose non-root process can reach it, and that includes the network-facing `sshd_t` (through the operator
+  type, which keeps `setuid:0` as a non-root process). `sshd_t` would then have held signal 9, priority 40 and a channel
+  to the pump as a non-root process (`docs/findings.md`). The opt-in `VL_UID` path stays in `qnx/vl_guardian.cpp`.
 - **The pump runs as uid 1007** after attaching `/dev/pump0`, setting its priority and arming its silence timer
   (`VL_UID` in the SLM file; the policy grants `vl_pump_t` `setuid:1007`). server-monitor needs `signal` and
-  `xprocess_query:1007` to find and kill it when it hangs (`docs/findings.md`).
+  `xprocess_query:1007` (the range is a set of uids) to find and kill it when it hangs (`docs/findings.md`). Both are
+  root-only grants: the superset rule does not pass them on to the types that may start server-monitor or the pump.
 - **The dashboard runs as uid 1006.**
   - **The drop.** `vl-monitor` opens its devices and its listening socket as root, sets its reader's priority, then
     drops to uid 1006.

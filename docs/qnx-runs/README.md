@@ -46,7 +46,7 @@ the fluid given is the sum of the `pump` field.
 | `qtd-signed-binaries.txt` | secured image (and pathtrust image `-qt`) | QTD: signed container verified at mount, a tampered binary cannot be read; the whole stack, SLM included, started from it |
 | `secure-qtd-all-faults` | pathtrust image, `VL_QTD=1` deploy | all faults with every binary started from the signed, trusted container |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
-| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1007: the guardian dropped to 1008 in a later build, re-record pending), refused introspection, thread priorities | - |
+| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1007; the guardian runs as root, as in the current build), refused introspection, thread priorities | - |
 | `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
 | `plain-all-faults` | no policy, everything root, priority plan | default schedule of that build without rogue-signal and escalate |
 | `plain-attacks` | same, full schedule of that build: the run is lost when the delivered `SIGKILL` restarts the stack | eight faults |

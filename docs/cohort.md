@@ -28,6 +28,13 @@ Pulse aborted some runs of these patients (an internal scalar out of range): Ext
   mL), hang at 790 s 25.6% (3948 mL); neither run reached even the old 4 L (3916 and 3948 mL in the table's runs). The
   fault-free run, which stopped at the 4 L cap (4001 mL), now gives 4329 mL, still 0.0% below 65. The table above was
   recorded with the fixed 4 L cap and was not re-run as a whole: of its rows only Hassan's are re-measured here.
+- The fault-free guarded row was re-measured with the current guardian (weight-sized cap, tachycardia rule at 100 bpm
+  and the mean-gap under-dosing rule), `pulse_cohort <state> 1 none 0 1` for each of the 14 patients: no bench, 0.0%
+  below 65 in every patient, and per patient the same nadir, peak, fluid and time in band as `data/cohort.csv`, except
+  Hassan's fluid (4329 mL, the larger cap, above). The same 14 patients with v2 as the primary (`pulse_collect`, severity
+  1, 60-1500 s, guardian on): no bench, 0.0% in every patient, nadir 67.9-70.6; Hassan reaches his 4350 mL cap at 1807 s.
+  So the mean-gap rule benches no fault-free patient of this cohort ([falsification.md](falsification.md#around-a-given-model),
+  "False benches on Pulse"). The faulted rows were not re-run.
 - Stuck-high does no harm here even unguarded: Pulse's patients tolerate 200 mL/min of blood at the times it hit.
 - Pulse aborted 13 of the 150 runs (an internal scalar out of range): 8 of ExtremeFemale's 10, 4 of Underweight's,
   1 of Tachycardic's; so each row has 12-15 runs.

@@ -90,9 +90,9 @@ black box ([all commands](docs/ifu.md#console-commands)).
 | `pca bolus\|lockout\|limit\|basal N`, `pca resume REASON` | program the PCA within the drug library; resume a held PCA over low SpO2 or MAP with a reason, never over breathing that has not come back |
 
 **Safety layers**, from the bottom up ([`docs/qnx-design.md`](docs/qnx-design.md), [`docs/risk.md`](docs/risk.md)):
-1. **The kernel.** Every device process runs without root under its own security type (controllers uids 1001-1005,
-   dashboard 1006, pump 1007, guardian 1008); the AI cannot reach a device, signal the guardian or rise above
-   priority 38.
+1. **The kernel.** Every device process runs under its own security type, and all but the guardian drop root after
+   their setup (controllers uids 1001-1005, dashboard 1006, pump 1007; the guardian runs as root under `vl_guardian_t`,
+   which grants it only what it does); the AI cannot reach a device, signal the guardian or rise above priority 38.
 2. **The guardian** (the IEC 62304 class C item). It bounds every command, and it decides every alarm and its
    IEC 60601-1-8 priority; the dashboard only displays the list (`qnx/vl_guardian.cpp` `judge_frames`).
 3. **The fallback**, a simple controller that takes over when the guardian benches the AI.
@@ -249,8 +249,8 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 - **Processes and messages.** Every component is its own process behind a resource manager: deferred replies,
   unblock handling, timer pulses, `io_close_ocb`.
 - **Security policy.** A `secpol` type per process and per channel, uids 1001-1005 for the controllers (fluid primary,
-  fallback, candidate, ventilator, PCA), the network-facing dashboard drops to uid 1006 once its devices are open, the pump to uid 1007 once its device is
-  attached, and the guardian to uid 1008 once its slots, state and black box are set up.
+  fallback, candidate, ventilator, PCA), the network-facing dashboard drops to uid 1006 once its devices are open, and the pump to uid 1007 once its device is
+  attached. The guardian runs as root under its own type, which grants it only what it does.
   `procnto -P39` caps unprivileged priorities at 38. The AI's pump access, guardian switch, signals, priority 63 and
   sockets are refused with `EPERM`. Clinician commands arrive on an operator channel that neither the AI nor the
   dashboard can open.
@@ -317,12 +317,14 @@ patient outcomes, and the regulatory mapping around it.
   0.0% on Pulse for all 11 worst behaviours, and no bench in fault-free Pulse runs of 14 patients. It also benches v1
   while it ramps up after a restart (on Pulse that removes about 1% hypotension, and in one patient it locks v1 out),
   so 7 QNX recordings would change and have not been re-recorded ([`docs/falsification.md`](docs/falsification.md)).
-- **The mean-gap under-dosing rule is new and barely validated.** The falsification search around a given model
+- **The mean-gap under-dosing rule is new and validated on the host only.** The falsification search around a given model
   (`falsify --model`) found that a primary that sends 0 in a third to a half of the frames was never benched: the rule
   needed 10 low frames in a row, and MAP fell to 47 (v2, simplified model) and 44.6 (Pulse). The guardian now also counts
   a frame as under-dosing when the mean gap to the fallback over the last 10 frames exceeds 30 mL/min. That closes the gap
-  on the simplified model (lowest MAP 63.2) and in one Pulse run (0.0% hypotension, nadir 66.8). The fault-free Pulse
-  runs have not been repeated with it, and no QNX recording has it yet
+  on the simplified model (lowest MAP 63.2) and in one Pulse run (0.0% hypotension, nadir 66.8). On Pulse it benches no
+  fault-free patient (14 patients, v1 and v2) and adds no bench after a hang or crash (5 patients) or in a late start
+  at 900 s; hypotension is unchanged in all 42 runs, and after a bench the primary rejoins 3-9 s later. Only the one
+  dropout case has been tried on Pulse (no bulk replay of the extended search), and no QNX recording has the rule yet
   ([`docs/falsification.md`](docs/falsification.md#around-a-given-model)).
 - **Volume cap sized by weight, not by fluid.** The cap is about 51.8 mL/kg of the admission weight
   (`Guardian::size_cap`): 4 L for Pulse's 77.19 kg standard patient (so the recorded runs keep 4 L), 4.35 L for Hassan,
@@ -350,10 +352,11 @@ patient outcomes, and the regulatory mapping around it.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian: a deadlocked guardian still answers unblock pulses, so it
     never times out there; the guardian's own watchdog catches the hang ([finding](docs/findings.md)).
-  - The patient bench (the simulated patient, not device software) runs as uid 0 under its own security type. Every
-    device process drops root after its setup: controllers 1001-1005, dashboard 1006, pump 1007, guardian 1008 (what the
-    guardian still does as a non-root process, judging, reconnecting, signalling a hung controller, is granted by the
-    policy's `nonroot` block for its type).
+  - The guardian and the patient bench (the simulated patient, not device software) show as `root` in the process
+    table: they run as uid 0 under their own security types, whose abilities are all they hold. The other device
+    processes drop root after their setup: controllers 1001-1005, dashboard 1006, pump 1007. We dropped the guardian to
+    uid 1008 and reverted it: its non-root grants (signal 9, priority 40, a channel to the pump) had to be held by every
+    type that can switch into its type, the network-facing `sshd_t` included ([finding](docs/findings.md)).
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in

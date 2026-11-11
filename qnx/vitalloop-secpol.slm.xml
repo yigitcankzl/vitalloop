@@ -1,7 +1,9 @@
 <!-- Same as vitalloop.slm.xml, but every component runs as its own security type (policy/vitalloop.pol) and every
-     device process drops to its own unprivileged uid after its setup (VL_UID): controllers 1001-1005, dashboard 1006,
-     pump 1007, guardian 1008. A controller cannot signal the guardian, the pump or another controller, and cannot raise
-     its priority above 38 (the secured image boots procnto with -P39); only the fallback is granted 39.
+     device process except the guardian drops to its own unprivileged uid after its setup (VL_UID): controllers
+     1001-1005, dashboard 1006, pump 1007. The guardian stays root under its own type, vl_guardian_t (no VL_UID: a
+     non-root guardian's grants would leak into sshd_t through the settypeid superset rule, docs/findings.md). A
+     controller cannot signal the guardian, the pump or another controller, and cannot raise its priority above 38 (the
+     secured image boots procnto with -P39); only the fallback is granted 39.
      SLM configuration: starts the VitalLoop processes in dependency order and restarts any
      component that dies (controllers, guardian, patient bench, pump, monitor). Run on the target with:  slm /data/vitalloop/vitalloop-secpol.slm.xml -->
 <!-- Controllers, candidate and monitor do not <SLM:depend> on vl-guardian, nor the patient bench on vl-pump: they
@@ -35,7 +37,6 @@
     </SLM:component>
     <SLM:component name="vl-guardian">
         <SLM:type>vl_guardian_t</SLM:type>
-        <SLM:envvar>VL_UID=1008</SLM:envvar>
         <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
         <SLM:depend>vl-patient</SLM:depend>
         <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>

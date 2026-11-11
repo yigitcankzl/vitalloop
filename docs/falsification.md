@@ -78,7 +78,9 @@ Pulse for its benefit and for false benches. Neural primary under the guardian, 
 - **No false benches in fault-free runs**: 14 Pulse patients with a severe bleed (StandardMale, StandardFemale, Carol,
   Jeff, Gus, Hassan, Nathan, Rick, Soldier, Overweight, Tachycardic, Bradycardic, Underweight, ExtremeMale; ExtremeFemale
   not run, Pulse aborts most of its runs): no bench, identical outcomes. v1 and v2 without a late start (severity
-  0.75/1500 s, 1/1500 s, 0.9/1650 s) and with a late start at 600 s: no bench, identical outcomes.
+  0.75/1500 s, 1/1500 s, 0.9/1650 s) and with a late start at 600 s: no bench, identical outcomes. Repeated with the
+  mean-gap rule for the 14 patients with v1 and v2, the restarts and the 900 s late starts: still no false bench
+  ("False benches on Pulse", below).
 - **Patients arriving in shock**: v1, late 900 s, severity 1: identical (benched at 909 s for under-dosing while
   hypotensive either way, 7.2%). v1, late 1000 s, severity 0.8: two more benches (1427 and 1647 s, while tachycardic),
   6.8% -> 6.7%. v1, late 900 s, severity 0.75: one more bench (1510-1555 s), 0.0% either way. v1, late 750 s, 0.9: no
@@ -168,9 +170,31 @@ benched; a non-finite command leaves no NaN in the window). `fault_matrix` outpu
 - **On Pulse** (StandardMale, severity 1.0, 60-1500 s, guardian on, one run each):
   `falsify_pulse --pulse --model models/v2.vlm 1 0 0 9.9007 48.6008 58.0546 162.3507 0 inf 0 0.4869 3395988325` (from Pulse's
   `install/bin`). This is the worst v2 dropout case found before the rule. Before the rule: 32.9% hypotensive, nadir 44.6,
-  1943 mL, never benched, so the gap was real on Pulse too. With the rule: **0.0%, nadir 66.8, 1854 mL, benched once**. No
-  other Pulse run was made: no guardian-off or fallback comparison, and the fault-free Pulse runs (14 patients) and the
-  v1-after-restart runs used to validate the tachycardia rule were not repeated with the mean-gap rule.
+  1943 mL, never benched, so the gap was real on Pulse too. With the rule: **0.0%, nadir 66.8, 1854 mL, benched once**.
+  No guardian-off or fallback-alone comparison was run for this case.
+- **False benches on Pulse** (the runs that validated the tachycardia rule, repeated with the mean-gap rule; host
+  harness, `under_hr = 100`, weight-sized cap). Each run with a fault or a late start was also run on the commit before
+  the rule (174f81e, same harness and Pulse build), so "before" below is measured, not taken from this page:
+
+  | runs | harness | benches before -> with the rule | hypotension % | nadir / fluid |
+  |---|---|---|---|---|
+  | v1, fault-free, 14 patients (list below) | `pulse_cohort <state> 1 none 0 1` | 0 -> **0** in every patient | 0.0 in every patient | per patient identical to `data/cohort.csv` (nadir 68.1-69.8); only Hassan's fluid differs (4329 mL, the weight-sized cap, [cohort.md](cohort.md)) |
+  | v2, fault-free, same 14 | `VL_STATE=<state> VL_MODEL=models/v2.vlm pulse_collect 1 1500 0 0 mlp+guardian` | **0** in every patient (no earlier v2 cohort; with no bench the rule cannot change the run) | 0.0 in every patient | nadir 67.9-70.6, 1226-4350 mL; Hassan reaches his 4350 mL cap at 1807 s (alarm, no bench) |
+  | v1, hang at 900 s, 5 patients | `pulse_cohort <state> 1 hang 900 1` | StandardMale 1 -> 1, StandardFemale 3 -> 3 (locked out), Rick 2 -> 2, Overweight 1 -> 1, Hassan 2 -> 2 | identical: 0.0, 0.0, 0.0, 0.0, 21.1 | nadir within 0.1, fluid within 5 mL |
+  | v1, crash at 1000 s, same 5 | `pulse_cohort <state> 1 crash 1000 1` | 2 -> 2, 3 -> 3 (locked out), 1 -> 1, 1 -> 1, 2 -> 2 | identical: 0.0, 0.0, 0.0, 0.0, 16.6 | nadir within 0.1, fluid within 2 mL |
+  | v1, late start 900 s, severity 1 / 0.75 | `VL_LATE=900 pulse_collect <sev> 1500 0 0 mlp+guardian` | 1 -> 1 (909 s), 1 -> 1 (1510 s) | 7.2 / 0.0 both | nadir identical, fluid +1 mL |
+  | v2, late start 900 s, severity 1 / 0.75 | same with `VL_MODEL=models/v2.vlm` | 0 -> 0, 0 -> 0 | 5.5 / 0.0 both | event logs identical |
+
+  Patients: StandardMale, StandardFemale, Carol, Jeff, Gus, Hassan, Nathan, Rick, Soldier, Overweight, Tachycardic,
+  Bradycardic, Underweight, ExtremeMale (ExtremeFemale not run: Pulse aborts most of its runs).
+  **The rule benched no fault-free patient and added no bench in any run.** Every first bench happens at the same
+  second as before the rule, and StandardFemale is still locked out after both faults. What changes is the rejoin:
+  after a bench (deadline missed or under-dosing) the primary rejoins 3-9 s later than before (e.g. 934 -> 939 s,
+  1646 -> 1650 s), most likely because the mean gap keeps a few more frames counted as low while the primary's command
+  catches up with the fallback's, and a low frame while tachycardic resets the healthy count (not traced frame by frame). In StandardFemale this moves the later benches 4-6 s (hang:
+  1119/1398 -> 1125/1403 s; crash: 1241/1509 -> 1245/1513 s). Hypotension does not change in any run. 56 runs (raw
+  output not committed), about 2-6 min each, six at a time.
+  Not covered: other patients' faults, NaN/stuck/drift faults, severities other than those listed, guardian-off runs.
 - **Alternatives tried.** A leaky counter (decrement instead of reset) was not enough: v2 extended lowest MAP 53.1, 20
   fails. QNX: the recorded runs predate the rule and have not been re-recorded with it.
 
