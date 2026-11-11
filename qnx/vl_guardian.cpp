@@ -670,6 +670,15 @@ static void judge_frames() {
                                                            fresh(fallback), got, model_live == "v1" || !live_bytes.empty());
             if (!selftest.event.empty()) note(t, selftest.event);
 
+            // Ward bed (a post-operative patient on a PCA, not bleeding): no closed-loop resuscitation fluid. The guardian
+            // gives 0 (the bench channel carries whole blood, not a maintenance fluid); the clinician's manual rate still
+            // goes through. Judging, the watchdog and the alarms run as on any bed.
+            const bool ward_fluid_hold = guarded && field(line, "bed") == "ward";
+            static double ward_noted_run = -1;
+            if (ward_fluid_hold && ward_noted_run != run) {
+                note(t, "ward bed: closed-loop fluid held at 0 (no resuscitation fluid on a ward; a manual rate is still accepted)");
+                ward_noted_run = run;
+            }
             if (!treat) {
                 pump = 0;
             } else if (guarded) {
@@ -682,7 +691,7 @@ static void judge_frames() {
                     note(t, g.event);
                 }
                 if (!model_cand.empty()) {  // shadow evaluation against the rate applied while the live model drives
-                    double ref = was_primary && got ? g.last_u : NAN;
+                    double ref = was_primary && got && !ward_fluid_hold ? g.last_u : NAN;  // on the ward the applied 0 is no reference
                     const std::string& vd = shadow.update(fresh(cand), cand.rate, ref, uf, v);
                     if (vd.rfind("promoted", 0) == 0) {  // shadow evaluation passed: a clinician makes it live
                         std::string why = vd.substr(vd.find(' ') + 1);  // "after N frames in shadow (...)"
@@ -701,13 +710,13 @@ static void judge_frames() {
                     live_bytes = probation.prev_bytes;
                 }
                 if (aline_ok) {
-                    pump = g.bound(g.manual ? g.manual_rate : st_ok ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0, v, 1.0);
+                    pump = g.bound(g.manual ? g.manual_rate : st_ok && !ward_fluid_hold ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0, v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
                     FallbackController fc;
                     fc.follow(g.order);
-                    pump = g.bound(g.manual ? g.manual_rate : sens.distrust ? fc.command(vc) : g.last_u, vc, 1.0);
+                    pump = g.bound(g.manual ? g.manual_rate : ward_fluid_hold ? 0.0 : sens.distrust ? fc.command(vc) : g.last_u, vc, 1.0);
                 }
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
                 // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held

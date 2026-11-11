@@ -7,7 +7,8 @@ this page shows what its labeling would have to say, and where the bench falls s
 VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near the **MAP target you
 order** (74 mmHg unless you order otherwise, [below](#map-target-clinician-order)) in a bleeding patient.
 Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute. It is held until 1 L of fluid has been
-given and while HR ≥ 100; the guardian holds it at 0 on the ward bed.
+given and while HR ≥ 100; the guardian holds it at 0 on the ward bed. On the ward bed there is no closed-loop fluid
+either: the guardian holds the pump at 0 (a manual rate you set still runs).
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;

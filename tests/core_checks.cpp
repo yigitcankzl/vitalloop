@@ -195,6 +195,17 @@ int main() {
         assert(cycles == 6);
         assert(vg.bound({0.4, 5, 300, 14}, fine).tv == 300);  // down in one cycle
     }
+    {  // ward bed (qnx/vl_guardian.cpp feeds 0 to Guardian::bound there): a sedated, hypotensive ward patient gets no
+       // closed-loop fluid, nothing counts towards the cap or the low-response alarm, and a clinician's manual rate runs
+        Guardian w; Vitals sedated{58, 70, 95, 13};
+        for (int i = 0; i < 600; ++i) {
+            double asked = w.judge(true, 120, 150, sedated);  // the primary and the fallback both ask for fluid
+            assert(asked > 0 && w.bound(0.0, sedated, 1.0) == 0);
+        }
+        assert(w.infused == 0 && w.alarm.empty());
+        w.take_over(100);
+        assert(w.bound(w.manual_rate, sedated, 1.0) == 100);
+    }
     {  // a restarted guardian continues from the held settings (H33): a controller asking FiO2 0.4 / PEEP 5 gets one step
         VentGuard fresh; fresh.kg = 70;                                     // from the defaults it would be sent 0.4 / 5
         VentSettings s = fresh.bound({0.4, 5, 420, 14}, {80, 80, 93, 14, 38, 20, 420});

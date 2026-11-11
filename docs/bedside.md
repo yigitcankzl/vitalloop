@@ -63,8 +63,14 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 
 **PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl). No vasopressor runs on the ward bed:
 the guardian holds that channel at 0 there (recordings before 11 Nov 2026, evening, still show "pressor held" lines on it).
-The fluid loop still runs on the ward bed (nothing bleeds there, so it gives fluid only if MAP falls below its target),
-and the bench's ward sedation event is a midazolam bolus followed by an infusion; neither is what a ward would do.
+Nor does closed-loop fluid: on the ward bed the guardian holds the fluid pump at 0 and logs it once per patient
+(`qnx/vl_guardian.cpp: judge_frames`; before, the loop gave fluid whenever MAP fell below its target, though nothing
+bleeds there). Zero rather than a maintenance rate: the bench's fluid channel carries whole blood, maintenance fluid on a
+ward is a prescription on its own pump and not a closed loop, and a ward patient's hypotension under opioid and
+sedative is what the interlock (MAP < 65) and the hypotension alarm are for. A clinician's manual rate still runs; the
+primary is still judged (watchdog, shadow checks without a rate reference) so a fault is still seen. The host harness
+already ran the ward bed without the fluid loop (`tests/pulse_bedside.cpp`, fluid 0 mL in every ward row). Still not
+what a ward would do: the bench's ward sedation event is a midazolam bolus followed by an infusion.
 - **The controller.** It sets a basal rate and passes on the patient's demand presses.
 - **Limits.**
   - 25 µg boluses with a 6-min lockout;
