@@ -76,6 +76,7 @@
 #include "../core/vitalloop.hpp"
 #include "../core/bedside.hpp"
 #include "../core/pump_line.hpp"
+#include "../core/alarms.hpp"
 #include "common.hpp"
 #include "model_sig.hpp"
 
@@ -589,16 +590,8 @@ static void decide_model(std::string name, double t, const std::string& bytes, c
     }
 }
 
-// The ventilator's concurrent alarms as codes for the status line ("apnea|pressure|leak|hypoxemia|plateau", or "none").
-static std::string vent_alarm_codes() {
-    std::string c;
-    if (vg.a_apnea) c += "apnea";
-    if (vg.a_pressure) c += std::string(c.empty() ? "" : "|") + "pressure";
-    if (vg.a_leak) c += std::string(c.empty() ? "" : "|") + "leak";
-    if (vg.a_hypox) c += std::string(c.empty() ? "" : "|") + "hypoxemia";
-    if (vg.a_plateau) c += std::string(c.empty() ? "" : "|") + "plateau";
-    return c.empty() ? "none" : c;
-}
+// The ventilator's concurrent alarms as codes for the status line (core/alarms.hpp).
+static std::string vent_alarm_codes() { return vl::vent_alarm_codes(vg); }
 
 // A command to the pump, with a kernel timeout (a hung pump must not stall arbitration); a dead pump is reopened.
 static int pf = -1;
@@ -998,84 +991,30 @@ static void judge_frames() {
                 primary_ocb = nullptr;
             }
 
-            // Every alarm condition with its IEC 60601-1-8 priority (3 high, 2 medium, 1 low) is decided here, in the class C
-            // guardian, and published in the status line; the network-facing dashboard only displays the list.
-            std::string alarm_list, escalated_hi;
-            std::vector<std::pair<int, std::string>> items;  // (priority, text), in this order on the list
+            // Every alarm condition with its IEC 60601-1-8 priority (3 high, 2 medium, 1 low) is decided in the class C guardian
+            // (core/alarms.hpp vl::decide_alarms, tested on the host by tests/alarm_checks.cpp) and published in the status
+            // line; the network-facing dashboard only displays the list.
+            std::string alarm_list;
             {
-                auto put = [&](int prio, std::string text) { items.emplace_back(prio, std::move(text)); };
-                const std::string bed = field(line, "bed");
-                char buf[96];
-                if (num(line, "alive") == 0) put(3, "patient deceased");
-                if (!pump_ok) put(3, "pump not answering");
-                if (guarded && lineg.air) put(3, "air in line: pump stopped, clear the line");
-                else if (guarded && lineg.air_latched) put(3, "air cleared: fluid held until a clinician acknowledges (ack)");
-                if (guarded && lineg.occluded) put(3, "occlusion: no flow delivered, check the line and the cannula");
-                if (g.alarm.rfind("saturated", 0) == 0) put(3, "low response to fluid: consider obstruction or uncontrolled bleeding");
-                if (treat && !guarded) put(3, "guardian switched off");
-                if (std::isfinite(v.map) && v.map < 50) { std::snprintf(buf, sizeof buf, "severe hypotension: MAP %.1f", v.map); put(3, buf); }
-                else if (std::isfinite(v.map) && v.map < g.order.floor && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf); }
-                if (!vg.alarm_high.empty()) put(3, "ventilator: " + vent_alarm_codes());
-                else if (!vg.alarm.empty()) put(2, "ventilator: " + vent_alarm_codes());
-                if (g.locked) put(2, "AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
-                if (pcag.hold) put(3, "opioid and sedative held by the interlock: a clinician must resume");
-                if (bed == "icu" && std::isfinite(v.spo2) && v.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", v.spo2); put(3, buf); }
-                if (bed == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5))) put(3, "no breath (apnea)");
-                else if (bed == "ward" && (bv.rr < 9 || (std::isfinite(bv.etco2) && bv.etco2 > 45))) {
-                    std::snprintf(buf, sizeof buf, "hypoventilation: RR %.0f EtCO2 %.0f", bv.rr, bv.etco2); put(2, buf); }
-                if (selftest.failed && !selftest.passed) put(3, "pre-use self-test failed: closed loop not started");
-                else if (!selftest.passed) put(1, "pre-use self-test running: closed loop not started yet");
-                if (guarded && !g.manual && g.active == Source::Fallback && g.outside_envelope()) {  // ordered, not a fault
-                    std::snprintf(buf, sizeof buf, "MAP target %.0f (%s): outside the AI's validated target, fallback in charge", g.order.target, g.order.name);
-                    put(1, buf);
-                } else if (guarded && !g.manual && g.active == Source::Fallback) put(2, "AI benched: fallback controller in charge");
-                if (sens.distrust) put(2, "a-line distrusted: dosing from the cuff");
-                else if (sens.artifact) put(1, "a-line artifact: last good value held");
-                if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0");
-                if (tw.mt) put(2, "massive transfusion: consider activating the protocol (calcium; warming; tranexamic acid; lab Hb)");
-                if (tw.low_hb) { std::snprintf(buf, sizeof buf, "low Hb: %.1f g/dL: check a lab Hb (the loop doses on pressure only)", v.hb); put(2, buf); }
-                if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
-                if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
-                if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
-                if (ho.unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
-                if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm allows up to " + dose_str(pg.hard) + ")");
-                if (pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit +
-                                        " waits for dose confirm");
-                if (mida_held) put(2, mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(mida_mgh) + " mg/h refused"
-                                                                   : "midazolam above the soft limit: " + dose_str(mida_mgh) + " mg/h held until dose confirm");
-            }
-            {  // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
-                std::vector<std::string> names;
-                std::vector<size_t> at;
-                for (size_t i = 0; i < items.size(); ++i)
-                    if (items[i].first == 2) { names.push_back(items[i].second.substr(0, items[i].second.find(':'))); at.push_back(i); }
-                const std::vector<bool> up = alarms.escalate(names, t);
-                const std::string after = " (unacknowledged " + std::to_string(int(alarms.escalate_after / 60)) + " min)";
-                for (size_t k = 0; k < up.size(); ++k) if (up[k]) {
-                    items[at[k]].first = 3;
-                    items[at[k]].second += after;
-                    escalated_hi += (escalated_hi.empty() ? "" : " | ") + names[k] + after;
-                }
-                if (!alarms.escalated_event.empty()) note(t, "alarm escalated to high priority" + after + ": " + alarms.escalated_event);
-                for (auto& [prio, text] : items) {
-                    for (char& c : text) if (c == ' ' || c == ',') c = '_';
-                    alarm_list += (alarm_list.empty() ? "" : ",") + std::to_string(prio) + ":" + text;
-                }
-            }
-
-            {  // the high-priority alarms this frame, for acknowledgement and latching
-                std::string hi;
-                auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
-                add(g.alarm.rfind("saturated", 0) == 0, "low response to fluid");
-                add(!vg.alarm_high.empty(), "ventilator alarm");
-                add(pcag.hold, "opioid held by the interlock");
-                add(!pump_ok, "pump not answering");
-                add(guarded && lineg.air_latched, "air in line");
-                add(guarded && lineg.occluded, "occlusion");
-                add(selftest.failed && !selftest.passed, "self-test failed");
-                // no breath on the ward bed, whether or not the PCA is already held: its own high-priority alarm
-                const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));
-                add(apnea, "no breath (apnea)");
+                AlarmInputs ai;
+                ai.t = t;
+                ai.bed = field(line, "bed");
+                ai.deceased = num(line, "alive") == 0;
+                ai.map = v.map; ai.spo2 = v.spo2; ai.hb = v.hb;
+                ai.rr = bv.rr; ai.etco2 = bv.etco2;
+                ai.pump_ok = pump_ok; ai.guarded = guarded; ai.treat = treat;
+                ai.model_ready = model_ready;
+                ai.take(g); ai.take(lineg); ai.take(vg); ai.take(pcag); ai.take(selftest); ai.take(sens); ai.take(tw); ai.take(ho); ai.take(pg);
+                ai.pca_pending = pca_pending; ai.pca_pending_v = pca_pending_v;
+                ai.mida_held = mida_held; ai.mida_dose = mida_dose; ai.mida_mgh = mida_mgh;
+                AlarmItems items = decide_alarms(ai);
+                // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
+                const std::string escalated_hi = escalate_alarms(items, alarms, t);
+                if (!alarms.escalated_event.empty()) note(t, "alarm escalated to high priority" + escalation_suffix(alarms) + ": " + alarms.escalated_event);
+                alarm_list = alarm_list_field(items);
+                // the high-priority alarms this frame, for acknowledgement and latching
+                std::string hi = high_alarms(ai);
+                const bool apnea = ward_apnea(ai);
                 if (apnea && !apnea_on) note(t, std::string("alarm: no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps") +
                                              (num(line, "midazolam") > 0 ? " (and flumazenil: a benzodiazepine is running)" : ""));
                 apnea_on = apnea;

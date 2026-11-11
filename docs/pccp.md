@@ -90,8 +90,9 @@ runs it and refuses to sign a model that fails it; the Pulse checks are not run 
 5. Once confirmed, probation follows, with rollback.
 
 Every step goes to the hash-chained black box. Recorded on QNX: `docs/qnx-runs/secure-model-update.txt` (tampered
-refused, broken rejected, v2 passed and confirmed) and `docs/qnx-runs/secure-rollback.txt` (a promoted model that fails in use is
-rolled back).
+refused, broken rejected, v2 promoted) and `docs/qnx-runs/secure-rollback.txt` (a promoted model that fails in use is
+rolled back). Both were recorded before the clinician's confirmation step (step 4): there a passed model went live by
+itself. The re-record with `model confirm` is pending.
 
 ## 3. Impact assessment
 - **Benefit.** A model that fails out of distribution can be replaced in the field. v1 under-doses patients who arrive

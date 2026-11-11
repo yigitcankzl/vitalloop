@@ -1,17 +1,27 @@
 # VitalLoop on QNX 8.0: processes and safety layers
-Every component is its own process, talking only through resource managers and QNX messages:
+Every component is its own process, talking only through resource managers and QNX messages. Priorities from
+`qnx/common.hpp` (RR: round-robin); uids on the secured image (`VL_UID` in `qnx/vitalloop-secpol.slm.xml`; the image
+without the policy runs everything as root); dumper from `scripts/build-image.sh`:
 
 ```
- vl-patient    Pulse engine, paced by a QNX timer pulse    /dev/vitals   blocking stream, deferred replies
-                                                           /dev/patient  test bench: reset | speed | late | fault | model
- vl-pump       dual-channel infusion pump                  /dev/pump0    fluid (250 mL/min max) + norepinephrine; holds
-                                                                         its rates, stops itself after 2 s of silence
- vl-guardian   arbitrates the controllers, drives the pump /dev/infusion/{primary,fallback,shadow,status}
-                                                           /dev/infusion/ctl  operator only (guard on|off, model NAME)
- vl-controller primary | fallback | candidate: read /dev/vitals, write their slot (candidate: shadow, never the pump)
- vl-monitor    dashboard over HTTP: reads /dev/vitals + /dev/infusion/status
- server-monitor  QNX's kernel-assisted watchdog: kills the pump if it ignores an unblock pulse (hung firmware)
- slm           starts everything in order and restarts any component that dies (slm -R 20/min)
+ process        role                                         channels                                   prio      uid
+ vl-patient     Pulse engine, paced by a QNX timer pulse     /dev/vitals   blocking stream, deferred    50 FIFO   root (bench)
+                                                             /dev/patient  bench: reset | speed | late | fault | model
+ vl-monitor     dashboard over HTTP: reads /dev/vitals +     -                                          49 reader, 1006
+                /dev/infusion/status                                                                    HTTP 12->6 sporadic
+ vl-pump        dual-channel infusion pump (fluid 250        /dev/pump0                                 45 FIFO   1007
+                mL/min max + norepinephrine) and the bedside channels: after 2 s of silence fluid, pressor and PCA
+                stop (fail-safe), the ventilator keeps its last settings (fail-operational)
+ vl-guardian    arbitrates the controllers, drives the pump  /dev/infusion/{primary,fallback,shadow,    40 FIFO   1008
+                                                             vent,pca,status}
+                                                             /dev/infusion/ctl  operator console (docs/ifu.md, Console commands)
+ vl-controller  fallback: rule-based                         writes /dev/infusion/fallback              39 RR     1002
+ vl-controller  primary: the learned controller (untrusted)  writes /dev/infusion/primary               10 RR     1001
+ vl-controller  candidate: model under update, shadow only   writes /dev/infusion/shadow                10 RR     1003
+ vl-bedctl      vent | pca: bedside controllers (untrusted)  writes /dev/infusion/vent | pca            10 RR     1004 | 1005
+ dumper         post-mortem cores (image's post_start)       -                                          20        30
+ server-monitor QNX's kernel-assisted watchdog: kills the pump if it ignores an unblock pulse (hung firmware)
+ slm            starts everything in order and restarts any component that dies (slm -R 20/min)
 ```
 
 QNX-specific safety layers:

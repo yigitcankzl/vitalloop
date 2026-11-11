@@ -155,7 +155,7 @@ $T 'slog2info -b vl_guardian | tail'
 ```
 
 ## 12. Run the whole evidence suite (optional, about three hours at 5x)
-`scripts/qnx-evidence.sh vm-key` runs every secured scenario of the README's results table: faults, attacks, guardian restarts, the clinician on the console, model update and rollback, self-test, the bedside therapies. It writes them to `docs/qnx-runs/`, after the kernel evidence (procnto arguments, process owners, thread priorities). `RUNS="secure-rogue secure-escalate"` runs only those. Each run records a reaction table against its budgets, and a run fails if a reaction is over budget. Replay any run without a target: `scripts/demo.sh`, or `python3 -m http.server` and open `web/replay.html`.
+`scripts/qnx-evidence.sh vm-key` runs every secured scenario of the README's results table: faults, attacks, guardian restarts, the clinician on the console, model update and rollback, self-test, the bedside therapies, infusion-line faults, the clinician's orders, transfusion advisories and the drug library. It writes them to `docs/qnx-runs/`, after the kernel evidence (procnto arguments, process owners, thread priorities). `RUNS="secure-rogue secure-escalate"` runs only those. Each run records a reaction table against its budgets, and a run fails if a reaction is over budget. Replay any run without a target: `scripts/demo.sh`, or `python3 -m http.server` and open `web/replay.html`.
 
 ## Where to go next
 - [`qnx-design.md`](qnx-design.md): every QNX safety layer, with the reasoning behind it.

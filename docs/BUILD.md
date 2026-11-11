@@ -23,17 +23,21 @@ CPUS=1 scripts/run-qemu.sh vm-secure &                 # one vCPU, as in the res
 VL_PF=1 SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh vm-key pulse-build/install/bin
 scripts/qnx-evidence.sh vm-key                         # every secured run, into docs/qnx-runs/ (about three hours at 5x)
 ```
-`qnx-evidence.sh` records the kernel and OS evidence and every secured run (faults, attacks, guardian restarts, clinician console, model update and rollback, self-test, bedside); `RUNS="secure-rogue secure-escalate"` runs only those.
+`qnx-evidence.sh` records the kernel and OS evidence and every secured run (faults, attacks, guardian restarts, clinician console, model update and rollback, self-test, bedside, line faults, the clinician's orders, transfusion advisories, the drug library); `RUNS="secure-rogue secure-escalate"` runs only those.
 The policy was generated on SDP 8.0.0 build 141. With a different SDP patch level, regenerate it with `--secpol=open` and `secpolgenerate` (see the header of `policy/vitalloop.pol`). `secpolcompile -o /tmp/p.bin policy/vitalloop.pol` checks an edited policy without building an image. A grant in a type's `nonroot` block must also be held by every type that may switch into it (the superset rule). For the guardian these are `user_root_t` and `sshd_t`, where the compiler refuses a gap one error at a time, and `vl_slm_t` and `vl_plms_t`, which are kept in step by hand ([codelab step 6](codelab.md)).
 
 **Console commands (clinician, on the device):** the guardian's operator channel `/dev/infusion/ctl` is reachable only from an operator shell on the target, not from the dashboard. Example: `ssh -p 2222 -i vm-key root@localhost 'echo "lockout clear" > /dev/infusion/ctl'`. Commands:
-- `ack`: acknowledge alarms; audio pauses for 2 min.
-- `manual RATE`: take over at RATE mL/min, still bounded by the guardian.
-- `resume ML`: back to closed loop, with ML mL given by hand.
-- `pca resume [reason]`: release the PCA interlock; with a reason, also over low SpO2 or MAP (logged).
+- `ack`: acknowledge alarms; audio pauses for 2 min, latches clear.
+- `manual RATE` / `resume ML`: take over at RATE mL/min (the pump's 0-250 only: the guardian does not overrule) / back to closed loop, with ML mL given by hand added to the volume total.
 - `lockout clear`: release a primary benched 3 times in 10 min.
-- `model confirm`: make live a model that passed shadow evaluation.
-- `guard on|off`, `treat on|off`, `model NAME`.
+- `target default|permissive|head-injury`, `pressor early|default`: the clinician's MAP and pressor orders.
+- `pca resume [reason]`: release the PCA interlock; with a reason, also over low SpO2 or MAP (logged).
+- `pca bolus|lockout|limit|basal N`, `dose confirm`: program the PCA against the drug library; confirm what waits beyond a soft limit.
+- `new patient KG`, `same patient`: the handover.
+- `model NAME`, `model confirm`: request a model update; make live a model that passed shadow evaluation.
+- `guard on|off`, `treat on|off`: bench switches.
+
+What each does and when it is refused: [`ifu.md`, Console commands](ifu.md#console-commands).
 
 The guardian decides every alarm and its priority (`alarms=` in `cat /dev/infusion/status`); the dashboards only display them. See [`ifu.md`](ifu.md).
 
