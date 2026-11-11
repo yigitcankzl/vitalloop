@@ -571,17 +571,21 @@ struct PressorController {
 //    anesthetic vasodilation the heart rate falls instead);
 //  - none above MAP map_max (85: the default order's target + 11; the QNX guardian sets it from the clinician's MAP
 //    order); a non-finite or out-of-range command gives 0 and is reported.
+// The fluid-first and tachycardia gates are written for hemorrhage. In vasoplegia (anesthetic vasodilation, sepsis) a
+// patient may be tachycardic, or have had under 1 L, and still need the pressor: the clinician's order `early` (QNX
+// console "pressor early|default") lifts both gates; the cap, the titration limit and the MAP ceiling stay.
 struct PressorGuard {
     double cap = 30, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
     double map_max = 85;
+    bool early = false;  // the clinician's order: no fluid-first or tachycardia gate (vasoplegia)
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {
         std::string why;
         double u = want;
         if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
-        else if (fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
-        else if (v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
+        else if (!early && fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
+        else if (!early && v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
         else if (v.map > map_max) { u = 0; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
         else if (u > cap) { u = cap; why = "pressor capped at 30 ug/min"; }
         u = std::clamp(u, last - max_step, last + max_step);

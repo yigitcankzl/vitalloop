@@ -7,7 +7,8 @@ this page shows what its labeling would have to say, and where the bench falls s
 VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near the **MAP target you
 order** (74 mmHg unless you order otherwise, [below](#map-target-clinician-order)) in a bleeding patient.
 Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute. It is held until 1 L of fluid has been
-given and while HR ≥ 100; the guardian holds it at 0 on the ward bed.
+given and while HR ≥ 100, unless you order `pressor early` ([below](#pressor-order-clinician-order)); the guardian holds
+it at 0 on the ward bed.
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;
@@ -101,6 +102,31 @@ Under `head-injury` the bleed outpaces what the fallback holds: MAP stays under 
 and the low-response alarm (!!!) fires at minute 8. That alarm is the prompt to act (blood, surgical control, a
 vasopressor): this device's fluid alone does not hold a head-injury floor through a severe bleed. Not measured on Pulse
 or in a QNX recording yet.
+
+## Pressor order (clinician order)
+The norepinephrine gates are written for hemorrhage: no pressor until 1 L of fluid has been given (pressors do not
+replace volume) and none while HR ≥ 100 (the compensation of hypovolemia). In vasoplegia (anesthetic vasodilation,
+sepsis) both are wrong: the patient may need the pressor before 1 L, and may be tachycardic. On the device console
+(operator only, logged to the black box):
+- `echo "pressor early" > /dev/infusion/ctl` lifts both gates;
+- `echo "pressor default" > /dev/infusion/ctl` restores them.
+
+What stays under either order: the 30 µg/min cap, the titration limit (2 µg/min per minute), no pressor above the MAP
+target + 11 (85 for the default MAP order), none on the ward bed, none in manual mode or before the self-test. Anything
+else than `early` or `default` is refused and logged. The order belongs to the patient: a guardian restart keeps it
+(state VLS6); a new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
+
+On the simplified model (the network as the primary, norepinephrine titrated by the primary's PI under the guard):
+- anesthetic vasodilation from minute 1, no bleed, fluid restricted to 10 mL/min (the lung-protective interlock's cap):
+  1 L is never reached, so under `default` no pressor is given all run, mean MAP over the last 10 min 68.6; under
+  `early` 72.0 (the pressor's set point), at most 5.1 µg/min;
+- the same vasodilation with fluid unrestricted: the same fluid under both orders (2265 mL), because on this model the
+  fluid loop raises MAP before the pressor matters; the pressor starts at 109 s instead of 404 s;
+- `early` in the severe-hemorrhage scenario, the wrong context: the pressor runs during the bleed (127 µg in total
+  instead of 0.2), with 220 mL less fluid (2827 instead of 3047 mL) and the same blood loss within 10 mL.
+
+The simplified model's heart rate falls under vasodilation, so the tachycardia gate is shown by a unit check only.
+Not run on Pulse or recorded on QNX yet. Not tested in septic or cardiogenic shock (see Before use).
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the

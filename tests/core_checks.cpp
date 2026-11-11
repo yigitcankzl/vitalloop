@@ -104,6 +104,46 @@ int main() {
         for (int i = 0; i < 60 * 14; ++i) ne = pg.bound(500, vaso, 2000);  // runaway: capped, and still ramping
         assert(std::fabs(ne - 30) < 1e-6 && pg.why_last == "pressor capped at 30 ug/min");
     }
+    {  // the clinician's pressor order: `early` (vasoplegia) lifts the fluid-first and tachycardia gates, nothing else
+        Vitals tachy_vaso{55, 115, 97, 10}, high{90, 80, 97, 10};
+        PressorGuard d, e; e.early = true;
+        assert(!d.early);  // default: unchanged behaviour
+        double nd = 0, nearly = 0;
+        for (int i = 0; i < 60; ++i) { nd = d.bound(30, tachy_vaso, 0); nearly = e.bound(30, tachy_vaso, 0); }
+        assert(nd == 0 && d.why_last == "pressor held: fluid first (< 1 L given)" && std::fabs(nearly - 2) < 1e-9);  // still 2 per minute
+        d.bound(30, tachy_vaso, 2000); assert(d.why_last == "pressor held: tachycardic (hypovolemia likely)");
+        for (int i = 0; i < 60 * 15; ++i) nearly = e.bound(500, tachy_vaso, 0);
+        assert(std::fabs(nearly - 30) < 1e-6 && e.why_last == "pressor capped at 30 ug/min");  // the cap stays
+        e.bound(30, high, 0); assert(e.why_last == "pressor held: MAP above 85");              // the MAP ceiling stays
+
+        // simplified model (network as primary, vl::PressorController under the guard, the pressor applied the next second)
+        struct Out { double fluid, ne_ug, ne_max, late; };
+        auto run = [](bool early, double bleed, double anesthesia_at, double fluid_cap) {
+            World w; w.neural = true; w.sc.bleed_rate = bleed; w.fluid_cap = fluid_cap;
+            PressorController prc; PressorGuard pg; pg.early = early;
+            Out o{0, 0, 0, 0}; int nl = 0;
+            while (w.t < w.sc.duration) {
+                if (w.t == anesthesia_at) w.inject(Fault::Anesthesia);
+                w.tick();
+                Vitals v = w.p.vitals();
+                double ne = pg.bound(w.g.active == Source::Primary ? prc.command(v, 1) : pg.last, v, w.g.infused);
+                w.p.drug("Norepinephrine", ne);
+                o.ne_ug += ne / 60; o.ne_max = std::max(o.ne_max, ne);
+                if (w.t >= w.sc.duration - 600) { o.late += w.p.map; ++nl; }
+            }
+            o.late /= nl; o.fluid = w.g.infused;
+            return o;
+        };
+        // anesthetic vasodilation from 60 s with the fluid restricted to 10 mL/min (the lung-protective interlock's cap):
+        // 1 L is never reached, so the default holds the pressor all run (mean MAP last 10 min 68.6); early: 72.0, at most
+        // 5.1 ug/min
+        Out vd = run(false, 0, 60, 10), ve = run(true, 0, 60, 10);
+        assert(vd.ne_ug == 0 && std::fabs(vd.late - 68.6) < 0.05 && std::fabs(ve.late - 72.0) < 0.05 && ve.ne_max < 5.2);
+        // the same order in hemorrhage, the wrong context: the pressor runs during the bleed (127 ug instead of 0.2), 220 mL
+        // less fluid (2827 instead of 3047) for the same blood loss within 10 mL
+        Out hd = run(false, 200, -1, HUGE_VAL), he = run(true, 200, -1, HUGE_VAL);
+        assert(hd.ne_ug < 0.3 && std::fabs(he.ne_ug - 126.7) < 0.1 && std::fabs(hd.fluid - 3047) < 1 && std::fabs(he.fluid - 2827) < 1);
+    }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;

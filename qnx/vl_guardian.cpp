@@ -10,6 +10,8 @@
 //                            it); every command is written to the black box. "target default|permissive|head-injury":
 //                            the clinician's MAP order (vl::MapOrder): the guardian's MAP thresholds and the fallback
 //                            follow it; outside the model's validated target (74) the primary stays benched.
+//                            "pressor early|default": the clinician's pressor order (vl::PressorGuard::early): early lifts
+//                            the fluid-first and tachycardia gates (vasoplegia); cap and titration limit stay.
 //   /dev/infusion/shadow     the candidate controller of a model hot update: writes "<frame t> <rate> <model>", reads
 //                            the model it should run (the signed file the guardian verified); never drives the pump
 // Model hot update: a request ("model NAME" from the operator, or model_req= in the frame from the bench) loads
@@ -265,6 +267,16 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
                               o->name, was, was_name, o->floor, then.c_str());
             }
             note(last_t, e);
+            return EOK;
+        }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pressor")) {  // the clinician's pressor order
+            const bool early = !std::strcmp(val, "early");
+            if (!early && std::strcmp(val, "default")) { note(last_t, std::string("clinician: pressor order ") + val + " refused: use early or default"); return EINVAL; }
+            if (early == pg.early) { note(last_t, std::string("clinician: pressor order already ") + val); return EOK; }
+            pg.early = early;
+            note(last_t, early ? "clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; "
+                                 "cap 30 ug/min and 2 ug/min per minute unchanged"
+                               : "clinician: pressor order default: fluid first (1 L) and none while HR >= 100");
             return EOK;
         }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
@@ -546,6 +558,7 @@ static void judge_frames() {
                 selftest.passed = persist->selftest_passed;
                 g.locked = persist->locked;  // a restart mid-run must not gate the infusion again
                 if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
+                pg.early = persist->pressor_early == 1;
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -555,12 +568,14 @@ static void judge_frames() {
                               persist->t, g.infused, g.manual ? "clinician (manual)" : g.active == Source::Primary ? "primary" : "fallback", model_live.c_str());
                 std::string r = e;
                 if (g.outside_envelope()) r.insert(r.size() - 1, ", MAP target " + std::to_string(int(g.order.target)) + " (" + g.order.name + ")");
+                if (pg.early) r.insert(r.size() - 1, ", pressor order early");
                 note(t, r);
                 last_t = t;
                 last_run = run;
             }
             if (t < last_t || run != last_run) {  // scenario reset: forget everything about the previous run
                 const bool had_order = g.outside_envelope();  // the MAP order belongs to the patient: back to default
+                const bool had_pressor_order = pg.early;      // so does the pressor order
                 run_start = t;  // a late start begins at t > 0
                 born_t = t;     // a guardian-crash fault of this run is "after this process started" (was carried over)
                 g = Guardian{};
@@ -582,8 +597,9 @@ static void judge_frames() {
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
-                         " candidate=none target=default target_map=74 event_t=-1 event=\n";  // until the first judged frame of the new run
+                         " candidate=none target=default target_map=74 pressor_order=default event_t=-1 event=\n";  // until the first judged frame of the new run
                 if (had_order) note(t, "new patient: MAP target back to 74 (default)");
+                if (had_pressor_order) note(t, "new patient: pressor order back to default (fluid first, none while HR >= 100)");
                 kills = refusals = 0;
             }
             last_t = t;
@@ -828,7 +844,7 @@ static void judge_frames() {
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
-                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s target=%s target_map=%.0f event_t=%.0f event=%s\n",
+                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s target=%s target_map=%.0f pressor_order=%s event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
@@ -837,7 +853,7 @@ static void judge_frames() {
                           vent_alarm_codes().c_str(), pca_basal, pca_boluses, int(pcag.hold),
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
                           latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), g.order.name, g.order.target,
-                          event_t, event.c_str());
+                          pg.early ? "early" : "default", event_t, event.c_str());
             status = s;
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
             // whether the sedative is held
@@ -853,6 +869,7 @@ static void judge_frames() {
                 ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
                 ps.locked = g.locked;
                 for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
+                ps.pressor_early = pg.early;
                 std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
                 ps.magic = kStateMagic;
                 ps.sum = state_sum(ps);
