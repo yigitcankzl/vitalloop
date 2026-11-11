@@ -268,7 +268,11 @@ patient outcomes, and the regulatory mapping around it.
   patient frames carry no body weight ([`docs/cohort.md`](docs/cohort.md), [`docs/fda-cohort.md`](docs/fda-cohort.md)).
 - **Updates.** Models are evaluated in a stable phase only. The probation is not kept across a guardian restart, and
   a failure after it only benches the model.
-- **Clinician.** The target cannot be changed, because the network was trained for 74.
+- **MAP target.** The clinician orders it on the device console (`target default|permissive|head-injury`: 74, 60, 85;
+  [`docs/ifu.md`](docs/ifu.md)), and the guardian's MAP thresholds follow it, but the network was trained for 74 only: under
+  any other order it is benched and the simple proportional fallback doses, settling below the order (simplified model,
+  severe bleed: 56.7 for 60; 80.1 for 85, with MAP under 80 for 95% of the active bleed). Measured on the simplified model
+  only: no Pulse run and no QNX recording of an order yet.
 - **Platform.**
   - The system partition itself is not QTD: the signed container rides on a loopback disk ([`docs/BUILD.md`](docs/BUILD.md)).
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.

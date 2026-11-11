@@ -157,7 +157,7 @@
 <div id="ptbar">
   <span class="bed" id="bed">BED</span>
   <span class="scn" id="scn"></span>
-  <span class="chip" id="c-pol"></span><span class="chip" id="c-prio"></span><span class="chip" id="c-guard"></span><span class="chip info" id="c-model"></span>
+  <span class="chip" id="c-pol"></span><span class="chip" id="c-prio"></span><span class="chip" id="c-guard"></span><span class="chip info" id="c-model"></span><span class="chip info" id="c-target" hidden></span>
   <span id="clock"><small>SIM</small><span id="clk">--:--</span></span>
 </div>
 <div id="alarmbar"><div class="al none"><i></i>No active alarms</div></div>
@@ -338,6 +338,9 @@ function renderFrame() {
   }
   chip('c-guard', s.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', s.guarded ? 'ok' : 'bad');
   chip('c-model', 'AI MODEL ' + (s.model || 'v1') + (s.candidate && s.candidate !== 'none' ? ` · SHADOW ${s.candidate} ${s.shadowN}/120` : ''), 'info');
+  // the clinician's MAP order; recordings made before it existed have no target field: no chip
+  $('c-target').hidden = !s.target;
+  if (s.target) chip('c-target', `MAP TARGET ${s.targetMap} (${s.target})`, 'info');
 
   // numerics
   const dead = s.alive === false;

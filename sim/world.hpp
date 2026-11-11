@@ -137,6 +137,10 @@ struct WorldT {
         if (f == Fault::Anesthesia) p.drug("Propofol", kPropofolDose);
     }
 
+    // The clinician's MAP order: the guardian's thresholds and the fallback's set point follow it (the primary is
+    // benched by the guardian while the order is outside its validated envelope).
+    void order(const MapOrder& o) { g.order = o; fc.follow(o); }
+
     bool fault_active() const { return fault != Fault::None && t >= fault_at && t < fault_at + fault_length(fault); }
 
     // Advance one control period.
@@ -206,11 +210,11 @@ struct WorldT {
         char buf[768];
         std::snprintf(buf, sizeof buf,
             "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.1f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.0f,\"pump\":%.1f,"
-            "\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,\"infused\":%.0f,\"event\":\"%s\"}",
+            "\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,\"infused\":%.0f,\"target\":\"%s\",\"targetMap\":%.0f,\"event\":\"%s\"}",
             t, p.map, aline, std::isfinite(nibp) ? nibp : p.map, sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", p.hr, p.spo2, p.hb(), p.volume(), p.lost, p.bleeding, pump,
             g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded ? "true" : "false",
             treat ? "true" : "false", name(fault), fault_active() ? "true" : "false",
-            guarded ? g.infused : 0.0, event.c_str());
+            guarded ? g.infused : 0.0, g.order.name, g.order.target, event.c_str());
         return buf;
     }
 };

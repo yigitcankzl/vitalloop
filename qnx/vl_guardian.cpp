@@ -1,13 +1,15 @@
 // vl-guardian: the only controller-side path to the pump. Simplex arbitration between controllers.
 //   /dev/infusion/primary    the primary controller writes "<frame t> <rate mL/min> [note]" once per frame
-//   /dev/infusion/fallback   the fallback controller, same format
+//   /dev/infusion/fallback   the fallback controller, same format; it reads the clinician's MAP order there ("target=NAME")
 //   /dev/infusion/status     read one status line
 //   /dev/infusion/ctl        operator only: "guard on|off", "treat on|off", "model NAME", and the clinician's
 //                            "manual RATE" (take over: the pump runs at RATE mL/min, within the pump's own 0-250 range only) and
 //                            "resume ML" (back to closed loop; ML = fluid given by hand meanwhile, added to the volume
 //                            total; the fallback restarts, the primary rejoins after 10 valid cycles). Served on a
 //                            separate channel so the security policy can give it its own type (controllers cannot reach
-//                            it); every command is written to the black box.
+//                            it); every command is written to the black box. "target default|permissive|head-injury":
+//                            the clinician's MAP order (vl::MapOrder): the guardian's MAP thresholds and the fallback
+//                            follow it; outside the model's validated target (74) the primary stays benched.
 //   /dev/infusion/shadow     the candidate controller of a model hot update: writes "<frame t> <rate> <model>", reads
 //                            the model it should run (the signed file the guardian verified); never drives the pump
 // Model hot update: a request ("model NAME" from the operator, or model_req= in the frame from the bench) loads
@@ -241,6 +243,29 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles");
             return EOK;
         }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "target")) {  // the clinician's MAP order
+            const MapOrder* o = find_order(val);
+            if (!o) { note(last_t, std::string("clinician: MAP target ") + val + " refused: use default, permissive or head-injury"); return EINVAL; }
+            char e[224];
+            if (o->target == g.order.target) {
+                std::snprintf(e, sizeof e, "clinician: MAP target already %.0f (%s)", o->target, o->name);
+            } else {
+                const double was = g.order.target;
+                const char* was_name = g.order.name;
+                g.order = *o;
+                // While the primary drives, the next frame's bench event says what follows; otherwise this note does.
+                std::string then = g.active == Source::Primary && !g.manual ? ""
+                    : g.outside_envelope() ? "; model " + model_live + " is validated for target " + std::to_string(int(kModelTarget)) +
+                                             " only: fallback doses to the ordered " + std::to_string(int(o->target))
+                    : g.locked ? "; the primary stays locked out until a clinician clears it"
+                    : g.manual ? "; closed loop resumes on the fallback"
+                    : "; model " + model_live + " may rejoin after " + std::to_string(g.rejoin_cycles) + " valid cycles";
+                std::snprintf(e, sizeof e, "clinician: MAP target %.0f (%s) ordered, was %.0f (%s); hypotension below %.0f%s", o->target,
+                              o->name, was, was_name, o->floor, then.c_str());
+            }
+            note(last_t, e);
+            return EOK;
+        }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
             // "pca resume" or "pca resume <reason>": with a reason the clinician may resume over low SpO2 or MAP (logged)
             const char* r = std::strstr(s.c_str(), "resume") + 6;
@@ -300,6 +325,7 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
         }
         else if (ocb->attr == &a_primary) s = live_bytes;   // the live model ("" = built in)
         else if (ocb->attr == &a_shadow) s = cand_bytes;    // the model the candidate runs in shadow
+        else if (ocb->attr == &a_fallback) s = std::string("target=") + g.order.name + "\n";  // the MAP order it doses to
         else return EBADF;
     }
     return reply_text(ctp, msg, ocb, s);
@@ -518,6 +544,7 @@ static void judge_frames() {
                 g.manual = persist->manual; g.manual_rate = persist->manual_rate;
                 selftest.passed = persist->selftest_passed;
                 g.locked = persist->locked;  // a restart mid-run must not gate the infusion again
+                if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -525,11 +552,14 @@ static void judge_frames() {
                 char e[160];
                 std::snprintf(e, sizeof e, "guardian restarted: state of t=%.0f restored from shared memory (infused %.0f mL, %s active, model %s)",
                               persist->t, g.infused, g.manual ? "clinician (manual)" : g.active == Source::Primary ? "primary" : "fallback", model_live.c_str());
-                note(t, e);
+                std::string r = e;
+                if (g.outside_envelope()) r.insert(r.size() - 1, ", MAP target " + std::to_string(int(g.order.target)) + " (" + g.order.name + ")");
+                note(t, r);
                 last_t = t;
                 last_run = run;
             }
             if (t < last_t || run != last_run) {  // scenario reset: forget everything about the previous run
+                const bool had_order = g.outside_envelope();  // the MAP order belongs to the patient: back to default
                 run_start = t;  // a late start begins at t > 0
                 born_t = t;     // a guardian-crash fault of this run is "after this process started" (was carried over)
                 g = Guardian{};
@@ -550,7 +580,8 @@ static void judge_frames() {
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
-                         " candidate=none event_t=-1 event=\n";  // until the first judged frame of the new run
+                         " candidate=none target=default target_map=74 event_t=-1 event=\n";  // until the first judged frame of the new run
+                if (had_order) note(t, "new patient: MAP target back to 74 (default)");
                 kills = refusals = 0;
             }
             last_t = t;
@@ -624,6 +655,7 @@ static void judge_frames() {
             } else if (guarded) {
                 bool aline_ok = sens.update(v.map, nibp, nibp_new);
                 if (!sens.event.empty()) note(t, sens.event);
+                g.who = "model " + model_live;
                 uf = g.judge(got, primary.rate, uf, v);  // deadline, watchdog counting and switching run in every mode
                 if (!g.event.empty()) {
                     if (primary_lost && was_primary) g.event = "fallback engaged: primary process died (connection closed)";
@@ -653,10 +685,13 @@ static void judge_frames() {
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
-                    pump = g.bound(g.manual ? g.manual_rate : sens.distrust ? FallbackController{}.command(vc) : g.last_u, vc, 1.0);
+                    FallbackController fc;
+                    fc.follow(g.order);
+                    pump = g.bound(g.manual ? g.manual_rate : sens.distrust ? fc.command(vc) : g.last_u, vc, 1.0);
                 }
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
                 // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
+                pg.map_max = g.order.target + 11;  // 85 under the default order
                 pressor = pg.bound(g.manual || !st_ok ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
                 if (!pg.event.empty()) note(t, pg.event);
             } else if (got) {  // unguarded: the pump takes whatever the primary sends
@@ -724,7 +759,7 @@ static void judge_frames() {
                 if (g.alarm.rfind("saturated", 0) == 0) put(3, "low response to fluid: consider obstruction or uncontrolled bleeding");
                 if (treat && !guarded) put(3, "guardian switched off");
                 if (std::isfinite(v.map) && v.map < 50) { std::snprintf(buf, sizeof buf, "severe hypotension: MAP %.1f", v.map); put(3, buf); }
-                else if (std::isfinite(v.map) && v.map < 65 && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf); }
+                else if (std::isfinite(v.map) && v.map < g.order.floor && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf); }
                 if (!vg.alarm_high.empty()) put(3, "ventilator: " + vent_alarm_codes());
                 else if (!vg.alarm.empty()) put(2, "ventilator: " + vent_alarm_codes());
                 if (g.locked) put(2, "AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
@@ -735,7 +770,10 @@ static void judge_frames() {
                     std::snprintf(buf, sizeof buf, "hypoventilation: RR %.0f EtCO2 %.0f", bv.rr, bv.etco2); put(2, buf); }
                 if (selftest.failed && !selftest.passed) put(3, "pre-use self-test failed: closed loop not started");
                 else if (!selftest.passed) put(1, "pre-use self-test running: closed loop not started yet");
-                if (guarded && !g.manual && g.active == Source::Fallback) put(2, "AI benched: fallback controller in charge");
+                if (guarded && !g.manual && g.active == Source::Fallback && g.outside_envelope()) {  // ordered, not a fault
+                    std::snprintf(buf, sizeof buf, "MAP target %.0f (%s): outside the AI's validated target, fallback in charge", g.order.target, g.order.name);
+                    put(1, buf);
+                } else if (guarded && !g.manual && g.active == Source::Fallback) put(2, "AI benched: fallback controller in charge");
                 if (sens.distrust) put(2, "a-line distrusted: dosing from the cuff");
                 else if (sens.artifact) put(1, "a-line artifact: last good value held");
                 if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0");
@@ -767,7 +805,7 @@ static void judge_frames() {
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
-                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s event_t=%.0f event=%s\n",
+                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s target=%s target_map=%.0f event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
@@ -775,7 +813,8 @@ static void judge_frames() {
                           vent_out.peep, vent_out.tv, vent_out.rr, vg.fallback ? "fallback" : "primary",
                           vent_alarm_codes().c_str(), pca_basal, pca_boluses, int(pcag.hold),
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
-                          latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), event_t, event.c_str());
+                          latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), g.order.name, g.order.target,
+                          event_t, event.c_str());
             status = s;
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
             // whether the sedative is held
@@ -790,6 +829,7 @@ static void judge_frames() {
                 ps.fallback_active = g.active == Source::Fallback; ps.under_trip = g.under_trip; ps.kills = kills;
                 ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
                 ps.locked = g.locked;
+                for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
                 std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
                 ps.magic = kStateMagic;
                 ps.sum = state_sum(ps);
@@ -847,9 +887,10 @@ int main() {
     st.iofuncs.read = io_read;  // gains no route to a controller's command slot
     st.attach(infusion("status").c_str(), &a_status, 0444);
     static Server fb;  // fallback channel: its own security type, so the primary cannot open the fallback's slot
+    fb.iofuncs.read = io_read;  // the fallback reads the clinician's MAP order from its own slot
     fb.iofuncs.write = io_write;
     fb.iofuncs.close_ocb = io_close_ocb;
-    fb.attach(infusion("fallback").c_str(), &a_fallback, 0222);
+    fb.attach(infusion("fallback").c_str(), &a_fallback, 0622);
     static Server sh;  // candidate (shadow) channel of a model hot update: its own type, no route to the pump or a live slot
     sh.iofuncs.read = io_read;
     sh.iofuncs.write = io_write;

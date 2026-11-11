@@ -1,9 +1,10 @@
-// Small checks of guardian logic the scenario tests do not reach: clinician takeover and resume, model probation.
+// Small checks of guardian logic the scenario tests do not reach: clinician takeover and resume, model probation, the MAP order.
 #undef NDEBUG  // the checks must run in every build type
 #include <cassert>
 #include <cstdio>
 #include "../core/vitalloop.hpp"
 #include "../core/bedside.hpp"
+#include "../sim/world.hpp"
 using namespace vl;
 
 int main() {
@@ -270,6 +271,67 @@ int main() {
         assert(al.latched == "y");                  // y ended unacknowledged: latched
         al.ack(171); al.update("", 180);
         assert(al.latched.empty());                 // x was acknowledged while active: not latched when it ends
+    }
+    // the clinician's MAP order: the default is today's guardian; the thresholds follow the order; the fallback doses to it;
+    // the learned primary (validated for 74 only) stays benched off-default and rejoins by the normal rule back on default
+    {
+        Guardian d; FallbackController f;
+        assert(!std::strcmp(d.order.name, "default") && d.order.target == 74 && d.order.floor == 65 && kModelTarget == 74);
+        assert(d.map_high() == 90 && d.band_high() == 80 && !d.outside_envelope() && f.target == 72);
+        f.follow(*find_order("default")); assert(f.target == 72);
+        assert(!find_order("bogus") && !find_order("") && find_order("permissive")->target == 60 && find_order("head-injury")->floor == 80);
+        assert(PressorGuard{}.map_max == 85);
+
+        Guardian p; p.order = *find_order("permissive");
+        Vitals v57{57, 90, 97, 10};
+        p.arbitrate(true, 20, 20, v57, 1);  // first cycle under the order: benched, not for a fault of its own
+        assert(p.active == Source::Fallback && p.benches.empty() && !p.under_trip &&
+               p.event == "fallback engaged: the primary is validated for target 74 only: fallback doses to the ordered 60 (permissive)");
+        Probation pr; pr.start("v1", "");
+        assert(!pr.update(p.event));  // not a reason to roll a model back
+        for (int i = 0; i < 1000; ++i) p.arbitrate(true, 20, 20, v57, 1);
+        assert(p.active == Source::Fallback && p.healthy == 0 && !p.locked);  // a perfect primary still stays benched
+        p.order = *find_order("default");
+        int n = 0;
+        while (p.active == Source::Fallback && n < 50) { p.arbitrate(true, 20, 20, ok, 1); ++n; }
+        assert(n == p.rejoin_cycles && p.event == "primary rejoined");
+        for (int k = 0; k < 5; ++k) {  // ordering back and forth is never counted towards a lockout
+            p.order = *find_order(k % 2 ? "default" : "head-injury");
+            for (int i = 0; i < 20; ++i) p.arbitrate(true, 20, 20, ok, 1);
+        }
+        assert(!p.locked && p.benches.empty());
+
+        // hypotension follows the order's floor: MAP 57 with the primary asking far less than the fallback is under-dosing
+        // under the default order (floor 65), not under permissive hypotension (floor 50); MAP 78 is under head-injury (80)
+        Guardian ud, up, uh; up.order = *find_order("permissive"); uh.order = *find_order("head-injury");
+        for (int i = 0; i < 20; ++i) { ud.judge(true, 0, 100, v57); up.judge(true, 0, 100, v57); uh.judge(true, 0, 100, Vitals{78, 90, 97, 10}); }
+        assert(ud.under >= ud.under_cycles && up.under == 0 && uh.under >= uh.under_cycles);
+        // no fluid above target + 16: 76 under permissive, 101 under head-injury
+        Guardian cp, ch; cp.order = *find_order("permissive"); ch.order = *find_order("head-injury");
+        cp.last_u = ch.last_u = 100;
+        assert(cp.bound(100, Vitals{77, 90, 97, 10}, 1) == 0 && ch.bound(100, Vitals{95, 90, 97, 10}, 1) == 100);
+        // the low-response alarm counts below the floor and clears above it
+        Guardian lr; lr.order = *find_order("head-injury");
+        for (int i = 0; i < 120 && lr.alarm.empty(); ++i) lr.bound(250, Vitals{75, 120, 97, 10}, 1);
+        assert(lr.alarm.rfind("saturated", 0) == 0);
+        lr.bound(250, Vitals{80, 110, 97, 10}, 1);
+        assert(lr.alarm.empty() && lr.alarm_event == "alarm cleared: MAP back above 80");
+
+        // on the simplified model, the severe-hemorrhage scenario (200 mL/min for 14 min) per order: the default keeps the
+        // primary in charge; every other order runs on the fallback the whole time and settles near its target, above its
+        // floor (the fallback is proportional: it settles a few mmHg below; measured: 56.7 for 60, 80.1 for 85)
+        for (const MapOrder& o : kMapOrders) for (bool neural : {false, true}) {
+            World w; w.neural = neural; w.order(o);
+            double late = 0; int nl = 0, on_fallback = 0;
+            while (w.t < w.sc.duration) {
+                w.tick();
+                on_fallback += w.g.active == Source::Fallback;
+                if (w.t >= w.sc.duration - 600) { late += w.p.map; ++nl; }
+            }
+            late /= nl;
+            if (o.target == kModelTarget) assert(on_fallback == 0 && std::fabs(late - 74) < 5);
+            else assert(on_fallback == int(w.sc.duration) && late >= o.floor && late <= o.target && late >= o.target - 6);
+        }
     }
     std::puts("core checks passed");
 }
