@@ -11,16 +11,32 @@ scripts/run-qemu.sh vm &                               # serial log in vm/output
 scripts/deploy-qnx.sh vm-key                           # copies everything, starts it under SLM
 xdg-open http://localhost:8080                         # dashboard served by vl-monitor on QNX
 ```
+`build-image.sh` also starts `dumper` at priority 20 (the template uses 10, below the Pulse patient's compute thread; a crashed guardian waited up to 4 s for its core to be written before SLM could restart it).
+
+**One command:** `scripts/demo.sh` needs no QNX: it serves the repository and opens the landing page with the recorded runs. `scripts/demo.sh qnx` goes live: it builds the binaries if they are missing, boots the secured image on one vCPU, deploys with the packet filter, waits for the first frame and opens the dashboard. Its defaults are `IMG=../qnx-vm-secure KEY=../qnx-vm-key PULSE=../third_party/pulse-build/install/bin SSH_PORT=2223 HTTP_PORT=8090`. With the paths of this guide and the simplified patient (after building `vm-secure` below): `IMG=vm-secure KEY=vm-key PULSE=- SSH_PORT=2222 HTTP_PORT=8080 scripts/demo.sh qnx`.
 
 **With the security policy enforced (and the packet filter):**
-On the secured image the operator type holds `signal`, so `deploy-qnx.sh` can stop the uid-1006 dashboard and redeploy without a reboot.
+Every device process drops root after its setup (`VL_UID` in `qnx/vitalloop-secpol.slm.xml`): controllers 1001-1005, dashboard 1006, pump 1007, guardian 1008. The operator type holds `signal`, so `deploy-qnx.sh` stops the running stack and redeploys without a reboot. A policy change does need a rebuilt image and a reboot.
 ```sh
 EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-secure vm-key.pub
 CPUS=1 scripts/run-qemu.sh vm-secure &                 # one vCPU, as in the results
 VL_PF=1 SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh vm-key pulse-build/install/bin
-scripts/qnx-evidence.sh vm-key                         # every secured run above, into docs/qnx-runs/ (about 1.5 h)
+scripts/qnx-evidence.sh vm-key                         # every secured run, into docs/qnx-runs/ (about three hours at 5x)
 ```
-The policy was generated on SDP 8.0.0 build 141. With a different SDP patch level, regenerate it with `--secpol=open` and `secpolgenerate` (see the header of `policy/vitalloop.pol`).
+`qnx-evidence.sh` records the kernel and OS evidence and every secured run (faults, attacks, guardian restarts, clinician console, model update and rollback, self-test, bedside); `RUNS="secure-rogue secure-escalate"` runs only those.
+The policy was generated on SDP 8.0.0 build 141. With a different SDP patch level, regenerate it with `--secpol=open` and `secpolgenerate` (see the header of `policy/vitalloop.pol`). `secpolcompile -o /tmp/p.bin policy/vitalloop.pol` checks an edited policy without building an image. A grant in a type's `nonroot` block must also be held by every type that may switch into it (the superset rule). For the guardian these are `user_root_t` and `sshd_t`, where the compiler refuses a gap one error at a time, and `vl_slm_t` and `vl_plms_t`, which are kept in step by hand ([codelab step 6](codelab.md)).
+
+**Console commands (clinician, on the device):** the guardian's operator channel `/dev/infusion/ctl` is reachable only from an operator shell on the target, not from the dashboard. Example: `ssh -p 2222 -i vm-key root@localhost 'echo "lockout clear" > /dev/infusion/ctl'`. Commands:
+- `ack`: acknowledge alarms; audio pauses for 2 min.
+- `manual RATE`: take over at RATE mL/min, still bounded by the guardian.
+- `resume ML`: back to closed loop, with ML mL given by hand.
+- `pca resume [reason]`: release the PCA interlock; with a reason, also over low SpO2 or MAP (logged).
+- `lockout clear`: release a primary benched 3 times in 10 min.
+- `model confirm`: make live a model that passed shadow evaluation.
+- `guard on|off`, `treat on|off`, `model NAME`.
+
+The guardian decides every alarm and its priority (`alarms=` in `cat /dev/infusion/status`); the dashboards only display them. See [`ifu.md`](ifu.md).
+
 
 **ICU mode (two beds):**
 ```sh
@@ -52,6 +68,7 @@ scripts/deploy-qnx.sh vm-key pulse-build/install/bin
 - It runs the 40-minute scenario at 5x (about 8 minutes) and injects all faults.
 - `VL_FAULTS=crash,hang` limits the faults; `VL_SCHEDULE=700:cpu-hog,900:model=v2` sets your own schedule.
 - `VL_LATE=900` starts with a patient in shock; `VL_DECOMPRESS_AFTER=30` decompresses 30 s after the saturation alarm; `VL_HTTP_FLOOD=900:300` floods the dashboard.
+- A schedule item starting with `@` is a console command, written to `/dev/infusion/ctl` through `VL_SSH` (e.g. `VL_SSH="ssh -p 2222 -i vm-key root@127.0.0.1" VL_EXTRA=840:@model\ confirm`). `VL_EXTRA` adds items to the default schedule; `VL_BED=icu|ward` runs a bedside scenario (Pulse).
 - The second argument `off` switches the guardian off. `VL_FLAT_PRIO=1 scripts/deploy-qnx.sh ...` deploys without the priority plan.
 - Pulse runs at about 15x real time in QEMU on one vCPU, so keep the speed at 10 or below.
 

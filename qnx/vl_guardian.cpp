@@ -3,7 +3,7 @@
 //   /dev/infusion/fallback   the fallback controller, same format
 //   /dev/infusion/status     read one status line
 //   /dev/infusion/ctl        operator only: "guard on|off", "treat on|off", "model NAME", and the clinician's
-//                            "manual RATE" (take over: the pump runs at RATE mL/min, still bounded by the guardian) and
+//                            "manual RATE" (take over: the pump runs at RATE mL/min, within the pump's own 0-250 range only) and
 //                            "resume ML" (back to closed loop; ML = fluid given by hand meanwhile, added to the volume
 //                            total; the fallback restarts, the primary rejoins after 10 valid cycles). Served on a
 //                            separate channel so the security policy can give it its own type (controllers cannot reach
@@ -266,7 +266,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             char e[160];
             if (what[0] == 'm') {
                 g.take_over(x);
-                std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (bounded by the guardian), closed loop suspended", x);
+                std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (pump range only: the guardian does not overrule), closed loop suspended", x);
             } else {
                 if (!g.manual) return EINVAL;  // nothing to resume
                 g.resume(x);
@@ -747,7 +747,7 @@ static void judge_frames() {
             {  // the high-priority alarms this frame, for acknowledgement and latching
                 std::string hi;
                 auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
-                add(g.alarm.rfind("saturated", 0) == 0, "not fluid-responsive");
+                add(g.alarm.rfind("saturated", 0) == 0, "low response to fluid");
                 add(!vg.alarm_high.empty(), "ventilator alarm");
                 add(pcag.hold, "opioid held by the interlock");
                 add(!pump_ok, "pump not answering");

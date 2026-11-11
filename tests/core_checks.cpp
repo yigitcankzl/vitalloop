@@ -142,7 +142,7 @@ int main() {
         for (int i = 0; i < 20; ++i) vg.judge(true, {0.3, 5, 420, 14}, {80, 100, 89, 14, 38, 22}, 1.0);
         assert(vg.fallback);                          // the benched controller still asks too little: no rejoin
     }
-    {  // leak alarm: exhaled volume below 70% of the set volume for 3 cycles; concurrent alarms all shown
+    {  // leak alarm: exhaled volume below 80% of the set volume for 3 cycles; concurrent alarms all shown
         VentGuard vg; vg.kg = 70; vg.last = {0.95, 14, 420, 14};
         BedVitals leaky{80, 90, 85, 14, 38, 22, 250};
         for (int i = 0; i < 4; ++i) vg.bound({0.95, 14, 420, 14}, leaky);

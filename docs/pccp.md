@@ -58,7 +58,8 @@ check has not been run for a given model yet (above), so v2 was signed on the ot
   Every frame it must pass the checks the live primary faces. With MAP in band (65-85) and the live model in charge,
   its rate must stay within 100 mL/min of the applied rate (5 frames beyond that rejects it). Over at least 60 compared
   frames, the mean gap must be 40 mL/min or less.
-- **Probation** after promotion, 300 frames. If the new model is benched for its own fault (an invalid, implausible or
+- **Clinician confirmation.** A model that passes waits; it goes live only on `model confirm` on the device console.
+- **Probation** after confirmation, 300 frames. If the new model is benched for its own fault (an invalid, implausible or
   under-dosing command), it is rolled back to the previous signed model in the same frame.
 
 ### 2.4 Update procedure
@@ -88,8 +89,10 @@ rolled back).
   | A tampered model | the signature |
   | A broken model | shadow evaluation |
   | A model that looks right in the stable phase but fails later | probation and rollback, then the guardian and fallback for the rest of the run |
-  | A model that fails only after its probation | benched by the guardian like any primary; not rolled back (README, known gaps) |
+  | A model that fails only after its probation | benched by the guardian like any primary; not rolled back (README, known gaps). Benched 3 times within 10 min, it is locked out until a clinician clears it |
+  | Changing the model on a live patient | it goes live only on a clinician's `model confirm`, then probation. Nothing stops a confirmation in the middle of a resuscitation (`docs/risk.md` H32) |
 - **What an update cannot do:** it cannot weaken the guardian's envelope, the alarms or the fallback, which are outside
   the model file. The worst it can do is be benched, as the attack and fault runs show.
-- **Users are told** the current model, the candidate under evaluation and its shadow progress (dashboard header). The
-  version history is in the black box.
+- **Users are told** the current model, the candidate under evaluation and its shadow progress (dashboard header), and
+  that a model which passed is waiting for their confirmation (a low-priority notice). The version history is in the
+  black box.

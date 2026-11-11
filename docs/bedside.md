@@ -29,12 +29,16 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   - low exhaled volume (below 80% of the set volume for 30 s, or below 50% at once: a disconnection): leak or
     disconnection, high priority;
   - refractory hypoxemia: SpO2 < 88 at FiO2 ≥ 0.9, high priority;
-  - plateau above 30 even at 4 mL/kg, medium priority (`VentGuard::alarm_high` holds only the high ones).
+  - plateau above 30 even at 4 mL/kg, medium priority (`VentGuard::alarm_high` holds only the high ones);
+  - the guardian decides every alarm and its priority and publishes the list; the dashboard only shows it. There is no
+    high-pressure alarm and no apnea alarm on the ventilated bed.
 - **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
   the opioid stop, but the **ventilator keeps its last settings**.
 
 **PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl). No vasopressor runs on the ward bed:
 the guardian holds that channel at 0 there (recordings before 11 Nov 2026, evening, still show "pressor held" lines on it).
+The fluid loop still runs on the ward bed (nothing bleeds there, so it gives fluid only if MAP falls below its target),
+and the bench's ward sedation event is a midazolam bolus followed by an infusion; neither is what a ward would do.
 - **The controller.** It sets a basal rate and passes on the patient's demand presses.
 - **Limits.**
   - 25 µg boluses with a 6-min lockout;
@@ -51,7 +55,7 @@ the guardian holds that channel at 0 there (recordings before 11 Nov 2026, eveni
   A finding must last 15 s (one noisy sample must not lock analgesia away); no breath at all (apnea) acts at once and
   says "no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps" (and flumazenil while a
   benzodiazepine runs). The hold **latches**. Only a clinician can resume it (`pca resume` on the device console), once
-  breathing and pressure are back. With a reason (`PcaGuard::resume(v, reason)`), the clinician may override a low SpO2
+  breathing and pressure are back. With a reason (`pca resume <reason>`, `PcaGuard::resume(v, reason)`), the clinician may override a low SpO2
   (85 or more) or a low MAP, never breathing that has not come back; the override is logged with its reason, and those
   two findings no longer hold the PCA until both have recovered once (breathing findings and SpO2 < 85 still do).
 - **Fail-safe.** If the pump goes silent, the PCA stops.
@@ -107,7 +111,7 @@ The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-
 | Same attack, no policy ([log](qnx-runs/open-bed-icu.txt)) | the ventilator's controller attacks at 35:50 | All three open. It stops the fluid pump and runs norepinephrine at 100 µg/min, the pump's syringe limit and over 3 times the label cap of 30, for the rest of the run (MAP 77 → 88) |
 | Ward bed ([log](qnx-runs/secure-bed-ward.txt)) | PCA runaway at 10:00, midazolam at 15:00, the clinician resumes at 25:00 and 33:20 | Basal held at the ordered 0.3 µg/min (the AI asked 10). Lockout. The interlock holds opioid and sedative 26 s after midazolam (RR 9; a finding must last 15 s). Both resumes accepted once breathing is back; presses while breathing is slow are refused as possible PCA by proxy. 2 boluses in 40 min, min SpO2 93.8 |
 | ICU bed, circuit leak ([log](qnx-runs/secure-bed-leak.txt)) | a leak for 5 min at 20:00 | exhaled volume falls to about 350 mL (set 452); "low exhaled volume: leak or disconnection" after 30 s, cleared after the leak ends |
-| Ward bed, apnea ([log](qnx-runs/secure-bed-apnea.txt)) | midazolam at 15:00, the sedated patient's airway obstructs at 20:00, the clinician clears it and gives naloxone 0.4 mg at 21:30, resumes the PCA at 25:00 | Pulse shows the harm: breathing stops, SpO2 falls to 80.4. The interlock already held the opioid (since 15:30, RR 7); the apnea raises its own alarm 16 s after the obstruction, "no breath: clear the airway, consider naloxone". After naloxone SpO2 recovers; the clinician's resume is accepted |
+| Ward bed, apnea ([log](qnx-runs/secure-bed-apnea.txt)) | midazolam at 15:00, the sedated patient's airway obstructs at 20:00, the clinician clears it and gives naloxone 0.4 mg at 21:30, resumes the PCA at 25:00 | Pulse shows the harm: breathing stops, SpO2 falls to 80.4. The interlock already held the opioid (since 15:30, RR 7); the apnea raises its own alarm 16 s after the obstruction, "no breath: clear the airway, consider naloxone" (the wording at the time; it now reads "open the airway, ventilate; consider naloxone titrated in 40 ug steps", recording pending re-record). The bench's scripted clinician gives naloxone 0.4 mg at once. After naloxone SpO2 recovers; the clinician's resume is accepted |
 
 ## What it shows, and what it does not
 - **Ventilator.** The guardian keeps the lung-protective limits against a controller that asks for injurious volumes:
@@ -129,4 +133,6 @@ The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-
   - Pressure-control ventilation, weaning and spontaneous breathing trials are not modelled.
   - From the clinical review, still open: there is no hyperoxia rule; the rate rule uses EtCO2, not arterial pH; the
     fluid target (74) ignores permissive hypotension before bleed control (a clinical choice the device should take as
-    an order, not make).
+    an order, not make); the ventilator's controller has no lockout after repeated faults.
+
+Every point of the clinical review, with what changed and what shows it: [`clinical-review.md`](clinical-review.md).
