@@ -138,7 +138,7 @@ Not run on Pulse or recorded on QNX yet. Not tested in septic or cardiogenic sho
 One table in the guardian (`core/druglib.hpp`) holds, per drug, the dose unit, the stated concentration and a soft and
 a hard limit:
 - at or below the soft limit: allowed;
-- above the soft limit: a **!!** alarm; allowed only after you confirm on the device console, `echo "dose confirm" >
+- above the soft limit: a **!!** alarm; allowed only after you confirm that one dose on the device console, `echo "dose confirm nor" >
   /dev/infusion/ctl`, and never past the hard limit;
 - above the hard limit: refused, also with a confirmation (logged).
 
@@ -165,17 +165,21 @@ recorded run had. 0.3 µg/kg/min would have lowered it to 23 µg/min and changed
 
 What each limit does:
 - **Norepinephrine.** The closed loop titrates up to the soft limit by itself. If the controller asks for more, the dose
-  stays at the soft limit and **!!** "norepinephrine above the soft limit: held at 30 ug/min (dose confirm allows up
-  to 77)" shows. After `dose confirm` the dose may rise (still 2 µg/min per minute) to the hard limit, never past it.
-  The confirmation ends as soon as the controller asks for the soft limit or less, and with a new patient; a guardian
-  restart keeps it.
+  stays at the soft limit and **!!** "norepinephrine above the soft limit: held at 30 ug/min (dose confirm nor allows
+  the dose asked, up to 77)" shows. After `dose confirm nor` the dose may rise (still 2 µg/min per minute) to the dose
+  the controller asked for when you confirmed, never past it nor past the hard limit; if it asks for more, it is held
+  there with the same alarm until you confirm again. Refused while the learned controller is not dosing (benched,
+  locked out, or you took over). The confirmation ends as soon as the controller asks for the soft limit or less, when
+  it stops being the source (benched, locked out, manual: a dose above the soft limit then comes down to it, logged),
+  and with a new patient; a guardian restart keeps it.
 - **PCA program.** `echo "pca bolus 30" > /dev/infusion/ctl` (also `lockout`, `limit`, `basal`). Within the soft limit
   it applies at once and the log reads it back ("PCA bolus 30 ug (was 25)"). Beyond the soft limit it does not apply:
-  **!!** "PCA program beyond the soft limit" shows until you `dose confirm` it, or enter a value within the limits.
+  **!!** "PCA program beyond the soft limit" shows until you `dose confirm pca` it, or enter that setting within the
+  limits (a setting within the limits for another parameter leaves it waiting; one dropped by a new patient is logged).
   Beyond the hard limit it is refused. The program belongs to the patient (kept by a restart and by an unconfirmed
   reset); a confirmed new patient starts on the defaults.
 - **Midazolam.** An order above 7 mg/h is not started (the sedative stays held) and **!!** "midazolam above the soft
-  limit" shows until you `dose confirm`; above 15 mg/h it is refused and held. The bench's own orders are within the
+  limit" shows until you `dose confirm midazolam` (for that order: a higher one is held again until you confirm it); above 15 mg/h it is refused and held. The bench's own orders are within the
   soft limit; it has no way yet to order more (shown in `tests/core_checks.cpp` only).
 
 Not in the library: care-area profiles (ICU, ward, theatre), loading doses, the bench's 3 mg midazolam bolus on the ward
@@ -226,8 +230,8 @@ why nothing happened. Any line that is not a command below is refused with an er
 | `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
 | `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
 | `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | breathing not back (never overridable), or SpO2 or MAP not back and no reason given (logged) |
-| `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) against the drug library; within the limits it applies at once and replaces a setting that waits | N missing, not a number or followed by more text, or beyond the hard limit (below 3 min for the lockout) (error, logged); beyond the soft limit (below 5 min for the lockout) it waits for `dose confirm` |
-| `dose confirm` | confirms everything waiting beyond a soft limit: norepinephrine held at its soft limit (then up to the hard limit), a PCA setting, a midazolam order; read back in the log | nothing is waiting (logged) |
+| `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) against the drug library; within the limits it applies at once and replaces a setting that waits | N missing, not a number or followed by more text, or beyond the hard limit (below 3 min for the lockout) (error, logged); beyond the soft limit (below 5 min for the lockout) it waits for `dose confirm pca` |
+| `dose confirm nor\|pca\|midazolam` | confirms one dose waiting beyond a soft limit, read back in the log: `nor` norepinephrine held at its soft limit (then up to the dose asked at that moment, never past the hard limit), `pca` the PCA setting waiting, `midazolam` the order held (that order only) | plain `dose confirm` (a hint names the three), another word, or nothing of that kind waiting; `nor` also while the learned controller is not dosing (error, logged) |
 | `new patient KG` | handover, pending: the patient connected keeps everything; the bench's next reset (within 120 s, else it lapses, logged) is a new patient: the volume total closed and set to 0, the cap and weight-based limits sized from KG, MAP target and pressor order back to default, the PCA program back to the library defaults, all read back. After an unconfirmed reset it applies at once (what was given since that reset stays) | KG missing, not a number, followed by more text, or outside 20-250 (error, logged) |
 | `same patient` | after a reset without a handover: totals and orders kept, the "new patient not confirmed" alarm ends | no unconfirmed reset (logged) |
 | `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (logged) |
@@ -275,9 +279,9 @@ escalated at 1170 s). After a guardian restart the 5 minutes start again.
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | the weight-sized cap has been given | decide on more volume yourself (take over) |
 | new patient not confirmed: volume total kept | !! | a scenario reset (or a bench restart) without `new patient KG`: the previous totals and orders are kept | `new patient KG` if the patient is new, `same patient` if not |
-| norepinephrine above the soft limit: held at N ug/min | !! | the controller asks for more than the drug library's soft limit | assess; `dose confirm` allows up to the hard limit |
-| PCA program beyond the soft limit: ... waits for dose confirm | !! | you entered a PCA setting beyond its soft limit | `dose confirm`, or enter a value within the limits |
-| midazolam above the soft limit / above the hard limit | !! | a sedative order beyond the library's limits: not started | above soft: `dose confirm`; above hard: change the order |
+| norepinephrine above the soft limit: held at N ug/min | !! | the controller asks for more than the drug library's soft limit | assess; `dose confirm nor` allows the dose asked (never past the hard limit) |
+| PCA program beyond the soft limit: ... waits for dose confirm pca | !! | you entered a PCA setting beyond its soft limit | `dose confirm pca`, or enter that setting within the limits |
+| midazolam above the soft limit / above the hard limit | !! | a sedative order beyond the library's limits: not started | above soft: `dose confirm midazolam`; above hard: change the order |
 | massive transfusion: consider activating the protocol (calcium, warming, tranexamic acid, lab Hb) (1.5 L given within 60 min) | !! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, warming the blood and the patient, tranexamic acid, a lab Hb and coagulation; advisory, the dose does not change |
 | low Hb: below 7 g/dL for 30 s during closed loop | !! | blood loss, dilution | check a lab Hb; the loop doses on pressure, not on oxygen delivery; advisory, the dose does not change |
 | pre-use self-test failed: closed loop not started | !!! | a check did not pass within 20 s (the missing checks are logged) | fix what is missing; closed loop starts as soon as every check holds |

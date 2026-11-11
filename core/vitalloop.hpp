@@ -651,9 +651,11 @@ struct PressorController {
 //  - the drug library's limits (core/druglib.hpp kNorepinephrine, 0.4 / 1.0 ug/kg/min with the admission weight, size()):
 //    the closed loop may titrate up to the soft limit `cap` (30 ug/min for the bench's 77.2 kg patient and for an unknown
 //    weight, as before the library); a command above it is held at the cap and raises `above_soft` (a medium alarm)
-//    until a clinician confirms (`confirmed`, console "dose confirm"); confirmed, it may go up to the hard limit `hard`,
-//    never past it. The confirmation lapses as soon as the command is back at or below the soft limit, and with a new
-//    patient;
+//    until a clinician confirms (confirm(), console "dose confirm nor"). The confirmation is for the dose that was
+//    waiting: it may go up to that dose (`confirmed_max`, at most the hard limit `hard`), never past it; a command above
+//    it is held there with `above_soft` again, until a new confirmation. The confirmation lapses as soon as the command is
+//    back at or below the soft limit, with a new patient, and when the primary stops being the source (drop_confirmation():
+//    benched, locked out, manual), so a held dose above the soft limit is not kept untitrated: it comes down to it;
 //  - a titration rate limit: max_step per 1 s cycle, 2 ug/min per minute (the drug acts over minutes; one cycle's step
 //    used to be 2 ug/min);
 //  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
@@ -669,8 +671,15 @@ struct PressorGuard {
     double hard = dose_limits(kNorepinephrine).hard;  // ug/min, never past it
     double map_max = 85;
     bool early = false;  // the clinician's order: no fluid-first or tachycardia gate (vasoplegia)
-    bool confirmed = false;   // a clinician's "dose confirm": above the soft limit up to the hard limit
-    bool above_soft = false;  // this cycle the command asked for more than the soft limit and was held at it
+    bool confirmed = false;   // a clinician's "dose confirm nor": above the soft limit up to confirmed_max
+    double confirmed_max = INFINITY;  // the dose waiting at the confirmation, at most `hard` (set by confirm())
+    bool above_soft = false;  // this cycle the command asked for more than the soft limit (or than confirmed_max) and was held
+    double asked = 0;         // this cycle's command, as asked
+    // Console "dose confirm nor" while above_soft: the dose waiting now (at most the hard limit) becomes the ceiling.
+    void confirm() { confirmed = true; confirmed_max = std::min(std::isfinite(asked) ? asked : 0.0, hard); }
+    // The primary is no longer the source (benched, locked out, manual): a confirmation was for its titration and ends.
+    // Returns true when there was one.
+    bool drop_confirmation() { const bool was = confirmed; confirmed = false; return was; }
     // The library's limits for this patient's admission weight (unknown or implausible: the library's reference weight).
     void size(double kg) { const DoseLimits l = dose_limits(kNorepinephrine, kg); cap = l.soft; hard = l.hard; }
     // An unconfirmed scenario reset (same patient assumed, see Guardian::carry_patient): the pressor order and the
@@ -682,12 +691,17 @@ struct PressorGuard {
         std::string why;
         double u = want;
         above_soft = false;
+        asked = want;
         if (!(want > cap)) confirmed = false;  // back at or below the soft limit: the next excursion needs a new confirmation
         if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
         else if (!early && fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
         else if (!early && v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
         else if (v.map > map_max) { u = 0; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
         else if (u > cap && !confirmed) { u = cap; above_soft = true; why = "pressor capped at " + dose_str(cap) + " ug/min"; }
+        else if (confirmed && u > confirmed_max && confirmed_max < hard) {
+            u = std::max(confirmed_max, cap); above_soft = true;
+            why = "pressor capped at the confirmed " + dose_str(confirmed_max) + " ug/min: more needs a new dose confirm nor";
+        }
         else if (u > hard) { u = hard; why = "pressor capped at " + dose_str(hard) + " ug/min: hard limit (drug library), refused above it"; }
         u = std::clamp(u, last - max_step, last + max_step);
         u = std::max(u, 0.0);

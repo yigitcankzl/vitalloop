@@ -173,6 +173,7 @@ struct GuardianState {
     double handover_kept_ml, handover_reset_t;  // vl::Handover::kept_ml, reset_t: what an unconfirmed reset carried over
     int nor_confirmed;    // vl::PressorGuard::confirmed: norepinephrine above the soft limit, confirmed by a clinician
     int mida_confirmed;   // the midazolam order above its soft limit, confirmed by a clinician
+    double nor_confirmed_max, mida_confirmed_mgh;  // what each confirmation is for (vl::PressorGuard::confirmed_max; the midazolam order)
     double pca_bolus, pca_lockout, pca_limit, pca_basal;  // the PCA program (vl::PcaGuard): ug, s, ug per 4 h, ug/min
     // The PCA interlock and its ledger (vl::PcaGuard): a restart must neither release a hold nor forget the opioid given
     // (the 4-hour limit and the lockout would start again from nothing). The ledger as vl::PcaGuard::ledger(t, kPcaLedger).

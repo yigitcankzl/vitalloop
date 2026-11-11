@@ -32,7 +32,7 @@ The policy was generated on SDP 8.0.0 build 141. With a different SDP patch leve
 - `lockout clear`: release a primary benched 3 times in 10 min.
 - `target default|permissive|head-injury`, `pressor early|default`: the clinician's MAP and pressor orders.
 - `pca resume [reason]`: release the PCA interlock; with a reason, also over low SpO2 or MAP (logged).
-- `pca bolus|lockout|limit|basal N`, `dose confirm`: program the PCA against the drug library; confirm what waits beyond a soft limit.
+- `pca bolus|lockout|limit|basal N`, `dose confirm nor|pca|midazolam`: program the PCA against the drug library; confirm one dose waiting beyond a soft limit.
 - `new patient KG`, `same patient`: the handover.
 - `model NAME`, `model confirm`: request a model update; make live a model that passed shadow evaluation.
 - `guard on|off`, `treat on|off`: bench switches.

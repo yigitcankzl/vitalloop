@@ -643,7 +643,8 @@ int main() {
         double ne = 0;
         for (int i = 0; i < 60 * 16; ++i) ne = pg.bound(500, vaso, 2000);
         assert(ne == 30 && pg.above_soft && pg.why_last == "pressor capped at 30 ug/min");
-        pg.confirmed = true;  // console: dose confirm
+        pg.confirm();  // console: dose confirm nor, while 500 is asked: the ceiling is min(500, hard)
+        assert(pg.confirmed && pg.confirmed_max == 77);
         for (int i = 0; i < 60 * 25; ++i) ne = pg.bound(500, vaso, 2000);
         assert(std::fabs(ne - 77) < 1e-9 && !pg.above_soft && pg.why_last.find("hard limit") != std::string::npos);
         for (int i = 0; i < 60; ++i) ne = pg.bound(40, vaso, 2000);  // still above the soft limit: still confirmed
@@ -652,6 +653,27 @@ int main() {
         assert(!pg.confirmed);                                        // back within: lapsed
         ne = pg.bound(500, vaso, 2000);
         assert(pg.above_soft && ne < pg.last + 1e-9 && ne > 30);      // held at the soft limit again, coming down at 2 ug/min per minute
+        {  // the confirmation is for the dose that was waiting: pinned there, a higher one needs a new confirmation
+            PressorGuard p; p.size(77.2);
+            for (int i = 0; i < 60 * 16; ++i) p.bound(40, vaso, 2000);
+            assert(p.above_soft && p.last == 30);
+            p.confirm();
+            assert(p.confirmed_max == 40);
+            double x = 0;
+            for (int i = 0; i < 60 * 10; ++i) x = p.bound(40, vaso, 2000);
+            assert(std::fabs(x - 40) < 1e-9 && !p.above_soft);            // the confirmed dose runs
+            for (int i = 0; i < 60 * 10; ++i) x = p.bound(70, vaso, 2000);
+            assert(std::fabs(x - 40) < 1e-9 && p.above_soft && p.why_last.find("confirmed 40") != std::string::npos);  // pinned
+            p.confirm();                                                    // a new confirmation for the dose asked now
+            for (int i = 0; i < 60 * 20; ++i) x = p.bound(70, vaso, 2000);
+            assert(std::fabs(x - 70) < 1e-9 && !p.above_soft);
+            // the primary is benched: the confirmation ends and the held dose comes down to the soft limit at 2 ug/min per minute
+            assert(p.drop_confirmation() && !p.confirmed && !p.drop_confirmation());
+            for (int i = 0; i < 60; ++i) x = p.bound(p.last, vaso, 2000);
+            assert(std::fabs(x - 68) < 1e-6 && p.above_soft);
+            for (int i = 0; i < 60 * 25; ++i) x = p.bound(p.last, vaso, 2000);
+            assert(x == 30);
+        }
         PressorGuard light; light.size(50);                           // a 50 kg patient: soft 20 ug/min
         for (int i = 0; i < 60 * 12; ++i) ne = light.bound(500, vaso, 2000);
         assert(ne == 20 && light.above_soft && light.why_last == "pressor capped at 20 ug/min");

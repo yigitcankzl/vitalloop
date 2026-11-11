@@ -136,11 +136,13 @@ struct Legacy : Run {
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
                 if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
                 if (ho.unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
-                if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm allows up to " + dose_str(pg.hard) + ")");
+                // (the three drug-library texts below were updated deliberately after 8bba1a9, when "dose confirm" became
+                // "dose confirm nor|pca|midazolam"; the rest of this copy is verbatim)
+                if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm nor allows the dose asked, up to " + dose_str(pg.hard) + ")");
                 if (pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit +
-                                        " waits for dose confirm");
+                                        " waits for dose confirm pca");
                 if (mida_held) put(2, mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(mida_mgh) + " mg/h refused"
-                                                                   : "midazolam above the soft limit: " + dose_str(mida_mgh) + " mg/h held until dose confirm");
+                                                                   : "midazolam above the soft limit: " + dose_str(mida_mgh) + " mg/h held until dose confirm midazolam");
             }
             {  // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
                 std::vector<std::string> names;
@@ -346,14 +348,16 @@ static void each_alarm() {
     { State x = s; x.model_ready = "v2"; expect(x, "1:model_v2_passed_shadow_evaluation:_waiting_for_clinician_confirmation"); }
     { State x = s; x.ho.unconfirmed = true; expect(x, "2:new_patient_not_confirmed:_volume_total_kept_(console:_new_patient_KG_or_same_patient)"); }
     // drug library holds
-    { State x = s; x.pg.above_soft = true; expect(x, "2:norepinephrine_above_the_soft_limit:_held_at_30_ug/min_(dose_confirm_allows_up_to_75)"); }
-    { State x = s; x.pg.above_soft = true; x.pg.size(60); expect(x, "2:norepinephrine_above_the_soft_limit:_held_at_24_ug/min_(dose_confirm_allows_up_to_60)"); }
+    { State x = s; x.pg.above_soft = true; expect(x, "2:norepinephrine_above_the_soft_limit:_held_at_30_ug/min_(dose_confirm_nor_allows_the_dose_asked__up_to_75)"); }
+    { State x = s; x.pg.above_soft = true; x.pg.size(60); expect(x, "2:norepinephrine_above_the_soft_limit:_held_at_24_ug/min_(dose_confirm_nor_allows_the_dose_asked__up_to_60)"); }
+    { State x = s; x.pg.above_soft = true; x.pg.confirmed = true; x.pg.confirmed_max = 45; AlarmInputs ai; ai.take(x.pg);
+      assert(decide_alarms(ai).back().second == "norepinephrine above the soft limit: held at 45 ug/min (dose confirm nor allows the dose asked, up to 75)"); }
     { State x = s; x.pg.above_soft = true; x.treat = false; expect(x, "none"); }
     { State x = s; x.pg.above_soft = true; x.guarded = false; expect(x, "3:guardian_switched_off"); }
-    { State x = s; x.pca_pending = &kFentanylBolus; x.pca_pending_v = 45; expect(x, "2:PCA_program_beyond_the_soft_limit:_bolus_45_ug_waits_for_dose_confirm"); }
-    { State x = s; x.pca_pending = &kFentanylLimit4h; x.pca_pending_v = 450; expect(x, "2:PCA_program_beyond_the_soft_limit:_limit_450_ug_per_4_h_waits_for_dose_confirm"); }
+    { State x = s; x.pca_pending = &kFentanylBolus; x.pca_pending_v = 45; expect(x, "2:PCA_program_beyond_the_soft_limit:_bolus_45_ug_waits_for_dose_confirm_pca"); }
+    { State x = s; x.pca_pending = &kFentanylLimit4h; x.pca_pending_v = 450; expect(x, "2:PCA_program_beyond_the_soft_limit:_limit_450_ug_per_4_h_waits_for_dose_confirm_pca"); }
     { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveHard; x.mida_mgh = 18; expect(x, "2:midazolam_above_the_hard_limit:_18_mg/h_refused"); }
-    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveSoft; x.mida_mgh = 9.6; expect(x, "2:midazolam_above_the_soft_limit:_9.6_mg/h_held_until_dose_confirm"); }
+    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveSoft; x.mida_mgh = 9.6; expect(x, "2:midazolam_above_the_soft_limit:_9.6_mg/h_held_until_dose_confirm_midazolam"); }
     // everything at once: the order of the list
     { State x = s; x.pump_ok = false; x.lineg.occluded = x.lineg.air_latched = true; x.g.alarm = "saturated"; x.v.map = 62; x.g.locked = true;
       x.pcag.hold = true; x.line = "t=100 bed=ward alive=0"; x.bv.rr = 7; x.g.active = Source::Fallback; x.sens.artifact = 1; x.tw.mt = true;
@@ -366,7 +370,7 @@ static void each_alarm() {
                 "2:massive_transfusion:_consider_activating_the_protocol_(calcium;_warming;_tranexamic_acid;_lab_Hb),"
                 "1:model_v2_passed_shadow_evaluation:_waiting_for_clinician_confirmation,"
                 "2:new_patient_not_confirmed:_volume_total_kept_(console:_new_patient_KG_or_same_patient),"
-                "2:midazolam_above_the_soft_limit:_9_mg/h_held_until_dose_confirm",
+                "2:midazolam_above_the_soft_limit:_9_mg/h_held_until_dose_confirm_midazolam",
              "low response to fluid | opioid held by the interlock | pump not answering | air in line | occlusion"); }
 }
 

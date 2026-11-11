@@ -4,6 +4,7 @@
 // (tests/alarm_checks.cpp). The guardian fills AlarmInputs, calls decide_alarms(), escalate_alarms() and high_alarms(),
 // and formats the list with alarm_list_field(); the network-facing dashboard only displays it.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -61,7 +62,8 @@ struct AlarmInputs {
     // vl::PressorGuard: norepinephrine held at the soft limit, and the limits for this patient (ug/min)
     bool nor_above_soft = false;
     double nor_soft = dose_limits(kNorepinephrine).soft, nor_hard = dose_limits(kNorepinephrine).hard;
-    // drug library holds: a PCA setting beyond its soft limit waiting for "dose confirm" (nullptr: none), the midazolam order
+    double nor_held = dose_limits(kNorepinephrine).soft;  // what it is held at: the soft limit, or a confirmed dose below the hard limit
+    // drug library holds: a PCA setting beyond its soft limit waiting for "dose confirm pca" (nullptr: none), the midazolam order
     const DrugLimit* pca_pending = nullptr;
     double pca_pending_v = NAN;
     bool mida_held = false;
@@ -80,7 +82,10 @@ struct AlarmInputs {
     void take(const SensorCheck& s) { aline_distrust = s.distrust; aline_artifact = s.artifact; }
     void take(const TransfusionWatch& w) { massive_transfusion = w.mt; low_hb = w.low_hb; }
     void take(const Handover& h) { handover_unconfirmed = h.unconfirmed; }
-    void take(const PressorGuard& p) { nor_above_soft = p.above_soft; nor_soft = p.cap; nor_hard = p.hard; }
+    void take(const PressorGuard& p) {
+        nor_above_soft = p.above_soft; nor_soft = p.cap; nor_hard = p.hard;
+        nor_held = p.confirmed && p.confirmed_max < p.hard ? std::max(p.confirmed_max, p.cap) : p.cap;
+    }
     bool outside_envelope() const { return order.target != kModelTarget; }  // as Guardian::outside_envelope()
 };
 
@@ -129,11 +134,12 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     if (!a.model_ready.empty()) put(1, "model " + a.model_ready + " passed shadow evaluation: waiting for clinician confirmation");
     if (a.handover_unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
     if (a.guarded && a.treat && a.nor_above_soft)
-        put(2, "norepinephrine above the soft limit: held at " + dose_str(a.nor_soft) + " ug/min (dose confirm allows up to " + dose_str(a.nor_hard) + ")");
+        put(2, "norepinephrine above the soft limit: held at " + dose_str(a.nor_held) + " ug/min (dose confirm nor allows the dose asked, up to " +
+                   dose_str(a.nor_hard) + ")");
     if (a.pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + a.pca_pending->param + " " + dose_str(a.pca_pending_v) + " " + a.pca_pending->unit +
-                              " waits for dose confirm");
+                              " waits for dose confirm pca");
     if (a.mida_held) put(2, a.mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(a.mida_mgh) + " mg/h refused"
-                                                           : "midazolam above the soft limit: " + dose_str(a.mida_mgh) + " mg/h held until dose confirm");
+                                                           : "midazolam above the soft limit: " + dose_str(a.mida_mgh) + " mg/h held until dose confirm midazolam");
     return items;
 }
 

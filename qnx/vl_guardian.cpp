@@ -13,8 +13,9 @@
 //                            "pressor early|default": the clinician's pressor order (vl::PressorGuard::early): early lifts
 //                            the fluid-first and tachycardia gates (vasoplegia); cap and titration limit stay.
 //                            Drug library (core/druglib.hpp): "pca bolus|lockout|limit|basal VALUE" programs the PCA
-//                            (ug, min, ug per 4 h, ug/min); "dose confirm" confirms what waits above a soft limit (a PCA
-//                            setting, norepinephrine held at its soft limit, a midazolam order); beyond a hard limit it
+//                            (ug, min, ug per 4 h, ug/min); "dose confirm nor|pca|midazolam" confirms one dose waiting
+//                            above a soft limit (norepinephrine held at its soft limit, pinned to the dose asked then; a
+//                            PCA setting; a midazolam order, pinned to that order); beyond a hard limit it
 //                            is refused. Handover (vl::Handover): "new patient KG" leaves the patient connected alone
 //                            and makes the bench's next scenario reset (within 120 s) a new patient: totals from 0, the
 //                            cap and the weight-based limits sized from KG, orders back to default (no reset in time:
@@ -111,11 +112,12 @@ static VentFallback vfb;
 static PcaGuard pcag;
 static Handover ho;           // new patient / same patient on the console; what a scenario reset may forget
 static double weight = NAN;   // kg the volume cap and the weight-based dose limits are sized with (NaN: unknown)
-static const DrugLimit* pca_pending = nullptr;  // a PCA setting beyond its soft limit, waiting for "dose confirm"
+static const DrugLimit* pca_pending = nullptr;  // a PCA setting beyond its soft limit, waiting for "dose confirm pca"
 static double pca_pending_v = NAN;
 static Dose mida_dose = Dose::Ok;  // the bench's midazolam order against the library
 static double mida_mgh = 0;
 static bool mida_confirmed = false, mida_held = false;
+static double mida_confirmed_mgh = 0;  // the order a clinician confirmed: a higher one needs a new confirmation
 static VentSettings vent_out;
 static BedVitals last_bv{NAN, NAN, NAN, NAN, NAN, NAN};
 static double pca_basal = 0;
@@ -218,7 +220,7 @@ static double line_counted = 0;  // mL the guardian counted as infused on the la
 // A pending PCA setting dropped without being applied: logged, never silent. Caller holds mu.
 static void drop_pca_pending(double t, const std::string& why) {
     if (!pca_pending) return;
-    note(t, std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (waiting for dose confirm) dropped: " + why);
+    note(t, std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (waiting for dose confirm pca) dropped: " + why);
     pca_pending = nullptr;
 }
 // "new patient KG" answering an unconfirmed reset (vl::Handover::now): the patient connected came with that reset, so
@@ -389,24 +391,42 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             return EOK;
         }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "dose") && !std::strcmp(val, "confirm")) {
-            std::string done;
-            auto add = [&done](const std::string& x) { done += (done.empty() ? "" : "; ") + x; };
-            if (guarded && pg.above_soft && !pg.confirmed) {
-                pg.confirmed = true;
-                add("norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the hard limit " + dose_str(pg.hard) +
-                    " ug/min while the command stays above " + dose_str(pg.cap));
+            // one confirmation per drug, never a blanket one: "dose confirm nor|pca|midazolam"
+            char drug[24] = "", extra[8] = "";
+            const int n = std::sscanf(s.c_str(), "%*15s %*23s %23s %7s", drug, extra);
+            if (n != 1 || (std::strcmp(drug, "nor") && std::strcmp(drug, "pca") && std::strcmp(drug, "midazolam"))) {
+                note(last_t, "clinician: dose confirm refused: name the dose: dose confirm nor (norepinephrine), dose confirm pca (the PCA "
+                             "setting waiting) or dose confirm midazolam");
+                return EINVAL;
             }
-            if (pca_pending) {
-                const double was = pca_value(*pca_pending);
-                pca_set(*pca_pending, pca_pending_v);
-                add(std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (was " + dose_str(was) + ")");
-                pca_pending = nullptr;
+            std::string done, why;
+            if (!std::strcmp(drug, "nor")) {
+                if (!guarded || !pg.above_soft) why = "no norepinephrine dose is held at a limit";
+                else if (g.manual || g.active != Source::Primary) why = "the primary is not dosing (benched, locked out or manual)";
+                else {
+                    pg.confirm();
+                    done = "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the dose asked now, " +
+                           dose_str(pg.confirmed_max) + " ug/min (hard limit " + dose_str(pg.hard) + "), while the primary doses and asks above " +
+                           dose_str(pg.cap);
+                }
+            } else if (!std::strcmp(drug, "pca")) {
+                if (!pca_pending) why = "no PCA setting is waiting";
+                else {
+                    const double was = pca_value(*pca_pending);
+                    pca_set(*pca_pending, pca_pending_v);
+                    done = std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (was " + dose_str(was) + ")";
+                    pca_pending = nullptr;
+                }
+            } else {
+                if (mida_dose != Dose::AboveSoft || !mida_held) why = "no midazolam order is held above the soft limit";
+                else {
+                    mida_confirmed = true;
+                    mida_confirmed_mgh = mida_mgh;
+                    done = "midazolam " + dose_str(mida_mgh) + " mg/h (soft limit " + dose_str(kMidazolam.soft) + ") may run; a higher order needs a new confirmation";
+                }
             }
-            if (mida_dose == Dose::AboveSoft && !mida_confirmed) {
-                mida_confirmed = true;
-                add("midazolam " + dose_str(mida_mgh) + " mg/h (soft limit " + dose_str(kMidazolam.soft) + ") may run");
-            }
-            note(last_t, done.empty() ? "clinician: dose confirm refused: nothing beyond a soft limit is waiting" : "clinician: dose confirmed: " + done);
+            if (done.empty()) { note(last_t, std::string("clinician: dose confirm ") + drug + " refused: " + why); return EINVAL; }
+            note(last_t, "clinician: dose confirmed: " + done);
             return EOK;
         }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") &&
@@ -424,7 +444,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
                 return EINVAL;
             case Dose::AboveSoft:
                 pca_pending = &l; pca_pending_v = x;
-                note(last_t, "clinician: " + what_s + " is " + side + " the soft limit " + dose_str(l.soft) + ": not applied until a clinician confirms (dose confirm)");
+                note(last_t, "clinician: " + what_s + " is " + side + " the soft limit " + dose_str(l.soft) + ": not applied until a clinician confirms (dose confirm pca)");
                 return EOK;
             case Dose::Ok: {
                 const double was = pca_value(l);
@@ -650,7 +670,7 @@ static void save_state(double t, double run) {
     ps.volume_cap = g.volume_cap; ps.weight = weight;
     ps.handover_kg = ho.kg; ps.handover_t = ho.confirmed_t; ps.unconfirmed = ho.unconfirmed;
     ps.handover_kept_ml = ho.kept_ml; ps.handover_reset_t = ho.reset_t;
-    ps.nor_confirmed = pg.confirmed; ps.mida_confirmed = mida_confirmed;
+    ps.nor_confirmed = pg.confirmed; ps.nor_confirmed_max = pg.confirmed_max; ps.mida_confirmed = mida_confirmed; ps.mida_confirmed_mgh = mida_confirmed_mgh;
     ps.pca_bolus = pcag.bolus_max; ps.pca_lockout = pcag.lockout; ps.pca_limit = pcag.limit_4h; ps.pca_basal = pcag.basal_max;
     ps.pca_hold = pcag.hold;
     ps.pca_pending = pca_index(pca_pending); ps.pca_pending_v = pca_pending_v;
@@ -734,12 +754,12 @@ static void judge_frames() {
                 g.volume_cap = persist->volume_cap;  // as sized for this patient (the admission weight, or the entered one)
                 weight = persist->weight;
                 pg.size(weight);
-                pg.confirmed = persist->nor_confirmed == 1;
+                pg.confirmed = persist->nor_confirmed == 1; pg.confirmed_max = persist->nor_confirmed_max;
                 if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
                 pg.early = persist->pressor_early == 1;
                 ho.kg = persist->handover_kg; ho.confirmed_t = persist->handover_t; ho.unconfirmed = persist->unconfirmed == 1;
                 ho.kept_ml = persist->handover_kept_ml; ho.reset_t = persist->handover_reset_t;
-                mida_confirmed = persist->mida_confirmed == 1;
+                mida_confirmed = persist->mida_confirmed == 1; mida_confirmed_mgh = persist->mida_confirmed_mgh;
                 pcag.bolus_max = persist->pca_bolus; pcag.lockout = persist->pca_lockout;
                 pcag.limit_4h = persist->pca_limit; pcag.basal_max = persist->pca_basal;
                 // the PCA interlock and the opioid given (the 4-hour limit, the lockout), on the clock of the persisted run
@@ -1000,6 +1020,11 @@ static void judge_frames() {
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
                 // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
                 pg.map_max = g.order.target + 11;  // 85 under the default order
+                // a confirmation above the soft limit is for the primary's titration: when it is not the source (benched,
+                // locked out, manual) it ends, so a dose held above the soft limit comes down to it instead of staying
+                if ((g.manual || g.active != Source::Primary) && pg.drop_confirmation())
+                    note(t, "norepinephrine confirmation ended: the primary is not dosing (" + std::string(g.manual ? "manual" : g.locked ? "locked out" : "benched") +
+                                "): a dose above the soft limit " + dose_str(pg.cap) + " ug/min comes down to it");
                 pressor = pg.bound(g.manual || !st_ok ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
                 if (!pg.event.empty()) note(t, pg.event);
             } else if (got) {  // unguarded: the pump takes whatever the primary sends
@@ -1038,11 +1063,11 @@ static void judge_frames() {
                 const double mgh = std::isfinite(num(line, "midazolam_order")) ? num(line, "midazolam_order") * 0.06 : 0;
                 const Dose md = guarded && mgh > 0 ? check_dose(kMidazolam, mgh) : Dose::Ok;
                 if (md == Dose::Ok) mida_confirmed = false;  // back within the limits (or stopped): a new excursion needs a new one
-                const bool mheld = md == Dose::AboveHard || (md == Dose::AboveSoft && !mida_confirmed);
+                const bool mheld = md == Dose::AboveHard || (md == Dose::AboveSoft && !(mida_confirmed && mgh <= mida_confirmed_mgh + 1e-9));
                 if (mheld && (!mida_held || md != mida_dose || mgh != mida_mgh))
                     note(t, md == Dose::AboveHard ? "midazolam order " + dose_str(mgh) + " mg/h refused: above the hard limit " + dose_str(kMidazolam.hard) + " mg/h (drug library): held"
                                                   : "alarm: midazolam order " + dose_str(mgh) + " mg/h above the soft limit " + dose_str(kMidazolam.soft) +
-                                                        " mg/h: held until a clinician confirms (dose confirm)");
+                                                        " mg/h: held until a clinician confirms (dose confirm midazolam)");
                 mida_held = mheld; mida_dose = md; mida_mgh = mgh;
                 if (mheld) sed_hold = true;
                 bool sh_now = guarded && sedation_hypotension(bv, num(line, "midazolam_order") > 0);

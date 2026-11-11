@@ -4,7 +4,7 @@
 // How the limits act (the shape of a hospital smart-pump drug library):
 //   at or below the soft limit   allowed;
 //   above the soft limit         a medium-priority alarm; allowed only after a clinician confirms on the device console
-//                                ("dose confirm"), never past the hard limit;
+//                                ("dose confirm nor|pca|midazolam", one dose each), never past the hard limit;
 //   above the hard limit         refused, also with a confirmation.
 // For a minimum (a PCA lockout: shorter is riskier) "above" reads "below".
 // Weight-based limits (per kg) are converted with the patient's admission weight (the weight entered with "new patient

@@ -77,7 +77,7 @@ what a ward would do: the bench's ward sedation event is a midazolam bolus follo
   - basal at most the clinician's order (0.3 µg/min here): the AI may lower it, never raise it;
   - 300 µg per 4 hours;
   - these are the drug library's defaults; the clinician programs them on the console (`pca bolus|lockout|limit|basal
-    N`), beyond a soft limit only with `dose confirm`, never beyond a hard limit ([`ifu.md`](ifu.md#drug-library));
+    N`), beyond a soft limit only with `dose confirm pca`, never beyond a hard limit ([`ifu.md`](ifu.md#drug-library));
   - **PCA by proxy:** a demand press while the breathing has slowed (RR < 10, or EtCO2 4 above its baseline) is refused,
     because a patient that sedated should not be pressing.
 - **Respiratory interlock.** It holds every opioid, and the clinician's sedative too, when any of these holds:
