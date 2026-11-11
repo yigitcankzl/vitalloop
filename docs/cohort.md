@@ -23,9 +23,11 @@ Pulse aborted some runs of these patients (an internal scalar out of range): Ext
   The difference is the time spent hypotensive: with the guardian off, NaN and sensor drift leave the median patient
   hypotensive about a third of the bleed (33% and 27%), with nadirs down to 34-40 mmHg; with it on, the medians are 0%
   and 2.6%.
-- The two guarded outliers (Hassan, NaN 35% and hang 26%) are the guardian's own volume cap, not the fault: Hassan
-  needs more than the fixed 4 L (the fault-free run already reaches 4001 mL), so after the fallback's catch-up the cap
-  holds the pump at 0 and MAP sits just under 65 (nadir 64.4). A weight-based cap would fix it; the cap is fixed today.
+- The two guarded outliers (Hassan, NaN 35% and hang 26%) are not the volume cap, as this page used to say. Re-measured
+  with the cap sized to Hassan's 83.95 kg (4350 mL instead of 4000), they do not change: NaN at 580 s 35.3% (fluid 3940
+  mL), hang at 790 s 25.6% (3948 mL); neither run reached even the old 4 L (3916 and 3948 mL in the table's runs). The
+  fault-free run, which stopped at the 4 L cap (4001 mL), now gives 4329 mL, still 0.0% below 65. The table above was
+  recorded with the fixed 4 L cap and was not re-run as a whole: of its rows only Hassan's are re-measured here.
 - Stuck-high does no harm here even unguarded: Pulse's patients tolerate 200 mL/min of blood at the times it hit.
 - Pulse aborted 13 of the 150 runs (an internal scalar out of range): 8 of ExtremeFemale's 10, 4 of Underweight's,
   1 of Tachycardic's; so each row has 12-15 runs.
