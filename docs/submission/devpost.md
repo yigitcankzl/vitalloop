@@ -77,6 +77,7 @@ of 21 hazards ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ri
 - **A priority inversion through the disk** froze the secured target once: the guardian wrote its black box from the
   judge loop and blocked on a disk driver running below the runaway. The writer now has its own thread
   ([findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findings.md)).
+  image ran `dumper` below the patient model, and a crashed guardian waited for its core to be written (4.8 s): dumper
 - **Host stalls are not hangs:** a swapping host paused QEMU and the watchdog restarted a healthy guardian.
 - **QNX 8.0 has no adaptive partitioning,** so CPU budgets use SCHED_SPORADIC and the `-P39` ceiling.
 
@@ -102,7 +103,8 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. We a
 
 ### What's next
 - Boot the aarch64 build on a board.
-- Drop root with `secpol_transition_type()` instead of setuid; let server-monitor watch the guardian too.
+- Drop root with `secpol_transition_type()` instead of setuid, move the guardian, pump and patient bench off uid 0, and
+  let server-monitor watch the guardian too.
 - A patient-sized volume cap, and the hidden-hypovolemia rule validated on Pulse.
 
 ## Built with
