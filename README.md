@@ -124,7 +124,8 @@ receives whole blood.
   with different pids. A missed deadline with no fault injected is a host stall (the QEMU host was swapping); those
   are listed per run in the [run index](docs/qnx-runs/).
 
-Each run records a reaction table against budgets and fails if one is exceeded. All runs, with the OS-side evidence
+Each run records a reaction table against budgets and fails if one is exceeded. CI checks that the headline numbers
+below and on the landing page match the recordings they cite (`tests/claims_check.py`). All runs, with the OS-side evidence
 (black box, slog2, dumper, pf, tracelogger), are in the [run index](docs/qnx-runs/).
 
 | Run | Outcome |
@@ -261,6 +262,9 @@ patient outcomes, and the regulatory mapping around it.
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian.
+  - The guardian, pump and patient bench show as `root` in the process table: they run as uid 0 under their own
+    security types, whose abilities are all they hold. Moving them to their own uids with `nonroot` abilities, as the
+    controllers and the dashboard are, is not done.
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in

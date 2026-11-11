@@ -40,5 +40,6 @@ python3 tests/verify_blackbox.py $D/blackbox.log > $D/qnx-os-evidence.txt
   $R 'tracelogger -n 2 -f /tmp/ev.kev >/dev/null 2>&1; ls -l /tmp/ev.kev' || true
   # traceprinter is a host tool of the SDP: copy the trace back and decode it here
   scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -P ${SSH_PORT:-2222} -i $KEY root@localhost:/tmp/ev.kev /tmp/vl-ev.kev 2>/dev/null \
-    && traceprinter -f /tmp/vl-ev.kev 2>/dev/null | grep -v '^$' | head -25 || true; } >> $D/qnx-os-evidence.txt
+    && { traceprinter -f /tmp/vl-ev.kev 2>/dev/null > /tmp/vl-ev.txt; grep -m2 -E 'TRACE_DATE|TRACE_CYCLES_PER_SEC' /tmp/vl-ev.txt
+    echo "events: $(grep -c '^t:' /tmp/vl-ev.txt); VitalLoop processes seen in the trace:"; grep -oE 'name:/?data/vitalloop/bin/[a-z-]+' /tmp/vl-ev.txt | sort -u; } || true; } >> $D/qnx-os-evidence.txt
 echo done

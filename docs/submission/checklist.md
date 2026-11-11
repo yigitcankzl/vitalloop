@@ -35,8 +35,9 @@ Legend: [x] done · [ ] to do · [!] blocker found while checking
 - [ ] **QNX evidence in the description.** "Entrants should identify the relevant files, functions, output, or
   demonstration": covered by the "How we built it" list; keep the run-index link.
 - [ ] Repository URL, YouTube URL, Pages URL.
-- [ ] Image gallery: `docs/twin-cpu-hog.png`, `docs/dashboard-qnx.png` (the README notes it is from an earlier
-  recording of the same run), a PNG export of `docs/architecture.svg`.
+- [ ] Image gallery: `docs/media/home.png` (two patients, same attack), `docs/media/attack.png`, `docs/twin-cpu-hog.png`,
+  `docs/media/monitor-icu.png`, `docs/media/dashboard-qnx.png`, a PNG export of `docs/architecture.svg`. Cover GIF:
+  `docs/media/two-patients.gif`.
 - [ ] **Testing instructions** field, paste:
 
   > No QNX needed. Hosted: https://yigitcankzl.github.io/vitalloop/ (recorded QNX runs replayed in the browser).

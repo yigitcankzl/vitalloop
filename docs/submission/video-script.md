@@ -14,6 +14,10 @@ minute. Every number spoken or captioned comes from the file named in the shot l
 
 ## Scenes
 
+**Cold open (recommended, 0:00-0:06, taken from scene B's time):** `web/home.html`, the "Same signal, two patients"
+panel at the moment the traces split and the EPERM stamp lands (`docs/media/two-patients.gif`). Caption only, no
+narration: "Same AI attack. Left: no security policy. Right: QNX 8.0." Then scene A as written.
+
 | Time | On screen | Narration | Caption |
 |---|---|---|---|
 | 0:00-0:15 | Shot A: dashboard replay of `secure-shock-v1`. The patient arrives in shock; the pump climbs to 99 mL/min under the AI (t=913), the guardian benches it (t=914, "fallback engaged: implausible: under-dosing while hypotensive"), the fallback drives 220 mL/min (t=930). | "A bleeding trauma patient. An AI runs the pump that gives them blood, and right now it is giving far too little. Fourteen seconds after arrival, a guardian benches it, and a simple fallback takes over." | 0:01 "Virtual patient in shock · an AI controls the IV pump" · 0:06 "AI: 99 mL/min" · 0:09 "Guardian: under-dosing while hypotensive" · 0:12 "Fallback: 220 mL/min" |

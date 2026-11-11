@@ -36,6 +36,13 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
 - Every recorded run replays in a browser, no QNX needed.
 
+**What is new here.** Caging an untrusted controller behind a simple one (Simplex) is a known pattern, and so is a
+PCA interlock that stops the opioid when breathing fails (the closed-loop PCA work of the MD PnP and Penn groups). What
+VitalLoop adds is the field life of the AI on the device: a signed model update that runs in shadow on the live
+patient, is promoted only on patient outcomes, stays on probation and rolls back by itself; and four therapies on one
+RTOS with rules between them (fluid capped while the lungs fail, opioid held when breathing slows), each AI in its own
+kernel-enforced sandbox.
+
 ### How we built it
 C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 ([BUILD.md](https://github.com/yigitcankzl/vitalloop/blob/main/docs/BUILD.md)). Each QNX feature has a recorded log
@@ -50,14 +57,14 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 - **tracelogger:** the kernel dispatches the guardian 22 times in the second a runaway spins (`trace-cpu-hog-plan.txt`,
   plan image without the policy).
   (`secure-guardian-restarts.txt`).
-- **server-monitor:** slog2 shows `Server 2703384 timed out.`, then `Sent signal 9` (`qnx-os-evidence.txt`).
+- **server-monitor:** slog2 shows `Server 2117656 timed out.`, then `Sent signal 9 to server 2117656.` (`qnx-os-evidence.txt`).
 - **TimerTimeout:** a hung pump command times out, recovered in 1.3 s (`secure-1cpu-all-faults.txt`); lost vitals stop
   the pump after 5 s (`secure-selftest-vitals-ack.txt`).
 - **PLMS:** restarts a hung guardian on missed heartbeats (`plms-guardian-secure.txt`).
 - **QTD:** the stack, SLM included, runs from an ed448-signed container; change one byte and `vl-guardian` reads as
   `Input/output error` (`qtd-signed-binaries.txt`).
 - **fsencrypt:** the black-box archive in an AES-256-XTS domain, `Permission denied` while locked (`vault-fsencrypt.txt`).
-- **slog2** carries the hash-chained black box (`78 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
+- **slog2** carries the hash-chained black box (`104 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
   crash cores (`vl-guardian.core`); **pf** denies inbound by default (`qnx/pf.conf`, rules and counters in `qnx-os-evidence.txt`).
 - **SCHED_SPORADIC:** the dashboard gets 10 ms per 50 ms
   ([design](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-design.md)); 6,413 requests (500 MB, 0 failed)

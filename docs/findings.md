@@ -16,3 +16,6 @@
   a ventilated patient's sedation on hypotension (now an alert); a single noisy sample could latch the PCA interlock
   (now 15 s persistence, apnea at once).
 - **A contaminated recording.** The first unprotected flood recording ran right after the signal attack on the same VM, with the guardian still stopped from it, and seemed to show the flood killing the patient. It was discarded and re-recorded on a fresh stack: the target stops answering, so the outcome is not observable.
+  thread (12), and a crashed process is not gone until its 11 MB core is written: on a busy CPU the dump, and with it
+  priority 20 (`scripts/build-image.sh`, a `post_start` line), still below everything in the loop. The operator's root
+  shell may not start dumper itself (`EPERM`), so the fix is in the image.

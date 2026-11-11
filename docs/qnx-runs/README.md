@@ -12,6 +12,11 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
   dashboard as uid 1006, SLM backoff 0 for the guardian, checksummed state, the pre-use self-test, alarm latching,
   the bedside guardians. Rows below that name another build are older recordings, kept where nothing they show has
   changed.
+- **Re-recorded on the evening of 11 Nov 2026** (image rebuilt with the operator's `signal` ability and dumper at
+  priority 20; same guardian logic, process-death events off): `secure-1cpu-all-faults`, `blackbox.log`,
+  `qnx-os-evidence.txt`, `secure-kernel-evidence.txt`. In `secure-1cpu-all-faults` a host stall left a 30-frame gap at
+  9:39-10:09 (the pump stopped itself on its silence alarm and the NaN fault went in at 10:11 instead of 10:00) and a
+  25-frame gap at 16:23-16:48; every reaction is within budget.
 - The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build.
 - The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
