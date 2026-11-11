@@ -18,8 +18,9 @@ Legend: [x] done · [ ] to do · [!] blocker found while checking
   Open `web/attack.html#1`, `#4`, `#7`, `#8` and one `index.html?replay=` link on the Pages URL.
 
 ## Video
-- [x] **Draft cuts**: silent with captions (2:42) and narrated by a synthetic voice (2:56, `vitalloop-draft-narrated.mp4`); captions, real recordings plus the live dashboard on the secured target):
-  `../video-draft/vitalloop-draft.mp4`, outside the repository; how it was made and what is missing: `../video-draft/NOTES.md`.
+- [x] **Draft cuts** from the recordings plus two live shots on the secured target, outside the repository:
+  `../video-draft/vitalloop-draft.mp4` (2:42, silent, captions) and `../video-draft/vitalloop-draft-narrated.mp4` (2:56,
+  synthetic voice as a placeholder). How they were made and what is missing: `../video-draft/NOTES.md`.
 - [ ] **Under 3 minutes, public on YouTube.** "should be less than three (3) minutes", "must be uploaded to and made
   publicly visible on YouTube". Script: `docs/submission/video-script.md` (2:50).
 - [ ] **Footage on the device.** "should include footage that shows the Project functioning on the device": scene 3
