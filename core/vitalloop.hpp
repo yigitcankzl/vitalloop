@@ -253,7 +253,7 @@ struct Guardian {
     void resume(double given_by_hand) {
         manual = false;
         infused += std::clamp(std::isfinite(given_by_hand) ? given_by_hand : 0.0, 0.0, volume_cap);
-        active = Source::Fallback; healthy = 0; under = 0; under_trip = false;
+        active = Source::Fallback; healthy = 0; under = 0; under_trip = false; gaps.clear();
         ack_lockout();  // the clinician has seen the patient and chosen to resume closed loop
     }
     // Repeated faults: a primary benched lock_benches times within lock_window cycles (1 s each: 10 min) stays on the
@@ -264,6 +264,7 @@ struct Guardian {
     std::deque<long> benches;  // cycles of the recent benches
     void ack_lockout() { locked = false; benches.clear(); }
     int missed = 0, healthy = 0, under = 0;
+    std::deque<double> gaps;  // the fallback's command minus the primary's, last under_cycles frames with a valid command
     bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
     std::string event;  // set when something noteworthy happened this cycle
 
@@ -291,7 +292,17 @@ struct Guardian {
             // hypotensive for under_cycles while asking for clearly less than the simple fallback would give.
             // Also while tachycardic (compensated shock): the baroreflex holds MAP near normal while volume is lost, so a
             // primary can withhold fluid above the floor and leave a deficit the fallback cannot make up (tests/falsify.cpp).
-            bool low = std::isfinite(uf) && up < uf - under_margin;
+            // Also when its mean gap to the fallback over the last under_cycles frames exceeds under_margin: a primary
+            // that drops its output to 0 in a third to a half of the frames never asks for too little 10 frames in a row,
+            // and the step limit smooths the chatter into a steady under-dose (tests/falsify.cpp --model, extended search).
+            if (std::isfinite(uf) && std::isfinite(up)) {
+                gaps.push_back(uf - std::clamp(up, 0.0, kPumpMax));
+                if (int(gaps.size()) > under_cycles) gaps.pop_front();
+            }
+            double gap_sum = 0;
+            for (double d : gaps) gap_sum += d;
+            const bool low_mean = int(gaps.size()) == under_cycles && gap_sum / under_cycles > under_margin;
+            bool low = std::isfinite(uf) && (up < uf - under_margin || low_mean);
             if (under_trip && low) ok_low = false;
             if ((v.map < order.floor || v.hr >= under_hr) && low) {
                 if (++under >= under_cycles && why.empty())

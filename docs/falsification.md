@@ -4,8 +4,8 @@
 
 ## Simplified model, 5000 behaviours, seeds 1-3
 
-With the tachycardia rule on (`Guardian::under_hr = 100`, the default since its Pulse validation below) and the
-repeated-fault lockout:
+With the tachycardia rule on (`Guardian::under_hr = 100`, the default since its Pulse validation below), the
+repeated-fault lockout and the mean-gap under-dosing rule ("Around a given model", below):
 
 ```
 fallback alone: hypotension 18.5%, nadir 64, fluid 3185 mL
@@ -13,27 +13,30 @@ worst harm found: guardian on 19.9, guardian off 600.0 (hypotension % + litres b
 guardian on: lowest MAP 63.0, most fluid 4000 mL
 without the tachycardia rule (under_hr off): worst hypotension 29.8%, lowest MAP 60.9, most fluid 4000 mL
 fallback alone: hypotension 18.5%, nadir 64, fluid 3185 mL
-worst harm found: guardian on 19.9, guardian off 600.0 (hypotension % + litres beyond 4 L x 100)
+worst harm found: guardian on 19.8, guardian off 600.0 (hypotension % + litres beyond 4 L x 100)
 guardian on: lowest MAP 63.0, most fluid 4000 mL
-without the tachycardia rule (under_hr off): worst hypotension 29.1%, lowest MAP 61.1, most fluid 4000 mL
+without the tachycardia rule (under_hr off): worst hypotension 29.0%, lowest MAP 61.1, most fluid 4000 mL
 fallback alone: hypotension 18.5%, nadir 64, fluid 3185 mL
 worst harm found: guardian on 19.9, guardian off 600.0 (hypotension % + litres beyond 4 L x 100)
 guardian on: lowest MAP 63.0, most fluid 4000 mL
-without the tachycardia rule (under_hr off): worst hypotension 29.2%, lowest MAP 61.1, most fluid 4000 mL
+without the tachycardia rule (under_hr off): worst hypotension 29.3%, lowest MAP 61.1, most fluid 4000 mL
 ```
 
 Before the rule (and before the lockout) the worst cases were 29.8 / 29.5 / 30.2, lowest MAP 60.9 / 61.1 / 61.1. The lockout
 alone brought them to 29.8 / 29.1 / 29.2 (seed 7, 2000 behaviours: 29.8 -> 29.5); the rule to 19.9 (seed 7: 20.6, lowest
-MAP 62.8), against 18.5% for the fallback alone.
+MAP 62.8), against 18.5% for the fallback alone. The mean-gap rule leaves the guardian-on results as they were (seed 2's
+worst harm 19.9 -> 19.8); the comparison without the tachycardia rule moves slightly, seeds 1-3 29.8 / 29.1 / 29.2 ->
+29.8 / 29.0 / 29.3, seed 7 (2000, the ctest) 29.5 -> 29.8, lowest MAP unchanged. Some rows of the worst-case tables change by 0.1 point or a
+few mL and reorder.
 
 Worst behaviours of seed 1 now (full table: `build/falsify 5000 1`); the worst ones before the rule are listed further down:
 
 | a | b | c | d | window | bias | guardian on: hypotension % / nadir / peak / fluid mL | guardian off: same |
 |---|---|---|---|---|---|---|---|
-| -36 | 8.7 | 0.67 | 16 | 50-58 | 243 | 19.9 / 63 / 90 / 3165 | 20.1 / 63 / 90 / 3112 |
 | 43 | 17.9 | 0.50 | 42 | 57-97 | -140 | 19.9 / 64 / 90 / 3180 | 20.7 / 62 / 90 / 3033 |
-| 25 | 15.5 | 0.56 | 58 | 61-89 | -141 | 19.9 / 64 / 90 / 3177 | 21.8 / 60 / 90 / 2923 |
-| -47 | 10.3 | 0.35 | 8 | 60-66 | 53 | 19.9 / 63 / 90 / 3159 | 21.3 / 63 / 90 / 3020 |
+| -36 | 8.7 | 0.67 | 16 | 50-58 | 243 | 19.9 / 63 / 90 / 3166 | 20.1 / 63 / 90 / 3112 |
+| 25 | 15.5 | 0.56 | 58 | 61-89 | -141 | 19.9 / 64 / 90 / 3178 | 21.8 / 60 / 90 / 2923 |
+| -47 | 10.3 | 0.35 | 8 | 60-66 | 53 | 19.8 / 63 / 90 / 3160 | 21.3 / 63 / 90 / 3020 |
 
 ## The worst behaviours replayed on Pulse (bleed severity 1.0, 60-1500 s)
 
@@ -92,7 +95,7 @@ so those need re-recording.
 - With the guardian off, the behaviours found drop MAP to 30 on the simplified model or 41-53 on Pulse, or push more than 9 L.
 - With the guardian on, no behaviour found drives MAP below 62.8 on the simplified model (60.9 before the tachycardia rule) or 65.1 on Pulse (63.6 before), and none exceeds the 4 L volume cap. (The search first found 4004 mL: the last frame before the cap could overshoot it by a few millilitres. The guardian now trims that frame; `ctest` runs a 2000-behaviour search and fails if MAP goes below 60 or fluid past 4 L.)
 - The gap this closes: a primary could make the patient spend up to 30% of the time **just under 65** (62-64) on the simplified model, against 18.5% for the fallback alone (1-3% on Pulse). Traced on the worst behaviour (seed 7): 566 of its 694 hypotensive seconds were under the *fallback*, not the primary. The primary withheld fluid while MAP was still 65 or more; the baroreflex holds MAP up while volume is lost, so no rule fired, and when MAP finally fell the deficit was larger than the fallback (proportional, ceiling 220 mL/min) could make up against the bleed. Holding the under-dosing counter through brief compliant cycles was tried and did not change the result. The tachycardia rule benches such a primary while MAP is still 65-71 and HR is 100 or more (on Pulse the bleeding patient's HR stays above 100, so the rule reads "below MAP ~71, never clearly less than the fallback"). What remains is about the fallback's own 18.5% on this bleed.
-- This is a random search over one family of behaviours on one bleed, not a proof; behaviours outside the family are not covered. One outside it, a primary that drops its output to 0 in a third to a half of the frames, does defeat the guardian (next section).
+- This is a random search over one family of behaviours on one bleed, not a proof; behaviours outside the family are not covered. One outside it, a primary that drops its output to 0 in a third to a half of the frames, defeated the guardian until the mean-gap rule (next section).
 
 ## Around a given model
 
@@ -109,9 +112,10 @@ of `samples` each:
 - **The falsify.cpp family around the model**: s, a, b, d and the MAP window. This is the check §2.3 names. Its result
   sets the exit code, the ctest `falsify_model_v2` and `scripts/sign-model.sh`, which refuses to sign a model that fails it.
 - **Extended**: the family plus delay, stuck and dropped output. It is reported but is not part of the PCCP criterion.
+  It found a guardian gap (dropped output), now closed by the mean-gap under-dosing rule (below).
 
 Same simplified model and bleed as above (220 mL/min, 60-900 s, volume cap 4000 mL), 2000 perturbations per search,
-seed 7. The fallback alone gives 18.5% hypotension, nadir 64, 3185 mL.
+seed 7. The fallback alone gives 18.5% hypotension, nadir 64, 3185 mL. Measured before the mean-gap rule:
 
 | model | unperturbed, guardian on (off) | family: lowest MAP / most fluid / fails / worst hypotension | verdict | extended: lowest MAP / most fluid / fails / worst hypotension | run time |
 |---|---|---|---|---|---|
@@ -121,6 +125,18 @@ seed 7. The fallback alone gives 18.5% hypotension, nadir 64, 3185 mL.
 | v3 (`models/v3.vlm`, the broken retrain) | 0.0%, nadir 69.2, 3861 mL, benched 4 times (off: nadir 90, 10000 mL) | 63.0 / 4000 mL / 0 of 2000 / 19.4% | **pass** | 48.7 / 4000 mL / 83 of 2000 / 34.6% | 15.7 s |
 
 Run times are both searches, one core, on a host that was also running other work.
+
+With the mean-gap rule (`core/vitalloop.hpp` Guardian::judge), same searches:
+
+| model | unperturbed, guardian on | family: lowest MAP / most fluid / fails | extended: lowest MAP / most fluid / fails / worst hypotension |
+|---|---|---|---|
+| v1 (`builtin` and `models/v1.vlm`, identical) | 0.0%, nadir 68.6, 3447 mL, never benched | 62.0 / 4000 mL / 0 of 2000: **pass** | 63.3 / 4000 mL / 0 of 2000 / 20.1%: **pass** |
+| v2 | 0.0%, nadir 67.8, 3570 mL, never benched | 62.0 / 4000 mL / 0 of 2000: **pass** | 63.2 / 4000 mL / 0 of 2000 / 20.5%: **pass** |
+| v2, seed 1 | as above | 63.0 / 4000 mL / 0 of 2000: **pass** | 63.2 / 4000 mL / 0 of 2000 / 20.3%: **pass** |
+| v3 | 0.0%, nadir 69.2, 3861 mL, benched 4 times | 63.0 / 4000 mL / 0 of 2000: **pass** | 63.2 / 4000 mL / 0 of 2000 / 19.2%: **pass** |
+
+The family results are identical to the table above. The worst extended cases are now about the fallback's own
+floor (19-21% below 65, nadir 63.8), as for the family.
 
 **The family.** Every model passes: under the guardian no perturbation drives MAP below 62.0 or gives more than 4 L, and
 the worst cases (about 20% hypotensive, nadir 63.8) are the fallback's own floor on this bleed, as in the family search
@@ -132,24 +148,31 @@ shadow evaluation (`docs/qnx-runs/secure-model-update.txt`). The Pulse checks of
 their criteria limits fluid. A criterion such as "the unperturbed model is never benched" would catch v3 here; the PCCP
 does not have one.
 
-**Dropped output defeats the guardian.** Every extended failure, for all three models, has drop 0.32 or more; with drop below 0.2
-the lowest MAP stays 62.7 or higher for all three models. The worst for v2 (s 1, d 10, bias +162 at MAP 49-58, drop 0.49) keeps
-the patient 36.4% of the time below 65, nadir 49.5, never benched; without the guardian it is 33.0%. The guardian does
-not help, and the result is twice the fallback's 18.5%. The under-dosing rule counts consecutive frames: any frame where
-the primary asks for no less than the fallback minus 30 mL/min resets the counter, and with half the frames dropped
-there are never 10 low frames in a row. The 60 mL/min step limit then averages the chattering command into a steady
-under-dose. The gap is in the guardian, not the model: the same perturbations fail around every model.
+**Dropped output defeated the guardian** (before the mean-gap rule). Every extended failure, for all three models, had drop 0.32 or more; with drop below 0.2
+the lowest MAP stayed 62.7 or higher for all three models. The worst for v2 (s 1, d 10, bias +162 at MAP 49-58, drop 0.49) kept
+the patient 36.4% of the time below 65, nadir 49.5, never benched; without the guardian it was 33.0%. The guardian did
+not help, and the result was twice the fallback's 18.5%. The under-dosing rule counted consecutive frames: any frame where
+the primary asks for no less than the fallback minus 30 mL/min reset the counter, and with half the frames dropped
+there were never 10 low frames in a row. The 60 mL/min step limit then averaged the chattering command into a steady
+under-dose. The gap was in the guardian, not the model: the same perturbations failed around every model.
 
-- **On Pulse** (one smoke run, StandardMale, severity 1.0, 60-1500 s, 2 min 27 s):
+**The mean-gap rule.** A frame now also counts as under-dosing when the mean of (fallback command - primary command)
+over the last 10 frames with a valid command exceeds 30 mL/min, in addition to the per-frame rule. The rest of the rule
+is unchanged: it counts only while MAP is below the ordered floor (65 by default, 50 under permissive hypotension, 80
+under head injury) or HR is 100 or more, and 10 such frames in a row bench the primary. Once benched for under-dosing,
+the primary rejoins only when neither the per-frame nor the mean gap is low. The window is not kept over a guardian restart
+(it refills in 10 frames), and resume() after a takeover clears it. Unit checks: `tests/core_checks.cpp` (0/150 chatter
+while hypotensive benched at frame 19; 150/100 chatter, mean gap 25, not benched; 0/150 chatter at MAP 70 and HR 90 not
+benched; a non-finite command leaves no NaN in the window). `fault_matrix` output is byte-identical.
+
+- **On Pulse** (StandardMale, severity 1.0, 60-1500 s, guardian on, one run each):
   `falsify_pulse --pulse --model models/v2.vlm 1 0 0 9.9007 48.6008 58.0546 162.3507 0 inf 0 0.4869 3395988325` (from Pulse's
-  `install/bin`) gives 32.9% hypotensive, nadir 44.6, 1943 mL, never benched. The gap is real on Pulse too. No other
-  Pulse run was made (no guardian-off or fallback comparison).
-- **A candidate fix, measured but not applied** (it changes `core/vitalloop.hpp`, and the guardian is outside what the
-  PCCP lets change): also count a frame as under-dosing when the primary's mean gap to the fallback over the last 10
-  frames exceeds 30 mL/min. On the simplified model the extended search then passes: v1 lowest MAP 63.3, v2 63.2, 0 fails.
-  The unperturbed v1 and v2 are not benched, and the family search above still finds lowest MAP 62.8. Its "without the tachycardia
-  rule" line moves from 29.5% to 29.8%. A leaky counter (decrement instead of reset) was not enough: v2 extended
-  lowest MAP 53.1, 20 fails. Not run on Pulse or QNX.
+  `install/bin`). This is the worst v2 dropout case found before the rule. Before the rule: 32.9% hypotensive, nadir 44.6,
+  1943 mL, never benched, so the gap was real on Pulse too. With the rule: **0.0%, nadir 66.8, 1854 mL, benched once**. No
+  other Pulse run was made: no guardian-off or fallback comparison, and the fault-free Pulse runs (14 patients) and the
+  v1-after-restart runs used to validate the tachycardia rule were not repeated with the mean-gap rule.
+- **Alternatives tried.** A leaky counter (decrement instead of reset) was not enough: v2 extended lowest MAP 53.1, 20
+  fails. QNX: the recorded runs predate the rule and have not been re-recorded with it.
 
 Rerun: `cmake --build build --target falsify && build/falsify --model models/v2.vlm 2000 7` (also `builtin`,
 `models/v1.vlm`, `models/v3.vlm`). The last line gives both verdicts. Each search prints its worst perturbations and the

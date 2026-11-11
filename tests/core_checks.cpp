@@ -75,6 +75,22 @@ int main() {
         for (int i = 0; i < 50; ++i) c2.arbitrate(true, 0, 100, calm, 1);
         assert(c2.active == Source::Primary);
     }
+    {  // under-dosing by the mean gap (tests/falsify.cpp --model, extended search): hypotensive, a primary that asks
+       // for the fallback's 150 every other frame and 0 in between never has two low frames in a row, but its mean gap
+       // (75 mL/min) is past the 30 mL/min margin: from frame 10 (window full) every frame counts, benched at frame 19
+        Guardian d; Vitals v{60, 90, 97, 10};
+        int at = -1;
+        for (int i = 0; i < 40 && at < 0; ++i) { d.arbitrate(true, i % 2 ? 0 : 150, 150, v, 1); if (d.active == Source::Fallback) at = i; }
+        assert(at == 2 * d.under_cycles - 2 && d.event == "fallback engaged: implausible: under-dosing while hypotensive");
+        // chatter with a mean gap within the margin (150/100: mean 25) is not benched (each 50 mL/min frame counts alone,
+        // as before), nor is 0/150 chatter while the patient is neither hypotensive nor tachycardic
+        Guardian e, f; Vitals ok{70, 90, 97, 10};
+        for (int i = 0; i < 100; ++i) { e.arbitrate(true, i % 2 ? 100 : 150, 150, v, 1); f.arbitrate(true, i % 2 ? 0 : 150, 150, ok, 1); }
+        assert(e.active == Source::Primary && e.under <= 1 && f.active == Source::Primary && f.under == 0);
+        // a non-finite command is benched as such and leaves no NaN in the window
+        Guardian n; n.arbitrate(true, NAN, 150, v, 1);
+        assert(n.gaps.empty() && n.event == "fallback engaged: non-finite command");
+    }
     {  // repeated faults: the third bench within 10 min locks the primary out until a clinician clears it
         Guardian l; Vitals v{72, 90, 97, 10};
         auto bench_and_heal = [&](Guardian& g, int heal) {
