@@ -60,7 +60,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
-| not fluid-responsive: MAP < 65 with the pump at its limit (after 30 s) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
+| low response to fluid: consider obstruction or uncontrolled bleeding (MAP < 65 and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
 | pump stopped: no command for 2 s | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
 | guardian switched off / starved | !!! | operator action, or the device is overloaded | take over by hand |
 | severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
@@ -74,7 +74,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 **Alarm delays:**
 - under-dosing is detected after 10 cycles;
 - an a-line artifact is held for up to 12 frames;
-- saturation alarms after 30 s.
+- the low-response alarm after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
 
 ## Ventilator and PCA (bedside)
 - **Ventilator.**

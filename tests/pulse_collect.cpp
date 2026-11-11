@@ -61,7 +61,8 @@ int main(int argc, char** argv) {
             int at;
             if (std::sscanf(sv, "%d:%255s", &at, path) == 2 && t + 1 == at) { p.save(path); std::fprintf(stderr, "saved %s\n", path); }
         }
-        if (std::getenv("VL_TRACE") && t % 30 == 0) std::fprintf(stderr, "t=%d map=%.1f hr=%.0f spo2=%.1f u=%.0f\n", t, p.map, p.hr, p.spo2, applied);
+        static const int every = std::getenv("VL_TRACE") ? std::max(1, std::atoi(std::getenv("VL_TRACE"))) : 0;  // VL_TRACE=<s>
+        if (every && t % every == 0) std::fprintf(stderr, "t=%d map=%.1f hr=%.0f spo2=%.1f u=%.0f\n", t, p.map, p.hr, p.spo2, applied);
         vl::Vitals v = p.vitals();
         if (!eval.empty()) {
             // VL_LATE=s: treatment starts only at s (the patient arrives in shock: states the training never covered)

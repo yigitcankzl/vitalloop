@@ -283,13 +283,14 @@ struct Guardian {
     }
 
     // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
-    // Also the saturation alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target):
-    // hypotensive for sat_cycles while the pump already runs at sat_rate or more, so more of the same fluid is not
-    // the answer (an obstruction such as a tension pneumothorax, or a bleed beyond what the pump can replace).
-    // Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
-    int sat_cycles = 30;
-    double sat_rate = 180;  // mL/min
-    int sat = 0;
+    // Also the low-response alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target). It
+    // counts the fluid given at the pump's working limit (sat_rate or more) since MAP fell below 65 and compares MAP with
+    // where it was then: sat_volume mL with MAP up by less than sat_rise, or sat_volume_falling mL with MAP no higher at
+    // all (still falling), means more of the same fluid is not the answer (an obstruction such as a tension
+    // pneumothorax, or a bleed beyond what the pump can replace). An ordinary resuscitation raises MAP within the first
+    // few hundred mL. Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
+    double sat_rate = 180, sat_volume = 1000, sat_rise = 5, sat_volume_falling = 250;  // mL/min, mL, mmHg, mL
+    double sat_ml = 0, sat_map0 = NAN;  // fluid at the limit and MAP when this hypotension began
     std::string alarm, alarm_event;
 
     double bound(double u, const Vitals& v, double dt) {
@@ -311,9 +312,13 @@ struct Guardian {
         // never past the volume cap, not even by the last frame's worth (found by tests/falsify.cpp: 4004 mL)
         u = std::clamp(u, 0.0, std::min(kPumpMax, std::max(0.0, (volume_cap - infused) * 60.0 / dt)));
         infused += u / 60.0 * dt;
-        sat = v.map < 65 && last_u >= sat_rate ? sat + 1 : 0;
-        if (sat >= sat_cycles && alarm.empty()) {
-            alarm = "saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)";
+        if (!(v.map < 65)) sat_ml = 0, sat_map0 = NAN;
+        else if (!std::isfinite(sat_map0)) sat_ml = 0, sat_map0 = v.map;
+        if (v.map < 65 && u >= sat_rate) sat_ml += u / 60.0 * dt;
+        const double rise = v.map - sat_map0;
+        const bool low_response = (sat_ml >= sat_volume && rise < sat_rise) || (sat_ml >= sat_volume_falling && rise <= 0);
+        if (low_response && alarm.empty()) {  // the "saturated" keyword is what the QNX status line and the dashboard key on
+            alarm = "saturated: low response to fluid: consider obstruction or uncontrolled bleeding";
             alarm_event = "alarm: " + alarm;
         } else if (alarm.rfind("saturated", 0) == 0 && v.map >= 65) {
             alarm.clear();

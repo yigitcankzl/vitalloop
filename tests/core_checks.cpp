@@ -51,6 +51,17 @@ int main() {
         m.arbitrate(true, 0, 0, ok, 6);
         assert(m.alarm_event.find("passed the 4.35 L volume cap") != std::string::npos);
     }
+    {  // low-response alarm: an ordinary resuscitation (MAP rising at the pump limit) raises none; a MAP that rises less
+       // than 5 mmHg over 1 L at the limit does; so does one still falling after 250 mL
+        Guardian r; Vitals v{58, 120, 97, 10};
+        for (int i = 0; i < 600; ++i) { v.map = std::min(64.9, 58 + 0.05 * i); r.bound(250, v, 1); assert(r.alarm.empty()); }
+        Guardian f; Vitals w{60, 120, 97, 10};
+        int at = -1;
+        for (int i = 0; i < 400 && at < 0; ++i) { w.map = 60 + 0.01 * i; f.bound(250, w, 1); if (!f.alarm.empty()) at = i; }
+        assert(at > 0 && f.sat_ml >= 1000 && f.alarm.rfind("saturated: low response to fluid", 0) == 0);  // +4 mmHg over 1 L
+        f.bound(250, Vitals{66, 110, 97, 10}, 1);
+        assert(f.alarm.empty() && f.sat_ml == 0);
+    }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;
