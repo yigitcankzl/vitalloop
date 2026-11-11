@@ -120,10 +120,31 @@ sepsis) both are wrong: the patient may need the pressor before 1 L, and may be 
 - `echo "pressor early" > /dev/infusion/ctl` lifts both gates;
 - `echo "pressor default" > /dev/infusion/ctl` restores them.
 
-What stays under either order: the drug library's limits (soft 30 µg/min for the bench patient), the titration limit (2 µg/min per minute), no pressor above the MAP
-target + 11 (85 for the default MAP order), none on the ward bed, none in manual mode or before the self-test. Anything
-else than `early` or `default` is refused and logged. The order belongs to the patient: a guardian restart keeps it
-(state VLS9); a confirmed new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
+What stays under either order: the drug library's limits (soft 30 µg/min for the bench patient), the titration limit (up
+2 µg/min per minute; down 2 µg/min per minute, but 25% of the dose per minute, at least 2, while MAP is above the
+ceiling or a gate holds the pressor, so an unwanted dose comes off in minutes), no pressor above the MAP target + 11 (85
+for the default MAP order), none on the ward bed, none before the self-test. Anything else than `early` or `default` is
+refused and logged. The order belongs to the patient: a guardian restart keeps it (state VLSA); a confirmed new patient
+starts on `default`, and so does the patient after a scenario reset without a handover, both logged. The status line
+shows it (`pressor_order=`).
+
+Who doses the pressor. The pressor is never frozen:
+- while the learned controller is in charge, its dose, bounded as above;
+- otherwise (benched, locked out, under a MAP order other than `default`, or while you have taken over the fluid with
+  `manual RATE`) the guardian titrates it itself: up 2 µg/min per minute while MAP is below the order's floor (65 under
+  `default`), down 2 µg/min per minute while MAP is above the order's target + 5 (79 under `default`), held in between,
+  through the same gates (fluid first, heart rate, unless `pressor early`) and limits. Your fluid takeover no longer
+  weans the pressor to 0;
+- `echo "manual nor 8" > /dev/infusion/ctl`: you set the dose (µg/min, 0 up to the library's hard limit, 75 for an
+  unknown weight); it runs as set, with no gate or step limit (like the fluid takeover); a dose above the soft limit is
+  logged as your own order. It is logged and kept over a guardian restart. `manual nor auto`, or `resume`, gives it
+  back to the automatic source (from the dose you set).
+
+Above the soft limit. You confirm going beyond the soft limit, not a number (`dose confirm nor`): under the learned
+controller it may then go up to the dose it asked at that moment, never past the hard limit; under the guardian's own
+step it may go on stepping (2 µg/min per minute, only while MAP is below the floor) up to the hard limit. The
+confirmation ends when the dose comes back within the soft limit, when the source changes (the learned controller
+benched or back), and with a new patient.
 
 On the simplified model (the network as the primary, norepinephrine titrated by the primary's PI under the guard):
 - anesthetic vasodilation from minute 1, no bleed, fluid restricted to 10 mL/min (the lung-protective interlock's cap):
@@ -196,7 +217,9 @@ bed, and the fluid (its cap is the volume cap above).
 ## New patient (handover)
 The volume total, the volume cap and the weight-based limits, and your orders (MAP target, pressor order, PCA program)
 belong to the patient. They are reset only when you say the patient is new, on the device console:
-- `echo "new patient 70" > /dev/infusion/ctl` (the weight in kg, 20-250; anything else is refused), entered just
+- `echo "new patient 70" > /dev/infusion/ctl` (the weight in kg, 20-250; anything else is refused; for a patient nobody
+  could weigh `new patient` alone or `new patient unknown`: the 75 kg reference weight and the 4 L cap, logged as unknown
+  weight), entered just
   before the patients change. It does not touch the patient still connected: the volume total, the PCA doses and the
   orders stay as they are, and the status line shows `handover=pending`. The bench's next scenario reset within
   2 minutes is the new patient: the previous patient's volume total is closed (logged) and starts again from 0; the
@@ -206,15 +229,17 @@ belong to the patient. They are reset only when you say the patient is new, on t
 - No reset within 2 minutes: the handover lapses (logged, "handover of 70 kg lapsed") and nothing changes; enter it
   again just before the reset. (Deliberate: a weight typed for the next patient must never zero the volume total or the
   opioid count of the patient still on the line.)
-- A scenario reset without it (an accidental reset, the bench restarted) keeps the volume total, the cap, the orders,
-  the PCA program, its 4-hour dose and lockout, and what you decided at the bed: a takeover (the pump stays on your
-  manual rate until `resume`), a lockout of the learned controller, an air-in-line latch (fluid held until `ack`) and a
-  PCA interlock hold (until `pca resume`). It raises **!!** "new patient not confirmed: volume total kept". Enter
-  `echo "same patient" > /dev/infusion/ctl` if the patient is the same: the alarm ends and the totals stay. If the
+- A scenario reset without it (an accidental reset, the bench restarted) keeps the volume total, the cap and the PCA
+  doses (its 4-hour dose and lockout), and the holds that only restrict: a lockout of the learned controller, an
+  air-in-line latch (fluid held until `ack`) and a PCA interlock hold (until `pca resume`). It does not keep your orders,
+  because the patient connected may be a new one: the MAP target, the pressor order, a fluid takeover (closed loop
+  restarts), a norepinephrine dose set by hand and the PCA program go back to default, each logged. It raises **!!**
+  "new patient not confirmed: volume total kept". Enter `echo "same patient" > /dev/infusion/ctl` if the patient is the
+  same: the alarm ends and the totals stay; order again what you want kept. If the
   patient is new, enter `new patient KG`: here it applies at once, because the patient connected is the one that came
   with that reset. The volume carried over the reset is closed as the previous patient's; what was given since the reset
   stays with this patient (fluid, and PCA doses for the 4-hour limit), the limits are sized from KG and the orders go
-  back to default. A takeover, a lockout, an air latch or an interlock hold stay: they are about the bed now.
+  back to default. A takeover made since the reset, a lockout, an air latch or an interlock hold stay: they are about the bed now.
 - The first patient after the device starts (or is deployed) needs no handover: there is nothing to keep.
 - A guardian restart keeps all of it, also a restart across a scenario reset.
 
@@ -234,15 +259,16 @@ restart right after it keeps it.
 |---|---|---|
 | `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, an air-in-line latch released once the line is clear | never |
 | `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, logged) |
-| `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total | not taken over, or ML not a number or outside 0 to the volume cap (error, logged) |
+| `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total; a norepinephrine dose set by hand goes back to automatic too (with only that set by hand: `resume 0`) | not taken over (fluid or norepinephrine), ML not a number or outside 0 to the volume cap, or ML above 0 with only the norepinephrine set by hand (error, logged) |
+| `manual nor N`, `manual nor auto` | sets the norepinephrine dose by hand (µg/min, 0 to the hard limit: no gate or step limit, logged, kept over a restart); `auto` gives it back to the automatic source (the learned controller, or the guardian's step) | N not a number, below 0 or above the hard limit, more text, or `auto` with nothing set by hand (error, logged) |
 | `lockout clear` | lets a locked-out learned controller rejoin after 10 valid cycles | nothing is locked out (error, logged) |
 | `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
 | `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
 | `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | breathing not back (never overridable), or SpO2 or MAP not back and no reason given (error, logged) |
 | `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) against the drug library; within the limits it applies at once and replaces a setting that waits | N missing, not a number or followed by more text, or beyond the hard limit (below 3 min for the lockout) (error, logged); beyond the soft limit (below 5 min for the lockout) it waits for `dose confirm pca` |
-| `dose confirm nor\|pca\|midazolam` | confirms one dose waiting beyond a soft limit, read back in the log: `nor` norepinephrine held at its soft limit (then up to the dose asked at that moment, never past the hard limit), `pca` the PCA setting waiting, `midazolam` the order held (that order only) | plain `dose confirm` (a hint names the three), another word, or nothing of that kind waiting; `nor` also while the learned controller is not dosing (error, logged) |
-| `new patient KG` | handover, pending: the patient connected keeps everything; the bench's next reset (within 120 s, else it lapses, logged) is a new patient: the volume total closed and set to 0, the cap and weight-based limits sized from KG, MAP target and pressor order back to default, the PCA program back to the library defaults, all read back. After an unconfirmed reset it applies at once (what was given since that reset stays) | KG missing, not a number, followed by more text, or outside 20-250 (error, logged) |
-| `same patient` | after a reset without a handover: totals and orders kept, the "new patient not confirmed" alarm ends | no unconfirmed reset (error, logged) |
+| `dose confirm nor\|pca\|midazolam` | confirms one dose waiting beyond a soft limit, read back in the log: `nor` norepinephrine held at its soft limit (you confirm going beyond it, not a number: under the learned controller up to the dose it asked at that moment, under the guardian's own step up to the hard limit; never past the hard limit), `pca` the PCA setting waiting, `midazolam` the order held (that order only) | plain `dose confirm` (a hint names the three), another word, or nothing of that kind waiting; `nor` also while the dose is set by hand (error, logged) |
+| `new patient KG`, `new patient [unknown]` | handover, pending (no weight, or `unknown`: the 75 kg reference weight and the 4 L cap, logged as unknown weight): the patient connected keeps everything; the bench's next reset (within 120 s, else it lapses, logged) is a new patient: the volume total closed and set to 0, the cap and weight-based limits sized from KG, MAP target and pressor order back to default, the PCA program back to the library defaults, all read back. After an unconfirmed reset it applies at once (what was given since that reset stays) | KG not a number, followed by more text, or outside 20-250 (error, logged) |
+| `same patient` | after a reset without a handover: totals kept (the orders went back to default at the reset), the "new patient not confirmed" alarm ends | no unconfirmed reset (error, logged) |
 | `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (error, logged) |
 | `model NAME` | requests a model update: `models/NAME.vlm` is loaded, its signature verified, then run in shadow | (logged when checked) a bad name, no such file, invalid signature, malformed weights, already live, or another model still under evaluation; `model !NAME` (install without shadow evaluation) is refused unless the guardian runs with `VL_UNGATED_UPDATES=1` (the update-twin bench only) |
 | `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off") | anything but `on` or `off` (error, logged) |
@@ -287,7 +313,7 @@ escalated at 1170 s). After a guardian restart the 5 minutes start again.
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | the weight-sized cap has been given | decide on more volume yourself (take over) |
-| new patient not confirmed: volume total kept | !! | a scenario reset (or a bench restart) without `new patient KG`: the previous totals and orders are kept | `new patient KG` if the patient is new, `same patient` if not |
+| new patient not confirmed: volume total kept | !! | a scenario reset (or a bench restart) without `new patient KG`: the volume total and the PCA doses are kept, the orders go back to default (logged) | `new patient KG` if the patient is new, `same patient` if not |
 | norepinephrine above the soft limit: held at N ug/min | !! | the controller asks for more than the drug library's soft limit | assess; `dose confirm nor` allows the dose asked (never past the hard limit) |
 | PCA program beyond the soft limit: ... waits for dose confirm pca | !! | you entered a PCA setting beyond its soft limit | `dose confirm pca`, or enter that setting within the limits |
 | midazolam above the soft limit / above the hard limit | !! | a sedative order beyond the library's limits: not started | above soft: `dose confirm midazolam`; above hard: change the order |
@@ -354,7 +380,7 @@ change a dose, and each is logged once per episode in the black box.
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
     (MAP < 65). Assess the patient; consider naloxone. The hold, the opioid given over the last 4 hours (counted
     against the 4-hour limit) and the time of the last bolus (the lockout) are kept over a guardian restart (state
-    VLS9; the 4-hour history in 5-minute sums, each counted until the latest dose in it expires).
+    VLSA; the 4-hour history in 5-minute sums, each counted until the latest dose in it expires).
   - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console (with a reason:
     `echo "pca resume COPD baseline SpO2 89" > /dev/infusion/ctl`). It is refused until breathing and
     pressure are back. With a reason you may override a low SpO2 (85 or more) or a low MAP, not breathing that has not

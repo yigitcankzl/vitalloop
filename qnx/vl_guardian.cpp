@@ -12,14 +12,17 @@
 //                            follow it; outside the model's validated target (74) the primary stays benched.
 //                            "pressor early|default": the clinician's pressor order (vl::PressorGuard::early): early lifts
 //                            the fluid-first and tachycardia gates (vasoplegia); cap and titration limit stay.
+//                            The pressor is never frozen: while the primary is not the source the guardian steps it
+//                            (vl::PressorGuard::step); "manual nor N" sets it by hand (0 to the hard limit), "manual nor
+//                            auto" or "resume" gives it back.
 //                            Drug library (core/druglib.hpp): "pca bolus|lockout|limit|basal VALUE" programs the PCA
 //                            (ug, min, ug per 4 h, ug/min); "dose confirm nor|pca|midazolam" confirms one dose waiting
 //                            above a soft limit (norepinephrine held at its soft limit, pinned to the dose asked then; a
 //                            PCA setting; a midazolam order, pinned to that order); beyond a hard limit it
-//                            is refused. Handover (vl::Handover): "new patient KG" leaves the patient connected alone
+//                            is refused. Handover (vl::Handover): "new patient KG" ("new patient [unknown]": the 75 kg reference, 4 L) leaves the patient connected alone
 //                            and makes the bench's next scenario reset (within 120 s) a new patient: totals from 0, the
 //                            cap and the weight-based limits sized from KG, orders back to default (no reset in time:
-//                            it lapses, logged); a reset without it keeps the totals and orders with the alarm "new
+//                            it lapses, logged); a reset without it keeps the volume total and PCA doses (orders back to default, logged) with the alarm "new
 //                            patient not confirmed: volume total kept" until "same patient" or "new patient KG" (which
 //                            then applies at once: the patient connected came with that reset). VL_HANDOVER=0 in the
 //                            environment: every reset is a new patient (the bench before the handover rule).
@@ -98,6 +101,7 @@ static std::mutex mu;  // guards everything below (two dispatch threads + the vi
 static Guardian g;
 static PressorGuard pg;  // bounds the second therapy (norepinephrine)
 static double pressor = 0;
+static bool nor_by_primary = true;  // the last judged frame's pressor source was the primary (a change ends a confirmation)
 static TransfusionWatch tw;  // massive-transfusion and low-Hb advisories (never change a dose)
 static SensorCheck sens;
 static double last_nibp_t = -1;
@@ -240,7 +244,7 @@ static void new_patient_state(double kg, double since_ml) {
     if (g.alarm.rfind("volume cap", 0) == 0) g.alarm.clear();
     size_patient(kg);
     g.order = kMapOrders[0];
-    pg.early = pg.confirmed = false;
+    pg.early = pg.confirmed = pg.manual = false;
     for (const DrugLimit* l : {&kFentanylBolus, &kFentanylLockout, &kFentanylLimit4h, &kFentanylBasal}) pca_set(*l, l->dflt);
     if (std::isfinite(ho.reset_t)) pcag.forget_before(ho.reset_t);
     drop_pca_pending(last_t, "new patient");
@@ -303,8 +307,8 @@ static int ctl_command(const std::string& s) {
         if (!early && std::strcmp(val, "default")) { note(last_t, std::string("clinician: pressor order ") + val + " refused: use early or default"); return EINVAL; }
         if (early == pg.early) { note(last_t, std::string("clinician: pressor order already ") + val); return EOK; }
         pg.early = early;
-        note(last_t, early ? "clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; "
-                             "cap 30 ug/min and 2 ug/min per minute unchanged"
+        note(last_t, early ? "clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; " +
+                                 nor_limits() + ", 2 ug/min per minute and the MAP ceiling unchanged"
                            : "clinician: pressor order default: fluid first (1 L) and none while HR >= 100");
         return EOK;
     }
@@ -329,7 +333,11 @@ static int ctl_command(const std::string& s) {
         // handover. Entered while the patient is connected it is pending: it applies at the bench's next scenario reset
         // within 120 s, and this patient's volume total, PCA doses and orders stay untouched. Entered after an unconfirmed
         // reset it applies at once: the patient connected is the new one (vl::Handover).
-        if (!ho.enter(value_after("patient"), last_t)) { note(last_t, "clinician: " + ho.event); return EINVAL; }
+        // "new patient" alone or "new patient unknown": the weight is not known (the reference weight, the 4 L cap)
+        char kgw[16] = "", more[8] = "";
+        const int nw = std::sscanf(s.c_str(), "%*15s %*23s %15s %7s", kgw, more);
+        const bool unknown = nw <= 0 || (nw == 1 && !std::strcmp(kgw, "unknown"));
+        if (!ho.enter(unknown ? NAN : value_after("patient"), last_t, unknown)) { note(last_t, "clinician: " + ho.event); return EINVAL; }
         char e[480];
         if (ho.now) {
             const double closed = g.infused, since = std::max(0.0, g.infused - ho.kept_ml);
@@ -359,13 +367,18 @@ static int ctl_command(const std::string& s) {
         }
         std::string done, why;
         if (!std::strcmp(drug, "nor")) {
+            // the clinician confirms going beyond the soft limit for the source dosing now: under the primary up to the dose
+            // it asks now; under the guardian's own step (primary benched, locked out, taken over) up to the hard limit
+            const bool by_step = g.manual || g.active != Source::Primary;
             if (!guarded || !pg.above_soft) why = "no norepinephrine dose is held at a limit";
-            else if (g.manual || g.active != Source::Primary) why = "the primary is not dosing (benched, locked out or manual)";
+            else if (pg.manual) why = "norepinephrine is set by the clinician (manual nor)";
             else {
-                pg.confirm();
-                done = "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the dose asked now, " +
-                       dose_str(pg.confirmed_max) + " ug/min (hard limit " + dose_str(pg.hard) + "), while the primary doses and asks above " +
-                       dose_str(pg.cap);
+                pg.confirm(by_step);
+                done = by_step ? "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed for the guardian's own step (2 ug/min "
+                                 "per minute while MAP is below the order's floor) up to the hard limit " + dose_str(pg.hard) + " ug/min, while the guardian doses"
+                               : "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the dose asked now, " +
+                                 dose_str(pg.confirmed_max) + " ug/min (hard limit " + dose_str(pg.hard) + "), while the primary doses and asks above " +
+                                 dose_str(pg.cap);
             }
         } else if (!std::strcmp(drug, "pca")) {
             if (!pca_pending) why = "no PCA setting is waiting";
@@ -424,6 +437,30 @@ static int ctl_command(const std::string& s) {
         return EOK;
     }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "manual") && !std::strcmp(val, "nor")) {
+        // "manual nor N": the clinician sets the norepinephrine dose (0 up to the hard limit, no gate or step limit, like the
+        // fluid takeover); "manual nor auto" gives it back to the automatic source (the primary, or the guardian's step)
+        char arg[24] = "", more[8] = "";
+        const int na = std::sscanf(s.c_str(), "%*15s %*23s %23s %7s", arg, more);
+        if (na == 1 && !std::strcmp(arg, "auto")) {
+            if (!pg.manual) { note(last_t, "clinician: manual nor auto refused: norepinephrine is not set by hand"); return EINVAL; }
+            pg.manual = false;
+            note(last_t, "clinician: norepinephrine back to automatic from " + dose_str(pg.manual_rate) + " ug/min (" +
+                             (g.manual || g.active != Source::Primary ? "the guardian's step" : "the primary") + ")");
+            return EOK;
+        }
+        char* end = arg;
+        const double x = na == 1 ? std::strtod(arg, &end) : NAN;
+        if (na != 1 || *end || !pg.set_manual(x)) {
+            note(last_t, "clinician: manual nor refused: " + cmd_text(arg) + " is not a dose from 0 to the hard limit " + dose_str(pg.hard) +
+                             " ug/min (drug library), or auto");
+            return EINVAL;
+        }
+        note(last_t, "clinician: norepinephrine set by hand at " + dose_str(x) + " ug/min (" + nor_limits() +
+                         (x > pg.cap ? "; above the soft limit: the clinician's own order" : "") +
+                         "): no gate or step limit; manual nor auto or resume gives it back");
+        return EOK;
+    }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && (!std::strcmp(what, "manual") || !std::strcmp(what, "resume"))) {
         char* end;
         double x = std::strtod(val, &end);
@@ -434,14 +471,23 @@ static int ctl_command(const std::string& s) {
             note(last_t, e);
             return EINVAL;
         }
-        char e[160];
+        char e[256];
         if (what[0] == 'm') {
             g.take_over(x);
-            std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (pump range only: the guardian does not overrule), closed loop suspended", x);
+            std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (pump range only: the guardian does not overrule), closed loop suspended; "
+                          "norepinephrine %s", x, pg.manual ? "stays as set by hand" : "titrated by the guardian (manual nor N to set it)");
         } else {
-            if (!g.manual) { note(last_t, "clinician: resume refused: closed loop was not taken over"); return EINVAL; }
+            if (!g.manual && !pg.manual) { note(last_t, "clinician: resume refused: closed loop was not taken over"); return EINVAL; }
+            const bool nor_was = pg.manual;
+            pg.manual = false;  // the norepinephrine set by hand goes back to automatic too
+            if (!g.manual) {
+                if (x > 0) { pg.manual = nor_was; note(last_t, "clinician: resume refused: the fluid was not taken over, no mL to add (resume 0)"); return EINVAL; }
+                note(last_t, "clinician: norepinephrine back to automatic from " + dose_str(pg.manual_rate) + " ug/min (resume)");
+                return EOK;
+            }
             g.resume(x);
-            std::snprintf(e, sizeof e, "clinician resumed closed loop: %.0f mL given by hand added (infused %.0f mL), fallback first", x, g.infused);
+            std::snprintf(e, sizeof e, "clinician resumed closed loop: %.0f mL given by hand added (infused %.0f mL), fallback first%s", x, g.infused,
+                          nor_was ? "; norepinephrine back to automatic" : "");
         }
         note(last_t, e);
         return EOK;
@@ -703,6 +749,7 @@ static void save_state(double t, double run) {
     ps.air_latched = lineg.air_latched;
     for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
     ps.pressor_early = pg.early;
+    ps.nor_manual = pg.manual; ps.nor_manual_rate = pg.manual_rate; ps.handover_unknown = ho.unknown_kg;
     ps.volume_cap = g.volume_cap; ps.weight = weight;
     ps.handover_kg = ho.kg; ps.handover_t = ho.confirmed_t; ps.unconfirmed = ho.unconfirmed;
     ps.handover_kept_ml = ho.kept_ml; ps.handover_reset_t = ho.reset_t;
@@ -793,6 +840,8 @@ static void judge_frames() {
                 pg.confirmed = persist->nor_confirmed == 1; pg.confirmed_max = persist->nor_confirmed_max;
                 if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
                 pg.early = persist->pressor_early == 1;
+                pg.manual = persist->nor_manual == 1; pg.manual_rate = persist->nor_manual_rate;
+                ho.unknown_kg = persist->handover_unknown == 1;
                 ho.kg = persist->handover_kg; ho.confirmed_t = persist->handover_t; ho.unconfirmed = persist->unconfirmed == 1;
                 ho.kept_ml = persist->handover_kept_ml; ho.reset_t = persist->handover_reset_t;
                 mida_confirmed = persist->mida_confirmed == 1; mida_confirmed_mgh = persist->mida_confirmed_mgh;
@@ -825,6 +874,7 @@ static void judge_frames() {
                 g.last_u = pump = persist->last_u;
                 pg.last = pressor = persist->pressor;
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
+                nor_by_primary = !g.manual && g.active == Source::Primary;
                 g.under_trip = persist->under_trip;
                 selftest.passed = persist->selftest_passed;
                 pcag.etco2_base = persist->pca_etco2_base;  // the run's EtCO2 baseline, not one taken after the restart
@@ -848,7 +898,7 @@ static void judge_frames() {
                 // ... except, unless a clinician confirmed a new patient (vl::Handover), the patient's totals and orders
                 const bool fresh_device = last_run < 0;  // no earlier patient on this device: nothing to keep
                 const bool new_patient = ho.on_reset(last_t, fresh_device);
-                const bool handed_over = new_patient && std::isfinite(ho.kg);  // the reset a "new patient KG" announced
+                const bool handed_over = new_patient && (std::isfinite(ho.kg) || ho.unknown_kg);  // the reset a "new patient [KG]" announced
                 const double shift = t - last_t;
                 const Guardian kept_g = g;
                 const PressorGuard kept_pg = pg;
@@ -861,6 +911,7 @@ static void judge_frames() {
                 g = Guardian{};
                 pg = PressorGuard{};
                 pressor = 0;
+                nor_by_primary = true;
                 tw = TransfusionWatch{};
                 sens = SensorCheck{};
                 last_nibp_t = -1;
@@ -879,12 +930,15 @@ static void judge_frames() {
                 mida_confirmed = mida_held = false; mida_dose = Dose::Ok;  // a confirmation is for a running dose, never carried over
                 mida_run_mgh = NAN;
                 if (new_patient) {
-                    size_patient(std::isfinite(ho.kg) ? ho.kg : num(line, "kg"));  // the entered weight, else the admission weight (unknown: 4 L)
+                    // the entered weight ("new patient unknown": the reference weight), else the admission weight (unknown: 4 L)
+                    size_patient(ho.unknown_kg ? NAN : std::isfinite(ho.kg) ? ho.kg : num(line, "kg"));
                     drop_pca_pending(t, "new patient");
-                } else {  // not confirmed: the same patient is assumed: the totals, orders and a clinician's decisions stay
-                    g.carry_patient(kept_g);       // volume total, cap, MAP order, takeover, lockout
-                    pg.carry_patient(kept_pg);     // pressor order, sized limits
-                    pcag.carry_patient(kept_pca, shift);  // PCA program, 4-hour dose and lockout on the new run's clock, interlock hold
+                } else {  // not confirmed: the same patient is assumed for the totals; the clinician's orders are not carried
+                    g.carry_patient(kept_g);       // volume total, cap, lockout (not the MAP order, not a takeover)
+                    pg.carry_patient(kept_pg);     // sized limits (not the pressor order, not a dose set by hand)
+                    pcag.carry_patient(kept_pca, shift);  // 4-hour dose and lockout on the new run's clock, interlock hold
+                    for (const DrugLimit* l : {&kFentanylBolus, &kFentanylLockout, &kFentanylLimit4h, &kFentanylBasal}) pca_set(*l, l->dflt);  // program: default
+                    drop_pca_pending(t, "scenario reset without a handover");
                     lineg.carry_patient(kept_line);       // air latch
                     ho.kept_ml = g.infused; ho.reset_t = t;  // the previous patient's, if "new patient KG" answers the alarm
                 }
@@ -898,18 +952,29 @@ static void judge_frames() {
                     if (had_order) note(t, "new patient: MAP target back to 74 (default)");
                     if (had_pressor_order) note(t, "new patient: pressor order back to default (fluid first, none while HR >= 100)");
                     if (handed_over) {
-                        char e[256];
-                        std::snprintf(e, sizeof e, "new patient (handover confirmed on the console, %s kg): previous patient's volume total closed at %.0f mL, "
-                                      "now 0; volume cap %.0f mL; %s; MAP target default; pressor order default; PCA %s", dose_str(ho.kg).c_str(),
+                        char e[320];
+                        std::snprintf(e, sizeof e, "new patient (handover confirmed on the console, %s): previous patient's volume total closed at %.0f mL, "
+                                      "now 0; volume cap %.0f mL; %s; MAP target default; pressor order default; PCA %s", ho.weight_str().c_str(),
                                       kept_g.infused, g.volume_cap, nor_limits().c_str(), pca_program().c_str());
                         note(t, e);
                     }
                 } else {
+                    // handover carry-over (docs/risk.md H2, H26): the patient connected may be a new one, so the previous
+                    // patient's orders do not stay on it: each one that was not the default goes back to it, logged
+                    if (had_order) note(t, "reset without a handover: MAP target " + std::to_string(int(kept_g.order.target)) + " (" + kept_g.order.name +
+                                               ") not carried: back to 74 (default); order it again if this is the same patient");
+                    if (had_pressor_order) note(t, "reset without a handover: pressor order early not carried: back to default (fluid first, none while HR >= 100)");
+                    if (kept_g.manual) note(t, "reset without a handover: clinician takeover (pump at " + dose_str(kept_g.manual_rate) +
+                                                   " mL/min) not carried: closed loop restarts; take over again if wanted");
+                    if (kept_pg.manual) note(t, "reset without a handover: norepinephrine set by hand (" + dose_str(kept_pg.manual_rate) +
+                                                    " ug/min) not carried: automatic from 0");
+                    if (kept_pca.bolus_max != kFentanylBolus.dflt || kept_pca.lockout != kFentanylLockout.dflt * 60 ||
+                        kept_pca.limit_4h != kFentanylLimit4h.dflt || kept_pca.basal_max != kFentanylBasal.dflt)
+                        note(t, "reset without a handover: PCA program not carried: back to the library defaults (" + pca_program() + ")");
                     char e[320];
-                    std::snprintf(e, sizeof e, "alarm: new patient not confirmed: volume total kept (%.0f mL of a %.0f mL cap), MAP target %.0f (%s), "
-                                  "pressor order %s, PCA program kept", g.infused, g.volume_cap, g.order.target, g.order.name, pg.early ? "early" : "default");
+                    std::snprintf(e, sizeof e, "alarm: new patient not confirmed: volume total kept (%.0f mL of a %.0f mL cap) and the PCA doses; orders "
+                                  "back to default (MAP target %.0f, pressor order default, PCA program default, no takeover)", g.infused, g.volume_cap, g.order.target);
                     std::string r = e;
-                    if (g.manual) r += "; clinician takeover kept (pump at " + dose_str(g.manual_rate) + " mL/min)";
                     if (g.locked) r += "; primary lockout kept";
                     if (lineg.air_latched) r += "; air latch kept (fluid held until ack)";
                     if (pcag.hold) r += "; PCA interlock hold kept (a clinician must resume)";
@@ -1062,14 +1127,23 @@ static void judge_frames() {
                 }
                 line_counted = g.infused - before;
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
-                // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
+                // the pressor, never frozen: the primary's dose while it is in charge; otherwise (benched, locked out, outside
+                // its validated MAP target, the clinician's fluid takeover) the guardian's own step on the order's floor and
+                // target (vl::PressorGuard::step); a dose the clinician set by hand ("manual nor N") runs as set
                 pg.map_max = g.order.target + 11;  // 85 under the default order
-                // a confirmation above the soft limit is for the primary's titration: when it is not the source (benched,
-                // locked out, manual) it ends, so a dose held above the soft limit comes down to it instead of staying
-                if ((g.manual || g.active != Source::Primary) && pg.drop_confirmation())
-                    note(t, "norepinephrine confirmation ended: the primary is not dosing (" + std::string(g.manual ? "manual" : g.locked ? "locked out" : "benched") +
-                                "): a dose above the soft limit " + dose_str(pg.cap) + " ug/min comes down to it");
-                pressor = pg.bound(g.manual || !st_ok ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
+                const bool nor_primary = !g.manual && g.active == Source::Primary;
+                // a confirmation above the soft limit is for the source that was dosing: when the source changes it ends, so a
+                // dose held above the soft limit comes down to it instead of staying (unless confirmed again)
+                if (nor_primary != nor_by_primary && pg.drop_confirmation())
+                    note(t, "norepinephrine confirmation ended: " + std::string(nor_primary ? "the primary doses again" : std::string("the primary is not dosing (") +
+                                (g.manual ? "manual" : g.locked ? "locked out" : "benched") + "): the guardian's step") +
+                                ": a dose above the soft limit " + dose_str(pg.cap) + " ug/min comes down to it unless confirmed again (dose confirm nor)");
+                nor_by_primary = nor_primary;
+                Vitals vp = v;
+                if (!aline_ok) vp.map = sens.cuff;  // the step titrates on the cuff while the a-line is distrusted
+                pressor = pg.manual ? pg.manual_dose()
+                                    : pg.bound(!st_ok ? 0 : nor_primary ? (got ? primary.pressor : pg.last) : pg.step(vp, g.order.floor, g.order.target),
+                                               v, g.infused);
                 if (!pg.event.empty()) note(t, pg.event);
             } else {
                 line_counted = 0;  // unguarded: no volume counted, nothing for the next line report to take back

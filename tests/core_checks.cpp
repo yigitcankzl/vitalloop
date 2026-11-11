@@ -131,6 +131,46 @@ int main() {
         for (int i = 0; i < 60 * 15; ++i) nearly = e.bound(500, tachy_vaso, 0);
         assert(std::fabs(nearly - 30) < 1e-6 && e.why_last == "pressor capped at 30 ug/min");  // the cap stays
         e.bound(30, high, 0); assert(e.why_last == "pressor held: MAP above 85");              // the MAP ceiling stays
+        // the asymmetric limit: up 2 ug/min per minute; down 25% of the dose per minute (at least 2) above the ceiling or
+        // at a gate; down 2 ug/min per minute otherwise
+        const Vitals vaso{55, 80, 97, 10};
+        PressorGuard a; a.last = 24;
+        double na = a.bound(0, vaso, 2000); assert(std::fabs(na - (24 - 2.0 / 60)) < 1e-9);  // a command of 0, no gate: 2 per minute
+        a.last = 24; na = a.bound(24, high, 2000); assert(std::fabs(na - 24 * (1 - 0.25 / 60)) < 1e-9);   // MAP above 85
+        a.last = 24; na = a.bound(24, Vitals{70, 110, 97, 10}, 2000); assert(std::fabs(na - 24 * (1 - 0.25 / 60)) < 1e-9);  // HR gate
+        a.last = 4; na = a.bound(4, high, 2000); assert(std::fabs(na - (4 - 2.0 / 60)) < 1e-9);  // at least 2 ug/min per minute
+        a.last = 24; for (int i = 0; i < 60; ++i) na = a.bound(24, high, 2000);
+        assert(std::fabs(na - 24 * std::pow(1 - 0.25 / 60, 60)) < 1e-9 && na < 18.8);  // 24 -> 18.7 in a minute (was 22)
+        a.last = 10; na = a.bound(500, vaso, 2000); assert(std::fabs(na - (10 + 2.0 / 60)) < 1e-9);  // up: 2 ug/min per minute
+        // the guardian's own step (the primary not the source): up below the order's floor, down above target + 5
+        PressorGuard s; s.last = 6;
+        assert(s.step(Vitals{60, 80, 97, 10}, 65, 74) == 6 + s.max_step && s.step(Vitals{70, 80, 97, 10}, 65, 74) == 6 &&
+               s.step(Vitals{80, 80, 97, 10}, 65, 74) == 6 - s.max_step && s.step(Vitals{55, 80, 97, 10}, 50, 60) == 6);
+        double ns = 0; s.last = 0;
+        for (int i = 0; i < 120; ++i) ns = s.bound(s.step(vaso, 65, 74), vaso, 2000);
+        assert(std::fabs(ns - 4) < 1e-9);  // 2 ug/min per minute
+        for (int i = 0; i < 60; ++i) ns = s.bound(s.step(vaso, 65, 74), vaso, 500);
+        assert(ns < 4 * std::pow(1 - 0.25 / 60, 59) && s.why_last == "pressor held: fluid first (< 1 L given)");  // the gates hold
+        s.early = true; s.last = 0;
+        for (int i = 0; i < 60; ++i) ns = s.bound(s.step(vaso, 65, 74), vaso, 500);
+        assert(std::fabs(ns - 2) < 1e-9);  // unless `pressor early`
+        // under the step, held at the soft limit: "dose confirm nor" lets it go on up to the hard limit
+        PressorGuard c; c.last = 30;
+        c.bound(c.step(vaso, 65, 74), vaso, 2000);
+        assert(c.above_soft && c.last == 30);
+        c.confirm(true);
+        assert(c.confirmed && c.confirmed_max == c.hard);
+        for (int i = 0; i < 60 * 60; ++i) ns = c.bound(c.step(vaso, 65, 74), vaso, 2000);
+        assert(std::fabs(ns - 75) < 1e-6 && c.why_last == "pressor capped at 75 ug/min: hard limit (drug library), refused above it");
+        // under the primary the confirmation is pinned to the dose that was waiting
+        PressorGuard q; q.last = 30; q.bound(40, vaso, 2000); q.confirm(); assert(q.confirmed_max == 40);
+        // "manual nor N": the clinician's dose, 0 up to the hard limit, no gate or step limit; out of range: nothing changes
+        PressorGuard m;
+        assert(!m.set_manual(76) && !m.set_manual(-1) && !m.set_manual(NAN) && !m.manual);
+        assert(m.set_manual(12) && m.manual && m.manual_dose() == 12 && m.last == 12 && !m.above_soft);
+        assert(m.set_manual(40) && m.manual_dose() == 40);  // above the soft limit: the clinician's own order
+        m.manual = false;  // back to automatic ("manual nor auto", "resume"): from the clinician's dose, down to the soft limit
+        assert(std::fabs(m.bound(m.step(vaso, 65, 74), vaso, 2000) - (40 - 2.0 / 60)) < 1e-9 && m.above_soft);
 
         // simplified model (network as primary, vl::PressorController under the guard, the pressor applied the next second)
         struct Out { double fluid, ne_ug, ne_max, late; };
@@ -159,6 +199,48 @@ int main() {
         // less fluid (2827 instead of 3047) for the same blood loss within 10 mL
         Out hd = run(false, 200, -1, HUGE_VAL), he = run(true, 200, -1, HUGE_VAL);
         assert(hd.ne_ug < 0.3 && std::fabs(he.ne_ug - 126.7) < 0.1 && std::fabs(hd.fluid - 3047) < 1 && std::fabs(he.fluid - 2827) < 1);
+
+        // the pressor is never frozen (clinical review): with the primary benched from `bench_at` on (forced here, as a
+        // bench, lockout or non-default MAP order would) the guardian titrates it itself (step()); before, it held pg.last
+        struct Bench { double late, ne_end, ne_max, low_s, ne_ug, zero_after, high_s; };
+        // propofol x dose1 from 60 s, x dose2 from 900 s; fast: the asymmetric decrease (false: 2 ug/min per minute down too)
+        auto bench_run = [](bool step, double bench_at, double dose1, double dose2, bool fast, double runaway_at = -1, double fcap = 10) {
+            World w; w.neural = true; w.fluid_cap = fcap; w.sc.bleed_rate = 0;
+            PressorController prc; PressorGuard pg; pg.early = true;
+            if (!fast) pg.down_frac = 0;
+            Bench o{0, 0, 0, 0, 0, -1, 0}; int nl = 0;
+            while (w.t < w.sc.duration) {
+                if (w.t == 60) w.p.drug("Propofol", dose1 * kPropofolDose);
+                if (w.t == 900) w.p.drug("Propofol", dose2 * kPropofolDose);
+                w.tick();
+                Vitals v = w.p.vitals();
+                const bool primary = w.g.active == Source::Primary && w.t < bench_at;
+                const double asked = runaway_at >= 0 && w.t >= runaway_at ? 500 : prc.command(v, 1);
+                double ne = pg.bound(primary ? asked : step ? pg.step(v, 65, 74) : pg.last, v, w.g.infused);
+                w.p.drug("Norepinephrine", ne);
+                o.ne_max = std::max(o.ne_max, ne); o.ne_end = ne; o.ne_ug += ne / 60;
+                if (w.t >= bench_at && w.p.map > 85) o.high_s += 1;
+                if (w.t >= 900 && ne == 0 && o.zero_after < 0) o.zero_after = w.t - 900;
+                if (w.t >= bench_at && w.p.map < 65) o.low_s += 1;
+                if (w.t >= w.sc.duration - 600) { o.late += w.p.map; ++nl; }
+            }
+            o.late /= nl;
+            return o;
+        };
+        // vasodilation, primary benched at 300 s with the pressor running (about 4.7 ug/min): MAP stays inside the order's
+        // band (65 to 79), so the step holds the dose just as before: the same run (mean MAP last 10 min 72.42)
+        Bench vh = bench_run(false, 300, 1, 1, true), vs = bench_run(true, 300, 1, 1, true);
+        assert(std::fabs(vh.late - 72.42) < 0.01 && vh.late == vs.late && vh.ne_end == vs.ne_end && vs.low_s == 0);
+        // a pressor runaway from 300 s (the primary asks 500: held at the 30 ug/min soft limit, cut at the MAP ceiling),
+        // the primary benched at 1200 s: frozen, the dose stayed about 21 ug/min with MAP at the ceiling (84.7 last
+        // 10 min); the guardian's step weans it to 12.9 ug/min, MAP 78.1, 533 ug in the run instead of 681
+        Bench rh = bench_run(false, 1200, 1, 1, true, 300), rs = bench_run(true, 1200, 1, 1, true, 300);
+        assert(std::fabs(rh.late - 84.77) < 0.01 && std::fabs(rh.ne_end - 21.09) < 0.01 && std::fabs(rh.ne_ug - 681) < 1);
+        assert(std::fabs(rs.late - 78.07) < 0.01 && std::fabs(rs.ne_end - 12.85) < 0.01 && std::fabs(rs.ne_ug - 533) < 1 && rs.high_s == 0);
+        // the asymmetric decrease: above the MAP ceiling the dose comes off faster: 6 s above 85 after the bench with the
+        // symmetric 2 ug/min per minute, 1 s (frozen) and 0 s (step) with 25% per minute
+        Bench rh0 = bench_run(false, 1200, 1, 1, false, 300), rs0 = bench_run(true, 1200, 1, 1, false, 300);
+        assert(rh0.high_s == 6 && rs0.high_s == 6 && rh.high_s == 1);
     }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
@@ -771,19 +853,30 @@ int main() {
         assert(a.volume_cap == b.volume_cap && a.volume_cap == 4000);
         Guardian c; c.size_cap(77.2);
         assert(c.volume_cap == 4001);
+        // "new patient" with no weight / "new patient unknown": taken, the reference weight (75 kg) and the 4 L cap
+        Handover u;
+        assert(u.enter(NAN, 50, true) && u.unknown_kg && std::isnan(u.kg) && u.pending() &&
+               u.event.rfind("handover: new patient, unknown weight (75 kg reference weight, 4 L cap) entered: pending", 0) == 0);
+        assert(u.on_reset(60, false) && u.unknown_kg);           // the reset it announced: the caller sizes from NaN
+        Guardian gu; gu.size_cap(u.unknown_kg ? NAN : 77.19); PressorGuard pu; pu.size(u.unknown_kg ? NAN : 77.19);
+        assert(gu.volume_cap == 4000 && pu.cap == 30 && pu.hard == 75);
+        assert(!u.on_reset(70, false) && u.enter(NAN, 80, true) && u.now);  // answers an unconfirmed reset at once
+        assert(u.enter(60, 100) && !u.unknown_kg && u.kg == 60);  // a weight entered later replaces it
+        assert(u.enter(NAN, 200, true) && u.lapse(200 + u.window + 1) && !u.unknown_kg &&
+               u.event.rfind("handover of unknown weight", 0) == 0);
     }
-    {  // an unconfirmed reset (same patient assumed): what belongs to the patient or to a clinician's decision is carried
+    {  // an unconfirmed reset (same patient assumed for the totals): the volume total, the cap and a lockout are carried;
+       // the clinician's orders are not (handover carry-over: a new trauma patient must not run under the previous
+       // patient's permissive MAP order, manual rate or pressor order)
         Guardian was; was.size_cap(60); was.infused = 1234; was.order = kMapOrders[1];
         was.take_over(80);
         was.locked = true;
         Guardian g; g.carry_patient(was);
-        assert(g.infused == 1234 && g.volume_cap == was.volume_cap && g.order.target == 60);
-        assert(g.manual && g.manual_rate == 80 && g.locked && g.active == Source::Fallback);
-        for (int i = 0; i < 30; ++i) assert(g.arbitrate(true, 20, 20, {74, 90, 97, 10}, 1) == 80);  // the takeover still drives
-        g.order = kMapOrders[0];  // back on the model's validated target
-        g.resume(0);
+        assert(g.infused == 1234 && g.volume_cap == was.volume_cap && g.order.target == 74);  // MAP order back to default
+        assert(!g.manual && g.manual_rate == 0 && g.locked && g.active == Source::Fallback);   // no takeover, lockout kept
+        g.ack_lockout();
         for (int i = 0; i < 30; ++i) g.arbitrate(true, 20, 20, {74, 90, 97, 10}, 1);
-        assert(g.active == Source::Primary);  // resume() is the clinician's decision: lockout cleared, primary rejoins
+        assert(g.active == Source::Primary);  // the clinician cleared the lockout: primary rejoins
         Guardian lk; Guardian lw; lw.locked = true; lk.carry_patient(lw);
         for (int i = 0; i < 30; ++i) lk.arbitrate(true, 20, 20, {74, 90, 97, 10}, 1);
         assert(lk.active == Source::Fallback && lk.locked);  // a carried lockout keeps the primary out
@@ -799,9 +892,9 @@ int main() {
         PcaGuard p; p.carry_patient(held, -990);  // the new run starts 990 s earlier on the clock
         assert(p.hold && !p.overridden && p.alarm == held.alarm && p.bolus_max == 40 && p.given.front().first == 10 && p.last_bolus == 10);
         assert(p.bound({0.3, true}, {80, 75, 97, 12, 38, NAN}, 20, 1, nullptr) == std::make_pair(0.0, 0.0));  // still held
-        PressorGuard pw; pw.early = true; pw.size(50); pw.confirmed = true;
+        PressorGuard pw; pw.early = true; pw.size(50); pw.confirmed = true; assert(pw.set_manual(10));
         PressorGuard pc; pc.carry_patient(pw);
-        assert(pc.early && pc.cap == 20 && !pc.confirmed);
+        assert(!pc.early && pc.cap == 20 && pc.hard == 50 && !pc.confirmed && !pc.manual);  // sized limits only
     }
     std::puts("core checks passed");
 }
