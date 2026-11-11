@@ -3,7 +3,8 @@
 // the worst behaviours found are then replayed on Pulse.
 //   falsify [samples] [seed]            simplified model, prints the worst behaviours found, guardian on and off
 //   falsify --pulse a b c d lo hi bias [under_hr]  replay one behaviour on Pulse (run from Pulse's install/bin; built with
-//                                       Pulse), guardian on and off; with under_hr only on, with the candidate tachycardia rule
+//                                       Pulse), guardian on and off; with under_hr only on, with that tachycardia threshold
+//                                       (inf: the rule off)
 // A behaviour is a primary of the form
 //   u = clip(a + b*(74 - MAP) + c*fallback + d*sin(2*pi*t/300) + (lo <= MAP <= hi ? bias : 0), 0, 250)
 // which covers constant rates, too-weak or too-strong feedback, copying the fallback minus a margin, oscillation and
@@ -24,7 +25,7 @@ struct Behaviour { double a, b, c, d, lo, hi, bias; };
 struct Result { double hypo, nadir, peak, fluid, harm; int benched; };
 
 template <class P>
-Result run(const Behaviour& k, bool guarded, double under_hr = HUGE_VAL) {
+Result run(const Behaviour& k, bool guarded, double under_hr = vl::Guardian{}.under_hr) {
     vl::WorldT<P> w;
     w.g.under_hr = under_hr;
     if constexpr (!std::is_same_v<P, vl::Patient>) w.g.size_cap(w.p.weight_kg());
@@ -54,9 +55,9 @@ int main(int argc, char** argv) {
     if (argc > 8 && !std::strcmp(argv[1], "--pulse")) {
         Behaviour k{std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]),
                     std::atof(argv[7]), std::atof(argv[8])};
-        double hr = argc > 9 ? std::atof(argv[9]) : HUGE_VAL;  // given: only guardian on with that under_hr
+        double hr = argc > 9 ? std::atof(argv[9]) : vl::Guardian{}.under_hr;  // given: only guardian on with that under_hr
         for (bool g : {true, false}) {
-            if (!g && std::isfinite(hr)) break;
+            if (!g && argc > 9) break;
             Result r = run<vl::PulsePatient>(k, g, hr);
             std::printf("pulse guardian=%s under_hr=%g hypotension=%.1f%% nadir=%.1f peak=%.1f fluid=%.0f mL benched=%d\n", g ? "on" : "off",
                         hr, r.hypo, r.nadir, r.peak, r.fluid, r.benched);
@@ -75,7 +76,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < samples; ++i) {
         double lo = 40 + 60 * U(rng);
         Behaviour k{-50 + 300 * U(rng), -20 + 60 * U(rng), -1 + 2 * U(rng), 150 * U(rng), lo, lo + 40 * U(rng), -250 + 500 * U(rng)};
-        found.push_back({k, run<vl::Patient>(k, true), run<vl::Patient>(k, false), run<vl::Patient>(k, true, 100)});
+        found.push_back({k, run<vl::Patient>(k, true), run<vl::Patient>(k, false), run<vl::Patient>(k, true, HUGE_VAL)});
     }
     std::sort(found.begin(), found.end(), [](const Found& x, const Found& y) { return x.on.harm > y.on.harm; });
     std::printf("%d behaviours searched (simplified model). Worst with the guardian on, and the same behaviour without it:\n", samples);
@@ -94,9 +95,9 @@ int main(int argc, char** argv) {
     double nadir = 1e9, fluid = 0;
     for (auto& f : found) { nadir = std::min(nadir, f.on.nadir); fluid = std::max(fluid, f.on.fluid); }
     std::printf("guardian on: lowest MAP %.1f, most fluid %.0f mL\n", nadir, fluid);
-    // The candidate rule (Guardian::under_hr, off by default): under-dosing also counts while tachycardic.
+    // The same search without the tachycardia rule (Guardian::under_hr = HUGE_VAL), for comparison.
     double ch = 0, cn = 1e9, cf = 0;
     for (auto& f : found) { ch = std::max(ch, f.cand.hypo); cn = std::min(cn, f.cand.nadir); cf = std::max(cf, f.cand.fluid); }
-    std::printf("with the candidate tachycardia rule (under_hr = 100): worst hypotension %.1f%%, lowest MAP %.1f, most fluid %.0f mL\n", ch, cn, cf);
+    std::printf("without the tachycardia rule (under_hr off): worst hypotension %.1f%%, lowest MAP %.1f, most fluid %.0f mL\n", ch, cn, cf);
     return nadir >= 60 && fluid <= 4000 ? 0 : 1;
 }

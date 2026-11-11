@@ -207,10 +207,11 @@ struct Guardian {
     int deadline_cycles = 2, rejoin_cycles = 10;
     int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
     double under_margin = 30;   // mL/min below the fallback's command
-    // bpm: tachycardia counts as hidden hypovolemia for the under-dosing check. Off by default: a candidate rule
-    // (docs/falsification.md). On Pulse the heart rate stays above 100 through the bleed, and replayed on the recorded
-    // QNX runs the rule would also bench v1 while it ramps up after a restart, so it ships only after a Pulse validation.
-    double under_hr = HUGE_VAL;
+    // bpm: tachycardia counts as hidden hypovolemia for the under-dosing check, so a primary that withholds fluid while
+    // the baroreflex still holds MAP at 65 or more is benched too (docs/falsification.md). Validated on Pulse: it removes
+    // the residual hypotension of the worst falsification behaviours (1.1-3.2% -> 0.0%) and of v1 ramping up after a
+    // restart, with no bench in fault-free runs. HUGE_VAL turns it off.
+    double under_hr = 100;
 
     Source active = Source::Primary;
     double last_u = 0, infused = 0;

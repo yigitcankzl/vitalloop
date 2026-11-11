@@ -2,7 +2,7 @@
 // pump is perturbed by random noise, so the data covers states the PI alone would never visit.
 //   pulse_collect <severity 0..1> <bleed_end s> <noise mL/min> <seed> [pi|mlp|fallback|mlp+guardian]   (run from Pulse's install/bin)
 // With a 5th argument it is an evaluation instead: that controller alone drives the pump (no noise; no guardian unless mlp+guardian) and
-// one summary line is printed (VL_UNDER_HR=<bpm>: the guardian's candidate tachycardia rule; VL_STATE picks another Pulse patient, VL_FLUID another fluid): controller,severity,bleed_end,alive,hypo_pct,nadir,peak_after_bleed,fluid_mL
+// one summary line is printed (VL_UNDER_HR=<bpm>: the guardian's tachycardia threshold, inf: off; VL_STATE picks another Pulse patient, VL_FLUID another fluid): controller,severity,bleed_end,alive,hypo_pct,nadir,peak_after_bleed,fluid_mL
 // Prints CSV: map,dmap,uprev,u  (the PI's command u given MAP, its change over the last second and the PI's own
 // previous command: the same inputs the network gets on the device).
 #include <cstdio>
@@ -33,7 +33,7 @@ int main(int argc, char** argv) {
     vl::FallbackController fc;
     vl::Guardian g;
     g.size_cap(p.weight_kg());
-    if (const char* h = std::getenv("VL_UNDER_HR")) g.under_hr = std::atof(h);  // the candidate tachycardia rule
+    if (const char* h = std::getenv("VL_UNDER_HR")) g.under_hr = std::atof(h);  // the tachycardia rule's threshold (inf: off)
     const std::string eval = argc > 5 ? argv[5] : "";
     double applied = 0, uprev = 0, mapprev = p.map, walk = 0, fluid = 0, nadir = 1e9, peak = 0;
     int n = 0, hypo = 0;

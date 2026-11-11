@@ -157,8 +157,8 @@ below and on the landing page match the recordings they cite (`tests/claims_chec
   training run used. v1 is over 10% hypotensive in 6 of them, v2 in 2 (the same as the PI it imitates), and v1 under
   the guardian in 2.
 - **Falsification search** ([`docs/falsification.md`](docs/falsification.md), in CI): thousands of misbehaving
-  controllers looking for harm that passes the guardian. With the guardian on, MAP stays at 60.9 or above and fluid
-  within 4 L. One gap is still open (see below).
+  controllers looking for harm that passes the guardian. With the guardian on, MAP stays at 62.8 or above and fluid
+  within 4 L; replayed on Pulse, the worst ones stay above 65.
 - **Performance and training envelope** ([`docs/performance.md`](docs/performance.md),
   [`docs/ood-monitor.md`](docs/ood-monitor.md)): IEC 60601-1-10-style response metrics per run. An offline monitor
   flags the network's input as outside its training data 13 s before the guardian benches v1.
@@ -254,10 +254,12 @@ patient outcomes, and the regulatory mapping around it.
 ## Known gaps
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed. Reaction times are bounded by the 5x
   frame period.
-- **The guardian can be gamed a little.** A controller that withholds fluid while MAP is still at or above 65 leaves a
-  deficit, keeping MAP at 62-64 for up to 30% of a bleed on the simplified model, against 18.5% for the fallback. A
-  candidate rule (tachycardia as hidden hypovolemia) brings it to about 20%. It stays off until it is validated on
-  Pulse ([`docs/falsification.md`](docs/falsification.md)).
+- **The tachycardia rule changes the recorded runs.** A controller that withholds fluid while MAP is still at or above
+  65 used to keep MAP at 62-64 for up to 30% of a bleed on the simplified model (1.1-3.2% on Pulse). The guardian now
+  treats tachycardia (HR >= 100) as hidden hypovolemia: 19.9-20.6% on the simplified model (the fallback alone: 18.5%),
+  0.0% on Pulse for all 11 worst behaviours, and no bench in fault-free Pulse runs of 14 patients. It also benches v1
+  while it ramps up after a restart (on Pulse that removes about 1% hypotension, and in one patient it locks v1 out),
+  so 7 QNX recordings would change and have not been re-recorded ([`docs/falsification.md`](docs/falsification.md)).
 - **Volume cap sized by weight, not by fluid.** The cap is about 51.8 mL/kg of the admission weight
   (`Guardian::size_cap`): 4 L for Pulse's 77.19 kg standard patient (so the recorded runs keep 4 L), 4.35 L for Hassan,
   2.71 L for Underweight. It does not depend on the fluid: on the FDA's crystalloid cohort the weight-sized cap (3.65 L)
