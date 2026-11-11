@@ -49,7 +49,8 @@ enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusi
 Only an operator logged in on the device can do either. The network dashboard cannot.
 
 ## Alarms
-The priorities follow IEC 60601-1-8, by how soon harm can follow:
+The guardian decides every alarm and its priority; the dashboard only displays the list it publishes. The priorities
+follow IEC 60601-1-8, by how soon harm can follow:
 - **!!!** high, red, fast flashing
 - **!!** medium, yellow
 - **!** low, cyan, steady
@@ -70,6 +71,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 | volume cap reached: pump held at 0 | !! | 4 L given | decide on more volume yourself (take over) |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
 | a-line artifact / an attack refused / a model update rejected / pressor held | ! | for information | none |
+| model vN passed shadow evaluation: waiting for clinician confirmation | ! | a signed model update passed its checks on this patient | to make it live: `echo "model confirm" > /dev/infusion/ctl` on the device console; it then runs on probation and rolls back by itself if benched. Leave it waiting between patients if you prefer |
 
 **Alarm delays:**
 - under-dosing is detected after 10 cycles;
