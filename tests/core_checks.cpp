@@ -179,6 +179,31 @@ int main() {
         for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
         assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
     }
+    {  // high airway pressure (peak, or the plateau when no peak is measured) and no breath on the ventilator: high priority
+        VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
+        BedVitals fine{80, 80, 95, 14, 38, 20, 420, 26};
+        vg.bound({0.5, 8, 420, 14}, fine);
+        assert(!vg.a_pressure && !vg.a_apnea && vg.alarm.empty());
+        vg.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 24, 420, 46});          // peak 46 (a kinked tube): at once
+        assert(vg.a_pressure && vg.alarm_high.find("high airway pressure: peak above 40") != std::string::npos);
+        vg.bound({0.5, 8, 420, 14}, fine);
+        assert(!vg.a_pressure && vg.alarm.empty());                               // cleared when the peak is back
+        VentGuard pl; pl.kg = 70; pl.last = {0.5, 8, 420, 14};
+        pl.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 42, 420});               // no peak measured: the plateau
+        assert(pl.a_pressure && pl.alarm_high.find("plateau above 40") != std::string::npos);
+        BedVitals none{80, 80, 95, 14, 2, 20, 420, 26}, still{80, 80, 95, 0, 38, 20, 420, 26};
+        vg.bound({0.5, 8, 420, 14}, none);
+        assert(!vg.a_apnea);                                                      // one cycle (10 s) of EtCO2 near 0: not yet
+        vg.bound({0.5, 8, 420, 14}, none);
+        assert(vg.a_apnea && vg.alarm_high.find("no breath detected") != std::string::npos);  // 20 s: high priority
+        vg.bound({0.5, 8, 420, 14}, fine);
+        assert(!vg.a_apnea);
+        vg.bound({0.5, 8, 420, 14}, still); vg.bound({0.5, 8, 420, 14}, still);  // a measured rate of 0 too
+        assert(vg.a_apnea);
+        VentGuard nn; nn.kg = 70; nn.last = {0.5, 8, 420, 14};                   // no capnograph, no rate: no alarm
+        for (int i = 0; i < 3; ++i) nn.bound({0.5, 8, 420, 14}, {80, 80, 95, NAN, NAN, 20, 420, 26});
+        assert(!nn.a_apnea && !nn.a_pressure);
+    }
     {  // PCA resume override: with a reason while SpO2 < 92 or MAP < 65 (logged), never while breathing is not back
         PcaGuard pg; bool held = false;
         for (double t = 1000; t < 1020; ++t) pg.bound({0.3, false}, {60, 70, 97, 12, 38, NAN}, t, 1, &held);

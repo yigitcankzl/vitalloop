@@ -449,10 +449,12 @@ static void decide_model(std::string name, double t, const std::string& bytes, c
     }
 }
 
-// The ventilator's concurrent alarms as codes for the status line ("leak|hypoxemia|plateau", or "none").
+// The ventilator's concurrent alarms as codes for the status line ("apnea|pressure|leak|hypoxemia|plateau", or "none").
 static std::string vent_alarm_codes() {
     std::string c;
-    if (vg.a_leak) c += "leak";
+    if (vg.a_apnea) c += "apnea";
+    if (vg.a_pressure) c += std::string(c.empty() ? "" : "|") + "pressure";
+    if (vg.a_leak) c += std::string(c.empty() ? "" : "|") + "leak";
     if (vg.a_hypox) c += std::string(c.empty() ? "" : "|") + "hypoxemia";
     if (vg.a_plateau) c += std::string(c.empty() ? "" : "|") + "plateau";
     return c.empty() ? "none" : c;
@@ -616,7 +618,7 @@ static void judge_frames() {
 
             // Bedside: the ventilator, judged every 10 frames (its loop is slower than the fluid's), before the fluid so
             // the lung-protective fluid rule can use what the ventilator needs.
-            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau"), num(line, "vte")};
+            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau"), num(line, "vte"), num(line, "pip")};
             last_bv = bv;
             ventilated = num(line, "ventilated") == 1;
             if (double kg = num(line, "pbw"); std::isfinite(kg)) { vg.kg = kg; vfb.kg = kg; }

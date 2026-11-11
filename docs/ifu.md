@@ -148,10 +148,15 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 - **Ventilator.**
   - The dashboard's VENTILATOR box shows FiO2, PEEP, tidal volume (mL/kg) and plateau, and whether the controller or
     the ARDSnet fallback drives.
-  - Alarms: **!!!** hypoxemia (SpO2 < 88); **!!!** low exhaled volume (leak or disconnection: check the circuit and the tube cuff; below 50% of the
-    set volume it alarms on the first cycle); **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!** plateau
-    above 30 cmH2O at 4 mL/kg (consider PEEP, recruitment, sedation or paralysis); **!!** ventilator controller benched
-    (the ARDSnet table drives). There is no high-pressure or apnea alarm on the ventilated bed.
+  - Alarms: **!!!** hypoxemia (SpO2 < 88); **!!!** no breath detected (EtCO2 below 5 mmHg or a measured rate below
+    4/min on two ventilator cycles, 10-20 s: check the circuit, the tube and the ventilator, ventilate by hand);
+    **!!!** high airway pressure (peak inspiratory pressure above 40 cmH2O on a ventilator cycle, the plateau if no
+    peak is measured: a kinked or blocked tube, secretions, bronchospasm, coughing); **!!!** low exhaled volume (leak
+    or disconnection: check the circuit and the tube cuff; below 50% of the set volume it alarms on the first cycle);
+    **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!** plateau above 30 cmH2O at 4 mL/kg (consider PEEP,
+    recruitment, sedation or paralysis); **!!** ventilator controller benched (the ARDSnet table drives). The guardian
+    reads the ventilator every 10 s, so none of these is breath by breath: the ventilator's own pressure limit and
+    apnea alarm are still needed.
   - After a pressure limit lowers the tidal volume, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
     leak alarm. The fallback starts one table row above the current setting and climbs one row per minute of SpO2 < 88.
   - If the device's commander stops, the ventilator keeps its last settings.

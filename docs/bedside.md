@@ -26,12 +26,16 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   (not straight to FiO2 1.0 / PEEP 18 on one reading).
 - **Rejoin.** The benched controller only rejoins once it asks for about as much oxygen as the fallback gives.
 - **Alarms** (a set: concurrent alarms all show):
+  - no breath detected: EtCO2 below 5 mmHg or a measured rate below 4/min on two ventilator cycles in a row (10-20 s,
+    a common ventilator apnea time), high priority;
+  - high airway pressure: the peak inspiratory pressure (Pulse reports it with the plateau) above 40 cmH2O on a cycle,
+    high priority at once; with no peak measured, the plateau is used;
   - low exhaled volume (below 80% of the set volume for 30 s, or below 50% at once: a disconnection): leak or
     disconnection, high priority;
   - refractory hypoxemia: SpO2 < 88 at FiO2 ≥ 0.9, high priority;
   - plateau above 30 even at 4 mL/kg, medium priority (`VentGuard::alarm_high` holds only the high ones);
-  - the guardian decides every alarm and its priority and publishes the list; the dashboard only shows it. There is no
-    high-pressure alarm and no apnea alarm on the ventilated bed.
+  - the guardian decides every alarm and its priority and publishes the list; the dashboard only shows it. The guardian
+    reads the ventilator every 10 s, so these alarms are not breath by breath.
 - **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
   the opioid stop, but the **ventilator keeps its last settings**.
 
@@ -101,6 +105,15 @@ fallback start with persistence, faster disconnection alarm): only the `vent-wro
 2610 s) with two rejoins, because it started at FiO2 1.0 / PEEP 18. Now it engages once (1940 s) from the current row and
 climbs one row per hypoxemic minute: SpO2 < 88 14.2%, plateau > 30 1.6% (max 37.2), max EtCO2 48.5, fluid 80 mL (the
 restrictive-fluid rule no longer fires, since FiO2 stays below 0.8 longer). The other rows are byte-identical.
+
+**Pressure and apnea alarms (rerun of the guarded ICU rows and `vent-tv` unguarded, with the peak recorded).** Pulse
+reports the peak inspiratory pressure as well as the plateau. Max peak: 31.3 (none), 34.0 (vent-tv) and 32.6 cmH2O
+(vent-wrong) with the guardian on, so neither new alarm fires and the events are byte-identical; without the guardian,
+vent-tv (11.9 mL/kg) has the peak above 40 for 34.1% of the time, which would raise the high-pressure alarm. The 40
+cmH2O limit sits about 10 above the usual peak in ARDS here (about 28-30). A note on Pulse's plateau: it is above
+Pulse's own peak in 2.6% of the seconds of the guarded no-fault run (by up to 9.0 cmH2O; 4.2% in vent-tv, 1.6% in
+vent-wrong), which a measurement cannot be, and every second of the no-fault run with plateau above 30 is one of them
+(its max plateau of 38.0 comes with a peak of 29.0). The plateau rules react to those readings as they are.
 
 The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
 
