@@ -41,8 +41,8 @@ Legend: [x] done · [ ] to do · [!] blocker found while checking
 - [ ] **Testing instructions** field, paste:
 
   > No QNX needed. Hosted: https://yigitcankzl.github.io/vitalloop/ (recorded QNX runs replayed in the browser).
-  > Locally: `git clone https://github.com/yigitcankzl/vitalloop && cd vitalloop && python3 -m http.server 8000`,
-  > then open `http://localhost:8000/web/home.html`. Start with `web/attack.html` (nine attacks, without and with the
+  > Locally: `git clone https://github.com/yigitcankzl/vitalloop && cd vitalloop && scripts/demo.sh` (serves the repository
+  > and opens `http://localhost:8000/web/home.html`; plain `python3 -m http.server 8000` works too). Start with `web/attack.html` (nine attacks, without and with the
   > protection, each recorded on QNX 8.0). Raw logs: `docs/qnx-runs/`. Linux harness: `cmake -S . -B build && cmake
   > --build build && ctest --test-dir build`. On QNX 8.0 (QEMU, no root, no hardware): `docs/BUILD.md` or the
   > one-hour `docs/codelab.md`.
