@@ -53,6 +53,12 @@ int main(int argc, char** argv) {
             world.g.resume(std::atof(v.c_str()));
             world.pending = "clinician resumed closed loop: " + v + " mL given by hand added, fallback first";
         }
+        if (!(v = http::query(path, "target")).empty()) {  // the clinician's MAP order (on QNX: the operator channel)
+            if (const MapOrder* o = find_order(v)) {
+                world.order(*o);
+                world.pending = "clinician: MAP target ordered " + std::to_string(int(o->target)) + " (" + o->name + ")";
+            }
+        }
         if (!(v = http::query(path, "speed")).empty()) speed = std::clamp(std::atof(v.c_str()), 1.0, 200.0);
         if (!http::query(path, "reset").empty()) {
             bool g = world.guarded, t = world.treat;

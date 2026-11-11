@@ -71,6 +71,21 @@ struct Patient {
 
 constexpr double kPumpMax = 250;  // mL/min, pump hardware limit
 
+// The clinician's MAP order (QNX console: "target default|permissive|head-injury"): the target the closed loop doses
+// to, and the floor below which the guardian's rules treat MAP as hypotensive. Illustrative numbers after the European
+// guideline on major bleeding after trauma (docs/ifu.md), not clinical advice:
+//   default      74 / 65  unchanged behaviour: the usual MAP >= 65 floor
+//   permissive   60 / 50  permissive hypotension until surgical control of the bleeding (guideline: MAP 50-60)
+//   head-injury  85 / 80  severe traumatic brain injury (guideline: MAP >= 80)
+struct MapOrder { const char* name; double target, floor; };
+inline constexpr MapOrder kMapOrders[] = {{"default", 74, 65}, {"permissive", 60, 50}, {"head-injury", 85, 80}};
+inline const MapOrder* find_order(const std::string& name) {
+    for (const MapOrder& o : kMapOrders) if (name == o.name) return &o;
+    return nullptr;
+}
+// The only MAP target the learned primary was trained for (tests/train_mlp.py): its validated envelope.
+constexpr double kModelTarget = 74;
+
 // Primary: PI on MAP with conditional integration (anti-windup).
 struct PrimaryController {
     double target = 74, kp = 25, ki = 0.05, integ = 0;  // tuned on Pulse (tests/pulse_tune.cpp): no hypotension fault-free
@@ -115,7 +130,7 @@ struct MlpController {
     double prev_map = NAN, prev_u = 0;
     void reset() { prev_map = NAN; prev_u = 0; }
     double command(const Vitals& v, double /*dt*/) {
-        double x[3] = {(74 - v.map) / 20, (std::isfinite(prev_map) ? v.map - prev_map : 0) / 2, prev_u / 250};
+        double x[3] = {(kModelTarget - v.map) / 20, (std::isfinite(prev_map) ? v.map - prev_map : 0) / 2, prev_u / 250};
         double h1[mlp::H], h2[mlp::H], out = w.b2[0];
         for (int j = 0; j < mlp::H; ++j) {
             double a = w.b0[j];
@@ -135,9 +150,11 @@ struct MlpController {
 };
 
 // Fallback: deliberately different and simpler (avoids common-mode failure with the primary):
-// stateless proportional rule, no integral, saturating at its own lower ceiling.
+// stateless proportional rule, no integral, saturating at its own lower ceiling. It aims 2 mmHg below the ordered
+// target (72 for the default order).
 struct FallbackController {
     double target = 72, gain = 25, ceiling = 220;
+    void follow(const MapOrder& o) { target = o.target - 2; }
     double command(const Vitals& v) const {
         if (!std::isfinite(v.map)) return 0;
         return std::clamp(gain * (target - v.map), 0.0, ceiling);
@@ -203,7 +220,16 @@ struct Guardian {
     // from). An unknown or implausible weight (not finite, outside 20-250 kg) keeps the 4 L default.
     double cap_ml_per_kg = 4000 / 77.19;
     void size_cap(double kg) { volume_cap = std::isfinite(kg) && kg >= 20 && kg <= 250 ? std::round(cap_ml_per_kg * kg) : 4000; }
-    double map_high = 90;      // no fluid above this MAP
+    // The clinician's MAP order. The guardian's MAP thresholds follow it: hypotension is MAP below order.floor (65 by
+    // default) for the under-dosing rule and the low-response alarm; a high rate is implausible above target + 6 (80);
+    // no fluid above target + 16 (90). The pump range, step limit and volume cap do not depend on it. The learned
+    // primary is validated for kModelTarget only: under any other order it stays benched (the fallback doses to the
+    // order), and back on kModelTarget it rejoins after rejoin_cycles valid cycles, like after any bench.
+    MapOrder order = kMapOrders[0];
+    std::string who = "the primary";  // named in the envelope event (QNX: "model v1")
+    double map_high() const { return order.target + 16; }   // no fluid above this MAP
+    double band_high() const { return order.target + 6; }   // a high rate above this MAP is implausible
+    bool outside_envelope() const { return order.target != kModelTarget; }
     int deadline_cycles = 2, rejoin_cycles = 10;
     int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
     double under_margin = 30;   // mL/min below the fallback's command
@@ -259,22 +285,29 @@ struct Guardian {
             missed = 0;
             if (!std::isfinite(up)) why = "non-finite command";
             else if (up < 0 || up > kPumpMax) why = "command out of range";
-            else if (v.map > 80 && up > 120) why = "implausible: high rate while MAP above the band";
+            else if (v.map > band_high() && up > 120) why = "implausible: high rate while MAP above the band";
             // A learned controller can be confidently wrong in states it never saw (a patient arriving in shock):
             // hypotensive for under_cycles while asking for clearly less than the simple fallback would give.
             // Also while tachycardic (compensated shock): the baroreflex holds MAP near normal while volume is lost, so a
-            // primary can withhold fluid above 65 and leave a deficit the fallback cannot make up (tests/falsify.cpp).
+            // primary can withhold fluid above the floor and leave a deficit the fallback cannot make up (tests/falsify.cpp).
             bool low = std::isfinite(uf) && up < uf - under_margin;
             if (under_trip && low) ok_low = false;
-            if ((v.map < 65 || v.hr >= under_hr) && low) {
+            if ((v.map < order.floor || v.hr >= under_hr) && low) {
                 if (++under >= under_cycles && why.empty())
-                    why = v.map < 65 ? "implausible: under-dosing while hypotensive" : "implausible: under-dosing while tachycardic (compensated shock)";
+                    why = v.map < order.floor ?"implausible: under-dosing while hypotensive" : "implausible: under-dosing while tachycardic (compensated shock)";
             } else {
                 under = 0;
             }
         }
         bool ok = got && why.empty() && under == 0 && ok_low;  // still under-dosing: not healthy, no rejoin yet
         if (manual) {  // the clinician drives: no switching, no rejoin count (resume() decides what follows)
+        } else if (active == Source::Primary && why.empty() && outside_envelope()) {
+            // not the primary's fault: no lockout count, no under-dosing trip
+            active = Source::Fallback; healthy = 0; under_trip = false;
+            char e[160];
+            std::snprintf(e, sizeof e, "fallback engaged: %s is validated for target %.0f only: fallback doses to the ordered %.0f (%s)",
+                          who.c_str(), kModelTarget, order.target, order.name);
+            event = e;
         } else if (active == Source::Primary && !why.empty()) {
             active = Source::Fallback; healthy = 0;
             under_trip = why.find("under-dosing") != std::string::npos;
@@ -288,7 +321,7 @@ struct Guardian {
                          " min, stays on the fallback until a clinician resumes it";
             }
         } else if (active == Source::Fallback) {
-            healthy = ok ? healthy + 1 : 0;
+            healthy = ok && !outside_envelope() ? healthy + 1 : 0;
             if (healthy >= rejoin_cycles && !locked) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
         }
 
@@ -303,7 +336,8 @@ struct Guardian {
 
     // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
     // Also the low-response alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target). It
-    // counts the fluid given at the pump's working limit (sat_rate or more) since MAP fell below 65 and compares MAP with
+    // counts the fluid given at the pump's working limit (sat_rate or more) since MAP fell below the order's floor (65 by
+    // default) and compares MAP with
     // where it was then: sat_volume mL with MAP up by less than sat_rise, or sat_volume_falling mL with MAP no higher at
     // all (still falling), means more of the same fluid is not the answer (an obstruction such as a tension
     // pneumothorax, or a bleed beyond what the pump can replace). An ordinary resuscitation raises MAP within the first
@@ -327,21 +361,24 @@ struct Guardian {
             return u;
         }
         u = std::clamp(u, last_u - max_step, last_u + max_step);
-        if (v.map > map_high) u = 0;
+        if (v.map > map_high()) u = 0;
         // never past the volume cap, not even by the last frame's worth (found by tests/falsify.cpp: 4004 mL)
         u = std::clamp(u, 0.0, std::min(kPumpMax, std::max(0.0, (volume_cap - infused) * 60.0 / dt)));
         infused += u / 60.0 * dt;
-        if (!(v.map < 65)) sat_ml = 0, sat_map0 = NAN;
+        const double lo = order.floor;
+        if (!(v.map < lo)) sat_ml = 0, sat_map0 = NAN;
         else if (!std::isfinite(sat_map0)) sat_ml = 0, sat_map0 = v.map;
-        if (v.map < 65 && u >= sat_rate) sat_ml += u / 60.0 * dt;
+        if (v.map < lo && u >= sat_rate) sat_ml += u / 60.0 * dt;
         const double rise = v.map - sat_map0;
         const bool low_response = (sat_ml >= sat_volume && rise < sat_rise) || (sat_ml >= sat_volume_falling && rise <= 0);
         if (low_response && alarm.empty()) {  // the "saturated" keyword is what the QNX status line and the dashboard key on
             alarm = "saturated: low response to fluid: consider obstruction or uncontrolled bleeding";
             alarm_event = "alarm: " + alarm;
-        } else if (alarm.rfind("saturated", 0) == 0 && v.map >= 65) {
+        } else if (alarm.rfind("saturated", 0) == 0 && v.map >= lo) {
             alarm.clear();
-            alarm_event = "alarm cleared: MAP back above 65";
+            char e[48];
+            std::snprintf(e, sizeof e, "alarm cleared: MAP back above %.0f", lo);
+            alarm_event = e;
         }
         if (infused >= volume_cap - 0.5 && alarm.empty()) { alarm = "volume cap reached: pump held at 0"; alarm_event = "alarm: " + alarm; }
         last_u = u;
@@ -352,7 +389,8 @@ struct Guardian {
 // Probation after a model update is promoted (FDA PCCP guidance §VII.B(4), real-world monitoring with a plan for
 // corrective action): for `frames` frames the new model may not be benched for a reason of its own (an implausible,
 // invalid or under-dosing command); if it is, the guardian rolls back to the model that was live before. A bench for a
-// missed deadline or a dead process does not count (a crash or a runaway is handled by the watchdog, not by the model).
+// missed deadline or a dead process does not count (a crash or a runaway is handled by the watchdog, not by the model),
+// nor does a bench because the clinician ordered a MAP target outside the model's validated envelope.
 struct Probation {
     int frames = 300, left = 0;
     std::string prev, prev_bytes;  // the model to roll back to
@@ -362,7 +400,8 @@ struct Probation {
         if (left <= 0) return false;
         --left;
         bool own = guardian_event.rfind("fallback engaged: ", 0) == 0 &&
-                   guardian_event.find("deadline") == std::string::npos && guardian_event.find("died") == std::string::npos;
+                   guardian_event.find("deadline") == std::string::npos && guardian_event.find("died") == std::string::npos &&
+                   guardian_event.find(" is validated for target ") == std::string::npos;
         if (own) left = 0;
         return own;
     }
@@ -448,9 +487,11 @@ struct PressorController {
 //  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
 //    in hemorrhage), and none while the patient is tachycardic (HR >= 100: the compensation of hypovolemia; under
 //    anesthetic vasodilation the heart rate falls instead);
-//  - none above MAP 85; a non-finite or out-of-range command gives 0 and is reported.
+//  - none above MAP map_max (85: the default order's target + 11; the QNX guardian sets it from the clinician's MAP
+//    order); a non-finite or out-of-range command gives 0 and is reported.
 struct PressorGuard {
     double cap = 30, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
+    double map_max = 85;
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {
@@ -459,7 +500,7 @@ struct PressorGuard {
         if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
         else if (fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
         else if (v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
-        else if (v.map > 85) { u = 0; if (want > 0) why = "pressor held: MAP above 85"; }
+        else if (v.map > map_max) { u = 0; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
         else if (u > cap) { u = cap; why = "pressor capped at 30 ug/min"; }
         u = std::clamp(u, last - max_step, last + max_step);
         u = std::max(u, 0.0);
