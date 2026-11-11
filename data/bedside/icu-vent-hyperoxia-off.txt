@@ -1,0 +1,1 @@
+bed=icu fault=vent-hyperoxia guard=off alive=1 | SpO2<88 0.0% minSpO2 88.7 | MAP<65 0.0% minMAP 73.0 | minRR 14.0 maxEtCO2 50.5 | max plateau 35.6 (>30 for 0.1%) max TV 6.0 mL/kg | max peak 28.4 (>40 for 0.0%) apnea alarm 0 s | SpO2>97 at FiO2>0.6 35.2% | fentanyl 22 ug | sedative held 0 s | fluid 12 mL

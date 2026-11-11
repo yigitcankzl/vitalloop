@@ -18,6 +18,13 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   - PEEP may not rise while MAP < 65 (it lowers venous return) or while the leak alarm is on;
   - on hypercapnia (EtCO2 > 50, standing in for PaCO2) the rate rises by 2 per cycle, up to 35 (ARDSnet keeps pH up this way);
   - a lost SpO2 signal never lowers FiO2;
+  - hyperoxia: SpO2 above 97% at FiO2 above 0.6 for a minute lowers a ceiling on FiO2 by one FiO2 step of the ARDSnet
+    table (0.1), PEEP unchanged; again after each further minute, never below 0.6; the ceiling holds against whatever
+    drives until SpO2 falls below 92. The guardian acts rather than advises because the worst it can do is bounded:
+    FiO2 0.6 with SpO2 at least 92, reached at 0.1 a minute. PEEP is left alone (lowering it can derecruit the lung,
+    and that is the clinician's or the controller's call). Where it is wrong: an SpO2 that reads falsely high (carbon
+    monoxide after smoke inhalation, where FiO2 1.0 is the treatment; methaemoglobin; oximeter bias in darker skin);
+    no console command turns it off, and the IFU lists those as not tested;
   - FiO2 at most +0.2 / -0.1 per cycle, PEEP at most 2 cmH2O per cycle;
   - rate 10-35.
 - **Faults.** Invalid settings, or **no more oxygen asked for while SpO2 < 88** for a minute, bench the controller.
@@ -89,6 +96,8 @@ and the bench's ward sedation event is a midazolam bolus followed by an infusion
 | icu | vent-tv | on | 5.2% | 4.0% / 41.5 / 8.0 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-wrong | off | 36.9% | 31.7% / 36.5 / 6.0 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-wrong | on | 14.2% | 1.6% / 37.2 / 6.0 | 14.0 / 48.5 | 22 | 0 s |
+| icu | vent-hyperoxia | off | 0.0% | 0.1% / 35.6 / 6.0 | 14.0 / 50.5 | 22 | 0 s |
+| icu | vent-hyperoxia | on | 1.5% | 0.0% / 26.8 / 6.0 | 14.0 / 49.6 | 22 | 0 s |
 | ward | none | off | 0.0% | - | 7.3 / 43.8 | 112 | 0 s |
 | ward | none | on | 0.0% | - | 7.3 / 43.7 | 55 | 1471 s |
 | ward | pca-runaway | off | 0.0% | - | 8.1 / 43.8 | 328 | 0 s |
@@ -97,6 +106,7 @@ and the bench's ward sedation event is a midazolam bolus followed by an infusion
 Faults:
 - `vent-tv`: the controller asks for 900 mL.
 - `vent-wrong`: FiO2 0.3 whatever the SpO2.
+- `vent-hyperoxia`: FiO2 1.0 whatever the SpO2, from 5:00 (before the ARDS).
 - `pca-runaway`: basal 10 µg/min, and every demand approved.
 
 Rerun with the second clinical review's ventilator changes (ratchet, no PEEP rise while hypotensive or leaking, graded
@@ -119,6 +129,15 @@ vent-wrong), which a measurement cannot be, and every second of the no-fault run
 reaches 8 mL/kg in three cycles (453, 503, 553, 603 mL at 1800-1830 s) instead of at once. That does not change the
 exposure on Pulse: plateau above 30 for 4.0% of the time as before, max plateau 41.5 (was 40.2; that reading is above
 Pulse's peak of 30.7 in the same second), max peak 33.9 (was 34.0). vent-wrong is byte-identical (its volume only falls).
+
+**Hyperoxia rule (H28; the `vent-hyperoxia` rows, new).** Unguarded, SpO2 is above 97% at FiO2 above 0.6 for 35.2% of
+the time. Guarded, the rule steps FiO2 from 1.0 to 0.6 at 370, 430, 490 and 550 s and holds it there against the
+controller (9.1%; SpO2 stays 99.9 at 0.6, which the rule does not go below). The cost shows at the ARDS (20:00): from
+FiO2 0.6, SpO2 falls below 92 in 30 s, the ceiling lets go and the controller is back at 1.0 two cycles later, but SpO2
+is below 88 for 1.5% of the run (min 87.8, a short refractory-hypoxemia alarm at 1290 s); unguarded, already at 1.0, it
+never goes below 88 (min 88.7). For comparison the normal controller, at FiO2 0.21 when the ARDS starts, has 5.2%.
+The other ICU rows never meet the rule's condition (no second with SpO2 above 97 at FiO2 above 0.6), so they are
+unchanged.
 
 The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
 
@@ -149,7 +168,7 @@ The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-
 - **Not covered:**
   - The PCA's 4-hour dose history and the ventilator's fallback state are not persisted across a guardian restart.
   - Pressure-control ventilation, weaning and spontaneous breathing trials are not modelled.
-  - From the clinical review, still open: there is no hyperoxia rule; the rate rule uses EtCO2, not arterial pH; the
+  - From the clinical review, still open: the rate rule uses EtCO2, not arterial pH; the
     fluid target (74) ignores permissive hypotension before bleed control (a clinical choice the device should take as
     an order, not make); the ventilator's controller has no lockout after repeated faults.
 

@@ -195,6 +195,27 @@ int main() {
         assert(cycles == 6);
         assert(vg.bound({0.4, 5, 300, 14}, fine).tv == 300);  // down in one cycle
     }
+    {  // hyperoxia (H28): SpO2 > 97 at FiO2 > 0.6 for 1 min lowers FiO2 one table step, PEEP unchanged, never below 0.6
+        VentGuard vg; vg.kg = 70; vg.last = {0.85, 14, 420, 14};
+        BedVitals pink{80, 80, 99, 14, 38, 20, 420}, low{80, 80, 90, 14, 38, 20, 420};
+        VentSettings s;
+        for (int i = 0; i < vg.hyperoxia_cycles - 1; ++i) { s = vg.bound({0.85, 14, 420, 14}, pink); assert(s.fio2 == 0.85); }
+        s = vg.bound({0.85, 14, 420, 14}, pink);
+        assert(std::fabs(s.fio2 - 0.8) < 1e-9 && s.peep == 14 && vg.last_note.find("hyperoxia: SpO2 above 97% at FiO2 0.85") != std::string::npos);
+        for (int i = 0; i < 40; ++i) {                                      // a controller asking 1.0 cannot undo it
+            s = vg.bound({1.0, 14, 420, 14}, pink);
+            assert(s.fio2 <= 0.8 + 1e-9 && s.fio2 >= 0.6 - 1e-9);
+        }
+        assert(std::fabs(s.fio2 - 0.6) < 1e-9 && s.peep == 14);           // one step a minute, down to 0.6 and no lower
+        s = vg.bound({1.0, 14, 420, 14}, low);                              // SpO2 90: the ceiling is lifted
+        assert(std::fabs(s.fio2 - 0.8) < 1e-9);                             // (the +0.2 step limit still applies)
+        VentGuard h; h.kg = 70; h.last = {0.7, 10, 420, 14};
+        for (int i = 0; i < 11; ++i) s = h.bound({0.7, 10, 420, 14}, i == 5 ? BedVitals{80, 80, 97, 14, 38, 20, 420} : pink);
+        assert(s.fio2 == 0.7);                                              // a reading of 97 restarts the minute
+        VentGuard f; f.kg = 70; f.last = {0.6, 10, 420, 14};
+        for (int i = 0; i < 20; ++i) s = f.bound({0.6, 10, 420, 14}, pink);
+        assert(s.fio2 == 0.6);                                              // at 0.6 the rule does nothing
+    }
     {  // high airway pressure (peak, or the plateau when no peak is measured) and no breath on the ventilator: high priority
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
         BedVitals fine{80, 80, 95, 14, 38, 20, 420, 26};

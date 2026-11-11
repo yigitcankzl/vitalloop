@@ -11,6 +11,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <string>
 
@@ -95,6 +96,11 @@ struct VentGuard {
     // tv_hold_cycles cycles (10 s each: 5 min), so it cannot climb straight back into the injurious pressure.
     int tv_hold_cycles = 30, tv_hold = 0;
     double tv_up = 50;  // mL: the most the tidal volume may rise in one cycle (10 s)
+    // Hyperoxia (H28): SpO2 above 97% at FiO2 above 0.6 for hyperoxia_cycles cycles (1 min) lowers a ceiling on FiO2 by
+    // one step of the ARDSnet table's FiO2 scale (0.1; PEEP is left alone), never below 0.6. The ceiling holds against
+    // whatever drives until SpO2 falls below 92 (the controller's target), and steps again after each further minute.
+    int hyperoxia_cycles = 6, hyperoxic = 0;
+    double fio2_ceiling = 1.0;
     std::string alarm_high;  // the high-priority subset of `alarm` (no breath, high pressure, leak, refractory hypoxemia); plateau is medium
     double prev_tv = 0;
     VentSettings last;
@@ -155,6 +161,18 @@ struct VentGuard {
         // ventilation: lower volumes need a higher rate (ARDSnet raises it to keep pH up); EtCO2 stands in for PaCO2
         if (std::isfinite(v.etco2) && v.etco2 > 50) s.rr = std::max(s.rr, std::min(35.0, last.rr + 2));
         else if (std::isfinite(v.etco2) && v.etco2 >= 40) s.rr = std::max(s.rr, last.rr);  // hold a raised rate
+        hyperoxic = std::isfinite(v.spo2) && v.spo2 > 97 && last.fio2 > 0.6 + 1e-9 ? hyperoxic + 1 : 0;
+        if (hyperoxic >= hyperoxia_cycles) {
+            hyperoxic = 0;
+            double lower = 0.6;  // the next FiO2 of the table below the current one
+            for (const auto& r : kArdsnet) if (r[0] < last.fio2 - 1e-9 && r[0] > lower) lower = r[0];
+            fio2_ceiling = std::min(fio2_ceiling, lower);
+            char h[112];
+            std::snprintf(h, sizeof h, "hyperoxia: SpO2 above 97%% at FiO2 %.2f for 1 min: FiO2 lowered to %.1f (PEEP unchanged)", last.fio2, fio2_ceiling);
+            note = note.empty() ? h : note + "; " + h;
+        }
+        if (std::isfinite(v.spo2) && v.spo2 > 0 && v.spo2 < 92) fio2_ceiling = 1.0;
+        s.fio2 = std::min(s.fio2, fio2_ceiling);
         // a lost SpO2 signal is no reason to give less oxygen: FiO2 held, not lowered
         if (!std::isfinite(v.spo2) || v.spo2 <= 0) { s.fio2 = std::max(s.fio2, last.fio2); note = "SpO2 signal lost: FiO2 held"; }
         s.fio2 = std::clamp(s.fio2, std::max(0.21, last.fio2 - fio2_down), std::min(1.0, last.fio2 + fio2_up));

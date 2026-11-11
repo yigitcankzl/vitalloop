@@ -31,7 +31,9 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
   - children;
   - other fluids;
   - head injury (a head-injury order exists, below, but nothing about it is validated);
-  - cardiogenic or septic shock.
+  - cardiogenic or septic shock;
+  - on the ventilator, a falsely high SpO2 (carbon monoxide poisoning after smoke inhalation, methaemoglobinaemia, the
+    oximeter's overestimation in darker skin): the hyperoxia rule (below) would lower FiO2 that may be needed.
 - **Pre-use self-test.** At the start of each patient the device checks that vitals arrive and are plausible, the
   a-line agrees with the cuff (within 15 mmHg), the pump answers, the fallback and primary are alive and the live model's
   signature is valid. Fluid, pressor and PCA stay off until every check has held for 3 s. If that has not happened
@@ -159,6 +161,9 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
     apnea alarm are still needed.
   - The tidal volume rises by at most 50 mL per 10 s cycle. After a pressure limit lowers it, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
     leak alarm. The fallback starts one table row above the current setting and climbs one row per minute of SpO2 < 88.
+  - Hyperoxia: with SpO2 above 97% at FiO2 above 0.6 for 1 min, the guardian lowers FiO2 by 0.1 (one FiO2 step of the
+    ARDSnet table; PEEP unchanged) and keeps it there against the controller and the fallback; again after each further
+    minute, never below 0.6 by this rule. It lets go as soon as SpO2 falls below 92. Each step is logged.
   - If the device's commander stops, the ventilator keeps its last settings.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
