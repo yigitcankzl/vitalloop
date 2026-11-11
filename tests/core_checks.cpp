@@ -119,7 +119,11 @@ int main() {
         VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 420, 14};
         BedVitals ok_lung{80, 80, 95, 14, 38, 20}, stiff{80, 80, 95, 14, 38, 34}, hypox{80, 110, 85, 14, 38, 22};
         VentSettings s = vg.bound({0.4, 5, 900, 14}, ok_lung);
-        assert(s.tv == 8 * 70);                       // capped at 8 mL/kg
+        assert(s.tv == 470 && vg.last_note == "tidal volume capped at 8 mL/kg, raised at most 50 mL per cycle");  // +50 per cycle
+        s = vg.bound({0.4, 5, 900, 14}, ok_lung);
+        assert(s.tv == 520);
+        s = vg.bound({0.4, 5, 900, 14}, ok_lung);
+        assert(s.tv == 8 * 70);                       // capped at 8 mL/kg, reached in the third cycle
         s = vg.bound({0.4, 7, 560, 14}, stiff);
         assert(s.tv == 560 - 35 && s.peep == 5);      // plateau 34 > 30: stepped down by 0.5 mL/kg, PEEP not raised
         s = vg.bound({1.0, 5, 420, 14}, ok_lung);
@@ -178,6 +182,18 @@ int main() {
         VentGuard st; st.kg = 70; st.last = {0.6, 10, 280, 14};
         for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
         assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
+    }
+    {  // per-cycle limit on raising the tidal volume (review #7): 4 to 8 mL/kg takes 6 cycles, not one; lowering is not limited
+        VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 280, 14};
+        BedVitals fine{80, 80, 95, 14, 38, 20, 420};
+        int cycles = 0;
+        for (VentSettings s = vg.last; s.tv < 560; ++cycles) {
+            double before = s.tv;
+            s = vg.bound({0.4, 5, 560, 14}, fine);
+            assert(s.tv - before <= vg.tv_up + 1e-9);
+        }
+        assert(cycles == 6);
+        assert(vg.bound({0.4, 5, 300, 14}, fine).tv == 300);  // down in one cycle
     }
     {  // high airway pressure (peak, or the plateau when no peak is measured) and no breath on the ventilator: high priority
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};

@@ -157,7 +157,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
     recruitment, sedation or paralysis); **!!** ventilator controller benched (the ARDSnet table drives). The guardian
     reads the ventilator every 10 s, so none of these is breath by breath: the ventilator's own pressure limit and
     apnea alarm are still needed.
-  - After a pressure limit lowers the tidal volume, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
+  - The tidal volume rises by at most 50 mL per 10 s cycle. After a pressure limit lowers it, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
     leak alarm. The fallback starts one table row above the current setting and climbs one row per minute of SpO2 < 88.
   - If the device's commander stops, the ventilator keeps its last settings.
 - **PCA.**

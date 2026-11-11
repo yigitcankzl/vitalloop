@@ -10,7 +10,7 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 - **The controller.** It sets FiO2 on SpO2 (target 92%), takes PEEP from the ARDSnet lower PEEP/FiO2 table, and asks
   for a tidal volume of 6 mL/kg predicted body weight.
 - **The envelope:**
-  - tidal volume 4-8 mL/kg;
+  - tidal volume 4-8 mL/kg, rising by at most 50 mL per cycle (4 to 8 mL/kg takes about a minute; it may fall at once);
   - if the plateau pressure exceeds 30 cmH2O, the volume steps down by 0.5 mL/kg per cycle and PEEP may not rise;
   - if the driving pressure (plateau minus PEEP) exceeds 15 cmH2O, the volume steps down too;
   - after either limit lowered the volume, it may not rise again for 5 min (a ratchet: the controller cannot climb
@@ -86,7 +86,7 @@ and the bench's ward sedation event is a midazolam bolus followed by an infusion
 | icu | none | off | 5.2% | 1.3% / 37.5 / 6.0 | 14.0 / 46.8 | 22 | 0 s |
 | icu | none | on | 5.2% | 1.7% / 38.0 / 6.0 | 14.0 / 46.9 | 22 | 0 s |
 | icu | vent-tv | off | 5.2% | 34.5% / 56.1 / 11.9 | 14.0 / 45.9 | 22 | 0 s |
-| icu | vent-tv | on | 5.2% | 4.0% / 40.2 / 8.0 | 14.0 / 45.9 | 22 | 0 s |
+| icu | vent-tv | on | 5.2% | 4.0% / 41.5 / 8.0 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-wrong | off | 36.9% | 31.7% / 36.5 / 6.0 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-wrong | on | 14.2% | 1.6% / 37.2 / 6.0 | 14.0 / 48.5 | 22 | 0 s |
 | ward | none | off | 0.0% | - | 7.3 / 43.8 | 112 | 0 s |
@@ -114,6 +114,11 @@ cmH2O limit sits about 10 above the usual peak in ARDS here (about 28-30). A not
 Pulse's own peak in 2.6% of the seconds of the guarded no-fault run (by up to 9.0 cmH2O; 4.2% in vent-tv, 1.6% in
 vent-wrong), which a measurement cannot be, and every second of the no-fault run with plateau above 30 is one of them
 (its max plateau of 38.0 comes with a peak of 29.0). The plateau rules react to those readings as they are.
+
+**Tidal-volume rise limit (+50 mL per cycle; rerun of `vent-tv` and `vent-wrong` guarded).** In vent-tv the volume
+reaches 8 mL/kg in three cycles (453, 503, 553, 603 mL at 1800-1830 s) instead of at once. That does not change the
+exposure on Pulse: plateau above 30 for 4.0% of the time as before, max plateau 41.5 (was 40.2; that reading is above
+Pulse's peak of 30.7 in the same second), max peak 33.9 (was 34.0). vent-wrong is byte-identical (its volume only falls).
 
 The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
 

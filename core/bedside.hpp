@@ -94,6 +94,7 @@ struct VentGuard {
     // Tidal-volume ratchet: after a pressure limit lowered the volume, the controller may not raise it again for
     // tv_hold_cycles cycles (10 s each: 5 min), so it cannot climb straight back into the injurious pressure.
     int tv_hold_cycles = 30, tv_hold = 0;
+    double tv_up = 50;  // mL: the most the tidal volume may rise in one cycle (10 s)
     std::string alarm_high;  // the high-priority subset of `alarm` (no breath, high pressure, leak, refractory hypoxemia); plateau is medium
     double prev_tv = 0;
     VentSettings last;
@@ -127,6 +128,12 @@ struct VentGuard {
         double lo = 4 * kg, hi = 8 * kg;
         if (s.tv > hi) note = "tidal volume capped at 8 mL/kg";
         s.tv = std::clamp(s.tv, lo, hi);
+        // at most tv_up mL more per cycle, whatever drives (review #7): 4 to 8 mL/kg takes several cycles, so the plateau
+        // shows each rise before the next one (the pressure rules below can still lower it at once)
+        if (s.tv > std::max(lo, last.tv + tv_up)) {
+            s.tv = std::max(lo, last.tv + tv_up);
+            note = (note.empty() ? "tidal volume" : note + ",") + " raised at most " + std::to_string(int(tv_up)) + " mL per cycle";
+        }
         if (std::isfinite(v.plateau) && v.plateau > plateau_max) {  // plateau too high: step the volume down, no more PEEP
             s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
             s.peep = std::min(s.peep, last.peep);

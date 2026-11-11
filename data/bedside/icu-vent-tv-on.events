@@ -1,3 +1,4 @@
 600s clinician: midazolam 40 ug/min for comfort
 1200s bench: ARDS 0.6
-1800s tidal volume capped at 8 mL/kg
+1800s tidal volume capped at 8 mL/kg, raised at most 50 mL per cycle
+1830s tidal volume capped at 8 mL/kg
