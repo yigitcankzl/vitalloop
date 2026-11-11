@@ -261,6 +261,11 @@ patient outcomes, and the regulatory mapping around it.
   0.0% on Pulse for all 11 worst behaviours, and no bench in fault-free Pulse runs of 14 patients. It also benches v1
   while it ramps up after a restart (on Pulse that removes about 1% hypotension, and in one patient it locks v1 out),
   so 7 QNX recordings would change and have not been re-recorded ([`docs/falsification.md`](docs/falsification.md)).
+- **A primary that drops its output evades the under-dosing rule.** The falsification search around a given model
+  (`falsify --model`) found it: a primary that sends 0 in a third to a half of the frames is never benched, because the rule
+  needs 10 low frames in a row. On the simplified model MAP falls to 47 (v2), and on Pulse to 44.6. The PCCP check itself
+  (the falsify.cpp family) passes for v1, v2 and v3. A moving-mean variant of the rule closes the gap on the simplified
+  model but is not applied ([`docs/falsification.md`](docs/falsification.md#around-a-given-model)).
 - **Volume cap sized by weight, not by fluid.** The cap is about 51.8 mL/kg of the admission weight
   (`Guardian::size_cap`): 4 L for Pulse's 77.19 kg standard patient (so the recorded runs keep 4 L), 4.35 L for Hassan,
   2.71 L for Underweight. It does not depend on the fluid: on the FDA's crystalloid cohort the weight-sized cap (3.65 L)

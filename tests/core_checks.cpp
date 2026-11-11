@@ -159,7 +159,11 @@ int main() {
         VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 420, 14};
         BedVitals ok_lung{80, 80, 95, 14, 38, 20}, stiff{80, 80, 95, 14, 38, 34}, hypox{80, 110, 85, 14, 38, 22};
         VentSettings s = vg.bound({0.4, 5, 900, 14}, ok_lung);
-        assert(s.tv == 8 * 70);                       // capped at 8 mL/kg
+        assert(s.tv == 470 && vg.last_note == "tidal volume capped at 8 mL/kg, raised at most 50 mL per cycle");  // +50 per cycle
+        s = vg.bound({0.4, 5, 900, 14}, ok_lung);
+        assert(s.tv == 520);
+        s = vg.bound({0.4, 5, 900, 14}, ok_lung);
+        assert(s.tv == 8 * 70);                       // capped at 8 mL/kg, reached in the third cycle
         s = vg.bound({0.4, 7, 560, 14}, stiff);
         assert(s.tv == 560 - 35 && s.peep == 5);      // plateau 34 > 30: stepped down by 0.5 mL/kg, PEEP not raised
         s = vg.bound({1.0, 5, 420, 14}, ok_lung);
@@ -218,6 +222,85 @@ int main() {
         VentGuard st; st.kg = 70; st.last = {0.6, 10, 280, 14};
         for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
         assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
+    }
+    {  // per-cycle limit on raising the tidal volume (review #7): 4 to 8 mL/kg takes 6 cycles, not one; lowering is not limited
+        VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 280, 14};
+        BedVitals fine{80, 80, 95, 14, 38, 20, 420};
+        int cycles = 0;
+        for (VentSettings s = vg.last; s.tv < 560; ++cycles) {
+            double before = s.tv;
+            s = vg.bound({0.4, 5, 560, 14}, fine);
+            assert(s.tv - before <= vg.tv_up + 1e-9);
+        }
+        assert(cycles == 6);
+        assert(vg.bound({0.4, 5, 300, 14}, fine).tv == 300);  // down in one cycle
+    }
+    {  // ward bed (qnx/vl_guardian.cpp feeds 0 to Guardian::bound there): a sedated, hypotensive ward patient gets no
+       // closed-loop fluid, nothing counts towards the cap or the low-response alarm, and a clinician's manual rate runs
+        Guardian w; Vitals sedated{58, 70, 95, 13};
+        for (int i = 0; i < 600; ++i) {
+            double asked = w.judge(true, 120, 150, sedated);  // the primary and the fallback both ask for fluid
+            assert(asked > 0 && w.bound(0.0, sedated, 1.0) == 0);
+        }
+        assert(w.infused == 0 && w.alarm.empty());
+        w.take_over(100);
+        assert(w.bound(w.manual_rate, sedated, 1.0) == 100);
+    }
+    {  // a restarted guardian continues from the held settings (H33): a controller asking FiO2 0.4 / PEEP 5 gets one step
+        VentGuard fresh; fresh.kg = 70;                                     // from the defaults it would be sent 0.4 / 5
+        VentSettings s = fresh.bound({0.4, 5, 420, 14}, {80, 80, 93, 14, 38, 20, 420});
+        assert(s.fio2 == 0.4 && s.peep == 5);
+        VentGuard back; back.kg = 70;
+        back.resume_from({0.9, 14, 420, 18});
+        s = back.bound({0.4, 5, 420, 14}, {80, 80, 93, 14, 38, 20, 420});
+        assert(std::fabs(s.fio2 - 0.8) < 1e-9 && s.peep == 12 && s.rr == 14);  // FiO2 -0.1, PEEP -2: the step limits hold
+        assert(!back.a_leak);                                               // exhaled 420 of the held 420: no leak alarm
+    }
+    {  // hyperoxia (H28): SpO2 > 97 at FiO2 > 0.6 for 1 min lowers FiO2 one table step, PEEP unchanged, never below 0.6
+        VentGuard vg; vg.kg = 70; vg.last = {0.85, 14, 420, 14};
+        BedVitals pink{80, 80, 99, 14, 38, 20, 420}, low{80, 80, 90, 14, 38, 20, 420};
+        VentSettings s;
+        for (int i = 0; i < vg.hyperoxia_cycles - 1; ++i) { s = vg.bound({0.85, 14, 420, 14}, pink); assert(s.fio2 == 0.85); }
+        s = vg.bound({0.85, 14, 420, 14}, pink);
+        assert(std::fabs(s.fio2 - 0.8) < 1e-9 && s.peep == 14 && vg.last_note.find("hyperoxia: SpO2 above 97% at FiO2 0.85") != std::string::npos);
+        for (int i = 0; i < 40; ++i) {                                      // a controller asking 1.0 cannot undo it
+            s = vg.bound({1.0, 14, 420, 14}, pink);
+            assert(s.fio2 <= 0.8 + 1e-9 && s.fio2 >= 0.6 - 1e-9);
+        }
+        assert(std::fabs(s.fio2 - 0.6) < 1e-9 && s.peep == 14);           // one step a minute, down to 0.6 and no lower
+        s = vg.bound({1.0, 14, 420, 14}, low);                              // SpO2 90: the ceiling is lifted
+        assert(std::fabs(s.fio2 - 0.8) < 1e-9);                             // (the +0.2 step limit still applies)
+        VentGuard h; h.kg = 70; h.last = {0.7, 10, 420, 14};
+        for (int i = 0; i < 11; ++i) s = h.bound({0.7, 10, 420, 14}, i == 5 ? BedVitals{80, 80, 97, 14, 38, 20, 420} : pink);
+        assert(s.fio2 == 0.7);                                              // a reading of 97 restarts the minute
+        VentGuard f; f.kg = 70; f.last = {0.6, 10, 420, 14};
+        for (int i = 0; i < 20; ++i) s = f.bound({0.6, 10, 420, 14}, pink);
+        assert(s.fio2 == 0.6);                                              // at 0.6 the rule does nothing
+    }
+    {  // high airway pressure (peak, or the plateau when no peak is measured) and no breath on the ventilator: high priority
+        VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
+        BedVitals fine{80, 80, 95, 14, 38, 20, 420, 26};
+        vg.bound({0.5, 8, 420, 14}, fine);
+        assert(!vg.a_pressure && !vg.a_apnea && vg.alarm.empty());
+        vg.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 24, 420, 46});          // peak 46 (a kinked tube): at once
+        assert(vg.a_pressure && vg.alarm_high.find("high airway pressure: peak above 40") != std::string::npos);
+        vg.bound({0.5, 8, 420, 14}, fine);
+        assert(!vg.a_pressure && vg.alarm.empty());                               // cleared when the peak is back
+        VentGuard pl; pl.kg = 70; pl.last = {0.5, 8, 420, 14};
+        pl.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 42, 420});               // no peak measured: the plateau
+        assert(pl.a_pressure && pl.alarm_high.find("plateau above 40") != std::string::npos);
+        BedVitals none{80, 80, 95, 14, 2, 20, 420, 26}, still{80, 80, 95, 0, 38, 20, 420, 26};
+        vg.bound({0.5, 8, 420, 14}, none);
+        assert(!vg.a_apnea);                                                      // one cycle (10 s) of EtCO2 near 0: not yet
+        vg.bound({0.5, 8, 420, 14}, none);
+        assert(vg.a_apnea && vg.alarm_high.find("no breath detected") != std::string::npos);  // 20 s: high priority
+        vg.bound({0.5, 8, 420, 14}, fine);
+        assert(!vg.a_apnea);
+        vg.bound({0.5, 8, 420, 14}, still); vg.bound({0.5, 8, 420, 14}, still);  // a measured rate of 0 too
+        assert(vg.a_apnea);
+        VentGuard nn; nn.kg = 70; nn.last = {0.5, 8, 420, 14};                   // no capnograph, no rate: no alarm
+        for (int i = 0; i < 3; ++i) nn.bound({0.5, 8, 420, 14}, {80, 80, 95, NAN, NAN, 20, 420, 26});
+        assert(!nn.a_apnea && !nn.a_pressure);
     }
     {  // PCA resume override: with a reason while SpO2 < 92 or MAP < 65 (logged), never while breathing is not back
         PcaGuard pg; bool held = false;

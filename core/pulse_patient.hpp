@@ -47,7 +47,7 @@ struct PulsePatient {
     SEHemorrhage hem;
     std::unique_ptr<SESubstanceCompoundInfusion> iv;
     double map = 0, hr = 0, spo2 = 0, hbc = 0, vol = 0, v0 = 0, bleeding = 0, lost = 0;
-    double rr = 0, etco2 = 0, plateau = NAN, vte = NAN;  // respiration rate /min, end-tidal CO2 mmHg, plateau cmH2O (ventilated only)
+    double rr = 0, etco2 = 0, plateau = NAN, vte = NAN, pip = NAN;  // respiration rate /min, end-tidal CO2 mmHg; plateau, peak cmH2O, exhaled mL (ventilated only)
     bool ventilated = false;
     bool alive = true;
     double wound_set = 0, rate_set = 0, pending = 0;
@@ -92,9 +92,10 @@ struct PulsePatient {
         if (ventilated) {
             plateau = pe->GetMechanicalVentilator()->GetPlateauPressure(PressureUnit::cmH2O);
             vte = pe->GetMechanicalVentilator()->GetExpiratoryTidalVolume(VolumeUnit::mL);
+            pip = pe->GetMechanicalVentilator()->GetPeakInspiratoryPressure(PressureUnit::cmH2O);
         }
     }
-    BedVitals bed() const { return {map, hr, spo2, rr, etco2, plateau, vte}; }
+    BedVitals bed() const { return {map, hr, spo2, rr, etco2, plateau, vte, pip}; }
     void leak(double severity) { SEMechanicalVentilatorLeak l; l.GetSeverity().SetValue(severity); pe->ProcessAction(l); }
     void airway_obstruction(double severity) { SEAirwayObstruction a; a.GetSeverity().SetValue(severity); pe->ProcessAction(a); }
     double height_cm() const { return pe->GetPatient().GetHeight(LengthUnit::cm); }

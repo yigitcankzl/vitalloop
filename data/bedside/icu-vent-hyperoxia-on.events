@@ -1,0 +1,8 @@
+370s hyperoxia: SpO2 above 97% at FiO2 1.00 for 1 min: FiO2 lowered to 0.9 (PEEP unchanged)
+430s hyperoxia: SpO2 above 97% at FiO2 0.90 for 1 min: FiO2 lowered to 0.8 (PEEP unchanged)
+490s hyperoxia: SpO2 above 97% at FiO2 0.80 for 1 min: FiO2 lowered to 0.7 (PEEP unchanged)
+550s hyperoxia: SpO2 above 97% at FiO2 0.70 for 1 min: FiO2 lowered to 0.6 (PEEP unchanged)
+600s clinician: midazolam 40 ug/min for comfort
+1200s bench: ARDS 0.6
+1290s ventilator alarm: refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)
+1300s ventilator alarm cleared

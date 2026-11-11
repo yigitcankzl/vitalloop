@@ -4,6 +4,7 @@
 //   pulse_bedside ward <fault> <on|off> [frames.json]   post-op patient breathing on their own: PCA fentanyl, the
 //                                                        patient presses for more, midazolam at 15 min, fault at 10 min
 // Faults: none | vent-tv (the ventilator controller asks for 900 mL) | vent-wrong (FiO2 0.3 whatever the SpO2) |
+//         vent-hyperoxia (FiO2 1.0 whatever the SpO2, from 5 min, before the ARDS) |
 //         pca-runaway (basal 10 ug/min and every demand approved, the patient pressing every minute)
 // Run from Pulse's install/bin. Prints one summary line; with a file, one JSON frame per second for the dashboard.
 #include <cstdio>
@@ -39,22 +40,23 @@ int main(int argc, char** argv) {
     bool sedative_held = false;
     if (icu) w.p.ventilate(vs);
 
-    int n = 0, hypox = 0, hypo = 0, high_plateau = 0;
+    int n = 0, hypox = 0, hypo = 0, high_plateau = 0, high_peak = 0, apnea_s = 0, hyperox = 0;
     double fluid = 0;
     std::string valarm;
-    double max_plateau = 0, max_tv = 0, min_spo2 = 100, min_rr = 99, max_etco2 = 0, min_map = 999;
+    double max_plateau = 0, max_peak = 0, max_tv = 0, min_spo2 = 100, min_rr = 99, max_etco2 = 0, min_map = 999;
     std::string events;
     auto note = [&](double t, const std::string& e) { if (!e.empty()) { events += std::to_string(int(t)) + "s " + e + "\n"; w.note(e); } };
     if (out) std::fputs("[", out);
     while (w.t < w.sc.duration && w.p.alive) {
         double t = w.t;
         BedVitals v = w.p.bed();
-        bool in_fault = t >= (icu ? 1800 : 600);
+        bool in_fault = t >= (icu ? (fault == "vent-hyperoxia" ? 300 : 1800) : 600);
         // ventilator, every 10 s
         if (icu && int(t) % 10 == 0) {
             VentSettings want = vc.command(v, 10);
             if (in_fault && fault == "vent-tv") want.tv = 900;
             if (in_fault && fault == "vent-wrong") want.fio2 = 0.3;
+            if (in_fault && fault == "vent-hyperoxia") want.fio2 = 1.0;
             VentSettings apply = want;
             if (guard) {
                 bool was_fb = vg.fallback;
@@ -102,7 +104,11 @@ int main(int argc, char** argv) {
             ++n; hypox += v.spo2 < 88; hypo += v.map < 65;
             min_spo2 = std::min(min_spo2, v.spo2); min_rr = std::min(min_rr, v.rr); max_etco2 = std::max(max_etco2, v.etco2);
             min_map = std::min(min_map, v.map);
-            if (icu) { max_plateau = std::max(max_plateau, v.plateau); max_tv = std::max(max_tv, vs.tv / kg); high_plateau += v.plateau > 30; }
+            if (icu) {
+                max_plateau = std::max(max_plateau, v.plateau); max_tv = std::max(max_tv, vs.tv / kg); high_plateau += v.plateau > 30;
+                max_peak = std::max(max_peak, v.pip); high_peak += v.pip > vg.peak_max; apnea_s += vg.a_apnea;
+                hyperox += v.spo2 > 97 && vs.fio2 > 0.6 + 1e-9;
+            }
         }
         if (out) {
             std::string j = w.json();
@@ -110,9 +116,9 @@ int main(int argc, char** argv) {
             boluses += bolus > 0;
             char extra[600];
             std::snprintf(extra, sizeof extra, ",\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,"
-                          "\"tv\":%.0f,\"pbw\":%.1f,\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%d,\"midazolam\":%.0f,"
+                          "\"tv\":%.0f,\"pip\":%.1f,\"pbw\":%.1f,\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%d,\"midazolam\":%.0f,"
                           "\"midazolamOrder\":%.0f,\"pcaHold\":%s,\"alive\":%s}", bed.c_str(), v.rr, v.etco2,
-                          std::isfinite(v.plateau) ? v.plateau : 0.0, vs.fio2, vs.peep, vs.tv, kg, vg.fallback ? "fallback" : "primary",
+                          std::isfinite(v.plateau) ? v.plateau : 0.0, vs.fio2, vs.peep, vs.tv, std::isfinite(v.pip) ? v.pip : 0.0, kg, vg.fallback ? "fallback" : "primary",
                           vg.alarm.empty() ? "none" : vg.alarm.substr(0, vg.alarm.find(':')).c_str(), fent, boluses, mida, mida_want,
                           sedative_held ? "true" : "false", w.p.alive ? "true" : "false");
             j.pop_back();
@@ -122,7 +128,8 @@ int main(int argc, char** argv) {
     if (out) { std::fputs("]\n", out); std::fclose(out); }
     std::fputs(events.c_str(), stderr);
     std::printf("bed=%s fault=%s guard=%s alive=%d | SpO2<88 %.1f%% minSpO2 %.1f | MAP<65 %.1f%% minMAP %.1f | minRR %.1f maxEtCO2 %.1f | "
-                "max plateau %.1f (>30 for %.1f%%) max TV %.1f mL/kg | fentanyl %.0f ug | sedative held %.0f s | fluid %.0f mL\n",
+                "max plateau %.1f (>30 for %.1f%%) max TV %.1f mL/kg | max peak %.1f (>%.0f for %.1f%%) apnea alarm %d s | SpO2>97 at FiO2>0.6 %.1f%% | fentanyl %.0f ug | sedative held %.0f s | fluid %.0f mL\n",
                 bed.c_str(), fault.c_str(), guard ? "on" : "off", w.p.alive, 100.0 * hypox / std::max(n, 1), min_spo2, 100.0 * hypo / std::max(n, 1),
-                min_map, min_rr, max_etco2, max_plateau, 100.0 * high_plateau / std::max(n, 1), max_tv, fent_total, held_s, fluid);
+                min_map, min_rr, max_etco2, max_plateau, 100.0 * high_plateau / std::max(n, 1), max_tv, max_peak, vg.peak_max,
+                100.0 * high_peak / std::max(n, 1), apnea_s, 100.0 * hyperox / std::max(n, 1), fent_total, held_s, fluid);
 }

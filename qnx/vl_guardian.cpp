@@ -119,6 +119,7 @@ static BedVitals last_bv{NAN, NAN, NAN, NAN, NAN, NAN};
 static double pca_basal = 0;
 static int pca_boluses = 0;
 static bool sed_hold = false, sed_adv = false, ventilated = false;
+static bool vent_seeded = false;  // vent_out taken from what the ventilator delivers (first ventilated frame of a run or process)
 static std::string valarm, last_vent_note;
 static SelfTest selftest;  // per run: closed loop (fluid, pressor, PCA) only once the pre-use checks pass
 static AlarmLatch alarms;  // acknowledgement (console "ack") and latching of high-priority alarms
@@ -588,10 +589,12 @@ static void decide_model(std::string name, double t, const std::string& bytes, c
     }
 }
 
-// The ventilator's concurrent alarms as codes for the status line ("leak|hypoxemia|plateau", or "none").
+// The ventilator's concurrent alarms as codes for the status line ("apnea|pressure|leak|hypoxemia|plateau", or "none").
 static std::string vent_alarm_codes() {
     std::string c;
-    if (vg.a_leak) c += "leak";
+    if (vg.a_apnea) c += "apnea";
+    if (vg.a_pressure) c += std::string(c.empty() ? "" : "|") + "pressure";
+    if (vg.a_leak) c += std::string(c.empty() ? "" : "|") + "leak";
     if (vg.a_hypox) c += std::string(c.empty() ? "" : "|") + "hypoxemia";
     if (vg.a_plateau) c += std::string(c.empty() ? "" : "|") + "plateau";
     return c.empty() ? "none" : c;
@@ -747,7 +750,7 @@ static void judge_frames() {
                 primary_starts = primary_pid ? 1 : 0;
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
-                pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear();
+                pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear(); vent_seeded = false;
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 lineg = LineGuard{}; line_counted = 0;
                 mida_confirmed = mida_held = false; mida_dose = Dose::Ok;  // a confirmation is for a running dose, never carried over
@@ -818,11 +821,28 @@ static void judge_frames() {
 
             // Bedside: the ventilator, judged every 10 frames (its loop is slower than the fluid's), before the fluid so
             // the lung-protective fluid rule can use what the ventilator needs.
-            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau"), num(line, "vte")};
+            BedVitals bv{v.map, v.hr, v.spo2, num(line, "rr"), num(line, "etco2"), num(line, "plateau"), num(line, "vte"), num(line, "pip")};
             last_bv = bv;
             ventilated = num(line, "ventilated") == 1;
             if (double kg = num(line, "pbw"); std::isfinite(kg)) { vg.kg = kg; vfb.kg = kg; }
             auto fresh_s = [t](double seq) { return seq >= t - 10 && seq <= t; };
+            // Start from the settings the ventilator delivers (the pump held them while no guardian ran: fail-operational),
+            // not from defaults: a restarted guardian would otherwise send FiO2 0.4 / PEEP 5 until its next cycle, and its
+            // step limits would count from there.
+            if (ventilated && !vent_seeded) {
+                VentSettings held{num(line, "fio2"), num(line, "peep"), num(line, "tv"), num(line, "vrr")};
+                if (std::isfinite(held.fio2) && std::isfinite(held.peep) && std::isfinite(held.rr) && held.tv > 0) {
+                    vent_out = held;
+                    vg.resume_from(held);
+                    if (double held_s = num(line, "pump_vent_stale"); held_s >= 1) {
+                        char e[200];
+                        std::snprintf(e, sizeof e, "ventilator: ran %.1f s on held settings without a guardian update (FiO2 %.2f, PEEP %.0f, "
+                                      "tidal %.0f mL, rate %.0f); continuing from them", held_s, held.fio2, held.peep, held.tv, held.rr);
+                        note(t, e);
+                    }
+                }
+                vent_seeded = true;
+            }
             if (ventilated && int(t) % 10 == 0) {
                 bool vgot = fresh_s(ventc.seq);
                 if (guarded) {
@@ -852,6 +872,15 @@ static void judge_frames() {
                                                            fresh(fallback), got, model_live == "v1" || !live_bytes.empty());
             if (!selftest.event.empty()) note(t, selftest.event);
 
+            // Ward bed (a post-operative patient on a PCA, not bleeding): no closed-loop resuscitation fluid. The guardian
+            // gives 0 (the bench channel carries whole blood, not a maintenance fluid); the clinician's manual rate still
+            // goes through. Judging, the watchdog and the alarms run as on any bed.
+            const bool ward_fluid_hold = guarded && field(line, "bed") == "ward";
+            static double ward_noted_run = -1;
+            if (ward_fluid_hold && ward_noted_run != run) {
+                note(t, "ward bed: closed-loop fluid held at 0 (no resuscitation fluid on a ward; a manual rate is still accepted)");
+                ward_noted_run = run;
+            }
             if (!treat) {
                 pump = 0;
             } else if (guarded) {
@@ -868,7 +897,7 @@ static void judge_frames() {
                     note(t, g.event);
                 }
                 if (!model_cand.empty()) {  // shadow evaluation against the rate applied while the live model drives
-                    double ref = was_primary && got ? g.last_u : NAN;
+                    double ref = was_primary && got && !ward_fluid_hold ? g.last_u : NAN;  // on the ward the applied 0 is no reference
                     const std::string& vd = shadow.update(fresh(cand), cand.rate, ref, uf, v);
                     if (vd.rfind("promoted", 0) == 0) {  // shadow evaluation passed: a clinician makes it live
                         std::string why = vd.substr(vd.find(' ') + 1);  // "after N frames in shadow (...)"
@@ -887,14 +916,14 @@ static void judge_frames() {
                     live_bytes = probation.prev_bytes;
                 }
                 if (aline_ok) {
-                    pump = g.bound(lineg.limit(g.manual ? g.manual_rate : st_ok ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0, g.last_u),
-                                   v, 1.0);
+                    pump = g.bound(lineg.limit(g.manual ? g.manual_rate : st_ok && !ward_fluid_hold ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0,
+                                               g.last_u), v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
                     FallbackController fc;
                     fc.follow(g.order);
-                    pump = g.bound(lineg.limit(g.manual ? g.manual_rate : sens.distrust ? fc.command(vc) : g.last_u, g.last_u), vc, 1.0);
+                    pump = g.bound(lineg.limit(g.manual ? g.manual_rate : ward_fluid_hold ? 0.0 : sens.distrust ? fc.command(vc) : g.last_u, g.last_u), vc, 1.0);
                 }
                 line_counted = g.infused - before;
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
