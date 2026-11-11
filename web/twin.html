@@ -116,7 +116,7 @@ function Side(id, url, rec) {
     $('.chips').innerHTML = [
       [q.policyEnforced ? 'SECURITY POLICY' : REPLAY && id === 'R' ? 'policy: not under test' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY && id === 'R'],
       [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
-      [f.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', f.guarded]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join('');
+      [!f.guarded ? 'GUARDIAN OFF' : (f.guardianLag || 0) > 5 ? 'GUARDIAN STARVED' : 'GUARDIAN ON', f.guarded && (f.guardianLag || 0) <= 5]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join('');
     const big = $('.big'); big.textContent = mapTxt(f.map); big.classList.toggle('alarm', f.map < HYPO);
     $('.pump').textContent = f.pump.toFixed(0);
     const lag = f.guardianLag || 0, g = $('.guard');
