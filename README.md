@@ -31,7 +31,7 @@ before any hardware exists: shift-left for medical devices.
 
 | | |
 |---|---|
-| [![Landing page](docs/media/home.png)](web/home.html) **[Landing page](web/home.html)**: what it is, live monitor, verified numbers | [![ICU bed](docs/media/monitor-icu.png)](web/monitor.html) **[Bedside monitor](web/monitor.html)**: waveforms, therapies, QNX processes, alarms |
+| [![Landing page](docs/media/home.png)](web/home.html) **[Landing page](web/home.html)**: what it is, live monitor, verified numbers | [![ICU bed](docs/media/monitor-icu.png)](web/monitor.html?run=secure-bed-icu&from=1840) **[Bedside monitor](web/monitor.html?run=secure-bed-icu&from=1840)**: waveforms, therapies, QNX processes, alarms |
 | [![Ward apnea](docs/media/monitor-apnea.png)](web/monitor.html?run=secure-bed-apnea&from=1190) **Ward bed, apnea**: the interlock and the alarm | [![Try to break it](docs/media/attack.png)](web/attack.html) **[Try to break it](web/attack.html)**: nine attacks, with and without the protection |
 
 > **Not a medical device.** The controllers and thresholds are illustrative and not clinically validated. Patient
