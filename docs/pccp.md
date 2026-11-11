@@ -57,11 +57,14 @@ runs it and refuses to sign a model that fails it; the Pulse checks are not run 
 - It tests whether the guardian holds around the model, not whether the model is good. The broken v3 passes it (lowest
   MAP 63.0): the guardian benches v3 four times and the patient is fine. v3 is stopped by the shadow evaluation on the
   device. The Pulse checks above were not run on v3, and none of their criteria limits fluid.
-- An extended search, which adds delayed, stuck and dropped output, fails for every model (v2: lowest MAP 47.1, 100 of
-  2000). A primary that drops its output to 0 in a third to a half of the frames is never benched, because the
-  under-dosing rule needs 10 low frames in a row. On Pulse, the worst v2 case gives MAP 44.6 under the guardian. This
-  gap is in the guardian, and the guardian is outside this plan (§1). Closing it needs a guardian change under a new
-  plan, not a model update. A candidate is measured in `docs/falsification.md`. The extended search is reported and does not gate signing.
+- An extended search adds delayed, stuck and dropped output. It first failed for every model (v2: lowest MAP 47.1, 100
+  of 2000). A primary that dropped its output to 0 in a third to a half of the frames was never benched, because the
+  under-dosing rule needed 10 low frames in a row; on Pulse the worst v2 case gave MAP 44.6 under the guardian. The gap
+  was in the guardian, which is outside this plan (§1), so it was closed by a guardian change, not a model update. That
+  change is a design change that a device would need a new submission for. The guardian now also counts a frame as
+  under-dosing when the mean gap to the fallback over the last 10 frames exceeds 30 mL/min. With it the extended search
+  passes for v1, v2 and v3 (lowest MAP 63.2-63.3, no failure), and the Pulse case gives 0.0% hypotension, nadir 66.8. The
+  extended search is reported and does not gate signing.
 
 **On the device** (`core/vitalloop.hpp`, `qnx/vl_guardian.cpp`):
 - The signature must verify, or the file is refused before it runs.

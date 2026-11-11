@@ -20,8 +20,8 @@
 // (dropped output). Each kind is drawn on or off with probability 1/2, so pure and combined perturbations are both
 // searched. Two searches of [samples] each: the falsify.cpp family only (s, a, b, d, window: the PCCP check, which sets
 // the exit code) and an extended one that adds delay, stuck and dropped output (reported, not part of the PCCP
-// criterion: it finds a guardian gap, docs/falsification.md). Acceptance: under the guardian no perturbation found drives
-// MAP below 60 or gives more than the volume cap. Exit 0 pass, 1 fail, 2 unreadable model.
+// criterion; it found the dropped-output gap the mean-gap under-dosing rule closes, docs/falsification.md). Acceptance:
+// under the guardian no perturbation found drives MAP below 60 or gives more than the volume cap. Exit 0 pass, 1 fail, 2 unreadable model.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
