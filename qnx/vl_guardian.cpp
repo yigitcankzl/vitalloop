@@ -235,8 +235,17 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")"));
             return EOK;
         }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
+            if (!g.locked) { note(last_t, "clinician: lockout clear refused: the primary is not locked out"); return EOK; }
+            g.ack_lockout();
+            note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles");
+            return EOK;
+        }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
-            pcag.resume(last_bv);
+            // "pca resume" or "pca resume <reason>": with a reason the clinician may resume over low SpO2 or MAP (logged)
+            const char* r = std::strstr(s.c_str(), "resume") + 6;
+            while (*r == ' ') ++r;
+            pcag.resume(last_bv, std::string(r, std::strcspn(r, "\n")));
             note(last_t, "clinician: " + pcag.event);
             return EOK;
         }
@@ -501,6 +510,7 @@ static void judge_frames() {
                 t >= persist->t) {
                 // first frame after a restart of this process in the same run: restore the state it had
                 g.infused = persist->infused;
+                g.size_cap(num(line, "kg"));  // the cap follows the admission weight in every frame
                 g.last_u = pump = persist->last_u;
                 pg.last = pressor = persist->pressor;
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
@@ -522,6 +532,7 @@ static void judge_frames() {
                 run_start = t;  // a late start begins at t > 0
                 born_t = t;     // a guardian-crash fault of this run is "after this process started" (was carried over)
                 g = Guardian{};
+                g.size_cap(num(line, "kg"));  // volume cap sized to the admission weight (unknown: 4 L)
                 pg = PressorGuard{};
                 pressor = 0;
                 sens = SensorCheck{};
@@ -664,6 +675,7 @@ static void judge_frames() {
                 bool pgot = pcac.seq >= t - 1 && pcac.seq <= t;
                 if (guarded) {
                     bool sh = false;
+                    pcag.benzodiazepine = num(line, "midazolam") > 0;  // the apnea prompt then names flumazenil
                     auto r = pcag.bound(pgot && st_ok ? pcac.c : PcaCommand{0, false}, bv, t, 1.0, &sh);
                     pca_basal = r.first;
                     if (r.second > 0) ++pca_boluses;
@@ -708,11 +720,13 @@ static void judge_frames() {
                 char buf[96];
                 if (num(line, "alive") == 0) put(3, "patient deceased");
                 if (!pump_ok) put(3, "pump not answering");
-                if (g.alarm.rfind("saturated", 0) == 0) put(3, "not fluid-responsive: MAP below 65 with the pump at its limit");
+                if (g.alarm.rfind("saturated", 0) == 0) put(3, "low response to fluid: consider obstruction or uncontrolled bleeding");
                 if (treat && !guarded) put(3, "guardian switched off");
                 if (std::isfinite(v.map) && v.map < 50) { std::snprintf(buf, sizeof buf, "severe hypotension: MAP %.1f", v.map); put(3, buf); }
                 else if (std::isfinite(v.map) && v.map < 65 && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf); }
-                if (!vg.alarm.empty()) put(3, "ventilator: " + vent_alarm_codes());
+                if (!vg.alarm_high.empty()) put(3, "ventilator: " + vent_alarm_codes());
+                else if (!vg.alarm.empty()) put(2, "ventilator: " + vent_alarm_codes());
+                if (g.locked) put(2, "AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
                 if (pcag.hold) put(3, "opioid and sedative held by the interlock: a clinician must resume");
                 if (bed == "icu" && std::isfinite(v.spo2) && v.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", v.spo2); put(3, buf); }
                 if (bed == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5))) put(3, "no breath (apnea)");
@@ -733,14 +747,15 @@ static void judge_frames() {
                 std::string hi;
                 auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
                 add(g.alarm.rfind("saturated", 0) == 0, "not fluid-responsive");
-                add(!vg.alarm.empty(), "ventilator alarm");
+                add(!vg.alarm_high.empty(), "ventilator alarm");
                 add(pcag.hold, "opioid held by the interlock");
                 add(!pump_ok, "pump not answering");
                 add(selftest.failed && !selftest.passed, "self-test failed");
                 // no breath on the ward bed, whether or not the PCA is already held: its own high-priority alarm
                 const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));
                 add(apnea, "no breath (apnea)");
-                if (apnea && !apnea_on) note(t, "alarm: no breath (apnea): clear the airway, consider naloxone");
+                if (apnea && !apnea_on) note(t, std::string("alarm: no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps") +
+                                             (num(line, "midazolam") > 0 ? " (and flumazenil: a benzodiazepine is running)" : ""));
                 apnea_on = apnea;
                 audio_paused = alarms.update(hi, t);
             }

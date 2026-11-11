@@ -63,6 +63,7 @@ static double late = 0;
 static unsigned long run_id = 0;
 static std::string bedmode = "none", bedmode_next = "none";  // bedside scenario (Pulse only)
 static double mida_order = 0, mida_applied = 0, fent_basal = 0, pbw_kg = NAN;
+static double adm_kg = NAN;  // admission weight for the guardian's volume cap (unknown: the guardian keeps 4 L)
 static int boluses_seen = 0, pca_demand = 0;
 static VentSettings vent_applied;  // incremented on every reset: readers detect a new scenario even when t jumps forward  // late start: the patient arrives in shock, untreated until then (scenario starts at t=late)
 constexpr uint64_t kPumpTimeout = 100000000;  // ns: a pump that does not answer in time is treated as hung
@@ -107,6 +108,7 @@ static void reset() {
     bedmode = bedmode_next; mida_order = mida_applied = fent_basal = 0; boluses_seen = 0; pca_demand = 0;
 #ifdef VL_PULSE
     pbw_kg = bedmode == "none" ? NAN : pbw(p->height_cm(), p->male());
+    adm_kg = late > 0 ? NAN : p->weight_kg();  // a late start begins mid-bleed: its weight is not the admission weight
     if (bedmode == "icu") { vent_applied = {0.4, 5, 6 * pbw_kg, 14}; p->ventilate(vent_applied); }
 #endif
     ++run_id;
@@ -174,11 +176,11 @@ static void publish() {
     std::snprintf(b, sizeof b,
         "t=%.0f run=%lu map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f pressor=%.1f alive=%d "
         "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f "
-        "bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f pca_demand=%d fentanyl=%.2f "
+        "kg=%.1f bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f pca_demand=%d fentanyl=%.2f "
         "midazolam_order=%.0f midazolam=%.0f vte=%.0f event_t=%.0f event=%s\n",
         t, run_id, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, pressor, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),
-        pump_info.c_str(), model_req.c_str(), model_req_t, bedmode.c_str(), bedmode == "icu" ? 1 : 0, pbw_kg, rr(), etco2(), plateau(),
+        pump_info.c_str(), model_req.c_str(), model_req_t, adm_kg, bedmode.c_str(), bedmode == "icu" ? 1 : 0, pbw_kg, rr(), etco2(), plateau(),
         vent_applied.fio2, vent_applied.peep, vent_applied.tv, pca_demand, fent_basal, mida_order, mida_applied, vte(), last_event_t, last_event.c_str());
     frame = b;
     ++seq;
