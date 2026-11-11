@@ -171,6 +171,9 @@ below and on the landing page match the recordings they cite (`tests/claims_chec
   The hard part is not the model but the argument that it cannot override the safety layer, and that a model update
   cannot slip past review. VitalLoop is that argument as running code: the AI is an untrusted process, the kernel
   enforces the boundary, and an update goes through signature, shadow, promotion and rollback on the device.
+- **Why now:** the FDA's [list of AI-enabled devices](https://www.fda.gov/medical-devices/artificial-intelligence-enabled-medical-devices/list-artificial-intelligence-enabled-medical-devices)
+  is mostly radiology: software that informs a clinician. A closed-loop pump acts on the patient itself, and that is
+  where the safety argument is hardest.
 - **What it would shorten:** the evidence work behind an FDA submission for a physiologic closed-loop controller and a
   predetermined change control plan (the FDA finalised its PCCP guidance for AI-enabled device software in December
   2024; our mapping is below), and the IEC 62304 segregation argument that keeps the AI outside the
