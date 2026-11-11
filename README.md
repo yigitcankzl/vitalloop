@@ -317,12 +317,14 @@ patient outcomes, and the regulatory mapping around it.
   0.0% on Pulse for all 11 worst behaviours, and no bench in fault-free Pulse runs of 14 patients. It also benches v1
   while it ramps up after a restart (on Pulse that removes about 1% hypotension, and in one patient it locks v1 out),
   so 7 QNX recordings would change and have not been re-recorded ([`docs/falsification.md`](docs/falsification.md)).
-- **The mean-gap under-dosing rule is new and barely validated.** The falsification search around a given model
+- **The mean-gap under-dosing rule is new and validated on the host only.** The falsification search around a given model
   (`falsify --model`) found that a primary that sends 0 in a third to a half of the frames was never benched: the rule
   needed 10 low frames in a row, and MAP fell to 47 (v2, simplified model) and 44.6 (Pulse). The guardian now also counts
   a frame as under-dosing when the mean gap to the fallback over the last 10 frames exceeds 30 mL/min. That closes the gap
-  on the simplified model (lowest MAP 63.2) and in one Pulse run (0.0% hypotension, nadir 66.8). The fault-free Pulse
-  runs have not been repeated with it, and no QNX recording has it yet
+  on the simplified model (lowest MAP 63.2) and in one Pulse run (0.0% hypotension, nadir 66.8). On Pulse it benches no
+  fault-free patient (14 patients, v1 and v2) and adds no bench after a hang or crash (5 patients) or in a late start
+  at 900 s; hypotension is unchanged in all 42 runs, and after a bench the primary rejoins 3-9 s later. Only the one
+  dropout case has been tried on Pulse (no bulk replay of the extended search), and no QNX recording has the rule yet
   ([`docs/falsification.md`](docs/falsification.md#around-a-given-model)).
 - **Volume cap sized by weight, not by fluid.** The cap is about 51.8 mL/kg of the admission weight
   (`Guardian::size_cap`): 4 L for Pulse's 77.19 kg standard patient (so the recorded runs keep 4 L), 4.35 L for Hassan,
