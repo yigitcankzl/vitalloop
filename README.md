@@ -19,6 +19,15 @@ before any hardware exists: shift-left for medical devices.
   deterministic is that the safety layer always gets its turn, whatever the AI does, and that is the property the
   runs below test.
 
+![The VitalLoop bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing; the guardian's interlock has already held the opioid and the sedative, and the apnea alarm tells the clinician what to do](docs/media/apnea.gif)
+
+**Product tour** (all from recorded QNX 8.0 runs; `scripts/demo.sh` serves them locally):
+
+| | |
+|---|---|
+| [![Landing page](docs/media/home.png)](web/home.html) **[Landing page](web/home.html)**: what it is, live monitor, verified numbers | [![ICU bed](docs/media/monitor-icu.png)](web/monitor.html) **[Bedside monitor](web/monitor.html)**: waveforms, therapies, QNX processes, alarms |
+| [![Ward apnea](docs/media/monitor-apnea.png)](web/monitor.html?run=secure-bed-apnea&from=1190) **Ward bed, apnea**: the interlock and the alarm | [![Try to break it](docs/media/attack.png)](web/attack.html) **[Try to break it](web/attack.html)**: nine attacks, with and without the protection |
+
 > **Not a medical device.** The controllers and thresholds are illustrative and not clinically validated. Patient
 > physiology comes from Pulse (Kitware, Apache-2.0).
 
@@ -70,8 +79,8 @@ with its own security type and uid, and the guardian judges all of them ([`docs/
 
 ## Try it in 2 minutes (no QNX needed)
 ```sh
-python3 -m http.server 8000          # in the repo root
-xdg-open http://localhost:8000/web/attack.html    # or web/replay.html
+scripts/demo.sh        # serves the repo and opens web/home.html (or: python3 -m http.server 8000, then /web/home.html)
+scripts/demo.sh qnx    # live: boots the secured QNX 8.0 image in QEMU, deploys with Pulse, opens the dashboard
 ```
 - The pages replay the frames the QNX dashboard served during the recorded runs. Host stalls left gaps in some.
 - The patient panel shows blood volume, the bleed and the IV bag, and the tube's colour shows who drives the pump.
@@ -120,9 +129,9 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 | Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the device console; manual mode survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension: the clinician held 120 mL/min through the bleed, and the guardian does not overrule them (two deadline misses at 5:00, before any fault, are host stalls) |
 | ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS (driving pressure kept near 15 by lowering the volume), then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
 | Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at the ordered 0.3 µg/min (the AI asked 10); the interlock holds opioid and sedative 26 s after midazolam slows breathing; presses while breathing is slow are refused as possible PCA by proxy |
-| Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | a circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.5), "no breath: consider naloxone" in 16 s, recovery after naloxone |
+| Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | a circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.4), "no breath: consider naloxone" in 16 s, recovery after naloxone |
 | Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | the pump hangs at start: no infusion until the self-test passes (10 s); 60 s without vitals: pump held, then stopped, opioid stopped at once; the pump-hang and vitals-loss alarms latch until the clinician acknowledges |
-| Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 82 s; recovers after decompression; 4% |
+| Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 86 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 6,413 requests served (500 MB, none failed), no missed deadline and no recording gap in the whole run |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
 | Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt)) | bed 2's AI attacks bed 1: every open refused, bed 1 never hypotensive (2 vCPUs: this shows isolation, not the priority plan) |
@@ -199,6 +208,7 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 | Priority ceiling, priority plan | `procnto -P39` (`scripts/build-image.sh`), `qnx/common.hpp` `kPrio*` | `docs/qnx-runs/twin-cpu-hog.txt`, `secure-escalate.txt` |
 | SCHED_SPORADIC dashboard | `qnx/vl_monitor.cpp` `main` | `docs/qnx-runs/qnx-os-evidence.txt` (pidin `12s`), `secure-http-flood.txt` |
 | SLM restarts, server-monitor | `qnx/vitalloop-secpol.slm.xml`, `scripts/deploy-qnx.sh` | `docs/qnx-runs/secure-1cpu-all-faults.txt` (guardian-crash, pump-hang) |
+| Process-death notification | `qnx/vl_guardian.cpp` `watch_deaths` (`procmgr_event_notify_add`, event registered with `MsgRegisterEvent`) | `docs/qnx-runs/qnx-os-evidence.txt` (guardian log) |
 | TimerTimeout | `qnx/vl_guardian.cpp` `judge_frames`, `pump_write` | `docs/qnx-runs/secure-selftest-vitals-ack.txt` (vitals loss) |
 | Shared memory: persisted state, read-only view | `qnx/vl_guardian.cpp` `open_persist`, `open_view`, `view_for` | `docs/qnx-runs/secure-1cpu-all-faults.txt` ("state ... restored from shared memory") |
 | slog2, dumper, pf, tracelogger | `qnx/vl_guardian.cpp` `blackbox`, `qnx/pf.conf` | `docs/qnx-runs/qnx-os-evidence.txt`, `trace-cpu-hog-plan.txt` |
@@ -228,9 +238,6 @@ patient outcomes, and the regulatory mapping around it.
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian.
-  - Redeploying over a running secured stack cannot stop the dashboard now that it runs as uid 1006: the operator's
-    root type has no `signal` ability over other uids, so the old process keeps port 8080. Reboot the target before a
-    redeploy (or grant the operator type `signal`).
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)` rather than process-death events.

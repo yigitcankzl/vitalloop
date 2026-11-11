@@ -27,15 +27,15 @@ minute. Every number spoken or captioned comes from the file named in the shot l
 
 ## Shot list
 
-Serve the repository root with `python3 -m http.server 8000` and record at 1920x1080. The planned page names
-(`web/home.html`, `web/monitor.html?run=...`) are not in `web/` yet (checked 2026-11-11); until they are, use the working
-replay URL in the last column (`web/index.html?replay=...`: `from` = first simulated second shown, `x` = frames played
-per wall second; a frame is one simulated second). `attack.html` always plays from its own start time at x=10.
+Serve the repository root with `scripts/demo.sh` (or `python3 -m http.server 8000`) and record at 1920x1080.
+`web/monitor.html?run=<run>&from=<s>&x=<speed>` plays a recorded run (`from` = first simulated second shown, `x` = frames
+per wall second; a frame is one simulated second); the last column's `web/index.html?replay=...` is the plainer
+dashboard view of the same frames. `attack.html` always plays from its own start time at x=10.
 
 | Shot | URL to record | Record (wall seconds of the recording) | Simulated time shown | Use in the cut | Source of the figures | Working URL today |
 |---|---|---|---|---|---|---|
 | A | `http://localhost:8000/web/monitor.html?run=secure-shock-v1&from=901&x=2` | 0-15 s | 901-931 s (fallback at 914, 6.5 s in) | 1x, 15 s | `docs/qnx-runs/secure-shock-v1.txt`, `.json` (pump 99 at t=913, 220 at t=930) | `http://localhost:8000/web/index.html?replay=../docs/qnx-runs/secure-shock-v1.json&from=901&x=2` |
-| B | `http://localhost:8000/web/home.html` | 12 s | - | 1x | - | none yet (planned page); stand-in: `http://localhost:8000/web/replay.html` |
+| B | `http://localhost:8000/web/home.html` | 12 s | - | 1x | - | - |
 | C | live: commands C below | boot about 20 s (cut to 6 s), shell 14 s | live | boot 3x, shell 1x | `docs/qnx-runs/secure-kernel-evidence.txt` shows the expected output | same |
 | D | live: `http://localhost:8090/`, click "rogue: signal guardian" | 5 s after the click | live | 1x, 3 s | expected line as in `docs/qnx-runs/secure-rogue-signal.txt` at 903 s | same |
 | E | `http://localhost:8000/web/attack.html#1` | 0-32 s (attack at 6 s; left MAP under 65 at 11 s, under 35 at 30 s) | 840-1160 s | 2x, 16 s | `open-rogue-signal.txt` (62%, nadir 33.1), `secure-rogue-signal.txt` (0%) | same |
@@ -70,7 +70,6 @@ grep -E "timed out|Sent signal 9" docs/qnx-runs/qnx-os-evidence.txt
 grep REFUSED docs/qnx-runs/qtd-signed-binaries.txt
 ```
 
-**Before recording the live shots (C, D).** Reboot the secured target before deploying again (the dashboard runs as uid
-1006 and the operator's shell cannot stop it: `docs/BUILD.md`). `scripts/demo.sh` is not committed yet. A live run is
+**Before recording the live shots (C, D).** A live run is
 not a replay of a recording: check that the refusal line appears as in `secure-rogue-signal.txt` before using the take.
 Optional: also click "guardian crash" live and use it for shot L.

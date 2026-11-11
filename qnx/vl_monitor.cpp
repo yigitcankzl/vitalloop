@@ -140,6 +140,11 @@ int main(int argc, char** argv) {
         sp.sched_ss_repl_period = timespec{0, 50000000};
         sp.sched_ss_init_budget = timespec{0, 10000000};
         if (int e = pthread_setschedparam(pthread_self(), SCHED_SPORADIC, &sp)) std::fprintf(stderr, "sporadic: %s\n", strerror(e));
+        int pol; sched_param got{};
+        if (pthread_getschedparam(pthread_self(), &pol, &got) == 0)  // evidence: root cannot pidin a uid-1006 process
+            std::fprintf(stderr, "vl-monitor: HTTP threads %s, priority %d, low %d, budget %ld ms per %ld ms\n",
+                         pol == SCHED_SPORADIC ? "SCHED_SPORADIC" : "not sporadic", got.sched_priority, got.sched_ss_low_priority,
+                         long(got.sched_ss_init_budget.tv_nsec / 1000000), long(got.sched_ss_repl_period.tv_nsec / 1000000));
     } else {
         set_prio(kPrioHttp, false, SCHED_RR);
     }

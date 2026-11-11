@@ -1,8 +1,5 @@
 # VitalLoop: Devpost form answers (draft)
 
-> Team note, delete before pasting. Backticked log names are in `docs/qnx-runs/`. Items marked † lack a line in the
-> final `qnx-os-evidence.txt`: re-capture or drop them (see `checklist.md`).
-
 ## Project name
 VitalLoop
 
@@ -61,10 +58,10 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
   `Input/output error` (`qtd-signed-binaries.txt`).
 - **fsencrypt:** the black-box archive in an AES-256-XTS domain, `Permission denied` while locked (`vault-fsencrypt.txt`).
 - **slog2** carries the hash-chained black box (`78 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
-  crash cores †; **pf** denies inbound by default (`qnx/pf.conf`) †.
+  crash cores (`vl-guardian.core`); **pf** denies inbound by default (`qnx/pf.conf`, rules and counters in `qnx-os-evidence.txt`).
 - **SCHED_SPORADIC:** the dashboard gets 10 ms per 50 ms
   ([design](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-design.md)); 6,413 requests (500 MB, 0 failed)
-  leave the guardian on time (`secure-http-flood.txt`) †.
+  leave the guardian on time (`secure-http-flood.txt`; the scheduling line is in `qnx-os-evidence.txt`).
 
 Off target: a C++ port of the FDA's virtual cohort for fluid controllers, a falsification search in CI, and a risk file
 of 21 hazards ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/risk.md)).
