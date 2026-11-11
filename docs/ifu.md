@@ -7,7 +7,8 @@ this page shows what its labeling would have to say, and where the bench falls s
 VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near the **MAP target you
 order** (74 mmHg unless you order otherwise, [below](#map-target-clinician-order)) in a bleeding patient.
 Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute. It is held until 1 L of fluid has been
-given and while HR ≥ 100; the guardian holds it at 0 on the ward bed.
+given and while HR ≥ 100, unless you order `pressor early` ([below](#pressor-order-clinician-order)); the guardian holds
+it at 0 on the ward bed.
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;
@@ -102,6 +103,31 @@ and the low-response alarm (!!!) fires at minute 8. That alarm is the prompt to 
 vasopressor): this device's fluid alone does not hold a head-injury floor through a severe bleed. Not measured on Pulse
 or in a QNX recording yet.
 
+## Pressor order (clinician order)
+The norepinephrine gates are written for hemorrhage: no pressor until 1 L of fluid has been given (pressors do not
+replace volume) and none while HR ≥ 100 (the compensation of hypovolemia). In vasoplegia (anesthetic vasodilation,
+sepsis) both are wrong: the patient may need the pressor before 1 L, and may be tachycardic. On the device console
+(operator only, logged to the black box):
+- `echo "pressor early" > /dev/infusion/ctl` lifts both gates;
+- `echo "pressor default" > /dev/infusion/ctl` restores them.
+
+What stays under either order: the 30 µg/min cap, the titration limit (2 µg/min per minute), no pressor above the MAP
+target + 11 (85 for the default MAP order), none on the ward bed, none in manual mode or before the self-test. Anything
+else than `early` or `default` is refused and logged. The order belongs to the patient: a guardian restart keeps it
+(state VLS6); a new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
+
+On the simplified model (the network as the primary, norepinephrine titrated by the primary's PI under the guard):
+- anesthetic vasodilation from minute 1, no bleed, fluid restricted to 10 mL/min (the lung-protective interlock's cap):
+  1 L is never reached, so under `default` no pressor is given all run, mean MAP over the last 10 min 68.6; under
+  `early` 72.0 (the pressor's set point), at most 5.1 µg/min;
+- the same vasodilation with fluid unrestricted: the same fluid under both orders (2265 mL), because on this model the
+  fluid loop raises MAP before the pressor matters; the pressor starts at 109 s instead of 404 s;
+- `early` in the severe-hemorrhage scenario, the wrong context: the pressor runs during the bleed (127 µg in total
+  instead of 0.2), with 220 mL less fluid (2827 instead of 3047 mL) and the same blood loss within 10 mL.
+
+The simplified model's heart rate falls under vasodilation, so the tachycardia gate is shown by a unit check only.
+Not run on Pulse or recorded on QNX yet. Not tested in septic or cardiogenic shock (see Before use).
+
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the
 volume cap, and closed loop restarts on the fallback.
@@ -119,6 +145,13 @@ follow IEC 60601-1-8, by how soon harm can follow:
 visual signal stays; the dashboard shows AUDIO PAUSED). A high-priority alarm whose condition has ended stays on the list
 as "ended, latched until acknowledged" until you acknowledge it. A new high-priority alarm during the pause sounds again.
 
+**Escalation:** a **!!** alarm left unacknowledged for 5 minutes is shown as **!!!**, with "(unacknowledged 5 min)"
+after its text, until you acknowledge it (`ack`); it then shows as **!!** again for as long as it lasts. An alarm that
+ends and comes back starts its 5 minutes again. The escalation is logged ("alarm escalated to high priority"), and an
+escalated alarm that ends unacknowledged latches like any **!!!**. On the simplified model, in the severe-hemorrhage
+scenario with nobody acknowledging, the massive-transfusion advisory is the only alarm that escalates (raised at 870 s,
+escalated at 1170 s). After a guardian restart the 5 minutes start again.
+
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
 | low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
@@ -132,12 +165,29 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | the weight-sized cap has been given | decide on more volume yourself (take over) |
+| massive transfusion: consider activating the protocol (calcium, warming, tranexamic acid, lab Hb) (1.5 L given within 60 min) | !! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, warming the blood and the patient, tranexamic acid, a lab Hb and coagulation; advisory, the dose does not change |
+| low Hb: below 7 g/dL for 30 s during closed loop | !! | blood loss, dilution | check a lab Hb; the loop doses on pressure, not on oxygen delivery; advisory, the dose does not change |
 | pre-use self-test failed: closed loop not started | !!! | a check did not pass within 20 s (the missing checks are logged) | fix what is missing; closed loop starts as soon as every check holds |
+| any !! alarm above, unacknowledged for 5 min: "... (unacknowledged 5 min)" | !!! | nobody has acknowledged a medium alarm | attend to the alarm, then `echo ack > /dev/infusion/ctl` |
 | pre-use self-test running | ! | the first seconds of a new patient | none |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
 | MAP target N (order): outside the AI's validated target, fallback in charge | ! | you ordered a non-default target | none; the AI rejoins after you order `default` again |
 | a-line artifact / an attack refused / a model update rejected / pressor held | ! | for information | none |
 | model vN passed shadow evaluation: waiting for clinician confirmation | ! | a signed model update passed its checks on this patient | to make it live: `echo "model confirm" > /dev/infusion/ctl` on the device console; it then runs on probation and rolls back by itself if benched. Leave it waiting between patients if you prefer |
+
+**Transfusion advisories.** Two medium-priority advisories watch what the loop cannot see in the pressure. They never
+change a dose, and each is logged once per episode in the black box.
+- **Massive transfusion**: 1.5 L given (by the loop or by hand) within any 60 minutes, about 3 units of whole blood.
+  This is the "critical administration threshold" (3 red-cell units within 1 hour; Savage et al., J Trauma Acute Care
+  Surg 2013 and 2015), an earlier trigger than the classic 10 units in 24 hours. It stays on the list for the episode,
+  which ends when less than 750 mL has been given in the last 60 minutes. On the simplified model, in the
+  severe-hemorrhage scenario (200 mL/min from minute 1 to 15), it is raised at 14.5 min (870 s).
+- **Low Hb**: the Hb the monitor reports below 7 g/dL (the restrictive transfusion threshold; the European trauma
+  guideline aims at 7-9) for 30 s, while closed loop runs. It clears when Hb is back at 7 or more, or when closed loop
+  stops. On the simplified model the severe-hemorrhage scenario never raises it (Hb nadir 9.6); a 400 mL/min bleed
+  raises it at 18.6 min (1117 s). The simplified model's fluid dilutes like crystalloid; Pulse gives whole blood.
+- Both thresholds are illustrative, not clinical advice. No temperature, ionised calcium or coagulation is measured;
+  after a guardian restart the 60-minute window counts only what is given from the restart on.
 
 **Alarm delays:**
 - under-dosing (asking for 30 mL/min or more less than the fallback while MAP is below the order's floor, or while HR >= 100) is detected after 10 cycles;

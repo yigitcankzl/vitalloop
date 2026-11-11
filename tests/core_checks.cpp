@@ -104,6 +104,46 @@ int main() {
         for (int i = 0; i < 60 * 14; ++i) ne = pg.bound(500, vaso, 2000);  // runaway: capped, and still ramping
         assert(std::fabs(ne - 30) < 1e-6 && pg.why_last == "pressor capped at 30 ug/min");
     }
+    {  // the clinician's pressor order: `early` (vasoplegia) lifts the fluid-first and tachycardia gates, nothing else
+        Vitals tachy_vaso{55, 115, 97, 10}, high{90, 80, 97, 10};
+        PressorGuard d, e; e.early = true;
+        assert(!d.early);  // default: unchanged behaviour
+        double nd = 0, nearly = 0;
+        for (int i = 0; i < 60; ++i) { nd = d.bound(30, tachy_vaso, 0); nearly = e.bound(30, tachy_vaso, 0); }
+        assert(nd == 0 && d.why_last == "pressor held: fluid first (< 1 L given)" && std::fabs(nearly - 2) < 1e-9);  // still 2 per minute
+        d.bound(30, tachy_vaso, 2000); assert(d.why_last == "pressor held: tachycardic (hypovolemia likely)");
+        for (int i = 0; i < 60 * 15; ++i) nearly = e.bound(500, tachy_vaso, 0);
+        assert(std::fabs(nearly - 30) < 1e-6 && e.why_last == "pressor capped at 30 ug/min");  // the cap stays
+        e.bound(30, high, 0); assert(e.why_last == "pressor held: MAP above 85");              // the MAP ceiling stays
+
+        // simplified model (network as primary, vl::PressorController under the guard, the pressor applied the next second)
+        struct Out { double fluid, ne_ug, ne_max, late; };
+        auto run = [](bool early, double bleed, double anesthesia_at, double fluid_cap) {
+            World w; w.neural = true; w.sc.bleed_rate = bleed; w.fluid_cap = fluid_cap;
+            PressorController prc; PressorGuard pg; pg.early = early;
+            Out o{0, 0, 0, 0}; int nl = 0;
+            while (w.t < w.sc.duration) {
+                if (w.t == anesthesia_at) w.inject(Fault::Anesthesia);
+                w.tick();
+                Vitals v = w.p.vitals();
+                double ne = pg.bound(w.g.active == Source::Primary ? prc.command(v, 1) : pg.last, v, w.g.infused);
+                w.p.drug("Norepinephrine", ne);
+                o.ne_ug += ne / 60; o.ne_max = std::max(o.ne_max, ne);
+                if (w.t >= w.sc.duration - 600) { o.late += w.p.map; ++nl; }
+            }
+            o.late /= nl; o.fluid = w.g.infused;
+            return o;
+        };
+        // anesthetic vasodilation from 60 s with the fluid restricted to 10 mL/min (the lung-protective interlock's cap):
+        // 1 L is never reached, so the default holds the pressor all run (mean MAP last 10 min 68.6); early: 72.0, at most
+        // 5.1 ug/min
+        Out vd = run(false, 0, 60, 10), ve = run(true, 0, 60, 10);
+        assert(vd.ne_ug == 0 && std::fabs(vd.late - 68.6) < 0.05 && std::fabs(ve.late - 72.0) < 0.05 && ve.ne_max < 5.2);
+        // the same order in hemorrhage, the wrong context: the pressor runs during the bleed (127 ug instead of 0.2), 220 mL
+        // less fluid (2827 instead of 3047) for the same blood loss within 10 mL
+        Out hd = run(false, 200, -1, HUGE_VAL), he = run(true, 200, -1, HUGE_VAL);
+        assert(hd.ne_ug < 0.3 && std::fabs(he.ne_ug - 126.7) < 0.1 && std::fabs(hd.fluid - 3047) < 1 && std::fabs(he.fluid - 2827) < 1);
+    }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;
@@ -272,6 +312,41 @@ int main() {
         al.ack(171); al.update("", 180);
         assert(al.latched.empty());                 // x was acknowledged while active: not latched when it ends
     }
+    // alarm escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
+    {
+        AlarmLatch al;
+        using V = std::vector<std::string>;
+        for (int s = 0; s < 300; ++s) assert(al.escalate(V{"hypotension", "AI benched"}, 1000 + s) == std::vector<bool>({false, false}));
+        al.escalate(V{"AI benched"}, 1299.5);  // hypotension ended just before 5 min: it starts over when it comes back
+        std::vector<bool> up = al.escalate(V{"hypotension", "AI benched"}, 1300);
+        assert(up == std::vector<bool>({false, true}) && al.escalated_event == "AI benched");
+        assert(al.escalate(V{"hypotension", "AI benched"}, 1301)[1] && al.escalated_event.empty());  // logged once
+        al.ack(1302);
+        assert(al.escalate(V{"hypotension", "AI benched"}, 1302) == std::vector<bool>({false, false}));
+        for (int s = 1303; s < 2400; ++s) assert(!al.escalate(V{"hypotension", "AI benched"}, s)[1]);  // acknowledged: medium
+        AlarmLatch fresh;  // an acknowledgement before the alarm began does not count for it
+        fresh.ack(10);
+        for (int s = 11; s < 311; ++s) assert(!fresh.escalate(V{"massive transfusion"}, s)[0]);
+        assert(fresh.escalate(V{"massive transfusion"}, 311)[0]);
+        // simplified model, severe-hemorrhage scenario, nobody acknowledging (the guardian's medium items emulated: hypotension,
+        // AI benched, volume cap, the transfusion advisories): only the massive-transfusion advisory escalates, at 1170 s
+        World w; w.neural = true;
+        TransfusionWatch tw; AlarmLatch nobody;
+        std::string log;
+        while (w.t < w.sc.duration) {
+            w.tick();
+            tw.update(w.t, w.g.infused, w.p.hb(), true);
+            V n;
+            if (w.p.map < w.g.order.floor && w.t >= 60) n.push_back("hypotension");
+            if (w.g.active == Source::Fallback) n.push_back("AI benched");
+            if (w.g.alarm.rfind("volume cap", 0) == 0) n.push_back("volume cap reached");
+            if (tw.mt) n.push_back("massive transfusion");
+            if (tw.low_hb) n.push_back("low Hb");
+            nobody.escalate(n, w.t);
+            if (!nobody.escalated_event.empty()) log += std::to_string(int(w.t)) + " " + nobody.escalated_event + ";";
+        }
+        assert(log == "1170 massive transfusion;");
+    }
     // the clinician's MAP order: the default is today's guardian; the thresholds follow the order; the fallback doses to it;
     // the learned primary (validated for 74 only) stays benched off-default and rejoins by the normal rule back on default
     {
@@ -331,6 +406,46 @@ int main() {
             late /= nl;
             if (o.target == kModelTarget) assert(on_fallback == 0 && std::fabs(late - 74) < 5);
             else assert(on_fallback == int(w.sc.duration) && late >= o.floor && late <= o.target && late >= o.target - 6);
+        }
+    }
+    // transfusion advisories: massive transfusion (1.5 L within 60 min, once per episode) and low Hb (< 7 g/dL for 30 s
+    // during closed loop); advisory only, nothing here feeds a dose
+    {
+        TransfusionWatch a;  // 1.5 L in 10 min: raised once, at the 1500th mL
+        int raised = 0;
+        for (int s = 0; s <= 600; ++s) { a.update(s, 2.5 * s, 12, true); raised += !a.event.empty(); if (s < 600) assert(!a.mt); }
+        assert(a.mt && raised == 1 && a.window_ml == 1500 && a.event.find("1500 mL given in the last 10 min") != std::string::npos);
+        for (int s = 601; s < 3600; ++s) { a.update(s, 1500, 12, true); assert(a.mt && a.event.empty()); }  // the same episode
+        for (int s = 3600; s < 7200 && a.mt; ++s) a.update(s, 1500, 12, true);
+        assert(!a.mt && a.window_ml < a.rearm_ml);  // under 750 mL in the last 60 min: the episode is over
+        TransfusionWatch b;  // 2 L spread over 2 h (1 L per hour): never within one window
+        for (int s = 0; s <= 7200; ++s) { b.update(s, s / 3.6, 12, true); assert(!b.mt); }
+        assert(std::fabs(b.window_ml - 1000) < 1);
+        TransfusionWatch h;  // Hb 6.5: raised after 30 s, not after 29; one reading of 7.2 restarts the clock
+        for (int s = 0; s < 30; ++s) { h.update(s, 0, s == 10 ? 7.2 : 6.5, true); assert(!h.low_hb); }
+        for (int s = 30; s <= 41; ++s) h.update(s, 0, 6.5, true);
+        assert(h.low_hb && h.event.find("low haemoglobin: Hb 6.5 g/dL") != std::string::npos);
+        h.update(42, 0, 7.3, true);
+        assert(!h.low_hb && h.event == "advisory cleared: Hb back to 7.3 g/dL");
+        TransfusionWatch m;  // not during manual mode or before the self-test (closed_loop false), nor on a missing Hb
+        for (int s = 0; s < 100; ++s) { m.update(s, 0, s < 50 ? 6.0 : NAN, s < 50 ? false : true); assert(!m.low_hb && m.event.empty()); }
+
+        // on the simplified model (the network as primary, as on QNX): the severe-hemorrhage scenario (200 mL/min from
+        // minute 1 to 15) raises the massive-transfusion advisory at 870 s and never the low-Hb one (Hb nadir 9.6; the
+        // simplified model's fluid dilutes like crystalloid); a 400 mL/min bleed also raises the low-Hb advisory, at 1117 s
+        for (double rate : {200.0, 400.0}) {
+            World w; w.neural = true; w.sc.bleed_rate = rate;
+            TransfusionWatch tw;
+            double mt_at = -1, hb_at = -1, hb_min = 99;
+            while (w.t < w.sc.duration) {
+                w.tick();
+                tw.update(w.t, w.g.infused, w.p.hb(), true);
+                if (tw.mt && mt_at < 0) mt_at = w.t;
+                if (tw.low_hb && hb_at < 0) hb_at = w.t;
+                hb_min = std::min(hb_min, w.p.hb());
+            }
+            if (rate == 200) assert(mt_at == 870 && hb_at < 0 && hb_min > 9.5);
+            else assert(mt_at == 654 && hb_at == 1117 && hb_min < 6.5);
         }
     }
     std::puts("core checks passed");

@@ -9,6 +9,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <vector>
 #include "mlp_weights.hpp"
 
 namespace vl {
@@ -464,7 +465,88 @@ struct AlarmLatch {
         since = now;
         return t - ack_t < audio_paused;
     }
-    void ack(double t) { ack_t = t; latched.clear(); }
+    // Escalation: a medium-priority alarm left unacknowledged for escalate_after s (5 min) is shown at high priority until
+    // it is acknowledged (then medium again for as long as it lasts). Alarms are named by their text before the first
+    // ':' (a changing reading does not restart the clock); one that ends and comes back starts over, unacknowledged.
+    double escalate_after = 300;
+    struct Medium { double began; bool acked, up; };
+    std::map<std::string, Medium> medium;  // active medium-priority alarms
+    std::string escalated_event;           // the alarms escalated this frame, " | "-separated
+    // Per frame: the names of the active medium-priority alarms. Returns true for the name of each alarm to show at high
+    // priority (index-aligned with `active`).
+    std::vector<bool> escalate(const std::vector<std::string>& active, double t) {
+        std::map<std::string, Medium> now;
+        std::vector<bool> up;
+        escalated_event.clear();
+        for (const std::string& a : active) {
+            auto it = now.find(a);
+            if (it == now.end()) it = now.emplace(a, medium.count(a) ? medium[a] : Medium{t, false, false}).first;
+            Medium& m = it->second;
+            if (!m.acked && !m.up && t - m.began >= escalate_after) {
+                m.up = true;
+                escalated_event += (escalated_event.empty() ? "" : " | ") + a;
+            }
+            up.push_back(m.up);
+        }
+        medium = now;
+        return up;
+    }
+    void ack(double t) {
+        ack_t = t;
+        latched.clear();
+        for (auto& [a, m] : medium) m.acked = true, m.up = false;
+    }
+};
+
+// Transfusion advisories (clinical review point #2). Advisory only: they never change a dose. Illustrative thresholds,
+// not clinical advice:
+//  - massive transfusion: mt_ml (1.5 L, about 3 units of whole blood) given within `window` s (60 min), the "critical
+//    administration threshold" of 3 red-cell units within 1 h (Savage et al., J Trauma Acute Care Surg 2013 and 2015),
+//    an early trigger to activate a massive-transfusion protocol, much earlier than the classic 10 units in 24 h. Raised
+//    once per episode; the episode ends when the volume given in the last 60 min falls below rearm_ml (half the
+//    threshold), so a volume hovering at 1.5 L does not raise it again and again.
+//  - low haemoglobin: Hb below hb_low (7 g/dL, the restrictive transfusion threshold; the European trauma guideline aims
+//    at 7-9) for hb_persist s (30: one noisy sample is not a finding) while closed loop runs: the loop doses on pressure,
+//    not on oxygen delivery. Ends when Hb is back at 7 or more, or closed loop stops (the clinician decides then).
+// `given` is the total volume given (Guardian::infused, also by hand); call once per frame.
+struct TransfusionWatch {
+    double mt_ml = 1500, window = 3600, rearm_ml = 750;  // mL, s, mL
+    double hb_low = 7, hb_persist = 30;                  // g/dL, s
+    bool mt = false, low_hb = false;
+    double window_ml = 0, hb_since = NAN;
+    std::deque<std::pair<double, double>> hist;  // (t, total given), the last `window` s
+    std::string event;
+    void update(double t, double given, double hb, bool closed_loop) {
+        event.clear();
+        hist.emplace_back(t, given);
+        while (hist.size() > 1 && hist[1].first <= t - window) hist.pop_front();
+        window_ml = given - hist.front().second;
+        char e[192];
+        if (!mt && window_ml >= mt_ml) {
+            mt = true;
+            std::snprintf(e, sizeof e, "advisory: massive transfusion: %.0f mL given in the last %.0f min: consider activating the protocol "
+                          "(calcium, warming, tranexamic acid, lab Hb)", window_ml, std::ceil((t - hist.front().first) / 60));
+            event = e;
+        } else if (mt && window_ml < rearm_ml) {
+            mt = false;
+        }
+        if (closed_loop && std::isfinite(hb) && hb < hb_low) {
+            if (!std::isfinite(hb_since)) hb_since = t;
+            if (!low_hb && t - hb_since >= hb_persist) {
+                low_hb = true;
+                std::snprintf(e, sizeof e, "advisory: low haemoglobin: Hb %.1f g/dL for %.0f s during closed loop: check a lab Hb "
+                              "(the loop doses on pressure, not oxygen delivery)", hb, hb_persist);
+                event += (event.empty() ? "" : " · ") + std::string(e);
+            }
+        } else {
+            hb_since = NAN;
+            if (low_hb && closed_loop && std::isfinite(hb)) {
+                std::snprintf(e, sizeof e, "advisory cleared: Hb back to %.1f g/dL", hb);
+                event += (event.empty() ? "" : " · ") + std::string(e);
+            }
+            low_hb = false;
+        }
+    }
 };
 
 // Second therapy: a vasopressor (norepinephrine, ug/min) titrated on MAP by a PI, for hypotension that is not
@@ -489,17 +571,21 @@ struct PressorController {
 //    anesthetic vasodilation the heart rate falls instead);
 //  - none above MAP map_max (85: the default order's target + 11; the QNX guardian sets it from the clinician's MAP
 //    order); a non-finite or out-of-range command gives 0 and is reported.
+// The fluid-first and tachycardia gates are written for hemorrhage. In vasoplegia (anesthetic vasodilation, sepsis) a
+// patient may be tachycardic, or have had under 1 L, and still need the pressor: the clinician's order `early` (QNX
+// console "pressor early|default") lifts both gates; the cap, the titration limit and the MAP ceiling stay.
 struct PressorGuard {
     double cap = 30, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
     double map_max = 85;
+    bool early = false;  // the clinician's order: no fluid-first or tachycardia gate (vasoplegia)
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {
         std::string why;
         double u = want;
         if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
-        else if (fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
-        else if (v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
+        else if (!early && fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
+        else if (!early && v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
         else if (v.map > map_max) { u = 0; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
         else if (u > cap) { u = cap; why = "pressor capped at 30 ug/min"; }
         u = std::clamp(u, last - max_step, last + max_step);
