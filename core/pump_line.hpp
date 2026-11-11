@@ -42,6 +42,8 @@ struct LineGuard {
         return occluded ? std::min(u, last_u) : u;
     }
     bool hold() const { return air_latched; }
+    // An unconfirmed scenario reset (the same patient on the same line): an air latch stays until a clinician's ack.
+    void carry_patient(const LineGuard& was) { air_latched = was.air_latched; }
     // The clinician's acknowledgement. Clears the air latch only once the line is clear. Returns what it did ("" when
     // there was no latch), for the log.
     std::string ack() {

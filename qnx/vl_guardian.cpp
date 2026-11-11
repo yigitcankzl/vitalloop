@@ -687,6 +687,11 @@ static void judge_frames() {
                 mida_confirmed = persist->mida_confirmed == 1;
                 pcag.bolus_max = persist->pca_bolus; pcag.lockout = persist->pca_lockout;
                 pcag.limit_4h = persist->pca_limit; pcag.basal_max = persist->pca_basal;
+                // a clinician's takeover, a lockout and an air latch: also for a reset while down (the reset below carries
+                // them to the same patient, or drops them for a confirmed new one)
+                g.manual = persist->manual; g.manual_rate = persist->manual_rate;
+                g.locked = persist->locked;  // a restart must not gate the infusion again
+                lineg.air_latched = persist->air_latched;  // nor resume the fluid after air without a clinician's ack
             }
             if (restorable && !(persist->run == run && t >= persist->t)) {
                 // the bench reset the scenario while this process was down: the reset below decides what is kept
@@ -702,10 +707,7 @@ static void judge_frames() {
                 pg.last = pressor = persist->pressor;
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
                 g.under_trip = persist->under_trip;
-                g.manual = persist->manual; g.manual_rate = persist->manual_rate;
                 selftest.passed = persist->selftest_passed;
-                g.locked = persist->locked;  // a restart mid-run must not gate the infusion again
-                lineg.air_latched = persist->air_latched;  // nor resume the fluid after air without a clinician's ack
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -726,12 +728,11 @@ static void judge_frames() {
                 const bool fresh_device = last_run < 0;  // no earlier patient on this device: nothing to keep
                 const bool new_patient = ho.on_reset(last_t, fresh_device);
                 const bool handed_over = new_patient && std::isfinite(ho.kg);  // the reset a "new patient KG" announced
-                const double kept_infused = g.infused, kept_cap = g.volume_cap, shift = t - last_t;
-                const bool kept_passed = g.cap_passed;
-                const std::string kept_alarm = g.alarm.rfind("volume cap", 0) == 0 ? g.alarm : "";
-                const MapOrder kept_order = g.order;
+                const double shift = t - last_t;
+                const Guardian kept_g = g;
                 const PressorGuard kept_pg = pg;
                 const PcaGuard kept_pca = pcag;
+                const LineGuard kept_line = lineg;
                 const bool had_order = g.outside_envelope();  // the MAP order belongs to the patient: back to default
                 const bool had_pressor_order = pg.early;      // so does the pressor order
                 run_start = t;  // a late start begins at t > 0
@@ -757,17 +758,14 @@ static void judge_frames() {
                 if (new_patient) {
                     size_patient(std::isfinite(ho.kg) ? ho.kg : num(line, "kg"));  // the entered weight, else the admission weight (unknown: 4 L)
                     pca_pending = nullptr;
-                } else {  // not confirmed: the same patient is assumed, the totals and orders stay
-                    g.infused = kept_infused; g.volume_cap = kept_cap; g.cap_passed = kept_passed; g.alarm = kept_alarm;
-                    g.order = kept_order;
-                    pg.early = kept_pg.early; pg.cap = kept_pg.cap; pg.hard = kept_pg.hard;
-                    pcag.bolus_max = kept_pca.bolus_max; pcag.lockout = kept_pca.lockout; pcag.limit_4h = kept_pca.limit_4h;
-                    pcag.basal_max = kept_pca.basal_max;
-                    pcag.given = kept_pca.given;  // the 4-hour dose and the lockout continue on the new run's clock
-                    for (auto& d : pcag.given) d.first += shift;
-                    pcag.last_bolus = kept_pca.last_bolus + shift;
+                } else {  // not confirmed: the same patient is assumed: the totals, orders and a clinician's decisions stay
+                    g.carry_patient(kept_g);       // volume total, cap, MAP order, takeover, lockout
+                    pg.carry_patient(kept_pg);     // pressor order, sized limits
+                    pcag.carry_patient(kept_pca, shift);  // PCA program, 4-hour dose and lockout on the new run's clock, interlock hold
+                    lineg.carry_patient(kept_line);       // air latch
                 }
-                status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
+                status = "t=" + std::to_string(int(t)) + " active=" + (g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback") +
+                         " guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=" + std::to_string(int(std::lround(g.infused))) + " model=" + model_live +
                          " candidate=none target=" + g.order.name + " target_map=" + std::to_string(int(g.order.target)) + " pressor_order=" +
                          (pg.early ? "early" : "default") + " event_t=-1 event=\n";  // until the first judged frame of the new run
@@ -783,9 +781,13 @@ static void judge_frames() {
                 } else {
                     char e[320];
                     std::snprintf(e, sizeof e, "alarm: new patient not confirmed: volume total kept (%.0f mL of a %.0f mL cap), MAP target %.0f (%s), "
-                                  "pressor order %s, PCA program kept: console: new patient KG for a new patient, or same patient",
-                                  g.infused, g.volume_cap, g.order.target, g.order.name, pg.early ? "early" : "default");
-                    note(t, e);
+                                  "pressor order %s, PCA program kept", g.infused, g.volume_cap, g.order.target, g.order.name, pg.early ? "early" : "default");
+                    std::string r = e;
+                    if (g.manual) r += "; clinician takeover kept (pump at " + dose_str(g.manual_rate) + " mL/min)";
+                    if (g.locked) r += "; primary lockout kept";
+                    if (lineg.air_latched) r += "; air latch kept (fluid held until ack)";
+                    if (pcag.hold) r += "; PCA interlock hold kept (a clinician must resume)";
+                    note(t, r + ": console: new patient KG for a new patient, or same patient");
                 }
                 kills = refusals = 0;
             }

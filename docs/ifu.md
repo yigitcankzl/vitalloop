@@ -189,8 +189,10 @@ belong to the patient. They are reset only when you say the patient is new, on t
   sized from the weight you entered; the MAP target and the pressor order go back to `default`, the PCA program to its
   defaults. The log reads it all back ("volume cap 3627 mL; norepinephrine soft 28 / hard 70 ug/min; ...").
 - The bench's next scenario reset (within 2 minutes) is then the new patient.
-- A scenario reset without it (an accidental reset, the bench restarted) keeps the volume total, the cap, the orders and
-  the PCA program and its 4-hour dose, and raises **!!** "new patient not confirmed: volume total kept". Enter `new
+- A scenario reset without it (an accidental reset, the bench restarted) keeps the volume total, the cap, the orders,
+  the PCA program, its 4-hour dose and lockout, and what you decided at the bed: a takeover (the pump stays on your
+  manual rate until `resume`), a lockout of the learned controller, an air-in-line latch (fluid held until `ack`) and a
+  PCA interlock hold (until `pca resume`). It raises **!!** "new patient not confirmed: volume total kept". Enter `new
   patient KG` if the patient is new, or `echo "same patient" > /dev/infusion/ctl` if not: the alarm then ends and the
   totals stay.
 - The first patient after the device starts (or is deployed) needs no handover: there is nothing to keep.

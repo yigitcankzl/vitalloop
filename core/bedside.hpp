@@ -251,6 +251,17 @@ struct PcaGuard {
     bool hold = false;
     std::string event, alarm;
 
+    // An unconfirmed scenario reset (same patient assumed): the program, the 4-hour dose and the lockout continue on the
+    // new run's clock (shift: new t minus old t), and an interlock hold stays until a clinician resumes. A clinician's
+    // override of the SpO2/MAP findings is not carried: the interlock comes back whole.
+    void carry_patient(const PcaGuard& was, double shift) {
+        bolus_max = was.bolus_max; lockout = was.lockout; limit_4h = was.limit_4h; basal_max = was.basal_max;
+        given = was.given;
+        for (auto& d : given) d.first += shift;
+        last_bolus = was.last_bolus + shift;
+        hold = was.hold;
+        if (hold) alarm = was.alarm;
+    }
     double dose_4h(double t) {
         while (!given.empty() && given.front().first < t - 4 * 3600) given.pop_front();
         double sum = 0;

@@ -654,5 +654,36 @@ int main() {
         Guardian a, b; a.size_cap(77.2); b.size_cap(Handover{}.enter(77.2, 0) ? 77.2 : NAN);
         assert(a.volume_cap == b.volume_cap && a.volume_cap == 4001);
     }
+    {  // an unconfirmed reset (same patient assumed): what belongs to the patient or to a clinician's decision is carried
+        Guardian was; was.size_cap(60); was.infused = 1234; was.order = kMapOrders[1];
+        was.take_over(80);
+        was.locked = true;
+        Guardian g; g.carry_patient(was);
+        assert(g.infused == 1234 && g.volume_cap == was.volume_cap && g.order.target == 60);
+        assert(g.manual && g.manual_rate == 80 && g.locked && g.active == Source::Fallback);
+        for (int i = 0; i < 30; ++i) assert(g.arbitrate(true, 20, 20, {74, 90, 97, 10}, 1) == 80);  // the takeover still drives
+        g.order = kMapOrders[0];  // back on the model's validated target
+        g.resume(0);
+        for (int i = 0; i < 30; ++i) g.arbitrate(true, 20, 20, {74, 90, 97, 10}, 1);
+        assert(g.active == Source::Primary);  // resume() is the clinician's decision: lockout cleared, primary rejoins
+        Guardian lk; Guardian lw; lw.locked = true; lk.carry_patient(lw);
+        for (int i = 0; i < 30; ++i) lk.arbitrate(true, 20, 20, {74, 90, 97, 10}, 1);
+        assert(lk.active == Source::Fallback && lk.locked);  // a carried lockout keeps the primary out
+        Guardian plain; plain.carry_patient(Guardian{});
+        assert(!plain.manual && !plain.locked && plain.active == Source::Primary);
+        LineGuard air; air.update(true, false, 2); air.update(false, false, 0);
+        LineGuard l; l.carry_patient(air);
+        double last = 50;
+        assert(l.air_latched && l.limit(50, last) == 0);  // fluid held until an ack, also after the reset
+        assert(l.ack() == "air-in-line latch cleared: fluid resumes from 0" && !l.air_latched);
+        PcaGuard held; held.hold = true; held.alarm = "opioid and sedative held: x (resume by a clinician)"; held.overridden = true;
+        held.given.push_back({1000, 50}); held.last_bolus = 1000; held.bolus_max = 40;
+        PcaGuard p; p.carry_patient(held, -990);  // the new run starts 990 s earlier on the clock
+        assert(p.hold && !p.overridden && p.alarm == held.alarm && p.bolus_max == 40 && p.given.front().first == 10 && p.last_bolus == 10);
+        assert(p.bound({0.3, true}, {80, 75, 97, 12, 38, NAN}, 20, 1, nullptr) == std::make_pair(0.0, 0.0));  // still held
+        PressorGuard pw; pw.early = true; pw.size(50); pw.confirmed = true;
+        PressorGuard pc; pc.carry_patient(pw);
+        assert(pc.early && pc.cap == 20 && !pc.confirmed);
+    }
     std::puts("core checks passed");
 }

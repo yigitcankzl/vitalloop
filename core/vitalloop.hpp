@@ -264,6 +264,18 @@ struct Guardian {
     long cycle = 0;
     std::deque<long> benches;  // cycles of the recent benches
     void ack_lockout() { locked = false; benches.clear(); }
+    // A scenario reset nobody confirmed as a new patient (vl::Handover): the same patient is assumed, and this fresh
+    // Guardian takes over from `was` what belongs to the patient or to a clinician's decision: the volume total, the
+    // sized cap and its alarm, the MAP order, a takeover (closed loop must not resume by itself; the rate stays) and a
+    // lockout (the primary stays on the fallback until a clinician clears it). The rest is per run.
+    void carry_patient(const Guardian& was) {
+        infused = was.infused; volume_cap = was.volume_cap; cap_passed = was.cap_passed;
+        alarm = was.alarm.rfind("volume cap", 0) == 0 ? was.alarm : "";
+        order = was.order;
+        manual = was.manual; manual_rate = was.manual_rate;
+        locked = was.locked;
+        if (locked) active = Source::Fallback;
+    }
     int missed = 0, healthy = 0, under = 0;
     std::deque<double> gaps;  // the fallback's command minus the primary's, last under_cycles frames with a valid command
     bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
@@ -641,6 +653,9 @@ struct PressorGuard {
     bool above_soft = false;  // this cycle the command asked for more than the soft limit and was held at it
     // The library's limits for this patient's admission weight (unknown or implausible: the library's reference weight).
     void size(double kg) { const DoseLimits l = dose_limits(kNorepinephrine, kg); cap = l.soft; hard = l.hard; }
+    // An unconfirmed scenario reset (same patient assumed, see Guardian::carry_patient): the pressor order and the
+    // limits sized for the patient stay; a confirmation is for a running dose and is not carried.
+    void carry_patient(const PressorGuard& was) { early = was.early; cap = was.cap; hard = was.hard; }
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {
