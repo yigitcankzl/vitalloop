@@ -11,7 +11,8 @@ A clinical review (an ICU anaesthesiologist and a biomedical engineer) and our a
 ## How risk is estimated
 Software failure is assumed to happen: no probability of software failure is credited (the approach IEC 62304 takes;
 we have not checked clause numbers against its 2015 amendment, so none are cited). No
-probabilities are claimed, so each hazard is controlled by design and verified by a test or a recorded QNX run.
+probabilities are claimed, so each hazard is controlled by design and verified by a test or a recorded QNX run;
+how the residual is graded and judged is under "Acceptability" below.
 Severity: **catastrophic** (death likely), **critical** (serious injury), **serious** (injury needing intervention).
 
 ## Hazards, controls, verification
@@ -55,9 +56,121 @@ shows it working. Paths are relative to the repository root.
 | H34 | Dosing to the wrong MAP target: a wrong order, or an order outside the learned primary's validated range (over- or under-resuscitation) | critical | the clinician orders a target the patient does not need; the network, trained for 74 only, doses to 74 under another order; a restart or a new patient silently keeps or drops the order | three named presets only, anything else refused and logged; every order logged to the black box and shown in the status line and dashboard header; the guardian's hypotension floor, implausibility band, MAP ceiling and pressor ceiling follow the order; off-default the primary stays benched (not counted as its fault) and the fallback doses to the order; the order survives a guardian restart (state VLS5, now VLS7) and resets to default for a new patient (`core/vitalloop.hpp` MapOrder, Guardian::judge; `qnx/vl_guardian.cpp`; `qnx/vl_controller.cpp`) | `tests/core_checks.cpp` (per preset on the simplified model: fallback settles at 56.7 for 60 and 80.1 for 85, the primary benched throughout, rejoining after 10 valid cycles back on default; default outputs of `tests/fault_matrix.cpp` byte-identical); residual: no Pulse run and no QNX recording of an order yet; under head-injury a severe bleed keeps MAP under 80 for 95% of the active bleed (the low-response alarm fires); a wrong preset choice itself is the clinician's, the device only makes it visible |
 
 ## Acceptability, residual risk, benefit-risk (ISO 14971)
-Not done. There is no written acceptability policy, no evaluation of the overall residual risk and no benefit-risk
-analysis. Each hazard above is reduced by design as far as the test bench allows, and its residual is written in its
-row; whether those residuals are acceptable for patients is a judgment this project cannot make on a simulator.
+A bench evaluation: it grades the residual risk against the evidence this repository holds, for the intended use on a
+simulated patient. No clinical data exist and none are used. In a real file the policy would be approved by the
+manufacturer's management; here it is the project's own.
+
+### Policy
+**Probability.** Software failure is taken as certain (probability 1), as above. Of the two ISO 14971 practices for
+software, we do not estimate the probability of the hazardous situation given the failure as a number: there is no
+field data, and a share of simulator runs is not a frequency in patients, so any figure would be invented. The cause is
+assumed to happen, and the risk is argued by control: a qualitative grade of how well the evidence shows the control
+keeping the hazardous situation from the patient once the cause has occurred.
+
+| Grade | Meaning (given the cause has occurred) |
+|---|---|
+| **P1 contained** | every named cause was injected and the control ended the hazardous situation in the cited evidence; a control that lives in a QNX process is shown in a QNX recording; the row names no residual that still reaches the patient |
+| **P2 partly contained** | the control is verified, but a residual in the row still reaches the patient, or the evidence is host-only (unit check, simplified model, Pulse on the host), or the QNX recording is pending re-record |
+| **P3 not shown** | the row is OPEN: no verification, or no control for the main cause |
+
+Severity is the row's: serious, critical, catastrophic (defined above).
+
+| Severity | P1 | P2 | P3 |
+|---|---|---|---|
+| serious | acceptable | acceptable | unacceptable |
+| critical | acceptable | reduce as far as possible | unacceptable |
+| catastrophic | reduce as far as possible | reduce as far as possible | unacceptable |
+
+**Reduce as far as possible (AFAP).** Such a residual is accepted only when (1) no further control or target
+verification that is practicable on this bench is named, (2) the residual is written in its row and, for a real device,
+in the labelling, and (3) the benefit-risk below holds. If a practicable step is still named, the residual is **not yet
+acceptable**. Every P3 row is **not acceptable** until it is verified, whatever its severity.
+
+Verdicts: **A** acceptable; **B** acceptable under benefit-risk (AFAP met); **C** not yet acceptable (AFAP: a
+practicable step is outstanding); **U** not acceptable (OPEN).
+
+The QNX recordings were made on the builds named in [`qnx-runs/README.md`](qnx-runs/README.md); where a row says
+"recording pending re-record", the grade does not lean on the older recording.
+
+### Residual risk per hazard
+
+| ID | Severity | Grade | What the grade rests on | Verdict | What closes it |
+|---|---|---|---|---|---|
+| **H1** | critical | P2 | under every fault every FDA-cohort subject stays within its cap (stuck pump: 4.0 L guarded against 5.1 L unguarded, `docs/fda-cohort.md`); rogue pump write refused (`secure-rogue.txt`); the cap (about 52 mL/kg) is a bench figure, not a clinical overload threshold | B | nothing practicable on the bench (whole blood is the only fluid of the intended use); the per-fluid cap is needed before other fluids |
+| **H2** | catastrophic | P2 | arrival in shock: 7% hypotensive from arrival, nadir 59.1 (`secure-shock-v1.txt`); held-out v1 11.5% mean to 3.2% under the guardian (`docs/heldout-eval.md`); worst primary that passes the guardian 19.9 against 18.5 for the fallback alone (`docs/falsification.md`); residual: the fallback's own limit, and the cap costs fluid in the FDA cohort's tail | B | none named on the bench: cap alarm and uncapped manual mode are in place |
+| **H3** | catastrophic | P1 | all faults on the secured image, every reaction within budget, 1% hypotensive, nadir 64.8 (`secure-1cpu-all-faults.txt`); cpu-hog contained by the priority plan (`twin-cpu-hog.txt`) | B | - |
+| **H5** | critical | P1 | pump-hang: answering again in 1.35 s against a 2.0 s budget (`secure-1cpu-all-faults.txt`) | A | - |
+| **H6** | critical | P2 | drift and artifact caught (`secure-sensor-faults.txt`); Pulse cohort with drift: median 2.6%, worst 7.6%, nadir 61.0 guarded, against 26.5%, 55.5%, 40.0 unguarded (`docs/cohort.md`) | B | none named |
+| **H7** | catastrophic | P1 | every attack refused by the kernel and the patient unharmed: rogue-signal 0% hypotensive, nadir 69.3 (`secure-rogue-signal.txt`); escalate and flood 1%, nadir 64.7; refusals in `secpolmonitor.txt` | B | - |
+| **H8** | catastrophic | P2 | tampered and broken models refused or rolled back (`secure-model-update.txt`, `secure-rollback.txt`, `twin-update.txt`); a model failing only in use is caught after it fails; the shadow check is consistency, not performance (`docs/pccp.md`) | C | the falsification search run on each model before signing (review R9) |
+| **H9** | catastrophic | P2 | low-response alarm on Pulse at 859 s, 54 s before death without decompression (`docs/pneumothorax-eval.txt`); the device can only alarm, the treatment is the clinician's | B | none on the bench: the later alarm is the price of no false alarms in ordinary resuscitation (review 3) |
+| **H10** | critical | P2 | host checks of the pressor order only; vasoplegia is the clinician's call | C | a Pulse run and a QNX recording of `pressor early` |
+| **H11** | critical | P1 | take-over, manual mode kept over a guardian crash, resume (`secure-clinician.txt`, build of 10 Nov) | A | - |
+| **H12** | serious | P1 | 12 clients for 300 s (6413 requests): patient 0% hypotensive, nadir 69.7 (`secure-http-flood.txt`) | A | - |
+| **H13** | serious | P2 | chain verified (`tests/verify_blackbox.py`); not keyed | A | a keyed chain is recommended |
+| **H14** | catastrophic | P1 | tampered binary unreadable; whole stack run from the signed container (`qtd-signed-binaries.txt`, `secure-qtd-all-faults.txt`) | B | - |
+| **H15** | critical | P1 | 60 s without frames: pump held, then stopped (`secure-selftest-vitals-ack.txt`) | A | - |
+| **H16** | critical | P2 | 900 mL request capped at 603 mL, but plateau up to 42.1, above 30 for 1.7% (`secure-bed-icu.txt`) | C | a per-cycle limit on raising the tidal volume (review 7) |
+| **H17** | catastrophic | P2 | host Pulse and unit checks only (`data/bedside/icu-vent-wrong-on.txt`) | C | a QNX recording of the wrong-oxygen controller |
+| **H18** | catastrophic | P2 | PCA runaway and apnea handled (`secure-bed-ward.txt`, `secure-bed-apnea.txt`); Pulse caps the opioid effect, so opioid-only harm is not shown | C | rerun the PCA rows after the override change (review R8); a QNX re-record |
+| **H19** | catastrophic | P1 | the ventilator's controller's three writes refused (`EPERM`), patient 0% hypotensive (`secure-bed-icu.txt`; open image: `open-bed-icu.txt`) | B | - |
+| **H20** | critical | P1 | pump hung before the reset: closed loop held until the self-test passed (`secure-selftest-vitals-ack.txt`) | A | - |
+| **H21** | serious | P2 | latch and pause recorded; escalation host-only | A | escalation in a QNX recording |
+| **H22** | critical | P2 | host checks; QNX recording pending; no lockout for the ventilator's controller | C | the QNX recording; a ventilator lockout |
+| **H23** | catastrophic | P2 | host checks and fault matrix; QNX recording pending; the detector is a bench flag | C | the QNX recording |
+| **H24** | critical | P2 | host checks and fault matrix; QNX recording pending; partial occlusion not modelled | C | the QNX recording |
+| **H25** | critical | P2 | advisories only, host checks; nothing measured or warmed | C | a Pulse run and a QNX recording; temperature and calcium inputs |
+| **H26** | critical | P2 | implausible weights rejected; a plausible wrong one is not | C | an entry and confirmation step for weight, height and sex |
+| **H27** | critical | P2 | no PEEP rise below MAP 65 (host); PEEP not lowered after a fall | C | lower PEEP when MAP falls after a rise (review M5) |
+| **H28** | serious | P3 | OPEN | U | a hyperoxia rule and its test |
+| **H29** | critical | P3 | OPEN | U | measure the alarm load per scenario |
+| **H30** | critical | P3 | OPEN | U | read-back or confirmation, a use-error test, the re-record |
+| **H31** | serious | P2 | 15 s persistence and override, host checks; thresholds tuned to Pulse | A | - |
+| **H32** | critical | P3 | OPEN | U | a confirmation refused during instability, and its recording |
+| **H33** | critical | P3 | OPEN | U | a recorded guardian silence on a ventilated patient |
+| **H34** | critical | P2 | host checks per preset; no Pulse run or QNX recording; head-injury order not held through a severe bleed | C | a Pulse run and a QNX recording of each order |
+
+Recording file names above are in `docs/qnx-runs/`.
+
+### Overall residual risk
+Of 34 hazards: 8 acceptable (A), 9 acceptable under benefit-risk (B), 12 not yet acceptable (C), 5 not acceptable
+(U: H28, H29, H30, H32, H33). **The overall residual risk is not acceptable**, on the bench as well, until the C and U
+rows close. Beyond the rows:
+- **Common cause.** Every item runs on one kernel and the guardian and fallback share SLM's restart path; the pump's own
+  2 s stop is the only independent backstop. The SOUP kernel (SDP 8.0.0) lacks two priority-inheritance fixes of 8.0.4.
+- **Combined alarms.** Each alarm is verified alone; their load together is unmeasured (H29), so the alarm-based
+  controls (H2, H9, H21, H23-H25) are only as good as a clinician's attention, which is untested.
+- **The guardian's own cost.** The cap can withhold fluid from a patient still bleeding (H2); on the FDA cohort the
+  worst decile is hypotensive 63-64% of the time guarded against 45-50% unguarded (`docs/fda-cohort.md`).
+- **Evidence base.** One physiology engine with known hemorrhage validation errors (SOUP table), a hand-ported sheep
+  model, no human data, one bench operator.
+
+### Benefit-risk (bench only)
+**Intended use:** closed-loop resuscitation fluid from a learned controller under a guardian, on a simulated bleeding
+patient. **Comparator:** the same learned controller without the guardian, or on an image without the security policy.
+Not standard care: no comparison with a clinician titrating by hand was made.
+
+| Benefit claimed | Evidence |
+|---|---|
+| A faulty primary no longer makes the patient hypotensive: NaN at 900 s and stuck-high at 1300 s give 0% hypotensive, nadir 66.6 guarded, against 26% and 25%, nadirs 34.1 and 33.4, unguarded; untreated, the patient dies at 1440 s | `docs/qnx-runs/secure-garbage.txt`, `docs/qnx-runs/plain-guard-off.txt`, `docs/qnx-runs/open-guard-off.txt`, `docs/qnx-runs/plain-no-treatment.txt` (the `plain-*` runs on earlier builds) |
+| Across 15 Pulse patients: median hypotension 33.2% to 0.0% (NaN) and 26.5% to 2.6% (sensor drift), worst nadir 33.7 to 63.8; fault-free runs equal (0.0% both) | `docs/cohort.md` |
+| A learned primary out of its training range is contained: held-out mean 11.5% to 3.2% (the PI reference: 2.8%) | `docs/heldout-eval.md` |
+| A compromised primary is contained by the kernel: without the policy, rogue-signal leaves the patient 62% hypotensive, nadir 33.1, and escalate or flood freeze the target at 900-902 s; with it, 0-1%, nadir 64.7-69.3 | `docs/qnx-runs/open-rogue-signal.txt`, `docs/qnx-runs/open-escalate.txt`, `docs/qnx-runs/open-flood.txt` against their `secure-*` runs |
+| No primary behaviour found that passes the guardian does much worse than the fallback alone: 19.9 against 18.5, unguarded 600 | `docs/falsification.md` |
+
+| Risk the guardian adds | Evidence |
+|---|---|
+| the cap costs fluid in long re-bleeds with crystalloid | `docs/fda-cohort.md` (H2, H1) |
+| the low-response alarm comes 55 s later than the old rule | `docs/pneumothorax-eval.txt` (H9) |
+| the air latch withholds fluid until acknowledged: nadir 64.5 against 65.4 | H23 row (simplified model) |
+
+**Statement.** On this bench the guardian's benefit over an unguarded learned controller outweighs the risks it adds:
+unguarded, the faults and attacks it contains cost up to a third or more of the bleed in hypotension (nadirs near 33)
+or the whole target; its own costs are a later alarm, about 1 mmHg of nadir after an air latch, and a worse tail on the
+sheep model with crystalloid, outside the intended use (whole blood). The benefit-risk is not favourable for clinical
+use and none is claimed: the C and U rows are open, the patients are simulated (Pulse, a sheep model), the comparator is
+an unguarded AI rather than standard care, and no human, use-error or field data exist. A clinical benefit-risk would
+need clinical evidence this project does not have.
 
 ## Software items and safety classes (IEC 62304)
 Each item is its own QNX process with its own security type. Classes are proposed for this design; they are not an
