@@ -49,7 +49,8 @@ These checks run before signing (offline, on Pulse):
 | Comparison with the previous model | no held-out scenario worse by more than 2 points | v1 → v2: 6 scenarios better, none worse |
 | Falsification search around the new model (its outputs perturbed by the behaviour family of `tests/falsify.cpp`) | lowest MAP ≥ 60, fluid ≤ 4 L | not run for v2: the search today covers behaviour families, not a given model |
 
-**Fail.** A model that fails any check is recorded with its results and not signed.
+**Fail.** A model that fails any check that was run is recorded with its results and not signed. The falsification
+check has not been run for a given model yet (above), so v2 was signed on the other checks only.
 
 **On the device** (`core/vitalloop.hpp`, `qnx/vl_guardian.cpp`):
 - The signature must verify, or the file is refused before it runs.

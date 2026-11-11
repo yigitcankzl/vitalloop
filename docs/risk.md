@@ -6,7 +6,8 @@ verification, or if any file named in the table does not exist. A hazard whose v
 marked **OPEN** and is listed by the check.
 
 ## How risk is estimated
-Software failure is assumed to happen (IEC 62304 §4.3: the probability of a software failure is taken as 1). No
+Software failure is assumed to happen: no probability of software failure is credited (the approach IEC 62304 takes;
+we have not checked clause numbers against its 2015 amendment, so none are cited). No
 probabilities are claimed, so each hazard is controlled by design and verified by a test or a recorded QNX run.
 Severity: **catastrophic** (death likely), **critical** (serious injury), **serious** (injury needing intervention).
 
@@ -31,7 +32,7 @@ shows it working. Paths are relative to the repository root.
 | H14 | Tampered device binaries run | catastrophic | a modified binary on the target | QTD signed read-only container, `procnto -qt` (`scripts/qtd-demo.sh`) | `docs/qnx-runs/qtd-signed-binaries.txt`, `docs/qnx-runs/secure-qtd-all-faults.txt` |
 | H15 | Vitals stop arriving | critical | patient monitor process dies or stalls | read with a kernel timeout, pump held 5 s, then stopped (`qnx/vl_guardian.cpp`) | `docs/qnx-runs/secure-selftest-vitals-ack.txt` (60 s without frames: pump held, then stopped, opioid stopped at once) |
 | H20 | Closed loop starts on a device that is not working | critical | pump not answering, sensor disagreeing, a controller missing at start | pre-use self-test gates fluid, pressor and PCA until every check holds 3 frames; alarm if not within 20 (`core/vitalloop.hpp` SelfTest, `qnx/vl_guardian.cpp`) | `docs/qnx-runs/secure-selftest-vitals-ack.txt`, `tests/core_checks.cpp` |
-| H21 | An alarm is missed (clinician away, alarm already over) | serious | a high-priority condition that clears before anyone looks | high-priority alarms latch until acknowledged; acknowledgement pauses audio for 2 min (`core/vitalloop.hpp` AlarmLatch) | `docs/qnx-runs/secure-selftest-vitals-ack.txt`, `tests/core_checks.cpp`; residual: a new high alarm during the pause stays silent |
+| H21 | An alarm is missed (clinician away, alarm already over) | serious | a high-priority condition that clears before anyone looks | high-priority alarms latch until acknowledged; acknowledgement pauses audio for 2 min (`core/vitalloop.hpp` AlarmLatch) | `docs/qnx-runs/secure-selftest-vitals-ack.txt`, `tests/core_checks.cpp`; residual: a continuing alarm is only visual for the 2 min pause; a new high-priority alarm ends the pause and sounds |
 | H16 | Ventilator-induced lung injury (volutrauma, barotrauma) | critical | the ventilator's controller asks for large tidal volumes | tidal volume 4-8 mL/kg predicted body weight, plateau limit 30 cmH2O, step limits (`core/bedside.hpp` VentGuard) | `tests/pulse_bedside.cpp`, `data/bedside/icu-vent-tv-on.txt`, `docs/qnx-runs/secure-bed-icu.txt`, `docs/qnx-runs/secure-bed-leak.txt` (leak alarm), `tests/core_checks.cpp` |
 | H17 | Hypoxemia from the ventilator's controller | catastrophic | it withholds oxygen from a hypoxemic patient | under-oxygenation rule, ARDSnet fallback from FiO2 1.0, rejoin only when asking enough oxygen; ventilator fail-operational on silence (`core/bedside.hpp`, `qnx/vl_pump.cpp`) | `data/bedside/icu-vent-wrong-on.txt`, `tests/core_checks.cpp` |
 | H18 | Opioid-induced respiratory depression | catastrophic | PCA runaway, an opioid with a sedative | PCA limits (bolus, lockout, basal, 4-hour), respiratory interlock latched until a clinician resumes, the sedative held too (`core/bedside.hpp` PcaGuard) | `docs/qnx-runs/secure-bed-ward.txt`, `docs/qnx-runs/secure-bed-apnea.txt` (apnea alarm), `data/bedside/ward-pca-runaway-on.txt`, `tests/core_checks.cpp`; residual: Pulse caps the opioid effect on breathing, so opioid-only harm is not shown (obstructive apnea is) |
@@ -52,7 +53,7 @@ assessment.
 | Monitor | `vl-monitor` | network-facing dashboard, read-only | A (no route to therapy; H12) |
 | Test bench | `vl-patient` | patient physiology and fault injection | not device software |
 
-**Segregation (§5.3.5).** Leaning on the guardian to contain the learned primary only holds if the primary cannot
+**Segregation (IEC 62304, software items).** Leaning on the guardian to contain the learned primary only holds if the primary cannot
 interfere with it. On QNX the segregation is enforced by the kernel, not by convention:
 - separate address spaces;
 - a security type per process, with only the channels it needs (the primary may connect to vitals, its command slot and

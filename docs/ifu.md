@@ -18,7 +18,7 @@ The device uses machine learning and has a predetermined change control plan ([`
 shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHADOW v1 37/120`).
 
 ## Before use
-- Validated conditions (where the evidence comes from):
+- Conditions tested in simulation (where the evidence comes from; nothing is clinically validated):
   - adult patients;
   - hemorrhagic shock, resuscitated with whole blood;
   - an arterial line, plus a non-invasive cuff for cross-checks;
@@ -94,7 +94,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 - **Not validated:** the opioid thresholds were tuned to Pulse, whose opioid effect on breathing is weaker than in
   patients. Clinical capnography alarms are usually at EtCO2 > 50 mmHg or a rise of 10.
 
-## Records## Records
+## Records
 - Every mode change and its reason, every alarm, refusal, model update and clinician command goes to:
   - a hash-chained black box on the device (`/data/vitalloop/log/blackbox.log`, checked with
     `tests/verify_blackbox.py`);
