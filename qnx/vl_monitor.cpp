@@ -107,6 +107,11 @@ int main(int argc, char** argv) {
             const double tm = num(st, "target_map");
             for (char& c : tn) if (c == '"' || c == '\\') c = '\'';
             if (!tn.empty() && std::isfinite(tm)) tg = "\"target\":\"" + tn + "\",\"targetMap\":" + std::to_string(int(tm)) + ",";
+            // the bench's run id and the guardian's handover state (ok|pending|unconfirmed; empty from an older guardian), so a
+            // test driver can check that a reset it announced took (tests/qnx_fault_run.py)
+            std::string hov = field(st, "handover");
+            for (char& c : hov) if (c == '"' || c == '\\') c = '\'';
+            tg += "\"run\":" + std::string(std::isfinite(run) ? std::to_string(int64_t(run)) : "null") + ",\"handover\":\"" + hov + "\",";
             char j[6144];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"

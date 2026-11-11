@@ -211,7 +211,7 @@ belong to the patient. They are reset only when you say the patient is new, on t
 - A guardian restart keeps all of it, also a restart across a scenario reset.
 
 On the bench, `tests/qnx_fault_run.py` enters `new patient 77.2` (the standard patient, as the bed reports the weight)
-through `VL_SSH` before every reset. A guardian started with `VL_HANDOVER=0` (`scripts/deploy-qnx.sh`) starts a new
+through `VL_SSH` before every reset, fails the run if the console refuses it, and after the reset checks that the new patient took (`handover=ok`, volume total from 0) before it starts the schedule. A guardian started with `VL_HANDOVER=0` (`scripts/deploy-qnx.sh`) starts a new
 patient on every reset without it, as the bench did before.
 
 ## Console commands

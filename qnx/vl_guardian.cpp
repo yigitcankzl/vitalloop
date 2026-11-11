@@ -855,7 +855,8 @@ static void judge_frames() {
                          " guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=" + std::to_string(int(std::lround(g.infused))) + " model=" + model_live +
                          " candidate=none target=" + g.order.name + " target_map=" + std::to_string(int(g.order.target)) + " pressor_order=" +
-                         (pg.early ? "early" : "default") + " event_t=-1 event=\n";  // until the first judged frame of the new run
+                         (pg.early ? "early" : "default") + " handover=" + (ho.unconfirmed ? "unconfirmed" : ho.pending() ? "pending" : "ok") +
+                         " event_t=-1 event=\n";  // until the first judged frame of the new run
                 if (new_patient) {
                     if (had_order) note(t, "new patient: MAP target back to 74 (default)");
                     if (had_pressor_order) note(t, "new patient: pressor order back to default (fluid first, none while HR >= 100)");

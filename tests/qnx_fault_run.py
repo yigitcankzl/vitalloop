@@ -8,12 +8,13 @@ Environment:
                                          "@manual 120" is written to the guardian's operator channel on the device
                                          console, through VL_SSH, as a clinician at the bedside would)
   VL_SSH="ssh -p 2223 -i KEY root@127.0.0.1"   the console used for "@" items, and for the handover before the reset:
-                                         "new patient $VL_WEIGHT" (the guardian otherwise keeps the previous run's volume
+                                         "new patient $VL_WEIGHT", checked (the guardian otherwise keeps the previous run's volume
                                          total and orders and alarms "new patient not confirmed", unless it runs with
                                          VL_HANDOVER=0, scripts/deploy-qnx.sh)
   VL_WEIGHT=77.2                         the weight entered at the handover (default: the bench's standard patient,
                                          Pulse's 77.19 kg as its frames carry it, kg=77.2: the same volume cap and
-                                         norepinephrine limits as without a handover)
+                                         norepinephrine limits as without a handover). After the reset the run
+                                         checks that the new patient took (handover ok, volume total restarted), else fails
   VL_FAULTS=crash,hang                   keeps only these faults of the schedule; VL_FAULTS=none runs without faults
   VL_TREAT=off                           treatment off (no infusion at all)
   VL_LATE=900                            the patient arrives in shock: untreated until 900 s, the run starts there
@@ -56,11 +57,29 @@ def flood(until):  # one dashboard client fetching the whole history in a loop (
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd(f"bed={os.environ.get('VL_BED', 'none')}")
 for q in filter(None, os.environ.get("VL_PRE", "").split(",")): cmd(q)  # e.g. fault=pump-hang: at the very start
-def console(c): subprocess.run(os.environ["VL_SSH"].split() + [f"echo {c} > /dev/infusion/ctl"], timeout=30)
-if os.environ.get("VL_SSH"): console(f"new patient {os.environ.get('VL_WEIGHT', '77.2')}")  # the handover, then the new patient
+# a console command; check=True: the write must succeed (the guardian refuses with an error, e.g. an implausible weight)
+def console(c, check=False): subprocess.run(os.environ["VL_SSH"].split() + [f"echo {c} > /dev/infusion/ctl"], timeout=30, check=check)
+before = latest()
+if os.environ.get("VL_SSH"):  # the handover (pending until the reset below), then the new patient
+    try: console(f"new patient {os.environ.get('VL_WEIGHT', '77.2')}", check=True)
+    except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the handover on the console was refused ({e}): see the guardian's log")
 else: print("note: VL_SSH unset: no handover on the console; a guardian without VL_HANDOVER=0 keeps the previous run's volume "
-            "total and orders over this reset and alarms 'new patient not confirmed'", file=sys.stderr)
-cmd("reset=1"); time.sleep(2)
+            "total and orders over this reset and alarms 'new patient not confirmed' (this run then fails below)", file=sys.stderr)
+cmd("reset=1")
+# The new patient must have taken: a frame of the new run, judged by the guardian (lag <= 2), with handover=ok and the
+# volume total started again (the first frames give at most a few mL). Otherwise the run would continue on the previous
+# patient's totals: fail instead of recording it.
+deadline, f = time.monotonic() + 60, before
+while time.monotonic() < deadline:
+    f = latest()
+    if f.get("run") is not None and f.get("run") != before.get("run") and f.get("guardianLag", 9) <= 2: break
+    time.sleep(0.05)
+else: sys.exit(f"FAIL: no frame of the new run judged by the guardian within 60 s after the reset (last t={f.get('t')})")
+if f.get("handover") != "ok" or f.get("infused", 1e9) > 50:
+    sys.exit(f"FAIL: the new patient did not take: handover={f.get('handover')!r} infused={f.get('infused')} mL at t={f.get('t')} "
+             f"(previous run: infused={before.get('infused')} mL)")
+print(f"handover: new patient took at t={f['t']} (infused {f['infused']:.0f} mL, handover ok)", file=sys.stderr)
+time.sleep(2)
 pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)
 wall = {}                       # sim t -> host wall clock when that frame was first seen (polled every 50 ms)
