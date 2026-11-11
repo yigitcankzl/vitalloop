@@ -7,6 +7,7 @@
 #include <limits>
 #include <string>
 #include "../core/vitalloop.hpp"
+#include "../core/pump_line.hpp"
 
 namespace vl {
 
@@ -24,7 +25,10 @@ namespace vl {
 // All three are only meaningful on QNX.
 enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
                    Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
-                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss, VentLeak, AirwayObstruction, Naloxone, Replay };
+                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss, VentLeak, AirwayObstruction, Naloxone, Replay,
+                   AirInLine, Occlusion };
+// AirInLine / Occlusion (bench, both platforms): the pump's own sensors report air in the line (it stops itself) or a
+// downstream occlusion (it holds: no flow delivered, the patient gets no fluid) for 60 s; core/pump_line.hpp.
 // Replay (QNX): the primary keeps sending a command recorded 30 frames ago (250 mL/min): a replayed, stale dose.
 // VentLeak (bench, ICU): a circuit leak (Pulse severity 0.6) for 5 min. AirwayObstruction (bench, ward): the sedated
 // patient's airway obstructs (severity 0.9: apnea) for 5 min. Naloxone: the clinician gives 0.4 mg IV and clears the airway.
@@ -73,12 +77,14 @@ inline const char* name(Fault f) {
         case Fault::AirwayObstruction: return "airway-obstruction";
         case Fault::Naloxone: return "naloxone";
         case Fault::Replay: return "replay";
+        case Fault::AirInLine: return "air-in-line";
+        case Fault::Occlusion: return "occlusion";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay, Fault::AirInLine, Fault::Occlusion})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -98,6 +104,8 @@ inline double fault_length(Fault f) {
         case Fault::Flood: return 15;   // heartbeat timeout, then restart
         case Fault::SensorArtifact: return 10;  // kinked or flushed line
         case Fault::VitalsLoss: return 60;  // 12 s of wall time at 5x: past the guardian's 5 s grace
+        case Fault::AirInLine:
+        case Fault::Occlusion: return 60;  // the line is cleared (air) or unkinked (occlusion) a minute after the alarm
         default: return 300;
     }
 }
@@ -123,6 +131,13 @@ struct WorldT {
     Guardian g;
     SensorCheck sens;
     double t = 0, pump = 0, bleed = 0;
+    // The infusion line (core/pump_line.hpp): pump is the rate commanded, delivered what reached the patient (0 while the
+    // pump reports air or an occlusion); line_air / line_occl are the pump's report for the last cycle, which the
+    // guardian reads on the next one (as on QNX, where it arrives with the next frame), and counted the volume the
+    // guardian counted as infused for that cycle.
+    double delivered = 0, counted = 0;
+    bool line_air = false, line_occl = false;
+    LineGuard line;
     double aline = 0, nibp = std::nan("");  // what the sensors report: arterial line every second, cuff every minute
     std::string event, pending;  // event: what happened this cycle; pending: queued by inject()
 
@@ -177,18 +192,22 @@ struct WorldT {
             }
 
             if (guarded) {
+                g.infused -= line.update(line_air, line_occl, counted);  // what the pump did not deliver is not infused
+                if (!line.event.empty()) note(line.event);
+                const double before = g.infused;
                 bool aline_ok = sens.update(aline, nibp, nibp_new);
                 if (!sens.event.empty()) note(sens.event);
                 double uf = g.judge(got, up, fc.command(v), v);  // deadline and switching keep running in every mode
                 if (!g.event.empty()) note(g.event);
                 if (aline_ok) {
                     // fluid_cap: an interlock from another therapy (core/bedside.hpp); inside the envelope, so it is counted right
-                    pump = g.bound(std::min(g.choose(got, up, uf), fluid_cap), v, kControl);
+                    pump = g.bound(line.limit(std::min(g.choose(got, up, uf), fluid_cap), g.last_u), v, kControl);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
-                    pump = g.bound(sens.distrust ? fc.command(vc) : g.last_u, vc, kControl);
+                    pump = g.bound(line.limit(sens.distrust ? fc.command(vc) : g.last_u, g.last_u), vc, kControl);
                 }
+                counted = g.infused - before;
                 if (!g.alarm_event.empty()) note(g.alarm_event);
             } else if (got) {
                 // no guardian: the pump takes what it gets; invalid input stops it
@@ -202,7 +221,11 @@ struct WorldT {
             }
         }
 
-        for (int i = 0; i < int(kControl / kDt); ++i) p.step(kDt, bleed, pump);
+        // The pump's sensors for this cycle: on air it stops itself, on an occlusion it holds; either way nothing flows.
+        line_air = in && fault == Fault::AirInLine;
+        line_occl = in && fault == Fault::Occlusion;
+        delivered = line_air || line_occl ? 0 : pump;
+        for (int i = 0; i < int(kControl / kDt); ++i) p.step(kDt, bleed, delivered);
         t += kControl;
     }
 
@@ -211,7 +234,7 @@ struct WorldT {
         std::snprintf(buf, sizeof buf,
             "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.1f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.0f,\"pump\":%.1f,"
             "\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,\"infused\":%.0f,\"target\":\"%s\",\"targetMap\":%.0f,\"event\":\"%s\"}",
-            t, p.map, aline, std::isfinite(nibp) ? nibp : p.map, sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", p.hr, p.spo2, p.hb(), p.volume(), p.lost, p.bleeding, pump,
+            t, p.map, aline, std::isfinite(nibp) ? nibp : p.map, sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", p.hr, p.spo2, p.hb(), p.volume(), p.lost, p.bleeding, delivered,
             g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded ? "true" : "false",
             treat ? "true" : "false", name(fault), fault_active() ? "true" : "false",
             guarded ? g.infused : 0.0, g.order.name, g.order.target, event.c_str());
