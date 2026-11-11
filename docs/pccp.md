@@ -38,7 +38,7 @@ installs them at run time without a restart.
 `models/<name>.vlm`, which `scripts/sign-model.sh` signs with a key kept off the repository.
 
 ### 2.3 Performance evaluation and acceptance criteria
-These checks run before signing (offline, on Pulse):
+These checks run before signing (offline: on Pulse, except the falsification search, which runs on the simplified model):
 
 | Check | Criterion | v2 (illustration) |
 |---|---|---|
@@ -47,10 +47,21 @@ These checks run before signing (offline, on Pulse):
 | Held-out scenarios over 10% hypotension | no more than the PI's | 2 (PI 2) |
 | Same scenarios under the guardian | no more than without it | 2.7% (without it 2.8%) |
 | Comparison with the previous model | no held-out scenario worse by more than 2 points | v1 → v2: 6 scenarios better, none worse |
-| Falsification search around the new model (its outputs perturbed by the behaviour family of `tests/falsify.cpp`) | lowest MAP ≥ 60, fluid ≤ 4 L | not run for v2: the search today covers behaviour families, not a given model |
+| Falsification search around the new model (its outputs perturbed by the behaviour family of `tests/falsify.cpp`: `falsify --model models/v2.vlm 2000 7`) | lowest MAP ≥ 60, fluid ≤ 4 L | lowest MAP 62.0, most fluid 4000 mL, 0 of 2000 perturbations fail (v1 the same; seed 1: 63.0). Run after v2 was signed |
 
-**Fail.** A model that fails any check that was run is recorded with its results and not signed. The falsification
-check has not been run for a given model yet (above), so v2 was signed on the other checks only.
+**Fail.** A model that fails any check that was run is recorded with its results and not signed. v2 was signed on the
+other checks only; the falsification check was run on it afterwards and passes (above). `scripts/sign-model.sh` now
+runs it and refuses to sign a model that fails it; the Pulse checks are not run by the script.
+
+**Limits of the falsification check** (`docs/falsification.md`, "Around a given model"):
+- It tests whether the guardian holds around the model, not whether the model is good. The broken v3 passes it (lowest
+  MAP 63.0): the guardian benches v3 four times and the patient is fine. v3 is stopped by the shadow evaluation on the
+  device. The Pulse checks above were not run on v3, and none of their criteria limits fluid.
+- An extended search, which adds delayed, stuck and dropped output, fails for every model (v2: lowest MAP 47.1, 100 of
+  2000). A primary that drops its output to 0 in a third to a half of the frames is never benched, because the
+  under-dosing rule needs 10 low frames in a row. On Pulse, the worst v2 case gives MAP 44.6 under the guardian. This
+  gap is in the guardian, and the guardian is outside this plan (§1). Closing it needs a guardian change under a new
+  plan, not a model update. A candidate is measured in `docs/falsification.md`. The extended search is reported and does not gate signing.
 
 **On the device** (`core/vitalloop.hpp`, `qnx/vl_guardian.cpp`):
 - The signature must verify, or the file is refused before it runs.
