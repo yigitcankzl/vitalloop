@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <iterator>
 #include <map>
 #include <string>
@@ -225,7 +226,15 @@ struct Guardian {
         manual = false;
         infused += std::clamp(std::isfinite(given_by_hand) ? given_by_hand : 0.0, 0.0, volume_cap);
         active = Source::Fallback; healthy = 0; under = 0; under_trip = false;
+        ack_lockout();  // the clinician has seen the patient and chosen to resume closed loop
     }
+    // Repeated faults: a primary benched lock_benches times within lock_window cycles (1 s each: 10 min) stays on the
+    // fallback until a clinician clears it (ack_lockout(), or resume() after a takeover).
+    int lock_benches = 3, lock_window = 600;
+    bool locked = false;
+    long cycle = 0;
+    std::deque<long> benches;  // cycles of the recent benches
+    void ack_lockout() { locked = false; benches.clear(); }
     int missed = 0, healthy = 0, under = 0;
     bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
     std::string event;  // set when something noteworthy happened this cycle
@@ -240,6 +249,7 @@ struct Guardian {
     // Returns the fallback command, sanitised. Runs every cycle, also while something else drives the pump.
     double judge(bool got, double up, double uf, const Vitals& v) {
         event.clear();
+        ++cycle;
         std::string why;
         bool ok_low = true;
         if (!got) {
@@ -268,9 +278,17 @@ struct Guardian {
             active = Source::Fallback; healthy = 0;
             under_trip = why.find("under-dosing") != std::string::npos;
             event = "fallback engaged: " + why;
+            benches.push_back(cycle);
+            while (benches.front() <= cycle - lock_window) benches.pop_front();
+            if (!locked && int(benches.size()) >= lock_benches) {
+                locked = true;
+                event += " · alarm: primary locked out: benched " + std::to_string(benches.size()) +
+                         " times in " + std::to_string(lock_window / 60) +
+                         " min, stays on the fallback until a clinician resumes it";
+            }
         } else if (active == Source::Fallback) {
             healthy = ok ? healthy + 1 : 0;
-            if (healthy >= rejoin_cycles) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
+            if (healthy >= rejoin_cycles && !locked) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
         }
 
         if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state

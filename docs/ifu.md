@@ -38,7 +38,7 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
 | Mode (dashboard: pump source) | Means | What to do |
 |---|---|---|
 | primary (green) | the learned controller is dosing, under the guardian | watch |
-| FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles |
+| FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles. Benched 3 times within 10 min, it is locked out ("primary locked out") and stays benched until a clinician resumes closed loop (take over, then `resume`) |
 | CLINICIAN (blue) | you have taken over: `manual RATE` on the device console | you set the rate, within the pump's own range only: no step limit, no MAP ceiling, no volume cap (passing 4 L raises an alarm and is logged). Closed loop resumes only when you say so |
 | cuff-guided | the arterial line disagrees with the cuff | check the line (kink, flush, zeroing); dosing runs on the cuff until they agree |
 
@@ -66,6 +66,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 | severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
 | hypotension: MAP < 65 | !! | an ongoing bleed | watch the trend and the mode |
 | AI benched: fallback in charge | !! | the learned controller misbehaved; the reason is shown | check the reason |
+| primary locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; resume closed loop only after checking the model |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | 4 L given | decide on more volume yourself (take over) |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |

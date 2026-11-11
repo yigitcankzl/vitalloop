@@ -62,6 +62,27 @@ int main() {
         f.bound(250, Vitals{66, 110, 97, 10}, 1);
         assert(f.alarm.empty() && f.sat_ml == 0);
     }
+    {  // repeated faults: the third bench within 10 min locks the primary out until a clinician clears it
+        Guardian l; Vitals v{72, 90, 97, 10};
+        auto bench_and_heal = [&](Guardian& g, int heal) {
+            g.arbitrate(true, NAN, 20, v, 1);
+            for (int i = 0; i < heal; ++i) g.arbitrate(true, 20, 20, v, 1);
+        };
+        bench_and_heal(l, 20); assert(l.active == Source::Primary && !l.locked);
+        bench_and_heal(l, 20); assert(l.active == Source::Primary && !l.locked);
+        l.arbitrate(true, NAN, 20, v, 1);
+        assert(l.locked && l.event.find("primary locked out: benched 3 times in 10 min") != std::string::npos);
+        for (int i = 0; i < 1000; ++i) l.arbitrate(true, 20, 20, v, 1);
+        assert(l.active == Source::Fallback);  // healthy for 1000 s: still benched
+        l.ack_lockout();
+        l.arbitrate(true, 20, 20, v, 1);
+        assert(l.active == Source::Primary && l.event == "primary rejoined");
+        Guardian s;  // three benches spread over more than 10 min: no lockout
+        for (int k = 0; k < 3; ++k) bench_and_heal(s, 400);
+        assert(!s.locked && s.active == Source::Primary);
+        Guardian r; for (int k = 0; k < 3; ++k) bench_and_heal(r, 20);  // a clinician's resume after a takeover clears it too
+        assert(r.locked); r.take_over(50); r.resume(0); assert(!r.locked);
+    }
     {  // pressor titration: at most 2 ug/min per minute (1 s cycles), whatever the controller asks; a runaway is capped
         PressorGuard pg; Vitals vaso{55, 80, 97, 10};
         double ne = 0;
