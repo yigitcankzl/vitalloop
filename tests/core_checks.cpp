@@ -92,7 +92,6 @@ int main() {
         assert(std::fabs(ne - 30) < 1e-6 && pg.why_last == "pressor capped at 30 ug/min");
     }
 
-
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;
     p.start("v1", "");
@@ -122,7 +121,12 @@ int main() {
         VentFallback fb; fb.row = 3; fb.command(hypox, 60);
         assert(fb.row == 4);                          // the table steps up on hypoxemia
         fb.engage(hypox, 0.3);
-        assert(fb.command(hypox, 0).fio2 == 1.0);     // taking over a hypoxemic patient: FiO2 1.0 first
+        assert(fb.command(hypox, 0).fio2 == 0.4 && fb.row == 1);  // graded: the current row (FiO2 0.3) plus one, not 1.0
+        for (int i = 0; i < 59; ++i) fb.command(i == 30 ? BedVitals{80, 110, 89, 14, 38, 22} : hypox, 1);
+        fb.command(hypox, 1);
+        assert(fb.row == 1);                          // one reading of 89 in the minute: no step up
+        for (int i = 0; i < 60; ++i) fb.command(hypox, 1);
+        assert(fb.row == 2);                          // hypoxemic for the whole minute: one row up
         for (int i = 0; i < 20; ++i) vg.judge(true, {0.3, 5, 420, 14}, {80, 100, 89, 14, 38, 22}, 1.0);
         assert(vg.fallback);                          // the benched controller still asks too little: no rejoin
     }
@@ -138,6 +142,25 @@ int main() {
         PcaGuard pg; bool held = false;
         pg.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
         assert(held && pg.alarm.find("naloxone") != std::string::npos);
+    }
+    {  // tidal-volume ratchet, no PEEP rise while hypotensive or leaking, disconnection alarms at once, plateau is medium
+        VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
+        BedVitals high{80, 80, 95, 14, 38, 32, 420}, fine{80, 80, 95, 14, 38, 20, 400};
+        VentSettings s = vg.bound({0.5, 8, 420, 14}, high);
+        assert(s.tv == 385 && vg.tv_hold == vg.tv_hold_cycles);
+        for (int i = 0; i < vg.tv_hold_cycles; ++i) { s = vg.bound({0.5, 8, 420, 14}, fine); assert(s.tv == 385); }
+        s = vg.bound({0.5, 8, 420, 14}, fine);
+        assert(s.tv == 420);                           // after 5 min the controller may raise it again
+        s = vg.bound({0.6, 10, 420, 14}, {60, 110, 95, 14, 38, 20, 400});
+        assert(s.peep == 8 && vg.last_note == "PEEP not raised: MAP below 65");
+        VentGuard d; d.kg = 70; d.last = {0.4, 5, 420, 14};
+        d.bound({0.4, 5, 420, 14}, {80, 80, 95, 14, 38, 20, 150});  // exhaled 150 of 420: disconnection, the first cycle
+        assert(d.a_leak && !d.alarm_high.empty());
+        s = d.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 20, 150});
+        assert(s.peep == 5);                           // no PEEP rise into a leak
+        VentGuard st; st.kg = 70; st.last = {0.6, 10, 280, 14};
+        for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
+        assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
     }
     {  // driving pressure, hypercapnia rate, lost SpO2
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};

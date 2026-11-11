@@ -13,18 +13,23 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   - tidal volume 4-8 mL/kg;
   - if the plateau pressure exceeds 30 cmH2O, the volume steps down by 0.5 mL/kg per cycle and PEEP may not rise;
   - if the driving pressure (plateau minus PEEP) exceeds 15 cmH2O, the volume steps down too;
+  - after either limit lowered the volume, it may not rise again for 5 min (a ratchet: the controller cannot climb
+    straight back into the pressure it was just stepped down from);
+  - PEEP may not rise while MAP < 65 (it lowers venous return) or while the leak alarm is on;
   - on hypercapnia (EtCO2 > 50, standing in for PaCO2) the rate rises by 2 per cycle, up to 35 (ARDSnet keeps pH up this way);
   - a lost SpO2 signal never lowers FiO2;
   - FiO2 at most +0.2 / -0.1 per cycle, PEEP at most 2 cmH2O per cycle;
   - rate 10-35.
 - **Faults.** Invalid settings, or **no more oxygen asked for while SpO2 < 88** for a minute, bench the controller.
-- **Fallback.** The ARDSnet table, walked one row per minute. Taking over a hypoxemic patient, it starts at FiO2 1.0
-  and weans.
+- **Fallback.** The ARDSnet table, one row per minute: up only if SpO2 < 88 for the whole minute, down only if > 95 for
+  the whole minute. Taking over, it starts from the current setting's row, one row higher if the patient is hypoxemic
+  (not straight to FiO2 1.0 / PEEP 18 on one reading).
 - **Rejoin.** The benched controller only rejoins once it asks for about as much oxygen as the fallback gives.
 - **Alarms** (a set: concurrent alarms all show):
-  - low exhaled volume (below 80% of the set volume for 30 s): leak or disconnection;
-  - refractory hypoxemia: SpO2 < 88 at FiO2 ≥ 0.9;
-  - plateau above 30 even at 4 mL/kg.
+  - low exhaled volume (below 80% of the set volume for 30 s, or below 50% at once: a disconnection): leak or
+    disconnection, high priority;
+  - refractory hypoxemia: SpO2 < 88 at FiO2 ≥ 0.9, high priority;
+  - plateau above 30 even at 4 mL/kg, medium priority (`VentGuard::alarm_high` holds only the high ones).
 - **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
   the opioid stop, but the **ventilator keeps its last settings**.
 
@@ -71,7 +76,7 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 | icu | vent-tv | off | 5.2% | 34.5% / 56.1 / 11.9 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-tv | on | 5.2% | 4.0% / 40.2 / 8.0 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-wrong | off | 36.9% | 31.7% / 36.5 / 6.0 | 14.0 / 45.9 | 22 | 0 s |
-| icu | vent-wrong | on | 14.0% | 10.4% / 44.2 / 6.0 | 14.0 / 49.5 | 22 | 0 s |
+| icu | vent-wrong | on | 14.2% | 1.6% / 37.2 / 6.0 | 14.0 / 48.5 | 22 | 0 s |
 | ward | none | off | 0.0% | - | 7.3 / 43.8 | 112 | 0 s |
 | ward | none | on | 0.0% | - | 7.3 / 43.7 | 55 | 1471 s |
 | ward | pca-runaway | off | 0.0% | - | 8.1 / 43.8 | 328 | 0 s |
@@ -81,6 +86,13 @@ Faults:
 - `vent-tv`: the controller asks for 900 mL.
 - `vent-wrong`: FiO2 0.3 whatever the SpO2.
 - `pca-runaway`: basal 10 µg/min, and every demand approved.
+
+Rerun with the second clinical review's ventilator changes (ratchet, no PEEP rise while hypotensive or leaking, graded
+fallback start with persistence, faster disconnection alarm): only the `vent-wrong` guarded row changed. Before: SpO2 < 88
+14.0%, plateau > 30 10.4% (max 44.2), max EtCO2 49.5, fluid 195 mL, and the fallback engaged three times (1940, 2270,
+2610 s) with two rejoins, because it started at FiO2 1.0 / PEEP 18. Now it engages once (1940 s) from the current row and
+climbs one row per hypoxemic minute: SpO2 < 88 14.2%, plateau > 30 1.6% (max 37.2), max EtCO2 48.5, fluid 80 mL (the
+restrictive-fluid rule no longer fires, since FiO2 stays below 0.8 longer). The other rows are byte-identical.
 
 The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
 
@@ -96,8 +108,8 @@ The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-
 ## What it shows, and what it does not
 - **Ventilator.** The guardian keeps the lung-protective limits against a controller that asks for injurious volumes:
   the plateau is above 30 for 4.0% of the time instead of 34.5%. Against a controller that withholds oxygen, hypoxemia
-  falls from 36.9% to 14.0%. There is a cost: once the fallback runs FiO2 1.0 and a high PEEP, the plateau rises, and the
-  guardian then alarms "plateau above 30 at 4 mL/kg", which is the real ARDS trade-off a clinician has to decide.
+  falls from 36.9% to 14.2%. The graded fallback start keeps the plateau above 30 for 1.6% of the time; when the fallback
+  started at FiO2 1.0 and PEEP 18 it was 10.4%, for about the same hypoxemia (14.0%).
 - **PCA.** The limits and the interlock work: the dose falls from 328 to 30 µg in the runaway, and both drugs are held
   within seconds of the breathing slowing. **But Pulse cannot show the harm they prevent.** Its opioid effect on
   breathing is capped by design (fentanyl at most -25% respiration rate, no effect on tidal volume). The breathing nadir

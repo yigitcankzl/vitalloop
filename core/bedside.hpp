@@ -46,24 +46,29 @@ struct VentController {
     }
 };
 
-// Fallback: walk the ARDSnet table one row per minute, up while SpO2 < 88, down while > 95 (deliberately simpler).
-// Taking over from a hypoxemic patient it starts at the top (FiO2 1.0) and weans from there, as at the bedside.
+// Fallback: walk the ARDSnet table one row per minute, up while SpO2 < 88 for the whole minute, down while > 95 for the
+// whole minute (deliberately simpler). Taking over it starts from the current setting's row, one row higher if the
+// patient is hypoxemic (graded: not straight to FiO2 1.0 / PEEP 18 on one reading), and climbs while the hypoxemia lasts.
 struct VentFallback {
     int row = 1;
     double since = 0;
     double kg = 70;
+    bool all_low = true, all_high = true;  // SpO2 < 88 / > 95 at every reading of this minute
     void engage(const BedVitals& v, double fio2_now) {
         row = 0;
-        if (v.spo2 < 88) row = kArdsnetRows - 1;
-        else while (row + 1 < kArdsnetRows && kArdsnet[row + 1][0] <= fio2_now + 1e-9) ++row;
-        since = 0;
+        while (row + 1 < kArdsnetRows && kArdsnet[row + 1][0] <= fio2_now + 1e-9) ++row;
+        if (v.spo2 < 88 && row + 1 < kArdsnetRows) ++row;
+        since = 0; all_low = all_high = true;
     }
     VentSettings command(const BedVitals& v, double dt) {
         since += dt;
+        all_low = all_low && v.spo2 < 88;
+        all_high = all_high && v.spo2 > 95;
         if (since >= 60) {
             since = 0;
-            if (v.spo2 < 88 && row + 1 < kArdsnetRows) ++row;
-            else if (v.spo2 > 95 && row > 0) --row;
+            if (all_low && row + 1 < kArdsnetRows) ++row;
+            else if (all_high && row > 0) --row;
+            all_low = all_high = true;
         }
         return {kArdsnet[row][0], kArdsnet[row][1], 6 * kg, 14};
     }
@@ -79,6 +84,10 @@ struct VentGuard {
     int healthy = 0, wrong_way = 0, refractory = 0, stiff = 0;
     bool a_hypox = false, a_plateau = false, a_leak = false;
     int low_vte = 0;
+    // Tidal-volume ratchet: after a pressure limit lowered the volume, the controller may not raise it again for
+    // tv_hold_cycles cycles (10 s each: 5 min), so it cannot climb straight back into the injurious pressure.
+    int tv_hold_cycles = 30, tv_hold = 0;
+    std::string alarm_high;  // the high-priority subset of `alarm` (leak, refractory hypoxemia); plateau is medium
     double prev_tv = 0;
     VentSettings last;
     std::string event, alarm, last_note;
@@ -115,9 +124,19 @@ struct VentGuard {
             s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
             s.peep = std::min(s.peep, last.peep);
             note = "plateau " + std::to_string(int(v.plateau)) + " cmH2O: tidal volume reduced, PEEP not raised";
+            tv_hold = tv_hold_cycles;
         } else if (std::isfinite(v.plateau) && v.plateau - last.peep > driving_max) {  // driving pressure (Amato 2015)
             s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
             note = "driving pressure " + std::to_string(int(v.plateau - last.peep)) + " cmH2O: tidal volume reduced";
+            tv_hold = tv_hold_cycles;
+        } else if (tv_hold > 0) {  // the ratchet: no rise yet
+            --tv_hold;
+            if (s.tv > last.tv) { s.tv = std::max(lo, last.tv); note = "tidal volume held after a pressure limit (5 min)"; }
+        }
+        // PEEP raises intrathoracic pressure (less venous return): not while hypotensive; and not into a leak
+        if (s.peep > last.peep && (v.map < 65 || a_leak)) {
+            s.peep = last.peep;
+            if (note.empty()) note = v.map < 65 ? "PEEP not raised: MAP below 65" : "PEEP not raised: leak alarm";
         }
         // ventilation: lower volumes need a higher rate (ARDSnet raises it to keep pH up); EtCO2 stands in for PaCO2
         if (std::isfinite(v.etco2) && v.etco2 > 50) s.rr = std::max(s.rr, std::min(35.0, last.rr + 2));
@@ -135,16 +154,17 @@ struct VentGuard {
         refractory = v.spo2 < 88 && s.fio2 >= 0.9 ? refractory + 1 : 0;
         if (refractory >= 4) a_hypox = true;
         else if (v.spo2 >= 88) a_hypox = false;
-        // leak or disconnection (ISO 80601-2-12 low exhaled volume): exhaled below 80% of the set volume for 3 cycles
-        // (a sound circuit exhales about the set volume or more)
+        // leak or disconnection (ISO 80601-2-12 low exhaled volume): exhaled below 80% of the set volume for 3 cycles,
+        // or below 50% at once (a disconnection; a sound circuit exhales about the set volume or more)
         // compared with the smaller of the last two set volumes: the exhaled volume follows a change one breath late
         const double ref_tv = std::min(last.tv, prev_tv > 0 ? prev_tv : last.tv);
         low_vte = std::isfinite(v.vte) && v.vte < 0.8 * ref_tv ? low_vte + 1 : 0;
-        if (low_vte >= 3) a_leak = true;
+        if (low_vte >= 3 || (std::isfinite(v.vte) && v.vte < 0.5 * ref_tv)) a_leak = true;
         else if (std::isfinite(v.vte) && v.vte >= 0.9 * ref_tv) a_leak = false;
         alarm.clear();
         if (a_leak) alarm = "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";
         if (a_hypox) alarm += std::string(alarm.empty() ? "" : " | ") + "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
+        alarm_high = alarm;
         if (a_plateau) alarm += std::string(alarm.empty() ? "" : " | ") + "plateau above 30 cmH2O at 4 mL/kg: compliance very low (PEEP? recruitment? sedation/paralysis?)";
         if (!note.empty() && note != last_note && event.empty()) event = note;  // once per change, not every cycle
         last_note = note;

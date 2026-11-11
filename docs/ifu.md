@@ -81,8 +81,11 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 - **Ventilator.**
   - The dashboard's VENTILATOR box shows FiO2, PEEP, tidal volume (mL/kg) and plateau, and whether the controller or
     the ARDSnet fallback drives.
-  - Alarms: **!!!** low exhaled volume (leak or disconnection: check the circuit and the tube cuff); **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!!** plateau above 30 cmH2O at 4 mL/kg (consider
-    PEEP, recruitment, sedation or paralysis).
+  - Alarms: **!!!** low exhaled volume (leak or disconnection: check the circuit and the tube cuff; below 50% of the
+    set volume it alarms on the first cycle); **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!** plateau
+    above 30 cmH2O at 4 mL/kg (consider PEEP, recruitment, sedation or paralysis).
+  - After a pressure limit lowers the tidal volume, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
+    leak alarm. The fallback starts one table row above the current setting and climbs one row per minute of SpO2 < 88.
   - If the device's commander stops, the ventilator keeps its last settings.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
