@@ -75,10 +75,13 @@ What follows the order:
 - the fallback doses to it (set point 2 mmHg below the target: 72 / 58 / 83);
 - the guardian's hypotension floor: the under-dosing rule, the low-response alarm, the hypotension alarm (!!);
 - a high rate (over 120 mL/min) is implausible above the target + 6; no fluid above the target + 16; no pressor above
-  the target + 11 (85 for the default).
+  the target + 11 (85 for the default);
+- the bedside rules' hypotension (MAP below the order's floor, 65 / 50 / 80): no PEEP rise on the ventilator, the PCA
+  interlock's pressure finding on a spontaneously breathing patient (so a trauma patient held at 55-60 under
+  `permissive` keeps the analgesia), the "hypotension during sedation" advisories, and the lung-protective fluid cap
+  (applies only at or above the floor). Under `head-injury` they act below 80.
 
-What does not: the pump range, the step limit, the volume cap, the severe-hypotension alarm (MAP < 50), and the
-ventilator's and PCA's own MAP rules (no PEEP rise, opioid interlock below 65).
+What does not: the pump range, the step limit, the volume cap and the severe-hypotension alarm (MAP < 50).
 
 **The learned controller is validated for 74 only.** It was trained for the default target (`tests/train_mlp.py`); any
 other order is outside its validated envelope, so the guardian benches it at once and keeps it benched, logged as
@@ -199,11 +202,16 @@ What each limit does:
   limits (a setting within the limits for another parameter leaves it waiting; one dropped by a new patient is logged).
   Beyond the hard limit it is refused. The program belongs to the patient (kept by a restart and by an unconfirmed
   reset); a confirmed new patient starts on the defaults.
-- **Midazolam.** An order above 7 mg/h is not started (the sedative stays held) and **!!** "midazolam above the soft
-  limit" shows until you `dose confirm midazolam` (for that order: a higher one is held again until you confirm it); above 15 mg/h it is refused and held. The bench's own orders are within the
-  soft limit; it has no way yet to order more (shown in `tests/core_checks.cpp` only).
+- **Midazolam.** As a smart pump takes a new order: an order above 7 mg/h waits and **!!** "midazolam above the soft
+  limit" shows until you `dose confirm midazolam` (for that order: a higher one waits again until you confirm it); above
+  15 mg/h it is refused. Meanwhile the pump **keeps running the previous accepted rate** (the log names it); a library
+  hold never stops the sedation (stopping a ventilated patient's sedation risks awareness and self-extubation). With no
+  previous rate the new order is simply not started. The bench's own orders are within the soft limit; it has no way
+  yet to order more (shown in `tests/core_checks.cpp` only, `vl::program_infusion`).
 
-Not in the library: care-area profiles (ICU, ward, theatre), loading doses, the bench's 3 mg midazolam bolus on the ward
+Not in the library: care-area profiles (ICU, ward, theatre: a ward would have a lower midazolam soft limit, about
+2 mg/h, and would flag any fentanyl basal; not done, because the bench's ward order is 4.8 mg/h and the recorded ward
+runs would change), loading doses, the bench's 3 mg midazolam bolus on the ward
 bed, and the fluid (its cap is the volume cap above).
 
 ## New patient (handover)

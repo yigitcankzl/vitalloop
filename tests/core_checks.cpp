@@ -321,6 +321,38 @@ int main() {
         for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
         assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
     }
+    {  // the bedside rules follow the clinician's MAP order floor (clinical review): default 65 as before; under permissive
+       // hypotension (floor 50) a trauma patient held at 55-60 by design is not hypotensive for them
+        const double permissive = kMapOrders[1].floor, dflt = kMapOrders[0].floor;
+        assert(dflt == 65 && permissive == 50);
+        const BedVitals held58{58, 95, 95, 14, 38, 20, 400};
+        VentGuard d; d.kg = 70; d.last = {0.5, 8, 420, 14};                 // PEEP rise: blocked at 58 under the default order
+        assert(d.bound({0.6, 10, 420, 14}, held58).peep == 8 && d.last_note == "PEEP not raised: MAP below 65");
+        VentGuard pv; pv.kg = 70; pv.last = {0.5, 8, 420, 14}; pv.map_floor = permissive;
+        assert(pv.bound({0.6, 10, 420, 14}, held58).peep == 10);              // permissive: raised
+        VentGuard pl; pl.kg = 70; pl.last = {0.5, 8, 420, 14}; pl.map_floor = permissive;
+        assert(pl.bound({0.6, 10, 420, 14}, {45, 95, 95, 14, 38, 20, 400}).peep == 8 && pl.last_note == "PEEP not raised: MAP below 50");
+        // the PCA interlock (spontaneously breathing): MAP 58 for 20 s holds under the default order, not under permissive
+        auto pca_holds = [](double floor, double map) {
+            PcaGuard p; p.map_min = floor; bool sh = false;
+            for (int t = 600; t < 620; ++t) p.bound({0.3, false}, {map, 95, 97, 14, 38, NAN}, t, 1, &sh);
+            return p.hold && sh;
+        };
+        assert(pca_holds(dflt, 58) && !pca_holds(permissive, 58) && pca_holds(permissive, 45));
+        // ventilated: never stopped, the hypotension advisory follows the floor
+        PcaGuard vd; vd.ventilated = true; bool sh = true;
+        vd.bound({0, false}, held58, 600, 1, &sh);
+        assert(!sh && !vd.hold && vd.alarm.rfind("hypotension during sedation", 0) == 0);
+        PcaGuard vp; vp.ventilated = true; vp.map_min = permissive;
+        vp.bound({0, false}, held58, 600, 1, &sh);
+        assert(!sh && !vp.hold && vp.alarm.empty());
+        // the lung-protective fluid cap (MAP adequate: at or above the floor) and the sedation-hypotension advisory
+        const VentSettings rich{0.9, 14, 420, 14};
+        const BedVitals ards58{58, 95, 86, 14, 38, 28};
+        assert(lung_protective_fluid(100, rich, ards58, true) == 100 && lung_protective_fluid(100, rich, ards58, true, permissive) == 10);
+        assert(sedation_hypotension(held58, true) && !sedation_hypotension(held58, true, permissive) &&
+               sedation_hypotension({45, 95, 95, 14, 38, 20}, true, permissive));
+    }
     {  // per-cycle limit on raising the tidal volume (review #7): 4 to 8 mL/kg takes 6 cycles, not one; lowering is not limited
         VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 280, 14};
         BedVitals fine{80, 80, 95, 14, 38, 20, 420};
@@ -713,6 +745,25 @@ int main() {
         assert(check_dose(kMidazolam, 40 * 0.06) == Dose::Ok && check_dose(kMidazolam, 80 * 0.06) == Dose::Ok);
         assert(check_dose(kMidazolam, 9) == Dose::AboveSoft && check_dose(kMidazolam, 20) == Dose::AboveHard);
         for (double bad : {double(NAN), double(INFINITY), -1.0}) assert(check_dose(kMidazolam, bad) == Dose::AboveHard);
+        // a new midazolam order as a smart pump takes it: beyond a limit it waits (soft) or is refused (hard) and the pump
+        // keeps running the previous accepted rate; a library hold never stops the sedation
+        {
+            InfusionStep m = program_infusion(kMidazolam, 2.4, false, 0, 0);
+            assert(m.dose == Dose::Ok && !m.held && m.run == 2.4);               // the bench's ICU order runs
+            m = program_infusion(kMidazolam, 9, false, 0, m.run);
+            assert(m.dose == Dose::AboveSoft && m.held && m.run == 2.4);         // waits: 2.4 mg/h keeps running
+            m = program_infusion(kMidazolam, 9, true, 9, m.run);
+            assert(!m.held && m.run == 9);                                       // dose confirm midazolam: 9 runs
+            m = program_infusion(kMidazolam, 12, true, 9, m.run);
+            assert(m.held && m.run == 9);                                        // higher than confirmed: waits again, 9 runs
+            m = program_infusion(kMidazolam, 20, true, 9, m.run);
+            assert(m.dose == Dose::AboveHard && m.held && m.run == 9);           // refused, never past the hard limit; 9 runs
+            m = program_infusion(kMidazolam, 9, false, 0, 0);
+            assert(m.held && m.run == 0);                                        // nothing ran before: not started
+            m = program_infusion(kMidazolam, 1.5, false, 0, 9);
+            assert(!m.held && m.run == 1.5);                                     // a lower order within limits: at once
+            for (double off : {0.0, -1.0, double(NAN)}) { m = program_infusion(kMidazolam, off, false, 0, 9); assert(!m.held && m.run == 0); }
+        }
         // the guardians' defaults are the library's, equal to the numbers before it
         PcaGuard pca;
         assert(pca.bolus_max == 25 && pca.basal_max == 0.3 && pca.lockout == 360 && pca.limit_4h == 300);

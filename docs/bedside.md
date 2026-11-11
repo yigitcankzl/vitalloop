@@ -15,7 +15,8 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   - if the driving pressure (plateau minus PEEP) exceeds 15 cmH2O, the volume steps down too;
   - after either limit lowered the volume, it may not rise again for 5 min (a ratchet: the controller cannot climb
     straight back into the pressure it was just stepped down from);
-  - PEEP may not rise while MAP < 65 (it lowers venous return) or while the leak alarm is on;
+  - PEEP may not rise while MAP is below the clinician's order floor (65 by default, 50 under `permissive`: it lowers
+    venous return) or while the leak alarm is on;
   - on hypercapnia (EtCO2 > 50, standing in for PaCO2) the rate rises by 2 per cycle, up to 35 (ARDSnet keeps pH up this way);
   - a lost SpO2 signal never lowers FiO2;
   - hyperoxia: SpO2 above 97% at FiO2 above 0.6 for a minute lowers a ceiling on FiO2 by one FiO2 step of the ARDSnet
@@ -84,7 +85,8 @@ what a ward would do: the bench's ward sedation event is a midazolam bolus follo
   - respiration rate < 9/min;
   - EtCO2 > 45 mmHg, or 6 above its baseline;
   - SpO2 < 92;
-  - MAP < 65.
+  - MAP below the clinician's order floor (65 by default; 50 under `permissive`, so a trauma patient held at 55-60 by
+    design keeps the analgesia; the guardian sets it from the MAP order every frame).
 
   A finding must last 15 s (one noisy sample must not lock analgesia away); no breath at all (apnea) acts at once and
   says "no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps" (and flumazenil while a
@@ -95,12 +97,17 @@ what a ward would do: the bench's ward sedation event is a midazolam bolus follo
 - **Fail-safe.** If the pump goes silent, the PCA stops.
 
 **Between therapies:**
-- **Restrictive fluid when the lungs fail.** While the ventilator needs FiO2 ≥ 0.8, SpO2 < 90, MAP ≥ 65 and the heart
+- **Restrictive fluid when the lungs fail.** While the ventilator needs FiO2 ≥ 0.8, SpO2 < 90, MAP at or above the
+  order floor (65 by default) and the heart
   rate is below 100 (no sign that the patient still needs volume), fluid is capped at 10 mL/min. This is inspired by the
   conservative strategy in ARDS (FACTT), which applied only after shock had resolved; it is not that protocol.
-- **Sedation and hypotension.** On the ward, MAP < 65 holds the sedative with the opioid. On the ventilator it only
-  raises an alert ("hypovolemia not excluded"): stopping a ventilated patient's sedation risks awareness and
-  dyssynchrony.
+- **Sedation and hypotension.** On the ward, MAP below the order floor (65 by default) holds the sedative with the
+  opioid. On the ventilator it only raises an alert ("hypovolemia not excluded"): stopping a ventilated patient's
+  sedation risks awareness and dyssynchrony.
+- **Sedative order beyond the drug library.** A midazolam order above the soft limit waits for `dose confirm midazolam`
+  (above the hard limit it is refused) and the pump keeps running the previous accepted rate (`vl::program_infusion`,
+  `sedrate=` on the pump channel); the library never stops the sedation, only the respiratory interlock may, and never
+  on a ventilated patient.
 - **Hypotension during sedation.** Flagged as "the drug may contribute, hypovolemia not excluded" (advisory only).
 - **One therapy's AI cannot touch another's device.** The ventilator's controller has no channel to the fluid slot, the
   pump or the PCA (QNX security policy, `policy/vitalloop.pol`).
