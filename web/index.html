@@ -22,6 +22,8 @@
   .chip.ok { color:var(--ok); border-color:#1f5c3b; } .chip.warn { color:var(--warn); border-color:#6b4c10; }
   .chip.bad { color:var(--bad); border-color:#6b1f28; } .chip.info { color:var(--info); border-color:#1d4f63; }
   .clock { font-size:20px; margin-left:8px; }
+  header:has(#c-target:not([hidden])) { gap:8px; } header:has(#c-target:not([hidden])) .sub { display:none; }  /* room for the MAP order */
+  header:has(#c-target:not([hidden])) h1 { margin-right:auto; }
 
   #banner { display:flex; align-items:center; gap:16px; padding:0 20px; border-bottom:1px solid var(--line); font-size:22px; font-weight:600; transition:background .4s, color .4s; }
   #banner .t { color:var(--dim); font-size:18px; font-weight:500; }
@@ -114,6 +116,7 @@
   <span id="c-prio" class="chip" hidden></span>
   <span id="c-guard" class="chip">GUARDIAN</span>
   <span id="c-model" class="chip info" hidden></span>
+  <span id="c-target" class="chip info" hidden></span>
   <span id="c-alarm" class="chip bad alarm" hidden></span>
   <span id="c-audio" class="chip warn" hidden>AUDIO PAUSED</span>
   <span id="replaybar" class="chip warn">REPLAY of a recorded run</span>
@@ -155,7 +158,7 @@
       <div class="r"><span>pump last 5 min</span><b id="h-pump"></b></div>
       <div class="r"><span>check</span><b id="h-do"></b></div></div></div>
   <div class="nums">
-    <div class="num"><div class="lbl"><span>MAP mmHg · patient</span><span>alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
+    <div class="num"><div class="lbl"><span>MAP mmHg · patient</span><span id="l-map">alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
       <div class="sub" id="v-sens">a-line -- · cuff --</div><div class="sub" id="v-hypo">hypotensive 0:00</div></div>
     <div class="num small"><div class="lbl"><span>HEART RATE bpm</span></div><div class="val mono" id="v-hr" style="color:var(--hr)">--</div></div>
     <div class="num small"><div class="lbl"><span>PUMP mL/min</span><span id="v-src">—</span></div><div class="val mono" id="v-pump" style="color:var(--pump)">--</div>
@@ -213,7 +216,21 @@
 </footer>
 <script>
 const DUR = 2400, HYPO = 65, TARGET = 74;
-let s = {}, lastT = -1, frames = [], marks = [], bannerTimer = 0, speedNow = null;
+let s = {}, lastT = -1, frames = [], marks = [], bannerTimer = 0, speedNow = null, lockedOut = false;
+// The clinician's MAP order (core/vitalloop.hpp kMapOrders: target / floor): newer frames carry target and targetMap;
+// the hypotension floor follows the order. Frames without an order are the default: floor 65, target 74.
+const FLOOR = { default: 65, permissive: 50, 'head-injury': 80 };
+const floorOf = f => f && f.target && FLOOR[f.target] !== undefined ? FLOOR[f.target] : HYPO;
+const targetOf = f => f && f.target && typeof f.targetMap === 'number' ? f.targetMap : TARGET;
+// The primary's lockout (benched 3 times in 10 min), from what the guardian recorded only: newer frames carry its alarm
+// list, which names the lockout while it lasts; older ones latch on the events ("primary locked out" sets it; "lockout
+// cleared", "primary rejoined" or a clinician resume clears it).
+function lockStep(was, f) {
+  if (typeof f.alarms === 'string') return /(AI|primary)[ _]locked[ _]out/.test(f.alarms);
+  let l = was;
+  (f.event || '').split(' · ').forEach(e => { if (/primary locked out/.test(e)) l = true; else if (/lockout cleared|primary rejoined|resumed closed loop/.test(e)) l = false; });
+  return l;
+}
 const $ = id => document.getElementById(id);
 const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -267,23 +284,26 @@ function renderProcs() {
     card('vl-guardian', pr ? 'prio 40 FIFO' : 'default prio', [`pid ${q.guardianPid}`, `lag ${lag} frame${lag === 1 ? '' : 's'} · ${s.guarded ? 'guarding' : 'OFF'}`],
          starved ? `NOT RUNNING (lag ${lag} frames)` : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'alarm' : '') +
     card('primary', (pr ? 'prio 10' : 'default prio') + (q.policyEnforced ? ' · uid 1001' : ''), [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)} · watchdog kills ${q.kills || 0}`],
-         starved ? 'unheard (guardian silent)' : s.active === 'primary' ? 'in control' : q.primaryPid ? 'standby' : 'down', s.active === 'primary' && !starved ? '' : 'warn-t') +
+         starved ? 'unheard (guardian silent)' : s.active === 'primary' ? 'in control' : lockedOut ? 'LOCKED OUT' : q.primaryPid ? 'standby' : 'down',
+         s.active === 'primary' && !starved ? '' : lockedOut && !starved ? 'alarm' : 'warn-t') +
     card('fallback', (pr ? 'prio 39' : 'default prio') + (q.policyEnforced ? ' · uid 1002' : ''), [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready') +
     card('security', q.policyEnforced ? 'secpol: secure' : 'no policy', [q.policyEnforced ? 'controllers: vitals + infusion only' : 'all processes unrestricted', `kernel refusals ${q.refusals || 0}`],
          q.policyEnforced ? 'enforced' : 'not enforced', q.policyEnforced ? '' : 'alarm');
   P.querySelectorAll('.warn-t').forEach(e => e.style.color = 'var(--warn)');
 }
 
-const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
+const mapTxt = (v, fl = HYPO) => v < fl && v >= fl - .5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as the floor
 function onFrame(f, replay) {
   s = f;
-  if (s.t < lastT) { frames = []; marks = []; $('log').innerHTML = ''; }
-  if (s.t !== lastT) { frames.push(f); if (s.event) onEvent(s.t, s.event, !replay); }
+  if (s.t < lastT) { frames = []; marks = []; $('log').innerHTML = ''; lockedOut = false; }
+  if (s.t !== lastT) { frames.push(f); if (s.event) onEvent(s.t, s.event, !replay); lockedOut = lockStep(lockedOut, f); }
   lastT = s.t;
-  const hypo = s.map < HYPO;
-  const mapEl = $('v-map'); mapEl.textContent = mapTxt(s.map); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
+  const fl = floorOf(s), hypo = s.map < fl;
+  const mapEl = $('v-map'); mapEl.textContent = mapTxt(s.map, fl); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
   mapEl.style.color = hypo ? '' : 'var(--txt)';
-  const hypoSec = frames.filter(x => x.t >= 60 && x.map < HYPO).length;
+  if (s.target) $('l-map').textContent = `alarm < ${fl}`;  // the order's floor; recordings without an order keep the static label
+  chip('c-target', `MAP TARGET ${s.targetMap} (${s.target})`, 'info', !!s.target);
+  const hypoSec = frames.filter(x => x.t >= 60 && x.map < floorOf(x)).length;
   if (s.aline !== undefined) {
     const vs = $('v-sens'), off = s.sensor && s.sensor !== 'aline';
     vs.textContent = `a-line ${s.aline.toFixed(0)} · cuff ${s.nibp.toFixed(0)}` + (s.sensor === 'cuff' ? ' · guardian on cuff' : s.sensor === 'artifact' ? ' · artifact held' : '');
@@ -292,7 +312,7 @@ function onFrame(f, replay) {
   $('v-hypo').textContent = 'hypotensive ' + fmt(hypoSec) + (frames.length ? ' since bleeding began' : '');
   $('v-hr').textContent = s.hr.toFixed(0); $('v-pump').textContent = s.pump.toFixed(0);
   const silent = (s.guardianLag || 0) > 5;  // the guardian has not judged for a while: nothing reaches the pump
-  $('v-src').textContent = !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : 'from FALLBACK';
+  $('v-src').textContent = !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : lockedOut ? 'FALLBACK · AI LOCKED OUT' : 'from FALLBACK';
   $('v-src').style.color = silent ? 'var(--alarm, #ff5a6a)' : s.active === 'primary' ? 'var(--dim)' : s.active === 'clinician' ? 'var(--info)' : 'var(--warn)';
   $('v-fluid').textContent = `infused ${s.infused} mL` + (s.pressor > 0 ? ` · norepinephrine ${s.pressor.toFixed(1)} µg/min` : '');
   $('v-lost').textContent = Math.round(s.lost);
@@ -352,7 +372,7 @@ function renderPatient() {
   const f0 = frames[0], v0 = f0 && f0.t < 60 && f0.vol ? f0.vol : 5500, r = Math.max(0, Math.min(1.1, s.vol / v0));
   const dead = s.alive === false, top = 15, bot = 312;
   const b = $('p-blood'); b.setAttribute('y', bot - (bot - top) * Math.min(r, 1)); b.setAttribute('height', 330);
-  b.setAttribute('fill', dead ? '#4a4f55' : s.map < 50 ? '#6e2a33' : s.map < HYPO ? '#953241' : '#c0394a');
+  b.setAttribute('fill', dead ? '#4a4f55' : s.map < 50 ? '#6e2a33' : s.map < floorOf(s) ? '#953241' : '#c0394a');
   $('p-vol').textContent = s.vol ? Math.round(100 * r) + '%' : '--';
   const w = $('p-wound'); w.style.visibility = s.bleed > 0 ? 'visible' : 'hidden';
   w.querySelectorAll('.drop').forEach((d, i) => { const per = Math.max(.35, 60 / Math.max(s.bleed, 1)); d.style.animationDuration = per + 's'; d.style.animationDelay = (-i * per / 3) + 's'; });
@@ -379,7 +399,7 @@ function renderAlarms() {
   if (!G) if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
   if ((s.guardianLag || 0) > 5) A.push([3, `guardian silent (${s.guardianLag} frames behind)`]);
   if (!G) if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
-  else if (s.alive !== false && s.map < HYPO && frames.length && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
+  else if (s.alive !== false && s.map < floorOf(s) && frames.length && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
   if (!G) if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
   if (!G) if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
   if (!G) if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
@@ -417,11 +437,11 @@ function renderHandover() {
   H.className = alarm ? 'bad' : '';
   $('h-title').textContent = alarm ? 'ALARM · CLINICIAN ATTENTION' : 'FALLBACK CONTROLLER IN CHARGE';
   $('h-why').textContent = ev.replace(/^alarm: |^fallback engaged: /, '') || '—';
-  $('h-mode').textContent = (s.active === 'fallback' ? 'fallback (rule-based)' : 'primary (' + (s.model || 'v1') + ')') + (s.sensor === 'cuff' ? ' · on cuff' : '');
+  $('h-mode').textContent = (s.active === 'fallback' ? 'fallback (rule-based)' : 'primary (' + (s.model || 'v1') + ')') + (s.sensor === 'cuff' ? ' · on cuff' : '') + (lockedOut ? ' · AI locked out' : '');
   $('h-vol').textContent = s.infused + ' mL';
-  $('h-map').textContent = maps.length ? `${Math.min(...maps).toFixed(0)}–${Math.max(...maps).toFixed(0)} mmHg, now ${mapTxt(s.map)}` : '—';
+  $('h-map').textContent = maps.length ? `${Math.min(...maps).toFixed(0)}–${Math.max(...maps).toFixed(0)} mmHg, now ${mapTxt(s.map, floorOf(s))}` : '—';
   $('h-pump').textContent = pumps.length ? `mean ${(pumps.reduce((a, b) => a + b, 0) / pumps.length).toFixed(0)} mL/min` : '—';
-  $('h-do').textContent = alarm ? 'obstruction (pneumothorax, tamponade)? surgical bleed?' : 'primary rejoins after 10 valid cycles';
+  $('h-do').textContent = alarm ? 'obstruction (pneumothorax, tamponade)? surgical bleed?' : lockedOut ? 'primary locked out: a clinician clears it on the console' : 'primary rejoins after 10 valid cycles';
 }
 
 // Replay of a recorded run (index.html?replay=../docs/qnx-runs/<run>.json[&x=20]): plays the frames the QNX
@@ -484,12 +504,21 @@ function draw() {
       });
     }
     if (ln.k === 'map') {
-      g.fillStyle = 'rgba(255,77,94,.05)'; g.fillRect(L, y(HYPO), W - L - R, y(ln.lo) - y(HYPO));
+      // floor and target follow the clinician's order (a step where it changed; straight 65 / 74 without an order)
+      const step = (of, close) => {
+        g.beginPath(); g.moveTo(L, y(of(frames[0])));
+        frames.forEach((f, i) => { if (i && of(f) !== of(frames[i - 1])) { g.lineTo(x(f.t), y(of(frames[i - 1]))); g.lineTo(x(f.t), y(of(f))); } });
+        g.lineTo(W - R, y(of(frames[frames.length - 1])));
+        if (close) { g.lineTo(W - R, y(ln.lo)); g.lineTo(L, y(ln.lo)); g.closePath(); }
+      };
+      g.fillStyle = 'rgba(255,77,94,.05)';
+      const fl0 = frames.length ? floorOf(frames[0]) : HYPO;
+      if (frames.every(f => floorOf(f) === fl0)) g.fillRect(L, y(fl0), W - L - R, y(ln.lo) - y(fl0)); else { step(floorOf, true); g.fill(); }
       g.setLineDash([6, 5]); g.strokeStyle = '#ff4d5e'; g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(L, y(HYPO)); g.lineTo(W - R, y(HYPO)); g.stroke();
+      if (frames.length) step(floorOf); else { g.beginPath(); g.moveTo(L, y(HYPO)); g.lineTo(W - R, y(HYPO)); } g.stroke();
       g.setLineDash([2, 5]); g.strokeStyle = '#7d8e9e';
-      g.beginPath(); g.moveTo(L, y(TARGET)); g.lineTo(W - R, y(TARGET)); g.stroke(); g.setLineDash([]);
-      g.fillStyle = '#ff8f9b'; g.fillText('65 hypotension', W - R - 130, y(HYPO) + 12);
+      if (frames.length) step(targetOf); else { g.beginPath(); g.moveTo(L, y(TARGET)); g.lineTo(W - R, y(TARGET)); } g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ff8f9b'; g.fillText(floorOf(s) + ' hypotension', W - R - 130, y(floorOf(s)) + 12);
       if (frames.length && frames[0].aline !== undefined) {  // what the arterial line told the controllers
         g.setLineDash([5, 4]); g.strokeStyle = 'rgba(230,237,243,.55)'; g.lineWidth = 1.4; g.beginPath();
         frames.forEach((f, i) => i ? g.lineTo(x(f.t), y(f.aline)) : g.moveTo(x(f.t), y(f.aline))); g.stroke(); g.setLineDash([]);
@@ -497,7 +526,7 @@ function draw() {
         frames.forEach((f, i) => { if (i && f.nibp !== frames[i - 1].nibp) { g.beginPath(); g.arc(x(f.t), y(f.nibp), 3.5, 0, 7); g.fill(); } });
         g.fillStyle = '#7d8e9e'; g.fillText('— patient  - - a-line  • cuff', L + 8, top + 12);
       }
-      g.fillStyle = '#7d8e9e'; g.fillText('74 target', W - R - 90, y(TARGET) - 10);
+      g.fillStyle = '#7d8e9e'; g.fillText(targetOf(s) + ' target', W - R - 90, y(targetOf(s)) - 10);
     }
     g.strokeStyle = '#1b2732'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, top + h + 5); g.lineTo(W - R, top + h + 5); g.stroke();
     g.fillStyle = '#7d8e9e'; g.fillText(ln.name, 6, top + 10); g.fillText(String(ln.hi), 6, top + 28); g.fillText(String(ln.lo), 6, top + h - 4);

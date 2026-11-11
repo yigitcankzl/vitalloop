@@ -168,8 +168,8 @@
       <div class="tile" id="t-hr"><div class="hd c-hr"><span>HR</span><span></span></div><div class="unit">bpm</div><div class="v c-hr num" id="v-hr">--</div><div class="s" id="s-hr">&nbsp;</div></div></div>
     <div class="row"><div class="wave" id="w-pleth"><span class="lab c-spo2">PLETH<small>synthesised at the recorded heart rate</small></span><canvas></canvas></div>
       <div class="tile" id="t-spo2"><div class="hd c-spo2"><span>SpO<sub>2</sub></span><span id="l-spo2"></span></div><div class="unit">%</div><div class="v c-spo2 num" id="v-spo2">--</div><div class="s" id="s-spo2">&nbsp;</div></div></div>
-    <div class="row"><div class="wave" id="w-art"><span class="lab c-map">ART<small>shape synthesised around the recorded mean pressure</small></span><span class="scale">scale 30-150 mmHg · dotted line 65</span><canvas></canvas></div>
-      <div class="tile" id="t-map"><div class="hd c-map"><span>MAP</span><span>alarm &lt; 65</span></div><div class="unit">mmHg · mean arterial pressure</div><div class="v c-map num" id="v-map">--</div><div class="s" id="s-map">&nbsp;</div></div></div>
+    <div class="row"><div class="wave" id="w-art"><span class="lab c-map">ART<small>shape synthesised around the recorded mean pressure</small></span><span class="scale" id="art-scale">scale 30-150 mmHg · dotted line 65</span><canvas></canvas></div>
+      <div class="tile" id="t-map"><div class="hd c-map"><span>MAP</span><span id="l-map">alarm &lt; 65</span></div><div class="unit">mmHg · mean arterial pressure</div><div class="v c-map num" id="v-map">--</div><div class="s" id="s-map">&nbsp;</div></div></div>
     <div class="row"><div class="wave" id="w-co2"><span class="lab c-resp">CO<sub>2</sub><small>capnogram synthesised at the recorded RR and EtCO2</small></span><span class="scale">0 · 50 mmHg</span><span class="flag" id="apnea">APNEA</span><canvas></canvas></div>
       <div class="tile" id="t-co2"><div class="hd c-resp"><span>EtCO<sub>2</sub></span><span id="l-rr"></span></div><div class="unit">mmHg</div><div class="v c-resp num" id="v-etco2">--</div><div class="s" id="s-rr">&nbsp;</div></div></div>
     <div id="second">
@@ -177,7 +177,7 @@
       <div><span class="k">BLOOD IN THE BODY</span><span class="n" id="x-vol">--</span></div>
       <div id="xd-lost"><span class="k">BLOOD LOST SO FAR</span><span class="n" id="x-lost" style="color:#ff8f9b">--</span></div>
       <div id="xd-bleed"><span class="k">BLEEDING</span><span class="n" id="x-bleed">--</span></div>
-      <div><span class="k">TIME MAP &lt; 65 SO FAR</span><span class="n" id="x-hypo">--</span></div>
+      <div><span class="k" id="k-hypo">TIME MAP &lt; 65 SO FAR</span><span class="n" id="x-hypo">--</span></div>
       <div><span class="k">PATIENT</span><span class="n" id="x-alive">--</span></div>
     </div>
   </div>
@@ -260,9 +260,22 @@ if (EMBED) document.body.classList.add('embed');
 const $ = id => document.getElementById(id);
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const fin = v => typeof v === 'number' && isFinite(v);
-const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
 const HYPO = 65;
-let H = [], idx = -1, simT = 0, playing = true, s = {}, faults = [], hypoPre = [];
+// The clinician's MAP order (core/vitalloop.hpp kMapOrders: target / floor): newer frames carry target and targetMap;
+// the hypotension floor follows the order. Frames without an order are the default: floor 65.
+const FLOOR = { default: 65, permissive: 50, 'head-injury': 80 };
+const floorOf = f => f && f.target && FLOOR[f.target] !== undefined ? FLOOR[f.target] : HYPO;
+const mapTxt = (v, fl = HYPO) => v < fl && v >= fl - .5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as the floor
+// The primary's lockout (benched 3 times in 10 min), from what the guardian recorded only: newer frames carry its alarm
+// list, which names the lockout while it lasts; older ones latch on the events ("primary locked out" sets it; "lockout
+// cleared", "primary rejoined" or a clinician resume clears it).
+function lockStep(was, f) {
+  if (typeof f.alarms === 'string') return /(AI|primary)[ _]locked[ _]out/.test(f.alarms);
+  let l = was;
+  (f.event || '').split(' · ').forEach(e => { if (/primary locked out/.test(e)) l = true; else if (/lockout cleared|primary rejoined|resumed closed loop/.test(e)) l = false; });
+  return l;
+}
+let H = [], idx = -1, simT = 0, playing = true, s = {}, faults = [], hypoPre = [], locked = [], ordered = false, oneFloor = true;
 
 // event colour, as in index.html
 function kind(e) {
@@ -288,7 +301,7 @@ function alarms() {
   if (!G) if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
   if ((s.guardianLag || 0) > 5) A.push([3, `guardian silent (${s.guardianLag} frames behind)`]);
   if (!G) if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
-  else if (s.alive !== false && s.map < HYPO && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
+  else if (s.alive !== false && s.map < floorOf(s) && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
   if (!G) if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
   if (!G) if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
   if (!G) if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
@@ -346,7 +359,12 @@ function renderFrame() {
   const dead = s.alive === false;
   $('v-hr').textContent = fin(s.hr) ? s.hr.toFixed(0) : '--';
   $('v-spo2').textContent = fin(s.spo2) ? s.spo2.toFixed(0) : '--';
-  $('v-map').textContent = fin(s.map) ? mapTxt(s.map) : '--';
+  const fl = floorOf(s);
+  $('v-map').textContent = fin(s.map) ? mapTxt(s.map, fl) : '--';
+  if (s.target) {  // order-aware labels; recordings without an order keep the static ones
+    $('l-map').textContent = `target ${s.targetMap} · alarm < ${fl}`;
+    $('art-scale').textContent = `scale 30-150 mmHg · dotted line ${fl} floor · dashed ${s.targetMap} target`;
+  }
   $('s-map').innerHTML = fin(s.aline) ? `a-line <b>${s.aline.toFixed(0)}</b> · cuff <b>${s.nibp.toFixed(0)}</b>` + (s.sensor === 'cuff' ? ' · on cuff' : s.sensor === 'artifact' ? ' · artifact' : '') : '&nbsp;';
   $('s-hr').textContent = dead ? 'patient deceased' : '';
   const hasResp = fin(s.rr);
@@ -355,7 +373,7 @@ function renderFrame() {
   $('l-rr').textContent = bed === 'ward' ? 'apnea: RR < 4' : '';
   $('l-spo2').textContent = bed === 'icu' ? 'alarm < 88' : '';
   $('s-spo2').innerHTML = bed === 'icu' ? `FiO2 <b>${(+s.fio2).toFixed(2)}</b>` : '&nbsp;';
-  $('t-map').className = 'tile' + (s.map < 50 ? ' alarm3' : s.map < HYPO && s.t >= 60 ? ' alarm2' : '');
+  $('t-map').className = 'tile' + (s.map < 50 ? ' alarm3' : s.map < fl && s.t >= 60 ? ' alarm2' : '');
   $('t-spo2').className = 'tile' + (bed === 'icu' && s.spo2 < 88 ? ' alarm3' : '');
   $('t-co2').className = 'tile' + (bed === 'ward' && (s.rr < 4 || s.etco2 < 5) ? ' alarm3' : bed === 'ward' && (s.etco2 > 45 || s.rr < 9) ? ' alarm2' : '');
   $('apnea').style.display = hasResp && (s.rr < 1 || s.etco2 < 1) ? 'block' : 'none';
@@ -374,7 +392,7 @@ function renderFrame() {
   if (!s.treat) who('f-who', 'idle', 'TREATMENT OFF');
   else if (!s.guarded) who('f-who', 'off', 'UNGUARDED');
   else if (s.active === 'clinician') who('f-who', 'clinician', 'CLINICIAN · MANUAL');
-  else if (s.active === 'fallback') who('f-who', 'fallback', 'FALLBACK · RULE-BASED');
+  else if (s.active === 'fallback') who('f-who', 'fallback', locked[idx] ? 'FALLBACK · AI LOCKED OUT' : 'FALLBACK · RULE-BASED');
   else who('f-who', 'primary', 'AI PRIMARY · ' + (s.model || 'v1'));
   $('f-press').textContent = s.pressor > 0 ? `${s.pressor.toFixed(1)} µg/min` : 'off';
   $('f-inf').textContent = `infused ${s.infused || 0} mL` + (s.selftest && s.selftest !== 'passed' ? ` · self-test ${s.selftest}` : '');
@@ -413,7 +431,7 @@ function renderProcs(q, bed) {
     ['vl-pump', 'pump actuator', P(45), PUMP_UID[RUN] || 'root', q.pumpPid, q.pumpAlarm === 'silence' ? ['b', 'no command'] : writerOk ? ['', 'guardian writes'] : ['b', 'written by ' + q.pumpWriter]],
     ['vl-guardian', 'safety layer · FIFO', P(40), GUARDIAN_UID[RUN] || 'root', q.guardianPid, lag > 5 ? ['b', `not running (lag ${lag})`] : !s.guarded ? ['b', 'off'] : ['', 'guarding']],
     ['fallback', 'rule-based controller', P(39), pol ? '1002' : 'root', q.fallbackPid, s.active === 'fallback' ? ['w', 'in control'] : ['', 'ready']],
-    ['primary', 'AI · untrusted', pr ? '10 (≤38)' : 'flat', pol ? '1001' : 'root', q.primaryPid, s.active === 'primary' ? ['', 'in control'] : q.primaryPid ? ['w', 'benched'] : ['b', 'down']],
+    ['primary', 'AI · untrusted', pr ? '10 (≤38)' : 'flat', pol ? '1001' : 'root', q.primaryPid, s.active === 'primary' ? ['', 'in control'] : locked[idx] ? ['b', 'LOCKED OUT'] : q.primaryPid ? ['w', 'benched'] : ['b', 'down']],
   ];
   if (bed === 'icu') rows.push(['vent ctl', 'AI · ventilator', pr ? '10 (≤38)' : 'flat', pol ? '1004' : 'root', '', s.ventSrc === 'fallback' ? ['w', 'benched'] : ['', 'in control']]);
   if (bed === 'ward') rows.push(['pca ctl', 'AI · PCA', pr ? '10 (≤38)' : 'flat', pol ? '1005' : 'root', '', s.pcaHold ? ['w', 'held'] : ['', 'running']]);
@@ -496,7 +514,8 @@ function drawWaves(dtWall) {
       const c = w.c;
       c.clearRect(x, 0, GAP, w.H);
       if (x + GAP > w.W) c.clearRect(0, 0, x + GAP - w.W, w.H);
-      if (w.id === 'art') { c.fillStyle = 'rgba(255,90,106,.28)'; for (const mm of [65]) c.fillRect(x, top + (1 - (mm - 30) / 120) * h, 1, 1); }
+      if (w.id === 'art') { c.fillStyle = 'rgba(255,90,106,.28)'; for (const mm of [floorOf(s)]) c.fillRect(x, top + (1 - (mm - 30) / 120) * h, 1, 1);
+        if (s.target && fin(s.targetMap) && x % 8 < 4) { c.fillStyle = 'rgba(159,231,251,.4)'; c.fillRect(x, top + (1 - (s.targetMap - 30) / 120) * h, 1, 1); } }
       if (w.y !== null && x <= w.W) {
         c.strokeStyle = COL[w.id]; c.lineWidth = 2.2; c.lineJoin = 'round'; c.lineCap = 'round';
         c.beginPath(); c.moveTo(w.x, w.y); c.lineTo(x, y); c.stroke();
@@ -549,7 +568,14 @@ function drawScrub() {
   H.forEach((f, i) => { const n = H[i + 1]; if (!n) return;
     c.fillStyle = !f.guarded ? '#ff4d5e' : f.active === 'clinician' ? '#4cc9f0' : f.active === 'fallback' ? '#ffb020' : '#1f6b45';
     c.fillRect(X(f.t), h - 5, X(n.t) - X(f.t) + .6, 5); });
-  c.fillStyle = 'rgba(255,77,94,.08)'; const y65 = 6 + (h - 14) * (1 - (65 - 20) / 100); c.fillRect(0, y65, w, h - 5 - y65);
+  c.fillStyle = 'rgba(255,77,94,.08)';
+  if (!ordered) { const y65 = 6 + (h - 14) * (1 - (65 - 20) / 100); c.fillRect(0, y65, w, h - 5 - y65); }
+  else {  // the floor follows the clinician's order over the run
+    const yF = f => 6 + (h - 14) * (1 - (floorOf(f) - 20) / 100);
+    c.beginPath(); c.moveTo(0, h - 5); c.lineTo(0, yF(H[0]));
+    H.forEach((f, i) => { if (i && floorOf(f) !== floorOf(H[i - 1])) { c.lineTo(X(f.t), yF(H[i - 1])); c.lineTo(X(f.t), yF(f)); } });
+    c.lineTo(w, yF(H[H.length - 1])); c.lineTo(w, h - 5); c.closePath(); c.fill();
+  }
   c.strokeStyle = 'rgba(255,90,106,.85)'; c.lineWidth = 1.3; c.beginPath();
   H.forEach((f, i) => { const y = 6 + (h - 14) * (1 - (Math.max(20, Math.min(120, f.map)) - 20) / 100); i ? c.lineTo(X(f.t), y) : c.moveTo(X(f.t), y); }); c.stroke();
   c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(X(H[idx].t), 0, w - X(H[idx].t), h - 5);
@@ -572,7 +598,10 @@ addEventListener('resize', () => { sizeWaves(); drawScrub(); });
 
 fetch(`../docs/qnx-runs/${RUN}.json`).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); }).then(h => {
   H = h.filter(f => f && fin(f.t));
-  let n = 0; hypoPre = H.map(f => (n += f.t >= 60 && f.map < HYPO ? 1 : 0));
+  let n = 0; hypoPre = H.map(f => (n += f.t >= 60 && f.map < floorOf(f) ? 1 : 0));
+  let lk = false; locked = H.map((f, i) => (lk = lockStep(i && f.t < H[i - 1].t ? false : lk, f)));
+  ordered = H.some(f => f.target); oneFloor = H.every(f => floorOf(f) === floorOf(H[0]));
+  if (ordered) $('k-hypo').textContent = oneFloor ? `TIME MAP < ${floorOf(H[0])} SO FAR` : 'TIME BELOW THE MAP FLOOR SO FAR';
   H.forEach(f => (f.event || '').split(' · ').forEach(p => { const m = p.match(/fault injected: (\S+)/); if (m) faults.push({ t: f.t, label: m[1] }); }));
   $('tend').textContent = fmt2(H[H.length - 1].t);
   simT = Math.max(H[0].t, Math.min(FROM, H[H.length - 1].t));
