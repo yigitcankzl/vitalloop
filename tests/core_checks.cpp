@@ -62,6 +62,18 @@ int main() {
         f.bound(250, Vitals{66, 110, 97, 10}, 1);
         assert(f.alarm.empty() && f.sat_ml == 0);
     }
+    {  // tachycardia as hidden hypovolemia (on by default): MAP 68 but HR 110 and the primary asks for far less than the
+       // fallback: benched after 10 cycles; the same at HR 90 is not
+        Guardian t; Vitals tachy{68, 110, 97, 10}, calm{68, 90, 97, 10};
+        assert(t.under_hr == 100);
+        for (int i = 0; i < 9; ++i) t.arbitrate(true, 0, 100, tachy, 1);
+        assert(t.active == Source::Primary);
+        t.arbitrate(true, 0, 100, tachy, 1);
+        assert(t.active == Source::Fallback && t.event == "fallback engaged: implausible: under-dosing while tachycardic (compensated shock)");
+        Guardian c2;
+        for (int i = 0; i < 50; ++i) c2.arbitrate(true, 0, 100, calm, 1);
+        assert(c2.active == Source::Primary);
+    }
     {  // repeated faults: the third bench within 10 min locks the primary out until a clinician clears it
         Guardian l; Vitals v{72, 90, 97, 10};
         auto bench_and_heal = [&](Guardian& g, int heal) {

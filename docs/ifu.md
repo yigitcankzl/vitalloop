@@ -75,7 +75,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 | model vN passed shadow evaluation: waiting for clinician confirmation | ! | a signed model update passed its checks on this patient | to make it live: `echo "model confirm" > /dev/infusion/ctl` on the device console; it then runs on probation and rolls back by itself if benched. Leave it waiting between patients if you prefer |
 
 **Alarm delays:**
-- under-dosing is detected after 10 cycles;
+- under-dosing (asking for 30 mL/min or more less than the fallback while MAP < 65, or while HR >= 100) is detected after 10 cycles;
 - an a-line artifact is held for up to 12 frames;
 - the low-response alarm after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
 

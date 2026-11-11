@@ -2,8 +2,8 @@
 // one fault at a given time, guardian on or off, neural primary. Prints one CSV line:
 //   state,severity,fault,fault_at,guard,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL,time_in_band_pct
 //   pulse_cohort <state.json> <severity> <fault|none> <fault_at s> <guard 0|1>     (run from Pulse's install/bin)
-// The guardian's volume cap is sized to the patient's weight; VL_UNDER_HR=<bpm> turns on the candidate tachycardia rule
-// (Guardian::under_hr). Guardian events go to stderr.
+// The guardian's volume cap is sized to the patient's weight; VL_UNDER_HR=<bpm> sets the tachycardia rule's threshold
+// (Guardian::under_hr; inf turns it off). Guardian events go to stderr.
 // tests/cohort.py runs the whole campaign and summarises it.
 #include <cstdio>
 #include <cstdlib>
