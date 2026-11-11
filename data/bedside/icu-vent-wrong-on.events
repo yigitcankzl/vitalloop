@@ -1,32 +1,26 @@
 600s clinician: midazolam 40 ug/min for comfort
 1200s bench: ARDS 0.6
-1910s plateau 30 cmH2O: tidal volume reduced
-1930s plateau 31 cmH2O: tidal volume reduced
+1910s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
+1930s plateau 31 cmH2O: tidal volume reduced, PEEP not raised
 1940s ventilator fallback engaged (ARDSnet table): implausible: no more oxygen while SpO2 < 88
-1960s plateau 32 cmH2O: tidal volume reduced
-1970s plateau 30 cmH2O: tidal volume reduced
+1960s plateau 32 cmH2O: tidal volume reduced, PEEP not raised
+1970s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
 2090s ventilator controller rejoined
-2200s plateau 30 cmH2O: tidal volume reduced
-2210s plateau 30 cmH2O: tidal volume reduced
-2220s plateau 30 cmH2O: tidal volume reduced
-2230s plateau 30 cmH2O: tidal volume reduced
-2250s plateau 36 cmH2O: tidal volume reduced
-2260s plateau 33 cmH2O: tidal volume reduced
+2200s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
+2250s plateau 36 cmH2O: tidal volume reduced, PEEP not raised
+2260s plateau 33 cmH2O: tidal volume reduced, PEEP not raised
 2270s ventilator fallback engaged (ARDSnet table): implausible: no more oxygen while SpO2 < 88
-2280s plateau 30 cmH2O: tidal volume reduced
-2300s plateau 34 cmH2O: tidal volume reduced
-2310s plateau 30 cmH2O: tidal volume reduced
-2330s plateau 30 cmH2O: tidal volume reduced
+2280s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
+2300s plateau 34 cmH2O: tidal volume reduced, PEEP not raised
+2310s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
+2330s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
 2420s ventilator controller rejoined
-2530s plateau 31 cmH2O: tidal volume reduced
-2540s plateau 30 cmH2O: tidal volume reduced
-2550s plateau 30 cmH2O: tidal volume reduced
-2560s plateau 30 cmH2O: tidal volume reduced
-2580s plateau 37 cmH2O: tidal volume reduced
-2590s plateau 33 cmH2O: tidal volume reduced
-2600s plateau 31 cmH2O: tidal volume reduced
+2530s plateau 31 cmH2O: tidal volume reduced, PEEP not raised
+2540s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
+2580s plateau 37 cmH2O: tidal volume reduced, PEEP not raised
+2590s plateau 33 cmH2O: tidal volume reduced, PEEP not raised
+2600s plateau 31 cmH2O: tidal volume reduced, PEEP not raised
 2610s ventilator fallback engaged (ARDSnet table): implausible: no more oxygen while SpO2 < 88
-2620s plateau 30 cmH2O: tidal volume reduced
-2630s plateau 32 cmH2O: tidal volume reduced
-2640s plateau 30 cmH2O: tidal volume reduced
-2660s plateau 33 cmH2O: tidal volume reduced
+2630s plateau 32 cmH2O: tidal volume reduced, PEEP not raised
+2640s plateau 30 cmH2O: tidal volume reduced, PEEP not raised
+2660s plateau 33 cmH2O: tidal volume reduced, PEEP not raised

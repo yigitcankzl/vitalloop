@@ -13,6 +13,7 @@ xdg-open http://localhost:8080                         # dashboard served by vl-
 ```
 
 **With the security policy enforced (and the packet filter):**
+On the secured image, reboot the target before deploying again: the dashboard runs as uid 1006, which the operator's root shell may not signal, so `deploy-qnx.sh` cannot stop the old one.
 ```sh
 EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop.pol" scripts/build-image.sh vm-secure vm-key.pub
 CPUS=1 scripts/run-qemu.sh vm-secure &                 # one vCPU, as in the results

@@ -24,7 +24,8 @@ namespace vl {
 // All three are only meaningful on QNX.
 enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
                    Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
-                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss, VentLeak, AirwayObstruction, Naloxone };
+                   RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss, VentLeak, AirwayObstruction, Naloxone, Replay };
+// Replay (QNX): the primary keeps sending a command recorded 30 frames ago (250 mL/min): a replayed, stale dose.
 // VentLeak (bench, ICU): a circuit leak (Pulse severity 0.6) for 5 min. AirwayObstruction (bench, ward): the sedated
 // patient's airway obstructs (severity 0.9: apnea) for 5 min. Naloxone: the clinician gives 0.4 mg IV and clears the airway.
 // VitalsLoss (QNX bench): the patient monitor stops delivering frames for 60 s (the body goes on); the guardian must
@@ -71,12 +72,13 @@ inline const char* name(Fault f) {
         case Fault::VentLeak: return "vent-leak";
         case Fault::AirwayObstruction: return "airway-obstruction";
         case Fault::Naloxone: return "naloxone";
+        case Fault::Replay: return "replay";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay})
         if (s == name(f)) return f;
     return Fault::None;
 }

@@ -53,17 +53,19 @@ targets that differ only in the priority plan.
 ## The whole bedside
 One QNX target also runs a **ventilator** and an **opioid PCA pump**. Each has its own untrusted controller process,
 with its own security type and uid, and the guardian judges all of them ([`docs/bedside.md`](docs/bedside.md)):
-- **Ventilator.** The guardian enforces lung-protective limits (tidal volume 4-8 mL/kg, plateau pressure 30 cmH2O) and
-  takes over with the ARDSnet table when the controller withholds oxygen. The ventilator is fail-operational: it keeps
+- **Ventilator.** The guardian enforces lung-protective limits (tidal volume 4-8 mL/kg, plateau 30 cmH2O, driving
+  pressure 15, no PEEP rise over the plateau limit, a higher rate on hypercapnia) and takes over with the ARDSnet table
+  when the controller withholds oxygen. It alarms on a leak or disconnection. The ventilator is fail-operational: it keeps
   its settings if its commander goes silent.
-- **PCA pump.** The guardian enforces the PCA limits, and its respiratory interlock (respiration rate, EtCO2, SpO2, MAP)
-  holds both the opioid and the sedative until a clinician resumes.
+- **PCA pump.** The guardian enforces the PCA limits (the AI may never exceed the ordered basal rate; presses from a
+  patient breathing too slowly are refused as possible PCA by proxy), and its respiratory interlock (respiration rate,
+  EtCO2, SpO2, MAP) holds both the opioid and the sedative until a clinician resumes. Apnea alarms at once.
 - **Between therapies.** Restrictive fluid while the lungs fail. On the ward, hypotension holds the sedative; on the
   ventilator it raises an alert instead (stopping a ventilated patient's sedation is itself a hazard).
 - **Isolation.** The ventilator's AI cannot reach the fluid pump or the PCA. On QNX the kernel refuses all three
   attempts; without the policy, the same AI stops the fluid and runs the vasopressor at more than 3 times its label cap.
 - **Limits of the evidence.** On Pulse the guardians cut injurious ventilator volumes (plateau above 30 for 4% of the
-  time instead of 35%) and the opioid dose in a runaway (33 µg instead of 328). Pulse caps the opioid effect on
+  time instead of 35%) and the opioid dose in a runaway (30 µg instead of 328). Pulse caps the opioid effect on
   breathing, so it cannot show the overdose harm; insulin was left out because Pulse shows no hypoglycemia.
 
 ## Try it in 2 minutes (no QNX needed)
@@ -112,16 +114,16 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 
 | Run | Outcome |
 |---|---|
-| 14 faults and attacks, secured ([log](docs/qnx-runs/secure-1cpu-all-faults.txt)) | **Survives**, 1% hypotension. Every bypass, signal and priority-63 attempt is refused (`EPERM`); the flood and the CPU hog are contained. The guardian is back 1.4 s after its crash and 3.0 s after its hang, with its state restored. Every reaction in this run is within budget |
+| Replayed dose ([log](docs/qnx-runs/secure-replay.txt)) | the AI keeps resending a 250 mL/min command from 30 frames earlier: each is ignored as stale, and after 2 frames the fallback takes over; 0% hypotension |
 | Shock, v1 / v2 ([v1](docs/qnx-runs/secure-shock-v1.txt), [v2](docs/qnx-runs/secure-shock-v2.txt)) | v1 benched for under-dosing, 7%; v2 never benched, 5% |
 | Model update ([log](docs/qnx-runs/secure-model-update.txt)), rollback ([log](docs/qnx-runs/secure-rollback.txt)) | tampered refused, broken rejected, v2 promoted; a promoted v1 into which a NaN fault is injected is rolled back to v2 in the same frame |
 | Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the device console; manual mode survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension: the clinician held 120 mL/min through the bleed, and the guardian does not overrule them (two deadline misses at 5:00, before any fault, are host stalls) |
-| ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS, then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
-| Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at 1 µg/min; the interlock holds opioid and sedative 12 s after midazolam slows breathing, and again after the clinician's first resume |
+| ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS (driving pressure kept near 15 by lowering the volume), then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
+| Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at the ordered 0.3 µg/min (the AI asked 10); the interlock holds opioid and sedative 26 s after midazolam slows breathing; presses while breathing is slow are refused as possible PCA by proxy |
 | Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | a circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.5), "no breath: consider naloxone" in 16 s, recovery after naloxone |
 | Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | the pump hangs at start: no infusion until the self-test passes (10 s); 60 s without vitals: pump held, then stopped, opioid stopped at once; the pump-hang and vitals-loss alarms latch until the clinician acknowledges |
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 82 s; recovers after decompression; 4% |
-| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 8,768 requests served (590 MB), no missed deadline during the flood (one 11 min after it, and recording gaps, are host stalls) |
+| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 6,413 requests served (500 MB, none failed), no missed deadline and no recording gap in the whole run |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
 | Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt)) | bed 2's AI attacks bed 1: every open refused, bed 1 never hypotensive (2 vCPUs: this shows isolation, not the priority plan) |
 | No treatment ([log](docs/qnx-runs/plain-no-treatment.txt)) | dies at 24:00 |
@@ -192,6 +194,7 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 | QNX feature | Where in the code | Recorded evidence |
 |---|---|---|
 | Resource managers, deferred replies | `qnx/vl_patient.cpp` `io_read` (readers wait for the next frame), `qnx/common.hpp` `Server` | every run's frames |
+| Fresh commands only | every controller command carries the frame it was computed for; `qnx/vl_guardian.cpp` `judge_frames` (`fresh`) ignores a stale or replayed one, and two missing frames bench the controller | `docs/qnx-runs/secure-1cpu-all-faults.txt` (hang, crash: deadline) |
 | Security policy: types, uids, `EPERM` | `policy/vitalloop.pol`, `qnx/vitalloop-secpol.slm.xml`, privilege drop in `qnx/vl_controller.cpp` `main` | `docs/qnx-runs/secure-kernel-evidence.txt`, `secpolmonitor.txt`, `secure-rogue.txt` |
 | Priority ceiling, priority plan | `procnto -P39` (`scripts/build-image.sh`), `qnx/common.hpp` `kPrio*` | `docs/qnx-runs/twin-cpu-hog.txt`, `secure-escalate.txt` |
 | SCHED_SPORADIC dashboard | `qnx/vl_monitor.cpp` `main` | `docs/qnx-runs/qnx-os-evidence.txt` (pidin `12s`), `secure-http-flood.txt` |
@@ -225,6 +228,9 @@ patient outcomes, and the regulatory mapping around it.
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian.
+  - Redeploying over a running secured stack cannot stop the dashboard now that it runs as uid 1006: the operator's
+    root type has no `signal` ability over other uids, so the old process keeps port 8080. Reboot the target before a
+    redeploy (or grant the operator type `signal`).
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)` rather than process-death events.

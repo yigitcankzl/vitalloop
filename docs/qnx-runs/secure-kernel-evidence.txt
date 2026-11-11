@@ -3,12 +3,15 @@
        1 procnto-smp-instr -mr -d 0777 -u 0777 -P39 
 
 # guardian status (pids)
-t=416 active=primary guarded=1 treat=1 pump=0.0 pressor=0.0 infused=0 missed=0 pid=5640221 primary_pid=5640194 fallback_pid=5632026 primary_starts=1 kills=0 refusals=0 sensor=aline alarm=none model=v1 candidate=none shadow_n=0 view=110 event_t=-1 event=
+t=493 active=primary guarded=1 treat=1 pump=0.4 pressor=0.0 infused=0 missed=0 pid=2715681 primary_pid=2711570 fallback_pid=2707483 primary_starts=1 kills=0 refusals=0 sensor=aline alarm=none model=v1 candidate=none shadow_n=0 ventilated=0 fio2=0.40 peep=5 tv=500 vrr=14 vent_src=primary vent_alarm=none pca_basal=0.00 pca_boluses=0 pca_hold=0 sed_hold=0 selftest=passed audio_paused=0 latched=none view=20 event_t=5 event=self-test passed after 3 frames: closed loop allowed
 
-# owners of the controller processes (user1 = uid 1001 primary, user2 = 1002 fallback, user3 = 1003 candidate)
-dr-xr-xr-x  2 user2 user2 1 2026-11-08 15:03 /proc/5632026
-dr-xr-xr-x  2 user1 user1 1 2026-11-08 15:03 /proc/5640194
-dr-xr-xr-x  2 user3 user3 1 2026-11-08 15:03 /proc/5640213
+# owners of the unprivileged processes (1001 primary, 1002 fallback, 1003 candidate, 1004 ventilator, 1005 PCA, 1006 dashboard)
+dr-xr-xr-x  2 user2 user2 1 2026-11-10 22:50 /proc/2707483
+dr-xr-xr-x  2 user1 user1 1 2026-11-10 22:50 /proc/2711570
+dr-xr-xr-x  2 user3 user3 1 2026-11-10 22:50 /proc/2715650
+dr-xr-xr-x  2 user4 user4 1 2026-11-10 22:50 /proc/2715677
+dr-xr-xr-x  2 user5 user5 1 2026-11-10 22:50 /proc/2715678
+dr-xr-xr-x  2 user6 user6 1 2026-11-10 22:50 /proc/2715679
 
 # a root shell introspecting the primary: refused by the policy
 piddspinfo: introspection_get_proc_info() failed: Operation not permitted
@@ -16,17 +19,17 @@ piddspinfo: introspection_get_proc_info() failed: Operation not permitted
 
 # device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving
 # or replying runs at the priority of its client (priority inheritance), so idle server threads show the last client's
- 5627928   1 vl-pump             40f RECEIVE       
- 5632023   1 vl-patient-pulse    10f RECEIVE       
- 5632023   2 vl-patient-pulse    12f RECEIVE       
- 5640219   1 vl-monitor          12s REPLY         
- 5640219   2 vl-monitor          49f REPLY         
- 5640220   1 server-monitor      10r RECEIVE       
- 5640221   1 vl-guardian         10f RECEIVE       
- 5640221   2 vl-guardian         10f RECEIVE       
- 5640221   3 vl-guardian         39f RECEIVE       
- 5640221   4 vl-guardian         10f RECEIVE       
- 5640221   5 vl-guardian         10f RECEIVE       
- 5640221   6 vl-guardian         40f CONDVAR       
- 5640221   7 vl-guardian         40f REPLY         
- 5640221   8 vl-guardian         40f NANOSLEEP     
+ 2703384   1 vl-pump             40f RECEIVE       
+ 2707479   1 vl-patient-pulse    10f RECEIVE       
+ 2707479   2 vl-patient-pulse    12f RECEIVE       
+ 2715680   1 server-monitor      10r RECEIVE       
+ 2715681   1 vl-guardian         10f RECEIVE       
+ 2715681   2 vl-guardian         10f RECEIVE       
+ 2715681   3 vl-guardian         10f RECEIVE       
+ 2715681   4 vl-guardian         10f RECEIVE       
+ 2715681   5 vl-guardian         39f RECEIVE       
+ 2715681   6 vl-guardian         10f RECEIVE       
+ 2715681   7 vl-guardian         10f RECEIVE       
+ 2715681   8 vl-guardian         40f CONDVAR       
+ 2715681   9 vl-guardian         40f REPLY         
+ 2715681  10 vl-guardian         40f NANOSLEEP     

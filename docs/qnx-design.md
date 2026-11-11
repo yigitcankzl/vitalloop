@@ -46,3 +46,27 @@ QNX-specific safety layers:
 - **ICU mode:** two beds on one target, each with its own processes, channels, policy types and uids ([`scripts/icu-config.py`](../scripts/icu-config.py), central station at `web/station.html`). A compromised AI in bed 2 that goes after bed 1's pump, operator channel and slots is refused by the kernel; in the two-bed run bed 1 stays never hypotensive (on two vCPUs, so this shows isolation, not the priority plan).
 
 Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vitalloop.pol`](../policy/vitalloop.pol).
+
+## Bedside therapies, the dashboard's uid, restart timing
+- **One guardian, several therapies.** The ventilator's and the PCA's controllers are separate untrusted processes
+  (`vl-bedctl vent`, `vl-bedctl pca`). Each has its own security type, uid (1004, 1005) and command slot
+  (`/dev/infusion/vent`, `/dev/infusion/pca`, typed `vl_vent_in_t`, `vl_pca_in_t`). The guardian judges the ventilator
+  every 10 frames and the PCA every frame (`core/bedside.hpp`). It sends both to the pump process with the fluid rate.
+  - The ventilator channel is **fail-operational**: when its commander goes silent the pump keeps the last settings.
+  - The PCA channel is **fail-safe**: it stops.
+  - One therapy's controller has no channel to another's slot, to the fluid slot or to `/dev/pump0`. The
+    `vent-rogue` fault tries all three (`docs/qnx-runs/secure-bed-icu.txt`).
+- **The dashboard runs as uid 1006.**
+  - **The drop.** `vl-monitor` opens its devices and its listening socket as root, sets its reader's priority, then
+    drops to uid 1006.
+  - **What it protects.** It then shares no uid with the guardian, pump or SLM, so it cannot signal them or open the
+    guardian's persisted state (a root-owned `0600` object).
+  - **Reconnecting.** A second, `nonroot` allow block in the policy keeps only its read-side channels (vitals, status,
+    bench), so it can reconnect when the guardian or the patient restarts. Abilities otherwise apply to root only.
+  - **The superset rule.** Types that can switch into `vl_monitor_t` must hold those read channels too; that is why
+    `user_root_t` and `sshd_t` list them.
+  over 30 crashes. With `backoff="0"` for the guardian, all five crashes of `docs/qnx-runs/secure-guardian-restarts.txt`
+  took 0.6 s. `slm -R 20/min` still bounds a crash loop.
+- **Persisted state.** It carries a magic number, a layout version and an FNV-1a checksum, and is written byte-exact
+  with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
+  corruption, not a root attacker.

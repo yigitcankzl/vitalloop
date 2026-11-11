@@ -52,8 +52,8 @@ int main() {
         BedVitals ok_lung{80, 80, 95, 14, 38, 20}, stiff{80, 80, 95, 14, 38, 34}, hypox{80, 110, 85, 14, 38, 22};
         VentSettings s = vg.bound({0.4, 5, 900, 14}, ok_lung);
         assert(s.tv == 8 * 70);                       // capped at 8 mL/kg
-        s = vg.bound({0.4, 5, 560, 14}, stiff);
-        assert(s.tv == 560 - 35);                     // plateau 34 > 30: stepped down by 0.5 mL/kg
+        s = vg.bound({0.4, 7, 560, 14}, stiff);
+        assert(s.tv == 560 - 35 && s.peep == 5);      // plateau 34 > 30: stepped down by 0.5 mL/kg, PEEP not raised
         s = vg.bound({1.0, 5, 420, 14}, ok_lung);
         assert(std::fabs(s.fio2 - 0.6) < 1e-9);       // at most +0.2 per cycle
         vg.last.fio2 = 0.3;
@@ -83,12 +83,26 @@ int main() {
         pg.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
         assert(held && pg.alarm.find("naloxone") != std::string::npos);
     }
+    {  // driving pressure, hypercapnia rate, lost SpO2
+        VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
+        VentSettings s = vg.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 26});   // 26 - 8 = 18 > 15
+        assert(s.tv == 420 - 35);
+        s = vg.bound({0.5, 8, 385, 14}, {80, 80, 95, 14, 55, 20});               // EtCO2 55: rate up
+        assert(s.rr == 16);
+        s = vg.bound({0.3, 8, 385, 14}, {80, 80, NAN, 14, 45, 20});              // no SpO2: FiO2 not lowered
+        assert(s.fio2 == 0.5 && s.rr == 16);
+    }
+    {  // PCA by proxy: a press while breathing slowly is refused
+        PcaGuard pg;
+        auto r = pg.bound({0.3, true}, {80, 70, 96, 9.5, 40, NAN}, 200, 1, nullptr);
+        assert(r.second == 0 && pg.event.find("by proxy") != std::string::npos);
+    }
     // PCA guardian: bolus limit and lockout, 4-hour limit, respiratory interlock held until a clinician resumes
     {
         PcaGuard pg;
         BedVitals fine{80, 75, 97, 12, 38, NAN}, slow{80, 60, 95, 7, 47, NAN};
         auto r = pg.bound({0.5, true}, fine, 200, 1, nullptr);
-        assert(r.second == 25 && r.first == 0.5);
+        assert(r.second == 25 && r.first == pg.basal_max);  // the AI asked 0.5: held at the order (0.3)
         r = pg.bound({0.5, true}, fine, 300, 1, nullptr);
         assert(r.second == 0);                        // lockout (6 min)
         r = pg.bound({50, false}, fine, 301, 1, nullptr);
@@ -111,7 +125,8 @@ int main() {
         assert(!held && !vent.hold && vent.event.find("hypovolemia not excluded") != std::string::npos);
     }
     // between therapies: restrictive fluid while the lungs fail and the pressure holds; sedation hypotension advisory
-    assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {70, 90, 87, 14, 38, 25}, true) == 50);
+    assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {70, 90, 87, 14, 38, 25}, true) == 10);
+    assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {70, 120, 87, 14, 38, 25}, true) == 200);  // tachycardic: still bleeding?
     assert(lung_protective_fluid(200, {0.9, 14, 420, 14}, {60, 90, 87, 14, 38, 25}, true) == 200);  // hypotensive: no cap
     assert(sedation_hypotension({60, 52, 97, 12, 40, NAN}, true) && sedation_hypotension({60, 110, 97, 12, 40, NAN}, true) &&
            !sedation_hypotension({70, 110, 97, 12, 40, NAN}, true));

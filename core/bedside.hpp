@@ -72,12 +72,14 @@ struct VentFallback {
 struct VentGuard {
     double kg = 70;                       // predicted body weight
     double plateau_max = 30;              // cmH2O
+    double driving_max = 15;              // cmH2O, plateau minus PEEP
     double fio2_up = 0.2, fio2_down = 0.1, peep_step = 2;  // per cycle
     int hypoxic_cycles = 6, rejoin_cycles = 10;  // cycles of the ventilator loop (10 s each)
     bool fallback = false;
     int healthy = 0, wrong_way = 0, refractory = 0, stiff = 0;
     bool a_hypox = false, a_plateau = false, a_leak = false;
     int low_vte = 0;
+    double prev_tv = 0;
     VentSettings last;
     std::string event, alarm, last_note;
 
@@ -109,10 +111,19 @@ struct VentGuard {
         double lo = 4 * kg, hi = 8 * kg;
         if (s.tv > hi) note = "tidal volume capped at 8 mL/kg";
         s.tv = std::clamp(s.tv, lo, hi);
-        if (std::isfinite(v.plateau) && v.plateau > plateau_max) {  // plateau too high: step the volume down
+        if (std::isfinite(v.plateau) && v.plateau > plateau_max) {  // plateau too high: step the volume down, no more PEEP
             s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
-            note = "plateau " + std::to_string(int(v.plateau)) + " cmH2O: tidal volume reduced";
+            s.peep = std::min(s.peep, last.peep);
+            note = "plateau " + std::to_string(int(v.plateau)) + " cmH2O: tidal volume reduced, PEEP not raised";
+        } else if (std::isfinite(v.plateau) && v.plateau - last.peep > driving_max) {  // driving pressure (Amato 2015)
+            s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
+            note = "driving pressure " + std::to_string(int(v.plateau - last.peep)) + " cmH2O: tidal volume reduced";
         }
+        // ventilation: lower volumes need a higher rate (ARDSnet raises it to keep pH up); EtCO2 stands in for PaCO2
+        if (std::isfinite(v.etco2) && v.etco2 > 50) s.rr = std::max(s.rr, std::min(35.0, last.rr + 2));
+        else if (std::isfinite(v.etco2) && v.etco2 >= 40) s.rr = std::max(s.rr, last.rr);  // hold a raised rate
+        // a lost SpO2 signal is no reason to give less oxygen: FiO2 held, not lowered
+        if (!std::isfinite(v.spo2) || v.spo2 <= 0) { s.fio2 = std::max(s.fio2, last.fio2); note = "SpO2 signal lost: FiO2 held"; }
         s.fio2 = std::clamp(s.fio2, std::max(0.21, last.fio2 - fio2_down), std::min(1.0, last.fio2 + fio2_up));
         s.peep = std::clamp(s.peep, std::max(5.0, last.peep - peep_step), std::min(20.0, last.peep + peep_step));
         s.rr = std::clamp(s.rr, 10.0, 35.0);
@@ -126,15 +137,18 @@ struct VentGuard {
         else if (v.spo2 >= 88) a_hypox = false;
         // leak or disconnection (ISO 80601-2-12 low exhaled volume): exhaled below 80% of the set volume for 3 cycles
         // (a sound circuit exhales about the set volume or more)
-        low_vte = std::isfinite(v.vte) && v.vte < 0.8 * last.tv ? low_vte + 1 : 0;
+        // compared with the smaller of the last two set volumes: the exhaled volume follows a change one breath late
+        const double ref_tv = std::min(last.tv, prev_tv > 0 ? prev_tv : last.tv);
+        low_vte = std::isfinite(v.vte) && v.vte < 0.8 * ref_tv ? low_vte + 1 : 0;
         if (low_vte >= 3) a_leak = true;
-        else if (std::isfinite(v.vte) && v.vte >= 0.9 * last.tv) a_leak = false;
+        else if (std::isfinite(v.vte) && v.vte >= 0.9 * ref_tv) a_leak = false;
         alarm.clear();
         if (a_leak) alarm = "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";
         if (a_hypox) alarm += std::string(alarm.empty() ? "" : " | ") + "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
         if (a_plateau) alarm += std::string(alarm.empty() ? "" : " | ") + "plateau above 30 cmH2O at 4 mL/kg: compliance very low (PEEP? recruitment? sedation/paralysis?)";
         if (!note.empty() && note != last_note && event.empty()) event = note;  // once per change, not every cycle
         last_note = note;
+        prev_tv = last.tv;
         return last = s;
     }
 };
@@ -157,7 +171,8 @@ struct PcaController {
 // Thresholds tuned to Pulse, whose opioid respiratory effect is capped (fentanyl at most -25% respiration rate): more
 // sensitive than common capnography alarms (EtCO2 > 50 mmHg or a rise of 10).
 struct PcaGuard {
-    double bolus_max = 25, basal_max = 1.0, lockout = 360, limit_4h = 300;  // ug, ug/min, s, ug
+    // basal_max is the clinician's order: the AI may give less, never more (opioid-naive patients get little or none)
+    double bolus_max = 25, basal_max = 0.3, lockout = 360, limit_4h = 300;  // ug, ug/min, s, ug
     double rr_min = 9, etco2_max = 45, etco2_rise = 6, spo2_min = 92, map_min = 65;
     double etco2_base = NAN, last_bolus = -1e9, base_sum = 0, persist = 15, bad_since = -1;  // persist: s a finding must last
     int base_n = 0;
@@ -208,7 +223,10 @@ struct PcaGuard {
         double basal = std::isfinite(c.basal) ? std::clamp(c.basal, 0.0, basal_max) : 0;
         double bolus = 0;
         double room = limit_4h - dose_4h(t);
-        if (c.give_bolus && t - last_bolus >= lockout && room >= bolus_max) { bolus = bolus_max; last_bolus = t; }
+        // PCA by proxy: a patient sedated enough to breathe slowly should not be pressing; a press then is refused
+        bool drowsy = v.rr < 10 || (std::isfinite(etco2_base) && v.etco2 - etco2_base >= 4);
+        if (c.give_bolus && drowsy) event = "PCA demand refused: breathing slowed, the patient may be too sedated to press (PCA by proxy?)";
+        else if (c.give_bolus && t - last_bolus >= lockout && room >= bolus_max) { bolus = bolus_max; last_bolus = t; }
         else if (c.give_bolus) event = t - last_bolus < lockout ? "PCA demand refused: lockout" : "PCA demand refused: 4-hour limit";
         basal = std::min(basal, std::max(0.0, (room - bolus) * 60.0 / std::max(dt, 1e-9)));  // never past the 4-hour limit
         if (basal * dt / 60 + bolus > 0) given.push_back({t, basal * dt / 60 + bolus});
@@ -225,10 +243,11 @@ struct PcaGuard {
 };
 
 // ---------------------------------------------------------------- between therapies
-// Restrictive fluid while the lungs fail and the pressure is adequate (conservative fluid strategy in ARDS, FACTT):
-// the fluid rate is capped while FiO2 >= 0.8 and SpO2 < 90 and MAP >= 65. Returns the capped rate.
+// Restrictive fluid while the lungs fail, once the circulation is not asking for volume (inspired by the conservative
+// strategy in ARDS, FACTT, which applied after shock had resolved): capped at 10 mL/min while FiO2 >= 0.8, SpO2 < 90,
+// MAP >= 65 and no tachycardia (HR < 100; a bleeding patient is tachycardic). Returns the capped rate.
 inline double lung_protective_fluid(double u, const VentSettings& vent, const BedVitals& v, bool ventilated) {
-    if (ventilated && vent.fio2 >= 0.8 && v.spo2 < 90 && v.map >= 65) return std::min(u, 50.0);
+    if (ventilated && vent.fio2 >= 0.8 && v.spo2 < 90 && v.map >= 65 && v.hr < 100) return std::min(u, 10.0);
     return u;
 }
 // Hypotension while a sedative runs: the drug may contribute, but hypovolemia is not excluded (relative bradycardia is

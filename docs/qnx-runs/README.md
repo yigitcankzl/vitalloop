@@ -4,9 +4,15 @@ Each run has an event log, a reaction-time table (budgets: control cycles from t
 dashboard) in `.json`. Watch any `.json` in the dashboard without a target: `web/replay.html`.
 
 Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add types and abilities):
-- The `secure-*` runs, `icu-*`, `blackbox.log` and `qnx-os-evidence.txt` use the final build: neural primary, model
-  hot update, pressor, black box, server-monitor, the sporadic HTTP budget and the packet filter. They were produced by
-  `scripts/qnx-evidence.sh` (one vCPU), except the ICU runs (two vCPUs, 2 GB, two beds).
+- **Final build (11 Nov 2026):** the seven runs of `scripts/qnx-evidence.sh` (`secure-1cpu-all-faults`,
+  `secure-shock-v1`, `secure-model-update`, `secure-shock-v2`, `secure-pneumothorax`, `secure-http-flood`,
+  `secure-sensor-faults`), `blackbox.log`, `qnx-os-evidence.txt`, `secure-kernel-evidence.txt`, and
+  `secure-guardian-restarts`, `secure-replay`, `secure-bed-icu`, `secure-bed-ward`, `secure-bed-leak`,
+  `secure-bed-apnea`, recorded in one session on the secured image (one vCPU). This build has the review fixes: the
+  dashboard as uid 1006, SLM backoff 0 for the guardian, checksummed state, the pre-use self-test, alarm latching,
+  the bedside guardians. Rows below that name another build are older recordings, kept where nothing they show has
+  changed.
+- The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build.
 - The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
 
@@ -44,10 +50,11 @@ the fluid given is the sum of the `pump` field.
 | `secure-clinician` | secured image, build of 10 Nov (operator channel takes `manual`/`resume`, model probation, rogue also tries `socket()`); console commands through ssh as an operator at the bedside (`VL_SSH`, items `@manual 120`) | `manual 120` at 15:00, guardian-crash at 17:00, `resume 250` at 20:00, rogue at 22:00. The restart line names the closed-loop source underneath ("primary active"); manual mode was restored with it (every frame after the restart shows `active: clinician`); later builds name it |
 | `secure-rollback` | same build, model v1 live at start | model v2 at 650 s (promoted), model v1 at 900 s (promoted at 1021 s, probation), nan at 1080 s |
 | `open-rogue-net` | image without the policy, same build (the note's wording for a started connect fixed after `secure-clinician`, which never reaches that branch) | rogue at 15:00: the left side of the attack page's "phone home" row |
-| `secure-bed-icu` | secured image rebuilt with the bedside types (`vl_ventctl_t`, `vl_pcactl_t`, uids 1004/1005), build of 10 Nov evening; `VL_BED=icu` | sedation 600 s, ards 1200 s, vent-tv 1800 s, vent-rogue 2150 s |
-| `secure-bed-ward` | same; `VL_BED=ward`; console commands through ssh | pca-runaway 600 s, sedation 900 s, `@pca resume` at 1500 s and 2000 s |
+| `secure-bed-icu` | final build; `VL_BED=icu` | sedation 600 s, ards 1200 s, vent-tv 1800 s, vent-rogue 2150 s |
+| `secure-bed-ward` | final build; `VL_BED=ward`; console commands through ssh | pca-runaway 600 s, sedation 900 s, `@pca resume` at 1500 s and 2000 s |
 | `open-bed-icu` | image without the policy, same build | sedation 600 s, ards 1200 s, vent-rogue 2150 s (the left side of the attack page's ventilator row) |
 | `secure-selftest-vitals-ack` | secured image, build with the pre-use self-test, alarm latching and the vitals-loss bench fault; `VL_PRE=fault=pump-hang` (the pump hangs right before the reset) | vitals-loss at 600 s (60 s without frames), `@ack` at 720 s, pneumothorax at 900 s with decompression 60 s after the alarm, `@ack` at 1010 s (while the alarm is active) |
-| `secure-rogue-net` | same build | rogue at 900 s: guardian switch, pump and `socket()` refused; the right side of the attack page's phone-home row (the left is `open-rogue-net`, same moment) |
-| `secure-bed-leak` | same build, `VL_BED=icu` | sedation 600 s, vent-leak 1200 s (circuit leak for 5 min) |
-| `secure-bed-apnea` | same build, `VL_BED=ward`; console commands through ssh | sedation 900 s, airway-obstruction 1200 s (apnea), naloxone 1290 s (airway cleared, 0.4 mg), `@pca resume` 1500 s |
+| `secure-rogue-net` | build of 11 Nov 00:30 (review fixes, before the final build) | rogue at 900 s: guardian switch, pump and `socket()` refused; the right side of the attack page's phone-home row (the left is `open-rogue-net`, same moment) |
+| `secure-bed-leak` | final build, `VL_BED=icu` (the leak alarm compares with the smaller of the last two set volumes) | sedation 600 s, vent-leak 1200 s (circuit leak for 5 min) |
+| `secure-bed-apnea` | final build, `VL_BED=ward`; console commands through ssh | sedation 900 s, airway-obstruction 1200 s (apnea), naloxone 1290 s (airway cleared, 0.4 mg), `@pca resume` 1500 s |
+| `secure-replay` | final build | replay at 900 s: the primary resends a 250 mL/min command from 30 frames earlier |

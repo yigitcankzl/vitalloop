@@ -84,7 +84,8 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
     PEEP, recruitment, sedation or paralysis).
   - If the device's commander stops, the ventilator keeps its last settings.
 - **PCA.**
-  - The PCA box shows the basal rate, the boluses and whether the interlock holds.
+  - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
+    order (0.3 µg/min here); a demand press while breathing has slowed is refused ("PCA by proxy?").
   - **!!!** "no breath (apnea)": clear the airway, consider naloxone.
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
     (MAP < 65). Assess the patient; consider naloxone.

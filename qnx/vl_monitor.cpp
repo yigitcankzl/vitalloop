@@ -50,12 +50,13 @@ int main(int argc, char** argv) {
             ssize_t n = read(vf, buf, sizeof buf - 1);
             if (n <= 0) {  // patient restarted
                 close(vf);
-                while ((vf = open(kVitals, O_RDONLY)) == -1 && errno == ENOENT) usleep(100000);  // the patient is coming back
+                while ((vf = open(kVitals, O_RDONLY)) == -1 && errno != EPERM && errno != EACCES) usleep(100000);  // coming back
                 if (vf == -1) { std::fprintf(stderr, "vl-monitor: cannot reopen vitals (%s): restart\n", strerror(errno)); std::exit(1); }
                 continue;
             }
             // the guardian's status; while the guardian restarts it is empty and the frame still goes out
-            if (sf == -1 && (sf = open(infusion("status").c_str(), O_RDONLY)) == -1 && errno != ENOENT) {
+            // only a refusal ends the process; ENOENT/ESRCH while the guardian restarts are retried on the next frame
+            if (sf == -1 && (sf = open(infusion("status").c_str(), O_RDONLY)) == -1 && (errno == EPERM || errno == EACCES)) {
                 std::fprintf(stderr, "vl-monitor: cannot reopen the guardian status (%s): restart\n", strerror(errno));
                 std::exit(1);
             }

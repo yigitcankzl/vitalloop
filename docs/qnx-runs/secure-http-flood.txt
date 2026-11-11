@@ -1,13 +1,8 @@
     1s  scenario reset
-  775s  pressor held: fluid first (< 1 L given)
- 1216s  pressor held: tachycardic (hypovolemia likely)
- 1318s  pressor held: tachycardic (hypovolemia likely)
- 1319s  pressor held: tachycardic (hypovolemia likely)
- 1648s  pressor held: tachycardic (hypovolemia likely)
- 1672s  pressor held: tachycardic (hypovolemia likely)
- 1686s  pressor held: tachycardic (hypovolemia likely)
- 1880s  fallback engaged: deadline missed
- 1890s  primary rejoined
+    7s  self-test passed after 3 frames: closed loop allowed
+  756s  pressor held: fluid first (< 1 L given)
+  769s  pressor held: fluid first (< 1 L given)
+ 1221s  pressor held: tachycardic (hypovolemia likely)
 
-guard=on treat=on alive=True t=2400 max guardian lag=35 hypotension (MAP<65)=0% MAP nadir=69.7 peak while infusing=90.0 infused=1692 mL blood lost=3659 mL
-dashboard flood: 8768 requests served (590 MB), 0 failed
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.7 peak while infusing=90.0 infused=1765 mL blood lost=3656 mL
+dashboard flood: 6413 requests served (500 MB), 0 failed

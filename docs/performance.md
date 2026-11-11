@@ -16,12 +16,12 @@ last 10 min.
 
 | run | frames | MAP in 69-79 | MAP < 65 | MDPE | MDAPE | wobble | overshoot | nadir | first dip below 69: back in | settling after bleed | steady-state dev. (last 10 min) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| secure-1cpu-all-faults | 1682 | 50% | 1.3% | -5.5% | 6.8% | 4.2% | 9% | 64.8 | 744 s | 476 s | +0.2 mmHg |
-| secure-shock-v1 | 1500 | 57% | 7.3% | -3.6% | 4.9% | 6.0% | 5% | 59.2 | 649 s | 50 s | +2.3 mmHg |
-| secure-shock-v2 | 1500 | 49% | 4.9% | +5.8% | 7.0% | 3.6% | 10% | 59.6 | 144 s | - | +6.6 mmHg |
-| secure-model-update | 1670 | 100% | 0.0% | -1.2% | 5.0% | 4.3% | 6% | 69.5 | - | 1 s | +2.9 mmHg |
-| secure-pneumothorax | 1677 | 92% | 5.7% | -4.9% | 4.9% | 3.9% | 4% | 57.4 | 131 s | 1 s | +2.3 mmHg |
-| secure-http-flood | 1561 | 100% | 0.0% | -1.8% | 5.3% | 3.8% | 6% | 69.7 | - | 1 s | +3.1 mmHg |
+| secure-1cpu-all-faults | 1682 | 50% | 1.2% | -5.5% | 6.8% | 4.2% | 9% | 64.7 | 743 s | 476 s | +0.3 mmHg |
+| secure-shock-v1 | 1500 | 57% | 7.4% | -3.6% | 4.9% | 6.0% | 5% | 59.1 | 649 s | 50 s | +2.2 mmHg |
+| secure-shock-v2 | 1500 | 48% | 5.2% | +5.8% | 7.0% | 3.6% | 11% | 59.4 | 148 s | - | +6.7 mmHg |
+| secure-model-update | 1672 | 100% | 0.0% | -1.2% | 5.0% | 4.3% | 6% | 69.5 | - | 1 s | +3.0 mmHg |
+| secure-pneumothorax | 1774 | 93% | 5.3% | -3.8% | 4.6% | 4.2% | 5% | 57.7 | 126 s | 1 s | +2.4 mmHg |
+| secure-http-flood | 1683 | 100% | 0.0% | -1.5% | 5.0% | 4.1% | 6% | 69.7 | - | 1 s | +3.0 mmHg |
 | secure-sensor-faults | 1685 | 89% | 0.0% | -1.6% | 4.1% | 4.1% | 4% | 66.4 | 176 s | 1 s | +2.1 mmHg |
 | secure-qtd-all-faults | 1681 | 50% | 1.7% | -5.5% | 6.8% | 4.2% | 9% | 64.7 | 742 s | 475 s | +0.2 mmHg |
 | icu-bed1 | 1672 | 74% | 0.0% | +2.3% | 4.9% | 4.3% | 8% | 69.3 | - | - | +5.4 mmHg |
@@ -31,10 +31,10 @@ What it shows:
 - Without faults (model update, dashboard flood) MAP stays in the ±5 mmHg band the whole control phase, with an
   inaccuracy (MDAPE) of about 5% and no overshoot beyond 6%.
 - Faults cost time in the band, not safety: under 14 faults in one run, MAP is in the band half the time and below 65
-  for 1.3%, and comes back into the band 476 s after the bleed stops.
-- The patient who arrives in shock is the hardest case (v1: 7.3% below 65, v2: 4.9%). v2 ends 6.6 mmHg above target
+  for 1.2%, and comes back into the band 476 s after the bleed stops.
+- The patient who arrives in shock is the hardest case (v1: 7.4% below 65, v2: 5.2%). v2 ends 6.7 mmHg above target
   and never settles into the band: it trades a lower nadir for a higher plateau.
-- The steady-state deviation is positive in every run (+0.2 to +6.6 mmHg): the controllers err on the side of a higher
+- The steady-state deviation is positive in every run (+0.3 to +6.7 mmHg): the controllers err on the side of a higher
   pressure.
 
 These are the recorded runs, one Pulse patient each (StandardMale), not a population; see [cohort.md](cohort.md) for

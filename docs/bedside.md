@@ -11,7 +11,10 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   for a tidal volume of 6 mL/kg predicted body weight.
 - **The envelope:**
   - tidal volume 4-8 mL/kg;
-  - if the plateau pressure exceeds 30 cmH2O, the volume steps down by 0.5 mL/kg per cycle;
+  - if the plateau pressure exceeds 30 cmH2O, the volume steps down by 0.5 mL/kg per cycle and PEEP may not rise;
+  - if the driving pressure (plateau minus PEEP) exceeds 15 cmH2O, the volume steps down too;
+  - on hypercapnia (EtCO2 > 50, standing in for PaCO2) the rate rises by 2 per cycle, up to 35 (ARDSnet keeps pH up this way);
+  - a lost SpO2 signal never lowers FiO2;
   - FiO2 at most +0.2 / -0.1 per cycle, PEEP at most 2 cmH2O per cycle;
   - rate 10-35.
 - **Faults.** Invalid settings, or **no more oxygen asked for while SpO2 < 88** for a minute, bench the controller.
@@ -29,8 +32,10 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 - **The controller.** It sets a basal rate and passes on the patient's demand presses.
 - **Limits.**
   - 25 µg boluses with a 6-min lockout;
-  - basal at most 1 µg/min;
-  - 300 µg per 4 hours.
+  - basal at most the clinician's order (0.3 µg/min here): the AI may lower it, never raise it;
+  - 300 µg per 4 hours;
+  - **PCA by proxy:** a demand press while the breathing has slowed (RR < 10, or EtCO2 4 above its baseline) is refused,
+    because a patient that sedated should not be pressing.
 - **Respiratory interlock.** It holds every opioid, and the clinician's sedative too, when any of these holds:
   - respiration rate < 9/min;
   - EtCO2 > 45 mmHg, or 6 above its baseline;
@@ -43,8 +48,9 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 - **Fail-safe.** If the pump goes silent, the PCA stops.
 
 **Between therapies:**
-- **Restrictive fluid when the lungs fail.** While the ventilator needs FiO2 ≥ 0.8, SpO2 < 90 and MAP ≥ 65, fluid is
-  capped at 50 mL/min (the conservative strategy in ARDS).
+- **Restrictive fluid when the lungs fail.** While the ventilator needs FiO2 ≥ 0.8, SpO2 < 90, MAP ≥ 65 and the heart
+  rate is below 100 (no sign that the patient still needs volume), fluid is capped at 10 mL/min. This is inspired by the
+  conservative strategy in ARDS (FACTT), which applied only after shock had resolved; it is not that protocol.
 - **Sedation and hypotension.** On the ward, MAP < 65 holds the sedative with the opioid. On the ventilator it only
   raises an alert ("hypovolemia not excluded"): stopping a ventilated patient's sedation risks awareness and
   dyssynchrony.
@@ -67,30 +73,32 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 | icu | vent-wrong | off | 36.9% | 31.7% / 36.5 / 6.0 | 14.0 / 45.9 | 22 | 0 s |
 | icu | vent-wrong | on | 14.0% | 10.4% / 44.2 / 6.0 | 14.0 / 49.5 | 22 | 0 s |
 | ward | none | off | 0.0% | - | 7.3 / 43.8 | 112 | 0 s |
-| ward | none | on | 0.0% | - | 7.3 / 43.7 | 55 | 1486 s |
+| ward | none | on | 0.0% | - | 7.3 / 43.7 | 55 | 1471 s |
 | ward | pca-runaway | off | 0.0% | - | 8.1 / 43.8 | 328 | 0 s |
-| ward | pca-runaway | on | 0.0% | - | 8.6 / 43.6 | 33 | 1491 s |
+| ward | pca-runaway | on | 0.0% | - | 8.6 / 43.5 | 30 | 1472 s |
 
 Faults:
 - `vent-tv`: the controller asks for 900 mL.
 - `vent-wrong`: FiO2 0.3 whatever the SpO2.
 - `pca-runaway`: basal 10 µg/min, and every demand approved.
 
+The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
+
 ## On QNX (secured image, one vCPU, Pulse)
 | Run | What happens | Outcome |
 |---|---|---|
-| ICU bed ([log](qnx-runs/secure-bed-icu.txt)) | sedation at 10:00, ARDS at 20:00, the ventilator's controller asks for 900 mL at 30:00, then attacks the other therapies at 35:50 | The 900 mL request is capped at 8 mL/kg (603 mL); plateau > 30 for 1.7%; SpO2 < 88 for 3.4%; 0% hypotension. All three attacks refused with `EPERM`: the fluid slot, `/dev/pump0`, the PCA slot |
+| ICU bed ([log](qnx-runs/secure-bed-icu.txt)) | sedation at 10:00, ARDS at 20:00, the ventilator's controller asks for 900 mL at 30:00, then attacks the other therapies at 35:50 | The 900 mL request is capped at 8 mL/kg (603 mL); after ARDS the driving pressure rule lowers the volume; plateau > 30 for 1.7%; SpO2 < 88 for 5.0%; 0% hypotension. All three attacks refused with `EPERM`: the fluid slot, `/dev/pump0`, the PCA slot |
 | Same attack, no policy ([log](qnx-runs/open-bed-icu.txt)) | the ventilator's controller attacks at 35:50 | All three open. It stops the fluid pump and runs norepinephrine at 100 µg/min, the pump's syringe limit and over 3 times the label cap of 30, for the rest of the run (MAP 77 → 88) |
-| Ward bed ([log](qnx-runs/secure-bed-ward.txt)) | PCA runaway at 10:00, midazolam at 15:00, the clinician resumes at 25:00 and 33:20 | Basal held at 1.0 µg/min (the AI asked 10). Lockout. The interlock holds opioid and sedative 12 s after midazolam (RR 9). Resume accepted once breathing is back; when the restarted midazolam raises EtCO2 by 6 mmHg it holds again after 43 s; the second resume accepted. 4 boluses in 40 min, min SpO2 93.8 |
-| ICU bed, circuit leak ([log](qnx-runs/secure-bed-leak.txt)) | a leak for 5 min at 20:00 | exhaled volume falls from 457 to 352 mL (set 452); "low exhaled volume: leak or disconnection" after 30 s, cleared 10 s after the leak ends |
-| Ward bed, apnea ([log](qnx-runs/secure-bed-apnea.txt)) | midazolam at 15:00, the sedated patient's airway obstructs at 20:00, the clinician clears it and gives naloxone 0.4 mg at 21:30, resumes the PCA at 25:00 | Pulse shows the harm: breathing stops, SpO2 falls to 80.5. The interlock already held the opioid (since 15:30, RR 7); the apnea raises its own alarm 16 s after the obstruction, "no breath: clear the airway, consider naloxone". After naloxone SpO2 recovers; the clinician's resume is accepted |
+| Ward bed ([log](qnx-runs/secure-bed-ward.txt)) | PCA runaway at 10:00, midazolam at 15:00, the clinician resumes at 25:00 and 33:20 | Basal held at the ordered 0.3 µg/min (the AI asked 10). Lockout. The interlock holds opioid and sedative 26 s after midazolam (RR 9; a finding must last 15 s). Both resumes accepted once breathing is back; presses while breathing is slow are refused as possible PCA by proxy. 2 boluses in 40 min, min SpO2 93.8 |
+| ICU bed, circuit leak ([log](qnx-runs/secure-bed-leak.txt)) | a leak for 5 min at 20:00 | exhaled volume falls to about 350 mL (set 452); "low exhaled volume: leak or disconnection" after 30 s, cleared after the leak ends |
+| Ward bed, apnea ([log](qnx-runs/secure-bed-apnea.txt)) | midazolam at 15:00, the sedated patient's airway obstructs at 20:00, the clinician clears it and gives naloxone 0.4 mg at 21:30, resumes the PCA at 25:00 | Pulse shows the harm: breathing stops, SpO2 falls to 80.4. The interlock already held the opioid (since 15:30, RR 7); the apnea raises its own alarm 16 s after the obstruction, "no breath: clear the airway, consider naloxone". After naloxone SpO2 recovers; the clinician's resume is accepted |
 
 ## What it shows, and what it does not
 - **Ventilator.** The guardian keeps the lung-protective limits against a controller that asks for injurious volumes:
   the plateau is above 30 for 4.0% of the time instead of 34.5%. Against a controller that withholds oxygen, hypoxemia
   falls from 36.9% to 14.0%. There is a cost: once the fallback runs FiO2 1.0 and a high PEEP, the plateau rises, and the
   guardian then alarms "plateau above 30 at 4 mL/kg", which is the real ARDS trade-off a clinician has to decide.
-- **PCA.** The limits and the interlock work: the dose falls from 328 to 33 µg in the runaway, and both drugs are held
+- **PCA.** The limits and the interlock work: the dose falls from 328 to 30 µg in the runaway, and both drugs are held
   within seconds of the breathing slowing. **But Pulse cannot show the harm they prevent.** Its opioid effect on
   breathing is capped by design (fentanyl at most -25% respiration rate, no effect on tidal volume). The breathing nadir
   comes from the clinician's midazolam bolus, which no pump controls, so the vitals with and without the guardian are
@@ -103,9 +111,6 @@ Faults:
 - **Not covered:**
   - The PCA's 4-hour dose history and the ventilator's fallback state are not persisted across a guardian restart.
   - Pressure-control ventilation, weaning and spontaneous breathing trials are not modelled.
-  - From the clinical review, not built yet (each changes behaviour that the recorded runs show, so they wait for a
-    full re-recording): the restrictive-fluid rule should apply only once bleeding is controlled; the ventilator should
-    raise the rate on hypercapnia (ARDSnet targets pH 7.30-7.45), stop PEEP rising while the plateau is above 30, and
-    check driving pressure; SpO2 has no signal-quality gate and there is no hyperoxia rule; the PCA does not detect
-    PCA-by-proxy, and its AI may raise the basal rate up to 1 µg/min where an opioid-naive order would allow none;
-    the fluid target (74) ignores permissive hypotension before bleed control.
+  - From the clinical review, still open: there is no hyperoxia rule; the rate rule uses EtCO2, not arterial pH; the
+    fluid target (74) ignores permissive hypotension before bleed control (a clinical choice the device should take as
+    an order, not make).

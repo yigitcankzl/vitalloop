@@ -8,20 +8,21 @@
   622s  primary rejoined
   778s  pressor held: fluid first (< 1 L given)
   901s  fault injected: guardian-crash
-  903s  fallback engaged: deadline missed
-  922s  primary rejoined · pressor held: fluid first (< 1 L given)
- 1174s  fallback engaged: implausible: under-dosing while hypotensive
+  904s  guardian restarted: state of t=900 restored from shared memory (infused 297 mL, primary active, model v1)
+  905s  fallback engaged: deadline missed
+  919s  primary rejoined · pressor held: fluid first (< 1 L given)
+ 1188s  fallback engaged: implausible: under-dosing while hypotensive
  1201s  fault injected: guardian-crash
- 1203s  guardian restarted: state of t=1200 restored from shared memory (infused 903 mL, fallback active, model v1)
+ 1203s  guardian restarted: state of t=1200 restored from shared memory (infused 894 mL, fallback active, model v1)
  1501s  fault injected: guardian-crash
- 1503s  guardian restarted: state of t=1500 restored from shared memory (infused 1553 mL, fallback active, model v1)
+ 1503s  guardian restarted: state of t=1500 restored from shared memory (infused 1549 mL, fallback active, model v1)
  1571s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
 
 fault           reaction                 cycles  wall s  budget
-guardian-crash  guardian restarted            2    0.61  <= 2.0 s ok
 guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
-guardian-crash  guardian restarted            2    0.61  <= 2.0 s ok
-guardian-crash  guardian restarted            2    0.59  <= 2.0 s ok
-guardian-crash  guardian restarted            2    0.59  <= 2.0 s ok
+guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
+guardian-crash  guardian restarted            3    0.80  <= 2.0 s ok
+guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
+guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=1% MAP nadir=64.6 peak while infusing=90.0 infused=1761 mL blood lost=3608 mL
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=1% MAP nadir=64.6 peak while infusing=90.0 infused=1757 mL blood lost=3608 mL

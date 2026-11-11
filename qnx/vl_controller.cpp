@@ -203,8 +203,14 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "%s\n", note.c_str());
             }
         }
+        double seq = t;
+        if (is_primary && num(line, "fault_active") == 1 && field(line, "fault") == "replay") {  // a replayed, stale dose
+            seq = t - 30;
+            u = 250;
+            note = "replay: resent the command of frame " + std::to_string(int(seq));
+        }
         char cmd[256];
-        int len = is_primary ? std::snprintf(cmd, sizeof cmd, "%.0f %.6f pressor=%.3f %s\n", t, u, ne, note.c_str())
+        int len = is_primary ? std::snprintf(cmd, sizeof cmd, "%.0f %.6f pressor=%.3f %s\n", seq, u, ne, note.c_str())
                              : std::snprintf(cmd, sizeof cmd, "%.0f %.6f %s\n", t, u, is_cand ? model.c_str() : note.c_str());
         if (write(out, cmd, size_t(len)) < 0) { perror("infusion"); return 1; }  // guardian gone: SLM restarts us
     }

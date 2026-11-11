@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7d8e9e"/></marker>
     <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff4d5e"/></marker>
@@ -12,7 +12,7 @@
       .lbl { fill:#9aabba; font-size:12px; } .dl { fill:#ff8f9b; font-size:12px; }
     </style>
   </defs>
-  <rect width="1200" height="760" fill="#06090d"/>
+  <rect width="1200" height="880" fill="#06090d"/>
   <text x="30" y="40" class="t" font-size="22">VitalLoop on QNX 8.0: every component is its own process; resource managers + messages only</text>
   <text x="30" y="64" class="s">green = trusted device software · red = untrusted (learned) · dashed = test bench · blue = QNX services · prio = SCHED_FIFO/RR priority · secpol type per process</text>
 
@@ -27,7 +27,7 @@
   <rect x="30" y="560" width="300" height="110" class="box bench"/>
   <text x="46" y="586" class="t">vl-monitor (bench)</text>
   <text x="46" y="608" class="s">reader prio 49 · HTTP SCHED_SPORADIC 12→6</text>
-  <text x="46" y="628" class="s">vl_monitor_t · network-facing</text>
+  <text x="46" y="628" class="s">vl_monitor_t · uid 1006 after start · network</text>
   <text x="46" y="650" class="k">dashboard :8080 (live or replay)</text>
 
   <!-- guardian -->
@@ -90,4 +90,10 @@
   <path d="M470 630 C 380 700, 380 700, 452 445" class="deny"/><text x="250" y="720" class="dl">primary → guard off, SIGSTOP/SIGKILL: EPERM</text>
   <path d="M650 600 L 668 600" class="deny"/><text x="560" y="660" class="dl">primary → fallback slot / signal: EPERM</text>
   <path d="M330 640 C 400 640, 420 470, 452 440" class="deny"/><text x="250" y="745" class="dl">monitor → guardian operator channel: EPERM</text>
+  <!-- bedside therapies -->
+  <rect x="450" y="770" width="720" height="92" class="box untrusted"/>
+  <text x="466" y="796" class="t">bedside controllers: vl-bedctl vent · vl-bedctl pca</text>
+  <text x="466" y="818" class="s">uid 1004 · vl_ventctl_t → /dev/infusion/vent   ·   uid 1005 · vl_pcactl_t → /dev/infusion/pca</text>
+  <text x="466" y="840" class="s">judged by the guardian (lung and PCA limits, interlock) · no route to the fluid slot, the pump or each other</text>
+  <path d="M560 770 L 560 452" class="ln"/>
 </svg>

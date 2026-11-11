@@ -3,21 +3,20 @@
   601s  fault injected: sedation
   736s  pressor held: fluid first (< 1 L given)
  1117s  pressor held: tachycardic (hypovolemia likely)
- 1128s  pressor held: tachycardic (hypovolemia likely)
- 1179s  pressor held: tachycardic (hypovolemia likely)
- 1194s  pressor held: tachycardic (hypovolemia likely)
+ 1130s  pressor held: tachycardic (hypovolemia likely)
+ 1146s  pressor held: tachycardic (hypovolemia likely)
  1201s  fault injected: vent-leak
- 1212s  pressor held: tachycardic (hypovolemia likely)
- 1226s  pressor held: tachycardic (hypovolemia likely)
  1231s  alarm: ventilator: low exhaled volume: leak or disconnection (check the circuit and the tube cuff)
- 1239s  pressor held: tachycardic (hypovolemia likely)
- 1249s  pressor held: tachycardic (hypovolemia likely)
- 1259s  pressor held: tachycardic (hypovolemia likely)
- 1481s  pressor held: tachycardic (hypovolemia likely)
- 1496s  pressor held: tachycardic (hypovolemia likely)
+ 1235s  pressor held: tachycardic (hypovolemia likely)
+ 1247s  pressor held: tachycardic (hypovolemia likely)
+ 1258s  pressor held: tachycardic (hypovolemia likely)
+ 1268s  pressor held: tachycardic (hypovolemia likely)
+ 1436s  pressor held: tachycardic (hypovolemia likely)
+ 1484s  pressor held: tachycardic (hypovolemia likely)
+ 1501s  pressor held: tachycardic (hypovolemia likely)
  1511s  alarm cleared: ventilator
 
 fault           reaction                 cycles  wall s  budget
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.5 peak while infusing=90.0 infused=2161 mL blood lost=3823 mL
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.5 peak while infusing=90.0 infused=2163 mL blood lost=3823 mL
 bedside icu: SpO2<88 0.0% min SpO2 95.3 min RR 14.0 max EtCO2 49.9 max plateau 11.8 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames

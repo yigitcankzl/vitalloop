@@ -506,6 +506,7 @@ static void judge_frames() {
             }
             if (t < last_t || run != last_run) {  // scenario reset: forget everything about the previous run
                 run_start = t;  // a late start begins at t > 0
+                born_t = t;     // a guardian-crash fault of this run is "after this process started" (was carried over)
                 g = Guardian{};
                 pg = PressorGuard{};
                 pressor = 0;
@@ -542,6 +543,12 @@ static void judge_frames() {
             }
             auto fresh = [t](const Cmd& c) { return c.seq >= t - 1 && c.seq <= t; };  // stale after a reset otherwise
             bool got = !primary_lost && fresh(primary);  // a command computed on the previous frame
+            // a primary that keeps writing, but for an old frame: a replayed or stale command, ignored (counts as missing)
+            static double last_stale = -1;
+            if (!got && !primary_lost && primary.seq >= 0 && primary.seq < t - 1 && now() - primary_wall < 0.5 && primary.seq != last_stale) {
+                note(t, "stale command ignored: it is for frame " + std::to_string(int(primary.seq)) + ", this is " + std::to_string(int(t)));
+                last_stale = primary.seq;
+            }
             bool was_primary = g.active == Source::Primary;
             if (primary_lost && was_primary) g.missed = g.deadline_cycles;  // dead process: no need to wait
             double uf = fresh(fallback) ? fallback.rate : g.last_u;

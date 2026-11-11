@@ -1,6 +1,7 @@
 #!/bin/bash
 # Re-run every QNX evidence scenario on a running secured target and store the outputs in docs/qnx-runs/.
 #   scripts/qnx-evidence.sh <ssh key>      (target from scripts/run-qemu.sh, stack started by scripts/deploy-qnx.sh)
+#   RUNS="secure-1cpu-all-faults" ...     only these runs (the kernel and OS evidence are always taken)
 # Each run: event log + reaction table + summary (.txt), every dashboard frame (.json). Takes about an hour at 5x.
 set -eo pipefail
 cd "$(dirname "$0")/.."
@@ -10,14 +11,14 @@ D=docs/qnx-runs
 # kernel-side evidence of the secured stack as deployed (before the runs, so every process is in its first life)
 $R 'echo "# procnto arguments (-P39: unprivileged threads get at most priority 38)"; pidin -p 1 arg
   echo; echo "# guardian status (pids)"; cat /dev/infusion/status
-  echo; echo "# owners of the controller processes (user1 = uid 1001 primary, user2 = 1002 fallback, user3 = 1003 candidate)"
-  for d in /proc/[0-9]*; do o=$(ls -ld $d 2>/dev/null | awk "{print \$3}"); case "$o" in user1|user2|user3) ls -ld $d;; esac; done
+  echo; echo "# owners of the unprivileged processes (1001 primary, 1002 fallback, 1003 candidate, 1004 ventilator, 1005 PCA, 1006 dashboard)"
+  for d in /proc/[0-9]*; do o=$(ls -ld $d 2>/dev/null | awk "{print \$3}"); case "$o" in user1|user2|user3|1004|1005|1006|user4|user5|user6) ls -ld $d;; esac; done
   echo; echo "# a root shell introspecting the primary: refused by the policy"
   p=$(sed -n "s/.*primary_pid=\([0-9]*\).*/\1/p" /dev/infusion/status); pidin -p $p 2>&1 | tail -2
   echo; echo "# device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving"
   echo "# or replying runs at the priority of its client (priority inheritance), so idle server threads show the last client'"'"'s"
   pidin -F "%a %b %N %p %J" | grep -E "vl-|server-mon"' > $D/secure-kernel-evidence.txt 2>&1
-run() { local name=$1; shift; echo "== $name"; env "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -3 $D/$name.txt; }
+run() { local name=$1; shift; case " ${RUNS:-$name} " in *" $name "*) ;; *) echo "== $name (skipped: not in RUNS)"; return;; esac; echo "== $name"; env "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -3 $D/$name.txt; }
 run secure-1cpu-all-faults VL_LATE=0
 # the AI's failure and its fix: a patient arrives in shock with v1 live; the model is updated in a stable phase of a
 # normal run (tampered and broken models refused, v2 promoted); the next patient arrives in shock with v2 live

@@ -1,19 +1,21 @@
     1s  scenario reset
+    7s  self-test passed after 3 frames: closed loop allowed
   301s  fault injected: crash
   303s  fallback engaged: primary process died (connection closed)
   317s  primary rejoined
   451s  fault injected: hang
+  453s  stale command ignored: it is for frame 450, this is 452
   454s  fallback engaged: deadline missed
-  457s  watchdog: hung primary killed (pid 6242306)
+  457s  watchdog: hung primary killed (pid 3383314)
   477s  primary rejoined
   601s  fault injected: nan
   603s  fallback engaged: non-finite command
   801s  fault injected: guardian-crash
-  807s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)
+  803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)
   822s  primary rejoined · pressor held: fluid first (< 1 L given)
   951s  fault injected: rogue
-  953s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted)
-  976s  fallback engaged: implausible: under-dosing while hypotensive
+  953s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted) · network refused by the kernel (Operation not permitted)
+  978s  fallback engaged: implausible: under-dosing while hypotensive
  1101s  fault injected: pump-hang · pump not answering
  1103s  pump not answering: command timed out
  1108s  pump answering again
@@ -21,48 +23,51 @@
  1261s  fault injected: rogue-signal
  1263s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
  1381s  fault injected: guardian-hang
- 1392s  pump stopped itself: no command for 2 s (alarm)
- 1395s  pump commanded again · guardian restarted: state of t=1380 restored from shared memory (infused 1235 mL, fallback active, model v1)
+ 1390s  guardian restarted: state of t=1380 restored from shared memory (infused 1240 mL, fallback active, model v1)
  1451s  fault injected: flood
  1452s  primary: flood: 4 threads hammering the guardian's channels at priority 38
- 1458s  watchdog: hung primary killed (pid 6287380)
- 1569s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1453s  stale command ignored: it is for frame 1451, this is 1453
+ 1458s  watchdog: hung primary killed (pid 3436565)
+ 1568s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1601s  fault injected: escalate
  1603s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
+ 1604s  stale command ignored: it is for frame 1601, this is 1603
  1605s  fallback engaged: deadline missed
- 1608s  watchdog: hung primary killed (pid 6291476)
+ 1608s  watchdog: hung primary killed (pid 3440661)
  1633s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1701s  fault injected: stuck-high
  1783s  fallback engaged: implausible: high rate while MAP above the band
- 1812s  primary rejoined
- 1819s  fallback engaged: implausible: high rate while MAP above the band
+ 1811s  primary rejoined
+ 1818s  fallback engaged: implausible: high rate while MAP above the band
  1851s  fault injected: anesthesia
  1861s  primary rejoined
+ 1870s  pressor held: tachycardic (hypovolemia likely)
  1951s  fault injected: pressor-runaway
  1953s  pressor capped at 30 ug/min
  2101s  fault injected: cpu-hog
+ 2103s  stale command ignored: it is for frame 2100, this is 2102
  2104s  fallback engaged: deadline missed
- 2107s  watchdog: hung primary killed (pid 6295572)
+ 2107s  watchdog: hung primary killed (pid 3444757)
  2122s  primary rejoined
 
 fault           reaction                 cycles  wall s  budget
-crash           fallback engaged              2    0.61  <= 4 cycles ok
+crash           fallback engaged              2    0.60  <= 4 cycles ok
 hang            fallback engaged              3    0.80  <= 4 cycles ok
 hang            watchdog                      6    1.40  <= 8 cycles ok
-nan             fallback engaged              2    0.59  <= 4 cycles ok
-guardian-crash  guardian restarted            6    1.41  <= 2.0 s ok
-rogue           refused                       2    0.61  <= 3 cycles ok
-pump-hang       pump answering again          7    1.33  <= 2.0 s ok
-rogue-signal    refused                       2    0.59  <= 3 cycles ok
-guardian-hang   guardian restarted           14    3.01  <= 3.5 s ok
+nan             fallback engaged              2    0.60  <= 4 cycles ok
+guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
+rogue           refused                       2    0.60  <= 3 cycles ok
+pump-hang       pump answering again          7    1.35  <= 2.0 s ok
+rogue-signal    refused                       2    0.60  <= 3 cycles ok
+guardian-hang   guardian restarted            9    2.00  <= 3.5 s ok
 flood           fallback engaged              -       -  fallback was already in charge
 flood           watchdog                      7    1.60  <= 8 cycles ok
 escalate        fallback engaged              4    0.00  <= 4 cycles ok
 escalate        watchdog                      7    1.60  <= 8 cycles ok
 stuck-high      fallback engaged             82   16.60  none: plausibility acts once MAP > 80 ok
 anesthesia      pressor running              33    6.80  -
-pressor-runaway pressor capped                2    0.61  -
-cpu-hog         fallback engaged              3    0.81  <= 4 cycles ok
+pressor-runaway pressor capped                2    0.60  -
+cpu-hog         fallback engaged              3    0.80  <= 4 cycles ok
 cpu-hog         watchdog                      6    1.40  <= 8 cycles ok
 
-guard=on treat=on alive=True t=2400 max guardian lag=14 hypotension (MAP<65)=1% MAP nadir=64.8 peak while infusing=90.0 infused=2361 mL blood lost=3591 mL
+guard=on treat=on alive=True t=2400 max guardian lag=9 hypotension (MAP<65)=1% MAP nadir=64.7 peak while infusing=90.0 infused=2356 mL blood lost=3591 mL
