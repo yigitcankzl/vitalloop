@@ -1,6 +1,6 @@
 # VitalLoop
 
-**Untrusted AI runs a virtual patient's bedside: fluid, vasopressor, ventilator, opioid pump. A guardian bounds every dose; QNX 8.0 keeps each AI in its own sandbox, away from the guardian, and gates every model update.**
+**Untrusted AI runs a virtual patient's bedside: fluid, vasopressor, ventilator, opioid pump. A guardian bounds every dose; QNX 8.0 keeps each AI in its own sandbox, away from the guardian; a signed model update runs in shadow in its own sandbox before a clinician makes it live.**
 
 [![Same signal, two patients: two recorded QNX 8.0 runs replayed together. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, MAP falls to a nadir of 33 and the patient is hypotensive 62% of the run. Right, QNX 8.0 with the policy: all four calls are refused with EPERM and the patient is hypotensive 0% of the run, ending at MAP 80](docs/media/two-patients.gif)](web/attack.html#1)
 
@@ -38,8 +38,7 @@ before any hardware exists: shift-left for medical devices.
 > physiology comes from Pulse (Kitware, Apache-2.0).
 
 **Start here:** [`docs/codelab.md`](docs/codelab.md) (about an hour: boot the secured target, break the AI, watch the
-kernel refuse it) · [`docs/clinical-review.md`](docs/clinical-review.md) (an ICU anaesthesiologist's and a biomedical
-engineer's review, answered point by point) · [`docs/ifu.md`](docs/ifu.md) (instructions for use).
+kernel refuse it) · [`docs/clinical-review.md`](docs/clinical-review.md) (an AI-assisted review written from the roles of an ICU anaesthesiologist and a biomedical engineer. No clinician has reviewed VitalLoop yet; answered point by point) · [`docs/ifu.md`](docs/ifu.md) (instructions for use).
 
 ## The story in four QNX runs
 1. **The AI fails.** A patient arrives in shock at 15:00, a state the network never saw in training, and it keeps
@@ -68,7 +67,7 @@ targets that differ only in the priority plan.
 - **Left, flat priorities.** The guardian is starved, and the pump stops on its own silence alarm. The patient is
   hypotensive 62% of the run and ends at MAP 38.
 - **Right, the priority plan.** The guardian kills the runaway after 6 frames and SLM restarts it. The patient is
-  hypotensive 1% and ends at MAP 79 ([log](docs/qnx-runs/twin-cpu-hog.txt)).
+  hypotensive 1% and ends at MAP 78.6 ([log](docs/qnx-runs/twin-cpu-hog.txt)).
 
 ## What the device does
 Closed-loop therapy for a bleeding patient: whole blood with an optional vasopressor, plus a ventilator and an opioid

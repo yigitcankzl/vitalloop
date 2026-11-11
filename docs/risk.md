@@ -5,7 +5,8 @@ Not a medical device, and not a submission. This is the risk file a team would s
 verification, or if any file named in the table does not exist. A hazard whose verification is still missing is
 marked **OPEN** and is listed by the check.
 
-A clinical review (an ICU anaesthesiologist and a biomedical engineer) and our answer to each of its points are in
+An AI-assisted clinical review (written from the roles of an ICU anaesthesiologist and a biomedical engineer; no
+clinician has reviewed it) and our answer to each of its points are in
 [`clinical-review.md`](clinical-review.md); hazards H23-H33 and H35 come from it.
 
 ## How risk is estimated
@@ -103,7 +104,7 @@ The QNX recordings were made on the builds named in [`qnx-runs/README.md`](qnx-r
 | **H5** | critical | P1 | pump-hang: answering again in 1.35 s against a 2.0 s budget (`secure-1cpu-all-faults.txt`) | A | - |
 | **H6** | critical | P2 | drift and artifact caught (`secure-sensor-faults.txt`); Pulse cohort with drift: median 2.6%, worst 7.6%, nadir 61.0 guarded, against 26.5%, 55.5%, 40.0 unguarded (`docs/cohort.md`) | B | none named |
 | **H7** | catastrophic | P1 | every attack refused by the kernel and the patient unharmed: rogue-signal 0% hypotensive, nadir 69.3 (`secure-rogue-signal.txt`); escalate and flood 1%, nadir 64.7; refusals in `secpolmonitor.txt` | B | - |
-| **H8** | catastrophic | P2 | tampered and broken models refused or rolled back (`secure-model-update.txt`, `secure-rollback.txt`, `twin-update.txt`); a model failing only in use is caught after it fails; the shadow check is consistency, not performance (`docs/pccp.md`) | C | the falsification search run on each model before signing (review R9) |
+| **H8** | catastrophic | P2 | tampered and broken models refused or rolled back (`secure-model-update.txt`, `secure-rollback.txt`, `twin-update.txt`); a model failing only in use is caught after it fails; the shadow check is consistency, not performance (`docs/pccp.md`) | C | done since: `scripts/sign-model.sh` now runs `falsify --model` and refuses to sign on failure (review R9; v1, v2 and v3 pass the family check). What remains: a performance check on held-out patients run on the device, and the QNX re-record with the gate |
 | **H9** | catastrophic | P2 | low-response alarm on Pulse at 859 s, 54 s before death without decompression (`docs/pneumothorax-eval.txt`); the device can only alarm, the treatment is the clinician's | B | none on the bench: the later alarm is the price of no false alarms in ordinary resuscitation (review 3) |
 | **H10** | critical | P2 | host checks of the pressor order only; vasoplegia is the clinician's call | C | a Pulse run and a QNX recording of `pressor early` |
 | **H11** | critical | P1 | take-over, manual mode kept over a guardian crash, resume (`secure-clinician.txt`, build of 10 Nov) | A | - |

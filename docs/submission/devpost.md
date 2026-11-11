@@ -3,8 +3,8 @@
 ## Project name
 VitalLoop
 
-## Elevator pitch (182 characters)
-An AI runs a virtual patient's bedside: IV fluid, pressor, ventilator, opioid pump. On QNX 8.0 the kernel keeps it away from the guardian that bounds it and gates every model update.
+## Elevator pitch (192 characters)
+An AI runs a virtual patient's bedside: IV fluid, pressor, ventilator, opioid pump. On QNX 8.0 the kernel keeps it away from the guardian that bounds it; model updates run sandboxed in shadow.
 
 ## About the project
 
@@ -44,8 +44,8 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   every alarm and its priority; the dashboard only shows them. Since the recorded runs it also sizes the volume cap to
   the weight, applies a drug library with soft and hard limits, detects air in the line and occlusion, treats
   tachycardia as hidden hypovolemia, raises massive-transfusion and low-Hb advisories (escalated if unacknowledged),
-  and alarms on high airway pressure and no breath. These answer a clinical review by an ICU anaesthesiologist and a
-  biomedical engineer, point by point ([clinical review](https://github.com/yigitcankzl/vitalloop/blob/main/docs/clinical-review.md)). They are checked on the host;
+  and alarms on high airway pressure and no breath. These answer an AI-assisted clinical review written from the roles of an ICU
+  anaesthesiologist and a biomedical engineer (no clinician has reviewed VitalLoop yet), point by point ([clinical review](https://github.com/yigitcankzl/vitalloop/blob/main/docs/clinical-review.md)). They are checked on the host;
   the QNX re-record is pending.
 - Every recorded run replays in a browser, no QNX needed, and a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) walks through booting, breaking and updating it.

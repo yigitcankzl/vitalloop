@@ -22,7 +22,7 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
 - **Recording pending:** six runs added to `scripts/qnx-evidence.sh` for newer device behaviour (`secure-line-faults`,
   `secure-bed-icu-restart`, `secure-orders`, `secure-transfusion`, `secure-druglib`, `secure-ward-pca-program`); their
-  rows below give the schedule, no file exists yet. Every run of the script starts with the handover (`new patient 77.2`).
+  rows below give the schedule, no file exists yet. Every run of the script starts with the handover (`new patient 77.19`).
 
 The `infused` figure in the summary comes from the guardian, so it reads 0 when the guardian is off or switched off;
 the fluid given is the sum of the `pump` field.
@@ -70,5 +70,5 @@ the fluid given is the sum of the `pump` field.
 | `secure-bed-icu-restart` | **recording pending**; `VL_BED=icu`: a ventilated patient across guardian restarts (H33) | sedation 600 s, ards 1200 s, guardian-crash 1500 s, guardian-hang 1800 s |
 | `secure-orders` | **recording pending**; the clinician's MAP and pressor orders (H34, H10) | `@target permissive` 300 s, `@target bogus` 330 s (refused), guardian-crash 600 s (the order across a restart), `@target default` 900 s, `@target head-injury` 1200 s, `@target default` 1500 s, `@pressor early` 1700 s, anesthesia 1710 s, `@pressor default` 1900 s |
 | `secure-transfusion` | **recording pending**; transfusion advisories and alarm escalation (H25, M7) | no faults, `@ack` 1500 s: meant to show the massive-transfusion advisory during the bleed and its escalation after 5 min unacknowledged |
-| `secure-druglib` | **recording pending**; the drug library's norepinephrine limits (M6) | pressor-runaway 1950 s (meant to be held at the soft limit), `@dose confirm` 1980 s (then up to the hard limit, never past it) |
-| `secure-ward-pca-program` | **recording pending**; `VL_BED=ward`: the PCA program on the console (M6, H30) | `@pca bolus 45` 300 s (beyond the soft limit: waits), `@dose confirm` 330 s, `@pca bolus 60` 400 s (beyond the hard limit: refused), `@pca lockout 2` 450 s (below the hard limit: refused), sedation 900 s, `@pca resume` 1500 s |
+| `secure-druglib` | **recording pending**; the drug library's norepinephrine limits (M6) | pressor-runaway 1950 s (meant to be held at the soft limit), `@dose confirm nor` 1980 s (then up to the hard limit, never past it) |
+| `secure-ward-pca-program` | **recording pending**; `VL_BED=ward`: the PCA program on the console (M6, H30) | `@pca bolus 45` 300 s (beyond the soft limit: waits), `@dose confirm pca` 330 s, `@pca bolus 60` 400 s (beyond the hard limit: refused), `@pca lockout 2` 450 s (below the hard limit: refused), sedation 900 s, `@pca resume` 1500 s |

@@ -1,6 +1,8 @@
 # Clinical review: response matrix
 
-An ICU anaesthesiologist and a biomedical engineer reviewed VitalLoop. This page answers each of their points: what
+This review was written by an AI assistant asked to take the roles of an ICU anaesthesiologist and a biomedical
+engineer (no clinician or regulatory professional has reviewed VitalLoop yet; that is the first thing a real device team
+would need). This page answers each of its points: what
 the point was, what we did, where the change lives and what shows it working. It covers the code on `main` as of
 11 Nov 2026 (evening).
 
