@@ -266,7 +266,8 @@ patient outcomes, and the regulatory mapping around it.
   - The system partition itself is not QTD: the signed container rides on a loopback disk ([`docs/BUILD.md`](docs/BUILD.md)).
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
-  - `server-monitor` watches the pump but not the guardian.
+  - `server-monitor` watches the pump but not the guardian: a deadlocked guardian still answers unblock pulses, so it
+    never times out there; the guardian's own watchdog catches the hang ([finding](docs/findings.md)).
   - The guardian and the patient bench show as `root` in the process table: they run as uid 0 under their own
     security types, whose abilities are all they hold. The pump drops to uid 1007 after attaching `/dev/pump0`, as the
     controllers and the dashboard do; the guardian (it attaches slots, maps shared state and signals controllers for the

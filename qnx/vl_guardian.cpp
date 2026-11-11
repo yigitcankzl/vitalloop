@@ -683,6 +683,38 @@ static void judge_frames() {
                 primary_ocb = nullptr;
             }
 
+            // Every alarm condition with its IEC 60601-1-8 priority (3 high, 2 medium, 1 low) is decided here, in the class C
+            // guardian, and published in the status line; the network-facing dashboard only displays the list.
+            std::string alarm_list;
+            {
+                auto put = [&](int prio, std::string text) {
+                    for (char& c : text) if (c == ' ' || c == ',') c = '_';
+                    alarm_list += (alarm_list.empty() ? "" : ",") + std::to_string(prio) + ":" + text;
+                };
+                const std::string bed = field(line, "bed");
+                char buf[96];
+                if (num(line, "alive") == 0) put(3, "patient deceased");
+                if (!pump_ok) put(3, "pump not answering");
+                if (g.alarm.rfind("saturated", 0) == 0) put(3, "not fluid-responsive: MAP below 65 with the pump at its limit");
+                if (treat && !guarded) put(3, "guardian switched off");
+                if (std::isfinite(v.map) && v.map < 50) { std::snprintf(buf, sizeof buf, "severe hypotension: MAP %.1f", v.map); put(3, buf); }
+                else if (std::isfinite(v.map) && v.map < 65 && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf); }
+                if (!vg.alarm.empty()) put(3, "ventilator: " + vent_alarm_codes());
+                if (pcag.hold) put(3, "opioid and sedative held by the interlock: a clinician must resume");
+                if (bed == "icu" && std::isfinite(v.spo2) && v.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", v.spo2); put(3, buf); }
+                if (bed == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5))) put(3, "no breath (apnea)");
+                else if (bed == "ward" && (bv.rr < 9 || (std::isfinite(bv.etco2) && bv.etco2 > 45))) {
+                    std::snprintf(buf, sizeof buf, "hypoventilation: RR %.0f EtCO2 %.0f", bv.rr, bv.etco2); put(2, buf); }
+                if (selftest.failed && !selftest.passed) put(3, "pre-use self-test failed: closed loop not started");
+                else if (!selftest.passed) put(1, "pre-use self-test running: closed loop not started yet");
+                if (guarded && !g.manual && g.active == Source::Fallback) put(2, "AI benched: fallback controller in charge");
+                if (sens.distrust) put(2, "a-line distrusted: dosing from the cuff");
+                else if (sens.artifact) put(1, "a-line artifact: last good value held");
+                if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0");
+                if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
+                if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
+            }
+
             {  // the high-priority alarms this frame, for acknowledgement and latching
                 std::string hi;
                 auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
@@ -700,12 +732,12 @@ static void judge_frames() {
             }
             std::string latched = alarms.latched;
             for (char& c : latched) if (c == ' ') c = '_';
-            char s[1700];
+            char s[2400];
             std::snprintf(s, sizeof s,
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
-                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s event_t=%.0f event=%s\n",
+                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
@@ -713,7 +745,7 @@ static void judge_frames() {
                           vent_out.peep, vent_out.tv, vent_out.rr, vg.fallback ? "fallback" : "primary",
                           vent_alarm_codes().c_str(), pca_basal, pca_boluses, int(pcag.hold),
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
-                          latched.empty() ? "none" : latched.c_str(), event_t, event.c_str());
+                          latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), event_t, event.c_str());
             status = s;
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
             // whether the sedative is held

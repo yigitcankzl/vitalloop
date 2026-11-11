@@ -100,7 +100,9 @@ int main(int argc, char** argv) {
             if (!bev.empty() && bt != last_bench_t) { ev = bev; last_bench_t = bt; }
             if (!gev.empty() && et != last_event_t && et <= t) { ev += (ev.empty() ? "" : " · ") + gev; last_event_t = et; }
             for (char& c : ev) if (c == '"' || c == '\\') c = '\'';
-            char j[4096];
+            std::string al = field(st, "alarms");  // decided by the guardian; the dashboard only displays them
+            for (char& c : al) if (c == '"' || c == '\\') c = '\'';
+            char j[6144];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"
                 "\"pump\":%.1f,\"pumpCmd\":%.1f,\"active\":\"%s\",\"guarded\":%s,\"treat\":%s,\"fault\":\"%s\",\"faultActive\":%s,"
@@ -110,7 +112,7 @@ int main(int argc, char** argv) {
                 "\"monitorPid\":%d,\"policyEnforced\":%s,\"priorityPlan\":%s},\"pressor\":%.1f,\"stateView\":{\"t\":%.0f,\"infused\":%.0f,\"writable\":%s},\"alarm\":\"%s\",\"model\":\"%s\",\"candidate\":\"%s\",\"shadowN\":%.0f,"
                 "\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,\"tv\":%.0f,\"pbw\":%.1f,"
                 "\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%.0f,\"pcaHold\":%s,\"midazolam\":%.0f,"
-                "\"midazolamOrder\":%.0f,\"selftest\":\"%s\",\"audioPaused\":%s,\"latched\":\"%s\",\"vte\":%.0f,\"event\":\"%s\"}",
+                "\"midazolamOrder\":%.0f,\"selftest\":\"%s\",\"audioPaused\":%s,\"latched\":\"%s\",\"alarms\":\"%s\",\"vte\":%.0f,\"event\":\"%s\"}",
                 t, jnum(f, "map_true"), jnum(f, "map"), jnum(f, "nibp"), field(st, "sensor").c_str(), jnum(f, "hr"), jnum(f, "spo2"), jnum(f, "hb"), jnum(f, "vol"), jnum(f, "lost"),
                 jnum(f, "bleed"), jnum(f, "pump"), jnum(st, "pump"), field(st, "active").c_str(), jnum(st, "guarded") ? "true" : "false",
                 jnum(st, "treat") ? "true" : "false", field(f, "fault").c_str(), jnum(f, "fault_active") ? "true" : "false",
@@ -123,7 +125,7 @@ int main(int argc, char** argv) {
                 field(f, "bed").c_str(), jnum(f, "rr"), jnum(f, "etco2"), jnum(f, "plateau"), jnum(f, "fio2"), jnum(f, "peep"), jnum(f, "tv"),
                 jnum(f, "pbw"), field(st, "vent_src").c_str(), field(st, "vent_alarm").c_str(), jnum(f, "fentanyl"), jnum(st, "pca_boluses"),
                 jnum(st, "pca_hold") ? "true" : "false", jnum(f, "midazolam"), jnum(f, "midazolam_order"), field(st, "selftest").c_str(),
-                jnum(st, "audio_paused") ? "true" : "false", field(st, "latched").c_str(), jnum(f, "vte"), ev.c_str());
+                jnum(st, "audio_paused") ? "true" : "false", field(st, "latched").c_str(), al.c_str(), jnum(f, "vte"), ev.c_str());
             hub.publish(j);
         }
     }).detach();

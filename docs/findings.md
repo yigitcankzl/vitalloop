@@ -24,3 +24,8 @@
   waiting on it timed out. server-monitor finds a server by name and signals it, and a root type may not look into or
   signal a process of another uid without `xprocess_query` and `signal` (the same reason the root shell cannot see the
   uid-1006 dashboard). With both granted to `vl_srvmon_t`, the hung uid-1007 pump is killed and restarted again.
+- **server-monitor cannot see a deadlocked guardian.** We added the guardian to server-monitor's list
+  (`vl-guardian SIGKILL`, 100 ms) to catch a hang faster than the guardian's own 1.5 s watchdog. In an all-faults run
+  it never fired for the guardian: in the `guardian-hang` deadlock every handler waits for the judge loop's lock, but
+  the resource-manager layer still answers a client's unblock pulse, so no unblock times out. The watchdog stays the
+  hang detector; server-monitor keeps watching the pump, whose hang does block the unblock path.

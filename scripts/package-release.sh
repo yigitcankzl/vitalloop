@@ -9,7 +9,6 @@ cd "$(dirname "$0")/.."
 mkdir -p dist
 STAGE=$(mktemp -d)
 mkdir -p "$STAGE/build-qnx"
-cp build-qnx/vl-pump build-qnx/vl-patient build-qnx/vl-guardian build-qnx/vl-controller build-qnx/vl-monitor build-qnx/vl-bedctl "$STAGE/build-qnx/"
 if [ -n "${1:-}" ]; then
   cp build-qnx/vl-patient-pulse "$STAGE/build-qnx/"
   mkdir -p "$STAGE/pulse-data/states"

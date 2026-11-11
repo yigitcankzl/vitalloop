@@ -50,7 +50,7 @@ assessment.
 | Primary controller (learned) | `vl-controller primary` | the neural network; untrusted | treated as a failing item: every hazard it can cause is controlled by the guardian (H1-H3, H7, H8) |
 | Candidate | `vl-controller candidate` | a model under shadow evaluation; never drives the pump | same as the primary |
 | Ventilator and PCA controllers | `vl-bedctl vent`, `vl-bedctl pca` | untrusted, uids 1004 and 1005 | treated as failing items, contained by the guardian (H16-H19) |
-| Monitor | `vl-monitor` | network-facing dashboard, read-only | A (no route to therapy; H12) |
+| Monitor | `vl-monitor` | network-facing dashboard, read-only; displays the alarm list the guardian decides (`alarms=` in the guardian status) and decides none itself | A (no route to therapy, no alarm decision; H12). Recordings made before the alarms moved to the guardian (11 Nov 2026) still have the conditions computed in the page |
 | Test bench | `vl-patient` | patient physiology and fault injection | not device software |
 
 **Segregation (IEC 62304, software items).** Leaning on the guardian to contain the learned primary only holds if the primary cannot

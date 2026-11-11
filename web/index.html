@@ -370,29 +370,32 @@ function renderPatient() {
 // minutes, medium = act soon, low = be aware. Derived from the frame; acknowledging and latching are not built yet.
 function renderAlarms() {
   const q = s.qnx || {}, A = [];
-  if (s.alive === false) A.push([3, 'patient deceased']);
+  // Recordings after the alarm move carry the list the guardian decided (s.alarms); older ones are computed here.
+  const G = typeof s.alarms === 'string';
+  if (G && s.alarms && s.alarms !== 'none') s.alarms.split(',').forEach(e => { const k = e.indexOf(':'); A.push([+e.slice(0, k), e.slice(k + 1).replace(/_/g, ' ')]); });
+  if (!G && s.alive === false) A.push([3, 'patient deceased']);
   if (q.pumpAlarm === 'silence') A.push([3, 'pump stopped: no command for 2 s']);
-  if ((s.alarm || '').startsWith('saturated')) A.push([3, 'not fluid-responsive: MAP < 65 with the pump at its limit']);
-  if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
+  if (!G) if ((s.alarm || '').startsWith('saturated')) A.push([3, 'not fluid-responsive: MAP < 65 with the pump at its limit']);
+  if (!G) if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
   if ((s.guardianLag || 0) > 5) A.push([3, `guardian silent (${s.guardianLag} frames behind)`]);
-  if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
+  if (!G) if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
   else if (s.alive !== false && s.map < HYPO && frames.length && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
-  if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
-  if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
-  if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
-  if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
+  if (!G) if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
+  if (!G) if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
+  if (!G) if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
+  if (!G) if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
   const VA = { leak: 'ventilator: low exhaled volume, leak or disconnection', hypoxemia: 'ventilator: refractory hypoxemia at FiO2 ≥ 0.9',
               plateau: 'ventilator: plateau above 30 cmH2O at 4 mL/kg', refractory: 'ventilator: refractory hypoxemia at FiO2 ≥ 0.9' };
-  if (s.ventAlarm && s.ventAlarm !== 'none') s.ventAlarm.split('|').forEach(c => A.push([3, VA[c] || 'ventilator: ' + c]));
-  if (s.pcaHold) A.push([3, 'opioid and sedative held by the interlock: a clinician must resume']);
-  if (bedMode() === 'icu' && s.spo2 < 88) A.push([3, `hypoxemia: SpO2 ${(+s.spo2).toFixed(0)}%`]);
-  if (bedMode() === 'ward' && (s.rr < 4 || s.etco2 < 5)) A.push([3, 'no breath (apnea): clear the airway, consider naloxone']);
+  if (!G) if (s.ventAlarm && s.ventAlarm !== 'none') s.ventAlarm.split('|').forEach(c => A.push([3, VA[c] || 'ventilator: ' + c]));
+  if (!G) if (s.pcaHold) A.push([3, 'opioid and sedative held by the interlock: a clinician must resume']);
+  if (!G) if (bedMode() === 'icu' && s.spo2 < 88) A.push([3, `hypoxemia: SpO2 ${(+s.spo2).toFixed(0)}%`]);
+  if (!G) if (bedMode() === 'ward' && (s.rr < 4 || s.etco2 < 5)) A.push([3, 'no breath (apnea): clear the airway, consider naloxone']);
   else if (bedMode() === 'ward' && (s.etco2 > 45 || s.rr < 9)) A.push([2, `hypoventilation: RR ${(+s.rr).toFixed(0)}, EtCO2 ${(+s.etco2).toFixed(0)}`]);
-  if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
-  if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
+  if (!G) if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
+  if (!G) if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
   else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
   if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, 'ended, latched until acknowledged: ' + a.replace(/_/g, ' ')]));
-  if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
+  if (!G) if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   const recent = frames.filter(f => f.t > s.t - 30 && f.event).flatMap(f => f.event.split(' · '));
   const low = [...recent].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e));
   if (low) A.push([1, low.replace(/^vl-\S+ /, '')]);
