@@ -253,7 +253,7 @@ and the rules between them, an AI update path with signature, shadow evaluation,
 patient outcomes, and the regulatory mapping around it.
 
 ## Known gaps
-- **No hardware.** Everything ran in QEMU, so no real-time latency is claimed. Reaction times are bounded by the 5x
+- **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device; the only latency measured
   frame period.
 - **The tachycardia rule changes the recorded runs.** A controller that withholds fluid while MAP is still at or above
   65 used to keep MAP at 62-64 for up to 30% of a bleed on the simplified model (1.1-3.2% on Pulse). The guardian now

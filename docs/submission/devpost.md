@@ -95,7 +95,7 @@ of 21 hazards ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ri
 ### What we learned
 Containing a learned controller is an operating-system job: IEC 62304 lets the AI sit outside the class C core only if
 it cannot interfere with the guardian, and QNX enforces that in the kernel. We also publish what did not work:
-- **QEMU only, no hardware:** no real-time latency is claimed.
+- **QEMU only, no hardware:** no real-time latency is claimed for a device. Inside QEMU, a timer at the guardian's
 - **Pulse caps the opioid effect on breathing:** the PCA limits work (30 µg instead of 328 in a runaway), but the harm
   they prevent cannot be shown.
 - On the FDA model the fixed 4 L cap binds and the guardian does not reduce hypotension.
