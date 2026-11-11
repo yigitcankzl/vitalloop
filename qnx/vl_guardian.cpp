@@ -750,12 +750,10 @@ static void judge_frames() {
 
             // Every alarm condition with its IEC 60601-1-8 priority (3 high, 2 medium, 1 low) is decided here, in the class C
             // guardian, and published in the status line; the network-facing dashboard only displays the list.
-            std::string alarm_list;
+            std::string alarm_list, escalated_hi;
+            std::vector<std::pair<int, std::string>> items;  // (priority, text), in this order on the list
             {
-                auto put = [&](int prio, std::string text) {
-                    for (char& c : text) if (c == ' ' || c == ',') c = '_';
-                    alarm_list += (alarm_list.empty() ? "" : ",") + std::to_string(prio) + ":" + text;
-                };
+                auto put = [&](int prio, std::string text) { items.emplace_back(prio, std::move(text)); };
                 const std::string bed = field(line, "bed");
                 char buf[96];
                 if (num(line, "alive") == 0) put(3, "patient deceased");
@@ -787,6 +785,24 @@ static void judge_frames() {
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
                 if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
             }
+            {  // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
+                std::vector<std::string> names;
+                std::vector<size_t> at;
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (items[i].first == 2) { names.push_back(items[i].second.substr(0, items[i].second.find(':'))); at.push_back(i); }
+                const std::vector<bool> up = alarms.escalate(names, t);
+                const std::string after = " (unacknowledged " + std::to_string(int(alarms.escalate_after / 60)) + " min)";
+                for (size_t k = 0; k < up.size(); ++k) if (up[k]) {
+                    items[at[k]].first = 3;
+                    items[at[k]].second += after;
+                    escalated_hi += (escalated_hi.empty() ? "" : " | ") + names[k] + after;
+                }
+                if (!alarms.escalated_event.empty()) note(t, "alarm escalated to high priority" + after + ": " + alarms.escalated_event);
+                for (auto& [prio, text] : items) {
+                    for (char& c : text) if (c == ' ' || c == ',') c = '_';
+                    alarm_list += (alarm_list.empty() ? "" : ",") + std::to_string(prio) + ":" + text;
+                }
+            }
 
             {  // the high-priority alarms this frame, for acknowledgement and latching
                 std::string hi;
@@ -802,6 +818,7 @@ static void judge_frames() {
                 if (apnea && !apnea_on) note(t, std::string("alarm: no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps") +
                                              (num(line, "midazolam") > 0 ? " (and flumazenil: a benzodiazepine is running)" : ""));
                 apnea_on = apnea;
+                if (!escalated_hi.empty()) hi += (hi.empty() ? "" : " | ") + escalated_hi;  // an escalated alarm latches too
                 audio_paused = alarms.update(hi, t);
             }
             std::string latched = alarms.latched;

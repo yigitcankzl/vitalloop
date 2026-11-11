@@ -9,6 +9,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <vector>
 #include "mlp_weights.hpp"
 
 namespace vl {
@@ -464,7 +465,37 @@ struct AlarmLatch {
         since = now;
         return t - ack_t < audio_paused;
     }
-    void ack(double t) { ack_t = t; latched.clear(); }
+    // Escalation: a medium-priority alarm left unacknowledged for escalate_after s (5 min) is shown at high priority until
+    // it is acknowledged (then medium again for as long as it lasts). Alarms are named by their text before the first
+    // ':' (a changing reading does not restart the clock); one that ends and comes back starts over, unacknowledged.
+    double escalate_after = 300;
+    struct Medium { double began; bool acked, up; };
+    std::map<std::string, Medium> medium;  // active medium-priority alarms
+    std::string escalated_event;           // the alarms escalated this frame, " | "-separated
+    // Per frame: the names of the active medium-priority alarms. Returns true for the name of each alarm to show at high
+    // priority (index-aligned with `active`).
+    std::vector<bool> escalate(const std::vector<std::string>& active, double t) {
+        std::map<std::string, Medium> now;
+        std::vector<bool> up;
+        escalated_event.clear();
+        for (const std::string& a : active) {
+            auto it = now.find(a);
+            if (it == now.end()) it = now.emplace(a, medium.count(a) ? medium[a] : Medium{t, false, false}).first;
+            Medium& m = it->second;
+            if (!m.acked && !m.up && t - m.began >= escalate_after) {
+                m.up = true;
+                escalated_event += (escalated_event.empty() ? "" : " | ") + a;
+            }
+            up.push_back(m.up);
+        }
+        medium = now;
+        return up;
+    }
+    void ack(double t) {
+        ack_t = t;
+        latched.clear();
+        for (auto& [a, m] : medium) m.acked = true, m.up = false;
+    }
 };
 
 // Transfusion advisories (clinical review point #2). Advisory only: they never change a dose. Illustrative thresholds,

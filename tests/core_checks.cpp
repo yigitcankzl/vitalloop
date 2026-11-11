@@ -272,6 +272,41 @@ int main() {
         al.ack(171); al.update("", 180);
         assert(al.latched.empty());                 // x was acknowledged while active: not latched when it ends
     }
+    // alarm escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
+    {
+        AlarmLatch al;
+        using V = std::vector<std::string>;
+        for (int s = 0; s < 300; ++s) assert(al.escalate(V{"hypotension", "AI benched"}, 1000 + s) == std::vector<bool>({false, false}));
+        al.escalate(V{"AI benched"}, 1299.5);  // hypotension ended just before 5 min: it starts over when it comes back
+        std::vector<bool> up = al.escalate(V{"hypotension", "AI benched"}, 1300);
+        assert(up == std::vector<bool>({false, true}) && al.escalated_event == "AI benched");
+        assert(al.escalate(V{"hypotension", "AI benched"}, 1301)[1] && al.escalated_event.empty());  // logged once
+        al.ack(1302);
+        assert(al.escalate(V{"hypotension", "AI benched"}, 1302) == std::vector<bool>({false, false}));
+        for (int s = 1303; s < 2400; ++s) assert(!al.escalate(V{"hypotension", "AI benched"}, s)[1]);  // acknowledged: medium
+        AlarmLatch fresh;  // an acknowledgement before the alarm began does not count for it
+        fresh.ack(10);
+        for (int s = 11; s < 311; ++s) assert(!fresh.escalate(V{"massive transfusion"}, s)[0]);
+        assert(fresh.escalate(V{"massive transfusion"}, 311)[0]);
+        // simplified model, severe-hemorrhage scenario, nobody acknowledging (the guardian's medium items emulated: hypotension,
+        // AI benched, volume cap, the transfusion advisories): only the massive-transfusion advisory escalates, at 1170 s
+        World w; w.neural = true;
+        TransfusionWatch tw; AlarmLatch nobody;
+        std::string log;
+        while (w.t < w.sc.duration) {
+            w.tick();
+            tw.update(w.t, w.g.infused, w.p.hb(), true);
+            V n;
+            if (w.p.map < w.g.order.floor && w.t >= 60) n.push_back("hypotension");
+            if (w.g.active == Source::Fallback) n.push_back("AI benched");
+            if (w.g.alarm.rfind("volume cap", 0) == 0) n.push_back("volume cap reached");
+            if (tw.mt) n.push_back("massive transfusion");
+            if (tw.low_hb) n.push_back("low Hb");
+            nobody.escalate(n, w.t);
+            if (!nobody.escalated_event.empty()) log += std::to_string(int(w.t)) + " " + nobody.escalated_event + ";";
+        }
+        assert(log == "1170 massive transfusion;");
+    }
     // the clinician's MAP order: the default is today's guardian; the thresholds follow the order; the fallback doses to it;
     // the learned primary (validated for 74 only) stays benched off-default and rejoins by the normal rule back on default
     {

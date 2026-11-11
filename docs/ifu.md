@@ -119,6 +119,13 @@ follow IEC 60601-1-8, by how soon harm can follow:
 visual signal stays; the dashboard shows AUDIO PAUSED). A high-priority alarm whose condition has ended stays on the list
 as "ended, latched until acknowledged" until you acknowledge it. A new high-priority alarm during the pause sounds again.
 
+**Escalation:** a **!!** alarm left unacknowledged for 5 minutes is shown as **!!!**, with "(unacknowledged 5 min)"
+after its text, until you acknowledge it (`ack`); it then shows as **!!** again for as long as it lasts. An alarm that
+ends and comes back starts its 5 minutes again. The escalation is logged ("alarm escalated to high priority"), and an
+escalated alarm that ends unacknowledged latches like any **!!!**. On the simplified model, in the severe-hemorrhage
+scenario with nobody acknowledging, the massive-transfusion advisory is the only alarm that escalates (raised at 870 s,
+escalated at 1170 s). After a guardian restart the 5 minutes start again.
+
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
 | low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
@@ -135,6 +142,7 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 | massive transfusion: consider activating the protocol (calcium, warming, tranexamic acid, lab Hb) (1.5 L given within 60 min) | !! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, warming the blood and the patient, tranexamic acid, a lab Hb and coagulation; advisory, the dose does not change |
 | low Hb: below 7 g/dL for 30 s during closed loop | !! | blood loss, dilution | check a lab Hb; the loop doses on pressure, not on oxygen delivery; advisory, the dose does not change |
 | pre-use self-test failed: closed loop not started | !!! | a check did not pass within 20 s (the missing checks are logged) | fix what is missing; closed loop starts as soon as every check holds |
+| any !! alarm above, unacknowledged for 5 min: "... (unacknowledged 5 min)" | !!! | nobody has acknowledged a medium alarm | attend to the alarm, then `echo ack > /dev/infusion/ctl` |
 | pre-use self-test running | ! | the first seconds of a new patient | none |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
 | MAP target N (order): outside the AI's validated target, fallback in charge | ! | you ordered a non-default target | none; the AI rejoins after you order `default` again |

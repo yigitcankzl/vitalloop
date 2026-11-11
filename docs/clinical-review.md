@@ -12,7 +12,7 @@ host runs on the Pulse physiology engine. The QNX recordings in `docs/qnx-runs/`
 and a full re-record is running now. Wherever a QNX run would be the evidence, this page says **QNX recording pending
 re-record** and cites no numbers from the old recordings.
 
-Totals: 34 rows. 14 Fixed, 13 Partly, 7 Not done.
+Totals: 34 rows. 15 Fixed, 13 Partly, 6 Not done.
 
 ## 1. The review's numbered points
 
@@ -42,7 +42,7 @@ Totals: 34 rows. 14 Fixed, 13 Partly, 7 Not done.
 | M4 | Repeated-fault lockout | **Partly** | As row 13: done for the fluid primary, not for the ventilator's controller. | as row 13 |
 | M5 | Cross-therapy: PEEP against preload | **Partly** | `VentGuard::bound` does not raise PEEP while MAP < 65. Not done: PEEP is not lowered when MAP falls after a rise, and the fluid side does not take PEEP into account. | `tests/core_checks.cpp` (PEEP held at MAP 60) |
 | M6 | Drug library limits | **Not done** | The limits are fixed per drug in code: norepinephrine 30 µg/min (`PressorGuard`); fentanyl bolus 25 µg, lockout 6 min, basal at most the order (0.3 µg/min), 300 µg per 4 h (`PcaGuard`). There is no drug library: no concentrations, no soft/hard limits, no per-kg dosing, no per-care-area profile. | — |
-| M7 | Alarm escalation | **Not done** | Unacknowledged alarms do not rise in priority. What exists: high-priority alarms latch until acknowledged, and a new high-priority alarm ends an audio pause (`core/vitalloop.hpp: AlarmLatch::update`). | `tests/core_checks.cpp` (AlarmLatch) |
+| M7 | Alarm escalation | **Fixed** | `core/vitalloop.hpp: AlarmLatch::escalate`: a medium-priority alarm left unacknowledged for 5 min is published at high priority, with "(unacknowledged 5 min)", until `ack` on the console; then medium again while it lasts. Keyed by the alarm's name, so a changing reading does not restart the clock. `qnx/vl_guardian.cpp: judge_frames` applies it to the alarm list, logs each escalation, and latches an escalated alarm that ends unacknowledged. Not kept across a guardian restart (the 5 min start again). | `tests/core_checks.cpp` (escalation: at 300 s, not 299; acknowledged stays medium; simplified model: the massive-transfusion advisory escalates at 1170 s with nobody acknowledging). QNX: not recorded yet |
 | M8 | Handover and volume reset | **Not done** | No console command to hand over or reset the volume total. It resets only with a new patient (a scenario reset on the bench). The handover panel (`web/index.html: renderHandover`) predates the review. | — |
 
 ## 3. Regulatory points
