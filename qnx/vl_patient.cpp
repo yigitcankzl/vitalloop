@@ -14,7 +14,8 @@
 //   ward  a post-operative patient breathing on their own, not bleeding, on a PCA (fentanyl): the pump's pca= channel
 //         gives the basal rate and the bolus count; the patient presses for a bolus every 10 min (every minute while the
 //         pca-runaway fault is on). Bench event: sedation (midazolam 3 mg IV, then 80 ug/min).
-//   The pump's sedhold=1 (the guardian's interlock) stops the midazolam.
+//   The pump's sedhold=1 (the guardian's interlock) stops the midazolam; its sedrate= (the rate the guardian accepted
+//   against the drug library: the previous rate while a new order waits for a confirmation) caps it.
 // Line faults (both builds): "fault air-in-line" / "fault occlusion" make the pump's line sensors detect air or a
 // downstream occlusion for 60 s (written to the pump as "sensor air=.. occlusion=..", resent whenever the pump's report
 // disagrees, e.g. after a pump restart). The pump stops itself on air; while it reports occlusion=1 the patient gets no
@@ -164,7 +165,14 @@ static void bedside(const std::string& ps, bool pump_silent) {
         boluses_seen = boluses;  // also when it went down (the guardian restarted its count)
     }
     bool hold = tok("sedhold=") == "1";
-    double mida = hold ? 0 : mida_order;
+    // the pump runs the rate the guardian accepted (sedrate=, absent from an older guardian: the order)
+    double accepted = mida_order;
+    if (std::string sr = tok("sedrate="); !sr.empty() && sr != "none") {
+        char* end;
+        const double x = std::strtod(sr.c_str(), &end);
+        if (!*end && std::isfinite(x)) accepted = std::clamp(x, 0.0, mida_order);
+    }
+    double mida = hold ? 0 : accepted;
     if (mida != mida_applied) { p->drug("Midazolam", mida); mida_applied = mida; }
     static bool leak_on = false;  // a bench leak lasts as long as the fault (5 min)
     bool leak_now = fault == Fault::VentLeak && fault_active();

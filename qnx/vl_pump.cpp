@@ -30,7 +30,7 @@ constexpr double kSilence = 2.0;  // seconds of wall time without a command
 
 static double rate = 0, pressor = 0, last_write = 0, vent_write = 0;  // vent_write: when vent= last arrived
 static bool vent_held = false;  // logged once per silence: the ventilator runs on its last settings
-static std::string vent = "none", pca = "0.000,0";
+static std::string vent = "none", pca = "0.000,0", sedrate = "none";  // sedrate: the midazolam rate the guardian allows (ug/min)
 static int sedhold = 0;
 static pid_t writer = 0;
 static bool alarmed = false;
@@ -43,8 +43,8 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
     char b[256];
-    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d air=%d occlusion=%d vent_stale=%.1f\n", rate,
-                  int(writer), alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold, int(air),
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d sedrate=%s air=%d occlusion=%d vent_stale=%.1f\n", rate,
+                  int(writer), alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold, sedrate.c_str(), int(air),
                   int(occlusion), vent == "none" ? 0.0 : now() - vent_write);
     return reply_text(ctp, msg, ocb, b);
 }
@@ -87,6 +87,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     }
     if (auto v = tok("pca="); !v.empty() && v.size() < 40) pca = v;
     if (auto v = tok("sedhold="); !v.empty()) sedhold = v == "1";
+    if (auto v = tok("sedrate="); !v.empty() && v.size() < 16) sedrate = v;
     writer = ctp->info.pid;
     last_write = now();
     alarmed = false;
@@ -103,7 +104,10 @@ static int on_check(message_context_t*, int, unsigned, void*) {
         rate = pressor = 0;
         size_t comma = pca.find(',');
         pca = "0.000" + (comma == std::string::npos ? std::string(",0") : pca.substr(comma));  // basal off, bolus count kept
-        sedhold = 1;
+        // the sedative: a ventilated patient keeps it (stopping it risks awareness and self-extubation, and the
+        // ventilator holds its settings, fail-operational); a patient breathing alone has it held
+        if (vent != "none") std::fprintf(stderr, "vl-pump: ventilated patient: sedation kept running (sedhold=%d sedrate=%s)\n", sedhold, sedrate.c_str());
+        else sedhold = 1;
         alarmed = true;
     }
     return 0;
