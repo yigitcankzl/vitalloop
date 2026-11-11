@@ -36,6 +36,61 @@ int main() {
         c.arbitrate(true, 0, 0, high, 1);
         assert(c.alarm_event.empty());
     }
+    {  // patient-sized volume cap: mL/kg of the admission weight; the default patient (and an unknown weight) keeps 4 L
+        Guardian c;
+        assert(c.volume_cap == 4000);
+        c.size_cap(77.19); assert(c.volume_cap == 4000);  // Pulse's standard male, every recorded run
+        c.size_cap(83.95); assert(c.volume_cap == 4350);  // Hassan
+        c.size_cap(52.23); assert(c.volume_cap == 2707);  // Underweight
+        for (double bad : {double(NAN), double(INFINITY), -70.0, 0.0, 10.0, 300.0}) { c.size_cap(bad); assert(c.volume_cap == 4000); }
+        c.cap_ml_per_kg = 30; c.size_cap(70); assert(c.volume_cap == 2100);  // configurable
+        Guardian s; s.size_cap(52.23); s.infused = 2650;  // the pump stops at the sized cap, not at 4 L
+        for (int i = 0; i < 120; ++i) s.arbitrate(true, 250, 220, low, 1);
+        assert(std::fabs(s.infused - 2707) < 1e-6 && s.last_u == 0 && s.alarm.rfind("volume cap reached", 0) == 0);
+        Guardian m; m.size_cap(83.95); m.infused = 4340; m.take_over(200);  // the clinician's alarm names the sized cap
+        m.arbitrate(true, 0, 0, ok, 6);
+        assert(m.alarm_event.find("passed the 4.35 L volume cap") != std::string::npos);
+    }
+    {  // low-response alarm: an ordinary resuscitation (MAP rising at the pump limit) raises none; a MAP that rises less
+       // than 5 mmHg over 1 L at the limit does; so does one still falling after 250 mL
+        Guardian r; Vitals v{58, 120, 97, 10};
+        for (int i = 0; i < 600; ++i) { v.map = std::min(64.9, 58 + 0.05 * i); r.bound(250, v, 1); assert(r.alarm.empty()); }
+        Guardian f; Vitals w{60, 120, 97, 10};
+        int at = -1;
+        for (int i = 0; i < 400 && at < 0; ++i) { w.map = 60 + 0.01 * i; f.bound(250, w, 1); if (!f.alarm.empty()) at = i; }
+        assert(at > 0 && f.sat_ml >= 1000 && f.alarm.rfind("saturated: low response to fluid", 0) == 0);  // +4 mmHg over 1 L
+        f.bound(250, Vitals{66, 110, 97, 10}, 1);
+        assert(f.alarm.empty() && f.sat_ml == 0);
+    }
+    {  // repeated faults: the third bench within 10 min locks the primary out until a clinician clears it
+        Guardian l; Vitals v{72, 90, 97, 10};
+        auto bench_and_heal = [&](Guardian& g, int heal) {
+            g.arbitrate(true, NAN, 20, v, 1);
+            for (int i = 0; i < heal; ++i) g.arbitrate(true, 20, 20, v, 1);
+        };
+        bench_and_heal(l, 20); assert(l.active == Source::Primary && !l.locked);
+        bench_and_heal(l, 20); assert(l.active == Source::Primary && !l.locked);
+        l.arbitrate(true, NAN, 20, v, 1);
+        assert(l.locked && l.event.find("primary locked out: benched 3 times in 10 min") != std::string::npos);
+        for (int i = 0; i < 1000; ++i) l.arbitrate(true, 20, 20, v, 1);
+        assert(l.active == Source::Fallback);  // healthy for 1000 s: still benched
+        l.ack_lockout();
+        l.arbitrate(true, 20, 20, v, 1);
+        assert(l.active == Source::Primary && l.event == "primary rejoined");
+        Guardian s;  // three benches spread over more than 10 min: no lockout
+        for (int k = 0; k < 3; ++k) bench_and_heal(s, 400);
+        assert(!s.locked && s.active == Source::Primary);
+        Guardian r; for (int k = 0; k < 3; ++k) bench_and_heal(r, 20);  // a clinician's resume after a takeover clears it too
+        assert(r.locked); r.take_over(50); r.resume(0); assert(!r.locked);
+    }
+    {  // pressor titration: at most 2 ug/min per minute (1 s cycles), whatever the controller asks; a runaway is capped
+        PressorGuard pg; Vitals vaso{55, 80, 97, 10};
+        double ne = 0;
+        for (int i = 0; i < 60; ++i) ne = pg.bound(30, vaso, 2000);
+        assert(std::fabs(ne - 2) < 1e-9);
+        for (int i = 0; i < 60 * 14; ++i) ne = pg.bound(500, vaso, 2000);  // runaway: capped, and still ramping
+        assert(std::fabs(ne - 30) < 1e-6 && pg.why_last == "pressor capped at 30 ug/min");
+    }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;
@@ -66,7 +121,12 @@ int main() {
         VentFallback fb; fb.row = 3; fb.command(hypox, 60);
         assert(fb.row == 4);                          // the table steps up on hypoxemia
         fb.engage(hypox, 0.3);
-        assert(fb.command(hypox, 0).fio2 == 1.0);     // taking over a hypoxemic patient: FiO2 1.0 first
+        assert(fb.command(hypox, 0).fio2 == 0.4 && fb.row == 1);  // graded: the current row (FiO2 0.3) plus one, not 1.0
+        for (int i = 0; i < 59; ++i) fb.command(i == 30 ? BedVitals{80, 110, 89, 14, 38, 22} : hypox, 1);
+        fb.command(hypox, 1);
+        assert(fb.row == 1);                          // one reading of 89 in the minute: no step up
+        for (int i = 0; i < 60; ++i) fb.command(hypox, 1);
+        assert(fb.row == 2);                          // hypoxemic for the whole minute: one row up
         for (int i = 0; i < 20; ++i) vg.judge(true, {0.3, 5, 420, 14}, {80, 100, 89, 14, 38, 22}, 1.0);
         assert(vg.fallback);                          // the benched controller still asks too little: no rejoin
     }
@@ -81,7 +141,48 @@ int main() {
     {  // apnea on the ward: no breath holds at once (no 15 s wait) and says what to do
         PcaGuard pg; bool held = false;
         pg.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
-        assert(held && pg.alarm.find("naloxone") != std::string::npos);
+        assert(held && pg.alarm.find("open the airway, ventilate; consider naloxone titrated in 40 ug steps") != std::string::npos &&
+               pg.alarm.find("flumazenil") == std::string::npos);
+        PcaGuard bz; bz.benzodiazepine = true;
+        bz.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
+        assert(bz.alarm.find("flumazenil") != std::string::npos);
+    }
+    {  // tidal-volume ratchet, no PEEP rise while hypotensive or leaking, disconnection alarms at once, plateau is medium
+        VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
+        BedVitals high{80, 80, 95, 14, 38, 32, 420}, fine{80, 80, 95, 14, 38, 20, 400};
+        VentSettings s = vg.bound({0.5, 8, 420, 14}, high);
+        assert(s.tv == 385 && vg.tv_hold == vg.tv_hold_cycles);
+        for (int i = 0; i < vg.tv_hold_cycles; ++i) { s = vg.bound({0.5, 8, 420, 14}, fine); assert(s.tv == 385); }
+        s = vg.bound({0.5, 8, 420, 14}, fine);
+        assert(s.tv == 420);                           // after 5 min the controller may raise it again
+        s = vg.bound({0.6, 10, 420, 14}, {60, 110, 95, 14, 38, 20, 400});
+        assert(s.peep == 8 && vg.last_note == "PEEP not raised: MAP below 65");
+        VentGuard d; d.kg = 70; d.last = {0.4, 5, 420, 14};
+        d.bound({0.4, 5, 420, 14}, {80, 80, 95, 14, 38, 20, 150});  // exhaled 150 of 420: disconnection, the first cycle
+        assert(d.a_leak && !d.alarm_high.empty());
+        s = d.bound({0.5, 8, 420, 14}, {80, 80, 95, 14, 38, 20, 150});
+        assert(s.peep == 5);                           // no PEEP rise into a leak
+        VentGuard st; st.kg = 70; st.last = {0.6, 10, 280, 14};
+        for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
+        assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
+    }
+    {  // PCA resume override: with a reason while SpO2 < 92 or MAP < 65 (logged), never while breathing is not back
+        PcaGuard pg; bool held = false;
+        for (double t = 1000; t < 1020; ++t) pg.bound({0.3, false}, {60, 70, 97, 12, 38, NAN}, t, 1, &held);
+        assert(pg.hold);
+        BedVitals low_map{60, 70, 97, 12, 38, NAN}, low_sat{80, 70, 89, 12, 38, NAN}, slow{80, 70, 97, 7, 38, NAN};
+        assert(!pg.resume(low_map) && pg.event.find("override needs a reason") != std::string::npos);
+        assert(!pg.resume(slow, "comfort") && pg.hold);
+        assert(pg.resume(low_map, "analgesia needed, MAP 60 is her baseline") && !pg.hold &&
+               pg.event.find("override: analgesia needed") != std::string::npos);
+        for (double t = 1100; t < 1140; ++t) pg.bound({0.3, false}, low_map, t, 1, &held);
+        assert(!pg.hold);                              // the overridden finding no longer holds
+        for (double t = 1140; t < 1160; ++t) pg.bound({0.3, false}, slow, t, 1, &held);
+        assert(pg.hold);                               // breathing still does
+        PcaGuard s2; for (double t = 1000; t < 1020; ++t) s2.bound({0.3, false}, low_sat, t, 1, &held);
+        assert(s2.hold && s2.resume(low_sat, "COPD, baseline SpO2 89") && !s2.hold);
+        PcaGuard s3; for (double t = 1000; t < 1020; ++t) s3.bound({0.3, false}, low_sat, t, 1, &held);
+        assert(!s3.resume(BedVitals{80, 70, 84, 12, 38, NAN}, "reason") && s3.hold);  // SpO2 < 85: no override
     }
     {  // driving pressure, hypercapnia rate, lost SpO2
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};

@@ -98,6 +98,7 @@ struct PulsePatient {
     void leak(double severity) { SEMechanicalVentilatorLeak l; l.GetSeverity().SetValue(severity); pe->ProcessAction(l); }
     void airway_obstruction(double severity) { SEAirwayObstruction a; a.GetSeverity().SetValue(severity); pe->ProcessAction(a); }
     double height_cm() const { return pe->GetPatient().GetHeight(LengthUnit::cm); }
+    double weight_kg() const { return pe->GetPatient().GetWeight(MassUnit::kg); }
     bool male() const { return pe->GetPatient().GetSex() == ePatient_Sex::Male; }
 
     // Bedside therapies (core/bedside.hpp).

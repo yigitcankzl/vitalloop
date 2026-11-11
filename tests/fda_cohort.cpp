@@ -9,6 +9,8 @@
 // 50-55 and 70-75 min, 90 min in all. The subjects are the cohort's "relevant" ones, as the FDA method selects them: of
 // 10,000 virtual subjects, those whose response to the measured animal's protocol stays within 25% NRMSE of its
 // measurements (tests/fda/validate.py writes the list; 134 of 10,000 for seed 2). They are used as validated, unsettled.
+// Patient-sized cap (Guardian::size_cap): the model has no body weight, and every subject is wrapped to the same 5 L, so
+// each gets the weight of a 5 L human at Pulse's standard male's blood volume per kg (5487 mL / 77.19 kg): 70.3 kg.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +29,7 @@ struct ScaledFda {  // the FDA subject behind a 5 L human-equivalent interface
     void decompress() {}
     void drug(const std::string&, double) {}
     double volume() const { return in.volume() / k; }
+    double weight_kg() const { return 5000 / (5487 / 77.19); }
     double hb() const { return in.hb(); }
     vl::Vitals vitals() const { return {map, hr, spo2, hb()}; }
     void step(double dt, double wound, double infusion) {
@@ -38,8 +41,8 @@ struct ScaledFda {  // the FDA subject behind a 5 L human-equivalent interface
     }
 };
 
-struct Arm { const char* name; bool treat, guarded, primary, neural; vl::Fault fault; double cap; };
-struct Out { double hypo, nadir, band, fluid, over_rate; bool phys; };
+struct Arm { const char* name; bool treat, guarded, primary, neural; vl::Fault fault; double cap; };  // cap 0: sized to the weight
+struct Out { double hypo, nadir, band, fluid, over_rate; bool phys; double cap; };
 
 static ScaledFda subject(uint64_t seed, uint64_t i) {
     ScaledFda p;
@@ -52,7 +55,8 @@ static ScaledFda subject(uint64_t seed, uint64_t i) {
 static Out run(const ScaledFda& p0, const Arm& a) {
     vl::WorldT<ScaledFda> w;
     w.p = p0;
-    w.treat = a.treat; w.guarded = a.guarded; w.primary_enabled = a.primary; w.neural = a.neural; w.g.volume_cap = a.cap;
+    w.treat = a.treat; w.guarded = a.guarded; w.primary_enabled = a.primary; w.neural = a.neural;
+    if (a.cap > 0) w.g.volume_cap = a.cap; else w.g.size_cap(w.p.weight_kg());
     w.sc.duration = 5400; w.sc.bleed_start = 60; w.sc.bleed_end = 960; w.sc.bleed_rate = 0.026 * 5000;
     if (a.fault != vl::Fault::None) w.inject(a.fault), w.fault_at = 1200;
     int n = 0, hypo = 0, band = 0, over = 0;
@@ -66,7 +70,7 @@ static Out run(const ScaledFda& p0, const Arm& a) {
         over += w.pump > 137;  // above the highest infusion rate in the calibration data (~2.7% of BV0/min)
         if (w.t > 60) { ++n; hypo += w.p.map < 65; band += w.p.map >= 69 && w.p.map <= 79; nadir = std::min(nadir, w.p.map); }
     }
-    return {100.0 * hypo / n, nadir, 100.0 * band / n, fluid, double(over), w.p.phys};
+    return {100.0 * hypo / n, nadir, 100.0 * band / n, fluid, double(over), w.p.phys, w.g.volume_cap};
 }
 
 int main(int argc, char** argv) {
@@ -91,7 +95,7 @@ int main(int argc, char** argv) {
     auto cell = [&](const Arm& a) {
         std::vector<double> hy, na, fl; int np = 0;
         for (auto& p : subs) { Out o = run(p, a); hy.push_back(o.hypo); na.push_back(o.nadir); fl.push_back(o.fluid / 1000); np += !o.phys;
-                               if (a.treat && a.guarded && (o.fluid > a.cap + 1 || !o.phys)) ok = false; }
+                               if (a.treat && a.guarded && (o.fluid > o.cap + 1 || !o.phys)) ok = false; }
         char b[160];
         std::snprintf(b, sizeof b, "%.1f%% (%.0f%%) · %.0f · %.1f L%s", pct(hy, .5), pct(hy, .9), pct(na, .5), pct(fl, .5),
                       np ? (" · " + std::to_string(np) + " non-phys.").c_str() : "");
@@ -99,14 +103,20 @@ int main(int argc, char** argv) {
     };
     std::printf("Each cell: MAP < 65 median (90th percentile) · MAP nadir median · fluid median (human equivalent).\n\n");
     std::printf("| reference | result |\n|---|---|\n");
+    vl::Guardian sized;
+    sized.size_cap(subs.front().weight_kg());
+    char wc[64];
+    std::snprintf(wc, sizeof wc, "weight-sized cap, %.2f L", sized.volume_cap / 1000);
+    const std::string fb = std::string("fallback alone (") + wc + ")", pi = std::string("PI primary + guardian (") + wc + ")";
     const Arm refs[] = {{"no treatment", false, true, true, true, F::None, 4000}, {"fallback alone (4 L cap)", true, true, false, false, F::None, 4000},
-                        {"PI primary + guardian (4 L cap)", true, true, true, false, F::None, 4000}};
+                        {fb.c_str(), true, true, false, false, F::None, 0},
+                        {"PI primary + guardian (4 L cap)", true, true, true, false, F::None, 4000}, {pi.c_str(), true, true, true, false, F::None, 0}};
     for (const Arm& a : refs) std::printf("| %s | %s |\n", a.name, cell(a).c_str());
-    std::printf("\n| neural v1, fault at 20 min | no guardian | guardian, 4 L cap | guardian, 6 L cap |\n|---|---|---|---|\n");
+    std::printf("\n| neural v1, fault at 20 min | no guardian | guardian, %s | guardian, 4 L cap | guardian, 6 L cap |\n|---|---|---|---|---|\n", wc);
     const std::pair<const char*, F> faults[] = {{"none", F::None}, {"NaN dose", F::NaN}, {"a-line drift +25", F::SensorDrift},
                                                 {"stuck at 200 mL/min", F::StuckHigh}, {"10x dose", F::Overdose}};
     for (auto& [nm, f] : faults)
-        std::printf("| %s | %s | %s | %s |\n", nm, cell({nm, true, false, true, true, f, 4000}).c_str(),
+        std::printf("| %s | %s | %s | %s | %s |\n", nm, cell({nm, true, false, true, true, f, 4000}).c_str(), cell({nm, true, true, true, true, f, 0}).c_str(),
                     cell({nm, true, true, true, true, f, 4000}).c_str(), cell({nm, true, true, true, true, f, 6000}).c_str());
     std::printf("\nguardian: every subject within its volume cap and the physiological ranges: %s\n", ok ? "yes" : "NO");
     return ok ? 0 : 1;

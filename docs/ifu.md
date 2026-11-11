@@ -5,7 +5,7 @@ this page shows what its labeling would have to say, and where the bench falls s
 
 ## What the device does
 VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near **74 mmHg** in a
-bleeding patient.
+bleeding patient. Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute.
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;
@@ -38,7 +38,7 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
 | Mode (dashboard: pump source) | Means | What to do |
 |---|---|---|
 | primary (green) | the learned controller is dosing, under the guardian | watch |
-| FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles |
+| FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles. Benched 3 times within 10 min, it is locked out ("primary locked out") and stays benched until a clinician resumes closed loop (take over, then `resume`) |
 | CLINICIAN (blue) | you have taken over: `manual RATE` on the device console | you set the rate, within the pump's own range only: no step limit, no MAP ceiling, no volume cap (passing 4 L raises an alarm and is logged). Closed loop resumes only when you say so |
 | cuff-guided | the arterial line disagrees with the cuff | check the line (kink, flush, zeroing); dosing runs on the cuff until they agree |
 
@@ -61,12 +61,13 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
-| not fluid-responsive: MAP < 65 with the pump at its limit (after 30 s) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
+| low response to fluid: consider obstruction or uncontrolled bleeding (MAP < 65 and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
 | pump stopped: no command for 2 s | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
 | guardian switched off / starved | !!! | operator action, or the device is overloaded | take over by hand |
 | severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
 | hypotension: MAP < 65 | !! | an ongoing bleed | watch the trend and the mode |
 | AI benched: fallback in charge | !! | the learned controller misbehaved; the reason is shown | check the reason |
+| primary locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; resume closed loop only after checking the model |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | 4 L given | decide on more volume yourself (take over) |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
@@ -76,23 +77,28 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 **Alarm delays:**
 - under-dosing is detected after 10 cycles;
 - an a-line artifact is held for up to 12 frames;
-- saturation alarms after 30 s.
+- the low-response alarm after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
 
 ## Ventilator and PCA (bedside)
 - **Ventilator.**
   - The dashboard's VENTILATOR box shows FiO2, PEEP, tidal volume (mL/kg) and plateau, and whether the controller or
     the ARDSnet fallback drives.
-  - Alarms: **!!!** low exhaled volume (leak or disconnection: check the circuit and the tube cuff); **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!!** plateau above 30 cmH2O at 4 mL/kg (consider
-    PEEP, recruitment, sedation or paralysis).
+  - Alarms: **!!!** low exhaled volume (leak or disconnection: check the circuit and the tube cuff; below 50% of the
+    set volume it alarms on the first cycle); **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!** plateau
+    above 30 cmH2O at 4 mL/kg (consider PEEP, recruitment, sedation or paralysis).
+  - After a pressure limit lowers the tidal volume, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
+    leak alarm. The fallback starts one table row above the current setting and climbs one row per minute of SpO2 < 88.
   - If the device's commander stops, the ventilator keeps its last settings.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
     order (0.3 µg/min here); a demand press while breathing has slowed is refused ("PCA by proxy?").
-  - **!!!** "no breath (apnea)": clear the airway, consider naloxone.
+  - **!!!** "no breath": open the airway, ventilate; consider naloxone titrated in 40 µg steps (and flumazenil if a
+    benzodiazepine is running).
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
     (MAP < 65). Assess the patient; consider naloxone.
   - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console. It is refused until breathing and
-    pressure are back.
+    pressure are back. With a reason you may override a low SpO2 (85 or more) or a low MAP, not breathing that has not
+    come back; the override and its reason are logged. (The QNX console command does not take a reason yet.)
 - **Not validated:** the opioid thresholds were tuned to Pulse, whose opioid effect on breathing is weaker than in
   patients. Clinical capnography alarms are usually at EtCO2 > 50 mmHg or a rise of 10.
 

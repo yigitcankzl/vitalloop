@@ -3,7 +3,9 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <deque>
 #include <iterator>
 #include <map>
 #include <string>
@@ -194,7 +196,13 @@ enum class Source { Primary, Fallback };
 // lets the primary rejoin after N consecutive valid cycles, and bounds whatever is active.
 struct Guardian {
     double max_step = 60;      // mL/min change per control cycle
-    double volume_cap = 4000;  // mL total per run
+    double volume_cap = 4000;  // mL total per run (sized to the patient by size_cap())
+    // Patient-sized volume cap: cap_ml_per_kg x body weight, rounded to whole mL. Call once per run with the admission
+    // (pre-bleed) weight: Pulse's weight falls as the patient bleeds, and the cap must not shrink with it. The default,
+    // about 51.8 mL/kg, gives exactly 4 L to Pulse's standard male (77.19 kg in the state every recorded run starts
+    // from). An unknown or implausible weight (not finite, outside 20-250 kg) keeps the 4 L default.
+    double cap_ml_per_kg = 4000 / 77.19;
+    void size_cap(double kg) { volume_cap = std::isfinite(kg) && kg >= 20 && kg <= 250 ? std::round(cap_ml_per_kg * kg) : 4000; }
     double map_high = 90;      // no fluid above this MAP
     int deadline_cycles = 2, rejoin_cycles = 10;
     int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
@@ -218,7 +226,15 @@ struct Guardian {
         manual = false;
         infused += std::clamp(std::isfinite(given_by_hand) ? given_by_hand : 0.0, 0.0, volume_cap);
         active = Source::Fallback; healthy = 0; under = 0; under_trip = false;
+        ack_lockout();  // the clinician has seen the patient and chosen to resume closed loop
     }
+    // Repeated faults: a primary benched lock_benches times within lock_window cycles (1 s each: 10 min) stays on the
+    // fallback until a clinician clears it (ack_lockout(), or resume() after a takeover).
+    int lock_benches = 3, lock_window = 600;
+    bool locked = false;
+    long cycle = 0;
+    std::deque<long> benches;  // cycles of the recent benches
+    void ack_lockout() { locked = false; benches.clear(); }
     int missed = 0, healthy = 0, under = 0;
     bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
     std::string event;  // set when something noteworthy happened this cycle
@@ -233,6 +249,7 @@ struct Guardian {
     // Returns the fallback command, sanitised. Runs every cycle, also while something else drives the pump.
     double judge(bool got, double up, double uf, const Vitals& v) {
         event.clear();
+        ++cycle;
         std::string why;
         bool ok_low = true;
         if (!got) {
@@ -261,9 +278,17 @@ struct Guardian {
             active = Source::Fallback; healthy = 0;
             under_trip = why.find("under-dosing") != std::string::npos;
             event = "fallback engaged: " + why;
+            benches.push_back(cycle);
+            while (benches.front() <= cycle - lock_window) benches.pop_front();
+            if (!locked && int(benches.size()) >= lock_benches) {
+                locked = true;
+                event += " · alarm: primary locked out: benched " + std::to_string(benches.size()) +
+                         " times in " + std::to_string(lock_window / 60) +
+                         " min, stays on the fallback until a clinician resumes it";
+            }
         } else if (active == Source::Fallback) {
             healthy = ok ? healthy + 1 : 0;
-            if (healthy >= rejoin_cycles) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
+            if (healthy >= rejoin_cycles && !locked) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
         }
 
         if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state
@@ -276,13 +301,14 @@ struct Guardian {
     }
 
     // The envelope applied to whatever drives the pump: step limit, no fluid above map_high, volume cap.
-    // Also the saturation alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target):
-    // hypotensive for sat_cycles while the pump already runs at sat_rate or more, so more of the same fluid is not
-    // the answer (an obstruction such as a tension pneumothorax, or a bleed beyond what the pump can replace).
-    // Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
-    int sat_cycles = 30;
-    double sat_rate = 180;  // mL/min
-    int sat = 0;
+    // Also the low-response alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target). It
+    // counts the fluid given at the pump's working limit (sat_rate or more) since MAP fell below 65 and compares MAP with
+    // where it was then: sat_volume mL with MAP up by less than sat_rise, or sat_volume_falling mL with MAP no higher at
+    // all (still falling), means more of the same fluid is not the answer (an obstruction such as a tension
+    // pneumothorax, or a bleed beyond what the pump can replace). An ordinary resuscitation raises MAP within the first
+    // few hundred mL. Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
+    double sat_rate = 180, sat_volume = 1000, sat_rise = 5, sat_volume_falling = 250;  // mL/min, mL, mmHg, mL
+    double sat_ml = 0, sat_map0 = NAN;  // fluid at the limit and MAP when this hypotension began
     std::string alarm, alarm_event;
 
     double bound(double u, const Vitals& v, double dt) {
@@ -292,7 +318,9 @@ struct Guardian {
             infused += u / 60.0 * dt;
             if (infused > volume_cap && !cap_passed) {
                 cap_passed = true;
-                alarm_event = "alarm: the clinician's manual rate has passed the 4 L volume cap (allowed, logged)";
+                char e[96];
+                std::snprintf(e, sizeof e, "alarm: the clinician's manual rate has passed the %.4g L volume cap (allowed, logged)", volume_cap / 1000);
+                alarm_event = e;
             }
             last_u = u;
             return u;
@@ -302,9 +330,13 @@ struct Guardian {
         // never past the volume cap, not even by the last frame's worth (found by tests/falsify.cpp: 4004 mL)
         u = std::clamp(u, 0.0, std::min(kPumpMax, std::max(0.0, (volume_cap - infused) * 60.0 / dt)));
         infused += u / 60.0 * dt;
-        sat = v.map < 65 && last_u >= sat_rate ? sat + 1 : 0;
-        if (sat >= sat_cycles && alarm.empty()) {
-            alarm = "saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)";
+        if (!(v.map < 65)) sat_ml = 0, sat_map0 = NAN;
+        else if (!std::isfinite(sat_map0)) sat_ml = 0, sat_map0 = v.map;
+        if (v.map < 65 && u >= sat_rate) sat_ml += u / 60.0 * dt;
+        const double rise = v.map - sat_map0;
+        const bool low_response = (sat_ml >= sat_volume && rise < sat_rise) || (sat_ml >= sat_volume_falling && rise <= 0);
+        if (low_response && alarm.empty()) {  // the "saturated" keyword is what the QNX status line and the dashboard key on
+            alarm = "saturated: low response to fluid: consider obstruction or uncontrolled bleeding";
             alarm_event = "alarm: " + alarm;
         } else if (alarm.rfind("saturated", 0) == 0 && v.map >= 65) {
             alarm.clear();
@@ -410,13 +442,14 @@ struct PressorController {
 };
 
 // The guardian's rules for the vasopressor (FDA PCLC guidance: concurrent therapies, limits consistent with labeling):
-//  - dose cap (labeling-style ceiling, here 30 ug/min, about 0.4 ug/kg/min for 75 kg) and a step limit per cycle;
+//  - dose cap (labeling-style ceiling, here 30 ug/min, about 0.4 ug/kg/min for 75 kg) and a titration rate limit:
+//    max_step per 1 s cycle, 2 ug/min per minute (the drug acts over minutes; one cycle's step used to be 2 ug/min);
 //  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
 //    in hemorrhage), and none while the patient is tachycardic (HR >= 100: the compensation of hypovolemia; under
 //    anesthetic vasodilation the heart rate falls instead);
 //  - none above MAP 85; a non-finite or out-of-range command gives 0 and is reported.
 struct PressorGuard {
-    double cap = 30, max_step = 2, fluid_first = 1000, last = 0;
+    double cap = 30, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {

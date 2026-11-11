@@ -11,6 +11,7 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::fprintf(stderr, "usage: %s <severity> <treat 0|1> [bleed_end_s]\n", argv[0]); return 2; }
     auto t0 = std::chrono::steady_clock::now();
     vl::WorldT<vl::PulsePatient> w;
+    w.g.size_cap(w.p.weight_kg());
     w.sc.bleed_rate = std::atof(argv[1]);  // Pulse hemorrhage severity
     w.treat = argv[2][0] == '1';
     if (argc > 3) w.sc.bleed_end = std::atof(argv[3]);

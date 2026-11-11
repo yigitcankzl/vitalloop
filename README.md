@@ -186,7 +186,7 @@ below and on the landing page match the recordings they cite (`tests/claims_chec
 - [`docs/pclc-mapping.md`](docs/pclc-mapping.md): the evidence mapped to items of the FDA's PCLC guidance. That
   guidance gives no specific recommendations for learned controllers.
 - [`docs/pccp.md`](docs/pccp.md): the change control plan.
-- [`docs/risk.md`](docs/risk.md): 21 hazards with their controls and evidence. CI fails if a link breaks. The file also
+- [`docs/risk.md`](docs/risk.md): 22 hazards with their controls and evidence. CI fails if a link breaks. The file also
   has IEC 62304 software classes and SOUP, and the segregation argument: QNX process isolation is what lets the AI sit
   outside the class C core.
 - [`docs/ifu.md`](docs/ifu.md): instructions for use, with modes and alarms.
