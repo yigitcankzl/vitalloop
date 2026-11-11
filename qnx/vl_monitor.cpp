@@ -5,6 +5,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 
+#include <algorithm>
 #include <future>
 
 #include "../sim/http.hpp"
@@ -172,15 +173,22 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "vl-monitor: running as uid %d\n", int(getuid()));
     }
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };
+    // /cmd is the BENCH channel (faults, resets, speed, the bedside scenario): only with the token deploy gave this
+    // process (VL_BENCH_TOKEN, scripts/deploy-qnx.sh); without one it is closed. Model updates are not taken here at
+    // all: only on the operator console (/dev/infusion/ctl "model NAME").
+    static const std::string bench = std::getenv("VL_BENCH_TOKEN") ? std::getenv("VL_BENCH_TOKEN") : "";
+    unsetenv("VL_BENCH_TOKEN");
+    std::fprintf(stderr, "vl-monitor: bench channel /cmd %s\n", bench.empty() ? "closed (no VL_BENCH_TOKEN)" : "needs the bench token");
     return http::serve_on(lsock, hub, web, [&](const std::string& path) {
         std::string v;
         if (!(v = http::query(path, "fault")).empty()) say(pctl, "fault " + v);
-        if (!(v = http::query(path, "speed")).empty()) say(pctl, "speed " + v);
+        if (!(v = http::query(path, "speed")).empty())  // at most 20x: a faster patient starves the device it is attached to
+            say(pctl, "speed " + std::to_string(std::clamp(std::atof(v.c_str()), 1.0, 20.0)));
         if (gctl != -1 && !(v = http::query(path, "guard")).empty()) say(gctl, "guard " + v);
         if (gctl != -1 && !(v = http::query(path, "treat")).empty()) say(gctl, "treat " + v);
-        if (!(v = http::query(path, "model")).empty()) say(pctl, "model " + v);
+        if (!http::query(path, "model").empty()) std::fprintf(stderr, "vl-monitor: model update over the network refused (operator console only)\n");
         if (!(v = http::query(path, "late")).empty()) say(pctl, "late " + v);
         if (!(v = http::query(path, "bed")).empty()) say(pctl, "bed " + v);  // bedside scenario for the next reset
         if (!http::query(path, "reset").empty()) say(pctl, "reset");
-    });
+    }, &bench);
 }

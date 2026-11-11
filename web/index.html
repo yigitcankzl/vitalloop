@@ -199,16 +199,13 @@
       <button class="fault" onclick="cmd('fault=pneumothorax')">tension pneumothorax</button>
       <button onclick="cmd('fault=decompress')">needle decompression</button>
       <button class="fault" onclick="cmd('fault=anesthesia')">anesthesia (propofol)</button>
-      <button onclick="cmd('late=900'); cmd('reset=1')">patient arrives in shock (15:00)</button>
-      <button onclick="cmd('late=0'); cmd('reset=1')">normal start</button>
+      <button onclick="cmd('late=900').then(() => cmd('reset=1'))">patient arrives in shock (15:00)</button>
+      <button onclick="cmd('late=0').then(() => cmd('reset=1'))">normal start</button>
       <button class="clin" onclick="cmd('manual=100')">clinician: take over at 100 mL/min</button>
       <button class="clin" onclick="cmd('resume=' + (prompt('Fluid given by hand while in manual (mL)?', '0') || '0'))">clinician: resume closed loop</button>
     </div>
     <div class="row"><span class="k">AI model</span>
-      <button onclick="cmd('model=v2')">update to v2 (signed)</button>
-      <button onclick="cmd('model=v3')">update to v3 (signed, broken)</button>
-      <button onclick="cmd('model=v2-tampered')">update to v2-tampered</button>
-      <span class="note">a candidate runs in shadow; the guardian promotes or rejects it</span>
+      <span class="note">operator console only (<code>echo model v2 &gt; /dev/infusion/ctl</code>; v3 signed but broken, v2-tampered): a candidate runs in shadow; the guardian promotes or rejects it. The dashboard does not take model updates.</span>
     </div>
     <div class="note">Severe hemorrhage. The primary controller (a neural network) titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Controller faults hit the primary; sensor faults corrupt the arterial line it reads, without telling it.</div>
   </div>
@@ -234,7 +231,19 @@ function lockStep(was, f) {
 const $ = id => document.getElementById(id);
 const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-function cmd(q) { fetch('/cmd?' + q, { method:'POST' }); if (q.startsWith('speed=')) { speedNow = +q.slice(6); renderSpeeds(); } }
+// The buttons drive the bench channel (POST /cmd). On QNX it needs the bench token scripts/deploy-qnx.sh made
+// (../vl-bench-token): given once as #bench=TOKEN in the address, or asked for on the first refusal; kept for this tab.
+const hashTok = (location.hash.match(/bench=([0-9A-Za-z_-]+)/) || [])[1];
+if (hashTok) { sessionStorage.setItem('vlBench', hashTok); history.replaceState(null, '', location.pathname + location.search); }
+async function cmd(q, retry = true) {
+  const r = await fetch('/cmd?' + q, { method:'POST', headers: { 'X-Bench-Token': sessionStorage.getItem('vlBench') || '' } }).catch(() => null);
+  if (r && r.status === 403 && retry) {
+    const t = prompt('Bench token (scripts/deploy-qnx.sh wrote it to ../vl-bench-token):');
+    if (t) { sessionStorage.setItem('vlBench', t.trim()); return cmd(q, false); }
+    return;
+  }
+  if (r && r.ok && q.startsWith('speed=')) { speedNow = +q.slice(6); renderSpeeds(); }
+}
 function kind(e) {
   if (/^alarm:|not answering|guardian-crash/.test(e)) return 'bad';
   if (/promoted|restored|answering again|alarm cleared/.test(e)) return 'ok';

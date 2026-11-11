@@ -3,12 +3,22 @@
    tests/twin_run.py [left_url] [right_url] [fault] [at_s] [speed] [out_prefix]
 Defaults: left :8080, right :8090, cpu-hog at 700 s, 5x. The committed twin (docs/qnx-runs/twin-cpu-hog*) used two images
 without the policy, left VL_FLAT_PRIO=1, right the priority plan, cpu-hog at 900 s.
-Use 5x on one vCPU: the simulated patient (Pulse) must leave CPU headroom for the device it is attached to."""
-import json, sys, time, urllib.request
+Use 5x on one vCPU: the simulated patient (Pulse) must leave CPU headroom for the device it is attached to.
+The bench channel needs the token (VL_BENCH_TOKEN, else ../vl-bench-token from scripts/deploy-qnx.sh). A model update
+(model=NAME) goes to each side's operator console: VL_SSH_L / VL_SSH_R (the dashboards refuse model updates)."""
+import json, os, subprocess, sys, time, urllib.request
 a = sys.argv + [None] * 7
 U = {"L": a[1] or "http://localhost:8080", "R": a[2] or "http://localhost:8090"}
 FAULT, AT, SPEED, OUT = a[3] or "cpu-hog", int(a[4] or 700), a[5] or "5", a[6]
-def cmd(u, q): urllib.request.urlopen(urllib.request.Request(f"{u}/cmd?{q}", method="POST"), timeout=5)
+_TF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "vl-bench-token")
+TOKEN = os.environ.get("VL_BENCH_TOKEN") or (open(_TF).read().strip() if os.path.exists(_TF) else "")
+SSH = {"L": os.environ.get("VL_SSH_L"), "R": os.environ.get("VL_SSH_R")}
+def cmd(u, q):
+    if q.startswith("model="):  # operator console only
+        side = next(k for k, v in U.items() if v == u)
+        if not SSH[side]: sys.exit(f"a model update needs the operator console: set VL_SSH_{side}")
+        subprocess.run(SSH[side].split() + [f"echo model {q[6:]} > /dev/infusion/ctl"], timeout=30, check=True); return
+    urllib.request.urlopen(urllib.request.Request(f"{u}/cmd?{q}", method="POST", headers={"X-Bench-Token": TOKEN}), timeout=5)
 def latest(u): return json.load(urllib.request.urlopen(f"{u}/latest", timeout=20))
 def history(u): return json.load(urllib.request.urlopen(f"{u}/history", timeout=60))
 for u in U.values(): cmd(u, f"speed={SPEED}")

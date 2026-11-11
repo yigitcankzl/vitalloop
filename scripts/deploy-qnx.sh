@@ -16,6 +16,9 @@
 # VL_HANDOVER=0 lets every scenario reset start a new patient without the console's "new patient KG" (the bench before the
 #   handover rule). Default: the guardian keeps the volume total and orders over an unconfirmed reset and alarms.
 #   A deploy is a fresh device: the guardian's persisted state (/dev/shmem/vl-guardian*) is removed.
+# The dashboard's bench channel (POST /cmd: faults, resets, speed) needs a bench token: VL_BENCH_TOKEN, else the one in
+#   ../vl-bench-token (outside the repository; made if missing), given to every vl-monitor through its SLM config.
+#   tests/qnx_fault_run.py and tests/twin_run.py read the same file; the dashboard asks for it once (or #bench=TOKEN).
 # VL_PF=1 loads qnx/pf.conf into the packet filter: inbound traffic other than ssh and the dashboard is dropped.
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
@@ -55,6 +58,10 @@ fi
 if [ "${VL_HANDOVER:-}" = 0 ]; then
   $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<SLM:component name=\"vl-guardian\">/a\\        <SLM:envvar>VL_HANDOVER=0</SLM:envvar>" $c; done'
 fi
+BT=$(realpath ..)/vl-bench-token
+[ -n "${VL_BENCH_TOKEN:-}" ] || { [ -s "$BT" ] || (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$BT"); VL_BENCH_TOKEN=$(cat "$BT"); }
+case "$VL_BENCH_TOKEN" in *[!0-9a-zA-Z_-]*) echo "VL_BENCH_TOKEN: letters, digits, - and _ only"; exit 1;; esac
+$R "for c in /data/vitalloop/*.slm.xml; do sed -i '/<SLM:component name=\"vl-monitor/a\\        <SLM:envvar>VL_BENCH_TOKEN=$VL_BENCH_TOKEN</SLM:envvar>' \$c; chmod 600 \$c; done"
 if [ -n "${VL_PF:-}" ]; then  # (pfctl warns about a missing /etc/pf.os: OS fingerprints are not used here)
   $R 'cat > /data/vitalloop/pf.conf; pfctl -q -f /data/vitalloop/pf.conf 2>/dev/null; pfctl -e 2>/dev/null; pfctl -s info | head -1' < qnx/pf.conf
 fi
@@ -86,3 +93,4 @@ LIBP=$([ -n "${VL_QTD:-}" ] && echo "LD_LIBRARY_PATH=/data/vlsigned/lib:/proc/bo
 SLMB=$([ -n "${VL_QTD:-}" ] && echo "on -T vl_slm_t /data/vlsigned/bin/slm" || echo slm)
 $R "cd /data/vitalloop && $LIBP ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} $SLMB -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
 echo "started ($([ "$PULSE" != - ] && echo Pulse || echo simplified) patient); dashboard on the target's port 8080"
+echo "bench channel token in $BT (dashboard: http://localhost:8080/#bench=<token>)"

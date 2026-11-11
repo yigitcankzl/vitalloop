@@ -87,7 +87,10 @@ const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // neve
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const kind = e => /refused|rejected/.test(e) ? 'info' : /died|injected|bypass|switched the guardian off|drove|lost for|stopped itself/.test(e) ? 'bad'
                : /fallback|watchdog|lost|stopped|deadline|distrusted/.test(e) ? 'warn' : 'ok';
-function both(q) { Object.values(urls).forEach(u => fetch(u + '/cmd?' + q, { method:'POST', mode:'no-cors' })); }
+// the targets' bench channel: a cross-origin no-cors request cannot carry the X-Bench-Token header, so the token goes in
+// the query (twin.html?bench=TOKEN, from ../vl-bench-token; both targets deployed with the same token)
+function both(q) { const b = qs.get('bench') ? '&bench=' + encodeURIComponent(qs.get('bench')) : '';
+  Object.values(urls).forEach(u => fetch(u + '/cmd?' + q + b, { method:'POST', mode:'no-cors' })); }
 
 function Side(id, url, rec) {
   const el = document.getElementById(id);

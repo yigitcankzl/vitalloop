@@ -4,7 +4,9 @@
 Prints the event log, a reaction-time table (simulated control cycles and host wall clock) and the outcome.
 Stdlib only.
 Environment:
-  VL_SCHEDULE=700:cpu-hog,900:model=v2   replaces the schedule (an item with "=" is sent as a dashboard command;
+  VL_BENCH_TOKEN=...                     the dashboard's bench token (default: ../vl-bench-token, made by scripts/deploy-qnx.sh)
+  VL_SCHEDULE=700:cpu-hog,900:model=v2   replaces the schedule (an item with "=" is sent as a dashboard command, except
+                                         model=NAME: a model update, written as "model NAME" on the device console (VL_SSH);
                                          "@manual 120" is written to the guardian's operator channel on the device
                                          console, through VL_SSH, as a clinician at the bedside would)
   VL_SSH="ssh -p 2223 -i KEY root@127.0.0.1"   the console used for "@" items, and for the handover before the reset:
@@ -23,7 +25,7 @@ Environment:
   VL_PRE=fault=pump-hang                 dashboard commands sent right before the reset (to catch the pre-use self-test)
   VL_BED=icu|ward                        bedside scenario (Pulse; core/bedside.hpp): ventilated trauma patient, or a ward
                                          patient on a PCA; bench events sedation / ards and faults vent-* / pca-runaway"""
-import json, os, subprocess, sys, threading, time, urllib.request
+import json, os, subprocess, sys, threading, time, urllib.error, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
 GUARD = sys.argv[2] if len(sys.argv) > 2 else "on"
@@ -40,7 +42,13 @@ LATE = int(os.environ.get("VL_LATE", "0"))
 DECOMPRESS_AFTER = os.environ.get("VL_DECOMPRESS_AFTER")
 FLOOD = [int(x) for x in os.environ["VL_HTTP_FLOOD"].split(":")] if os.environ.get("VL_HTTP_FLOOD") else None
 
-def cmd(q): urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST"), timeout=5)
+_TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "vl-bench-token")
+TOKEN = os.environ.get("VL_BENCH_TOKEN") or (open(_TOKEN_FILE).read().strip() if os.path.exists(_TOKEN_FILE) else "")
+def cmd(q):  # the dashboard's bench channel (needs the bench token)
+    try: urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST", headers={"X-Bench-Token": TOKEN}), timeout=5)
+    except urllib.error.HTTPError as e:
+        if e.code == 403: sys.exit("FAIL: the bench channel refused the command (403): set VL_BENCH_TOKEN or ../vl-bench-token (scripts/deploy-qnx.sh)")
+        raise
 def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=60))
 def latest():
     for _ in range(30):  # a busy host can stall the VM for a while; keep polling instead of giving up
@@ -98,6 +106,8 @@ while True:
         what = pending.pop(0)[1]
         if what.startswith("@"):  # clinician/operator command on the device console, not through the network-facing dashboard
             console(what[1:])
+        elif what.startswith("model="):  # model updates: operator console only (the dashboard refuses them)
+            console("model " + what.split("=", 1)[1])
         else:
             cmd(what if "=" in what else f"fault={what}")
         injected.append((t, what, time.monotonic()))
@@ -128,11 +138,14 @@ REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"]
          # line faults (the pump's own sensors, 60 s each): the alarm on the frame carrying the pump's first report, and the
          # end of the condition from its first clear report (60 cycles later); after air, fluid waits for "@ack"
          "air-in-line": ["alarm: air in line", "air cleared from the line"],
-         "occlusion": ["alarm: occlusion", "occlusion cleared: flow"]}
+         "occlusion": ["alarm: occlusion", "occlusion cleared: flow"],
+         # threads spinning at 38 while the primary keeps sending valid commands: never silent, so the CPU budget kills it
+         "spin-busy": ["over its CPU budget"]}
 # Budgets in control cycles: a deadline fault is seen after 2 missed cycles plus the cycle the last command was for.
 BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3, "alarm: air in line": 2, "alarm: occlusion": 2,
           "air cleared from the line": 62, "occlusion cleared: flow": 62}
-BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0}  # s: the pump's own silence alarm is 2 s
+BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0,  # s: the pump's own silence alarm is 2 s
+               "over its CPU budget": 3.5}  # s: more than half a CPU over a trailing 2 s window, plus the frame and polling
 HANG_WALL = 3.5  # s: guardian-hang is detected by the guardian's own watchdog after 1.5 s, then SLM restarts it
 fails = 0
 if injected:
