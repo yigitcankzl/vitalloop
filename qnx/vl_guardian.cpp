@@ -23,6 +23,9 @@
 //                            patient not confirmed: volume total kept" until "same patient" or "new patient KG" (which
 //                            then applies at once: the patient connected came with that reset). VL_HANDOVER=0 in the
 //                            environment: every reset is a new patient (the bench before the handover rule).
+//                            Alarms: "ack" acknowledges them (audio paused 2 min, latches cleared, the massive-
+//                            transfusion advisory gone for its episode); "line clear" releases an air-in-line latch
+//                            once the pump reports the line clear (ack never restarts fluid).
 //   /dev/infusion/shadow     the candidate controller of a model hot update: writes "<frame t> <rate> <model>", reads
 //                            the model it should run (the signed file the guardian verified); never drives the pump
 // Model hot update: a request ("model NAME" from the operator, or model_req= in the frame from the bench) loads
@@ -53,8 +56,9 @@
 //    the system log (slog2info -b vl_guardian).
 //  - the pump's line sensors (pump_air= / pump_occlusion= in the frame, from the pump's status; vl::LineGuard,
 //    core/pump_line.hpp): air or an occlusion raises a high-priority alarm and the volume counted for that cycle is taken
-//    back (it was not delivered); air holds the fluid at 0 until the line is clear and a clinician acknowledges ("ack",
-//    latched, kept across a guardian restart); after an occlusion the infusion resumes by itself.
+//    back (it was not delivered); air holds the fluid at 0 until the line is clear and a clinician releases it ("line clear",
+//    its own console command; "ack" only silences; latched, kept across a guardian restart); after an occlusion the
+//    infusion resumes by itself.
 #include <openssl/evp.h>
 #include <sys/mman.h>
 #include <sys/procmgr.h>
@@ -256,11 +260,23 @@ static std::string cmd_text(const std::string& s) {
 static int ctl_command(const std::string& s) {
     char what[16], val[24];
     if (std::sscanf(s.c_str(), "%15s", what) == 1 && !std::strcmp(what, "ack")) {  // IEC 60601-1-8 acknowledgement
-        std::string was = alarms.latched, line = lineg.ack();
+        // silences and acknowledges only: an air-in-line latch stays until "line clear" (it never restarts fluid)
+        std::string was = alarms.latched;
+        const bool mt = tw.mt && !tw.mt_acked;
         alarms.ack(last_t);
+        tw.ack_mt();  // the massive-transfusion advisory: acknowledged for this episode
         audio_paused = true;
         note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")") +
-                         (line.empty() ? "" : "; " + line));
+                         (mt ? "; massive-transfusion advisory acknowledged for this episode" : "") +
+                         (lineg.air_latched ? "; air-in-line latch stays: fluid held until line clear" : ""));
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "line") && !std::strcmp(val, "clear")) {
+        // the air-in-line latch: released only by this command, and only once the pump reports the line clear
+        const std::string r = lineg.clear();
+        if (r.empty()) { note(last_t, "clinician: line clear refused: no air-in-line latch"); return EINVAL; }
+        if (lineg.air_latched) { note(last_t, "clinician: line clear refused: " + r); return EINVAL; }
+        note(last_t, "clinician: line clear: " + r);
         return EOK;
     }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
@@ -328,6 +344,8 @@ static int ctl_command(const std::string& s) {
         if (ho.now) {
             const double closed = g.infused, since = std::max(0.0, g.infused - ho.kept_ml);
             new_patient_state(ho.kg, since);
+            alarms.resolved("new patient not confirmed");  // resolved by this command: not latched, no extra ack
+            alarms.resolved("volume cap reached");
             std::snprintf(e, sizeof e, "clinician: %s: previous patient's volume total closed at %.0f mL, this patient's since the reset %.0f mL; "
                           "volume cap %.0f mL; %s; MAP target %.0f (%s); pressor order default; PCA %s", ho.event.c_str(), closed - since, since,
                           g.volume_cap, nor_limits().c_str(), g.order.target, g.order.name, pca_program().c_str());
@@ -339,6 +357,7 @@ static int ctl_command(const std::string& s) {
     }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "same") && !std::strcmp(val, "patient")) {
         const bool ok = ho.same();
+        if (ok) alarms.resolved("new patient not confirmed");  // resolved by this command: not latched, no extra ack
         note(last_t, "clinician: " + ho.event + (ok ? " (volume total " + dose_str(std::round(g.infused)) + " mL)" : ""));
         return ok ? EOK : EINVAL;
     }
@@ -357,6 +376,7 @@ static int ctl_command(const std::string& s) {
             else if (g.manual || g.active != Source::Primary) why = "the primary is not dosing (benched, locked out or manual)";
             else {
                 pg.confirm();
+                alarms.resolved("norepinephrine above the soft limit");  // resolved by this command: no latch, no extra ack
                 done = "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the dose asked now, " +
                        dose_str(pg.confirmed_max) + " ug/min (hard limit " + dose_str(pg.hard) + "), while the primary doses and asks above " +
                        dose_str(pg.cap);
@@ -904,7 +924,7 @@ static void judge_frames() {
                     std::string r = e;
                     if (g.manual) r += "; clinician takeover kept (pump at " + dose_str(g.manual_rate) + " mL/min)";
                     if (g.locked) r += "; primary lockout kept";
-                    if (lineg.air_latched) r += "; air latch kept (fluid held until ack)";
+                    if (lineg.air_latched) r += "; air latch kept (fluid held until line clear)";
                     if (pcag.hold) r += "; PCA interlock hold kept (a clinician must resume)";
                     note(t, r + ": console: new patient KG for a new patient, or same patient");
                 }

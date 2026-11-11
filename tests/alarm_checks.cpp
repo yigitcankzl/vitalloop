@@ -1,6 +1,7 @@
 // Host checks of the alarm decision (core/alarms.hpp) the QNX guardian publishes in its status line.
 //  1. Equivalence: the guardian's alarm code as it was before the decision moved into core (qnx/vl_guardian.cpp at
-//     8bba1a9, lines 1001-1082 and vent_alarm_codes() at 592-601, copied verbatim below) and the guardian's code now
+//     8bba1a9, lines 1001-1082 and vent_alarm_codes() at 592-601, copied verbatim below, but for the places marked
+//     "changed deliberately": the clinical review's alarm fixes, made in both versions) and the guardian's code now
 //     (qnx/vl_guardian.cpp: fill vl::AlarmInputs, decide, escalate, latch; copied verbatim below) run side by side on the
 //     same guardian state, frame by frame, over long random runs with acknowledgements, and must print the same status
 //     fields (audio_paused=, latched=, alarms=) and write the same black-box notes on every frame.
@@ -100,19 +101,24 @@ struct Legacy : Run {
         // qnx/vl_guardian.cpp at 8bba1a9, lines 1001-1082, verbatim
             std::string alarm_list, escalated_hi;
             std::vector<std::pair<int, std::string>> items;  // (priority, text), in this order on the list
+            std::vector<bool> esc;  // (changed deliberately: the clinical review's escalation scope, see `put` below)
             {
-                auto put = [&](int prio, std::string text) { items.emplace_back(prio, std::move(text)); };
+                // (changed deliberately after e7dbc39, clinical review #10 / M7 / M1: a third argument marks the medium
+                // alarms that escalate; only hypotension, volume cap, a-line distrusted, hypoventilation and
+                // norepinephrine at the soft limit pass true below)
+                auto put = [&](int prio, std::string text, bool e = false) { items.emplace_back(prio, std::move(text)); esc.push_back(e); };
                 const std::string bed = field(line, "bed");
                 char buf[96];
                 if (num(line, "alive") == 0) put(3, "patient deceased");
                 if (!pump_ok) put(3, "pump not answering");
                 if (guarded && lineg.air) put(3, "air in line: pump stopped, clear the line");
-                else if (guarded && lineg.air_latched) put(3, "air cleared: fluid held until a clinician acknowledges (ack)");
+                // (text changed deliberately: the air latch is released by "line clear", not by ack)
+                else if (guarded && lineg.air_latched) put(3, "air cleared: fluid held until a clinician releases the line (line clear)");
                 if (guarded && lineg.occluded) put(3, "occlusion: no flow delivered, check the line and the cannula");
                 if (g.alarm.rfind("saturated", 0) == 0) put(3, "low response to fluid: consider obstruction or uncontrolled bleeding");
                 if (treat && !guarded) put(3, "guardian switched off");
                 if (std::isfinite(v.map) && v.map < 50) { std::snprintf(buf, sizeof buf, "severe hypotension: MAP %.1f", v.map); put(3, buf); }
-                else if (std::isfinite(v.map) && v.map < g.order.floor && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf); }
+                else if (std::isfinite(v.map) && v.map < g.order.floor && t >= 60) { std::snprintf(buf, sizeof buf, "hypotension: MAP %.1f", v.map); put(2, buf, true); }
                 if (!vg.alarm_high.empty()) put(3, "ventilator: " + vent_alarm_codes());
                 else if (!vg.alarm.empty()) put(2, "ventilator: " + vent_alarm_codes());
                 if (g.locked) put(2, "AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
@@ -120,25 +126,30 @@ struct Legacy : Run {
                 if (bed == "icu" && std::isfinite(v.spo2) && v.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", v.spo2); put(3, buf); }
                 if (bed == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5))) put(3, "no breath (apnea)");
                 else if (bed == "ward" && (bv.rr < 9 || (std::isfinite(bv.etco2) && bv.etco2 > 45))) {
-                    std::snprintf(buf, sizeof buf, "hypoventilation: RR %.0f EtCO2 %.0f", bv.rr, bv.etco2); put(2, buf); }
+                    std::snprintf(buf, sizeof buf, "hypoventilation: RR %.0f EtCO2 %.0f", bv.rr, bv.etco2); put(2, buf, true); }
                 if (selftest.failed && !selftest.passed) put(3, "pre-use self-test failed: closed loop not started");
                 else if (!selftest.passed) put(1, "pre-use self-test running: closed loop not started yet");
                 if (guarded && !g.manual && g.active == Source::Fallback && g.outside_envelope()) {  // ordered, not a fault
                     std::snprintf(buf, sizeof buf, "MAP target %.0f (%s): outside the AI's validated target, fallback in charge", g.order.target, g.order.name);
                     put(1, buf);
                 } else if (guarded && !g.manual && g.active == Source::Fallback) put(2, "AI benched: fallback controller in charge");
-                if (sens.distrust) put(2, "a-line distrusted: dosing from the cuff");
+                if (sens.distrust) put(2, "a-line distrusted: dosing from the cuff", true);
                 else if (sens.artifact) put(1, "a-line artifact: last good value held");
-                if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0");
-                if (tw.mt) put(2, "massive transfusion: consider activating the protocol (calcium; warming; tranexamic acid; lab Hb)");
+                if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0", true);
+                // (changed deliberately: low priority, gone for the episode once acknowledged, the protocol's checks named)
+                if (tw.mt && !tw.mt_acked) put(1, "massive transfusion: consider activating the protocol (ionised calcium; fibrinogen / viscoelastic tests; warming; tranexamic acid; lab Hb)");
                 if (tw.low_hb) { std::snprintf(buf, sizeof buf, "low Hb: %.1f g/dL: check a lab Hb (the loop doses on pressure only)", v.hb); put(2, buf); }
                 if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
                 if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
-                if (ho.unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
+                // (changed deliberately, clinical review: high priority when less than 1 L of the carried volume cap is left)
+                if (ho.unconfirmed && g.volume_cap - g.infused < 1000) {
+                    std::snprintf(buf, sizeof buf, "%.0f mL left of the volume cap", std::max(0.0, g.volume_cap - g.infused));
+                    put(3, std::string("new patient not confirmed: volume total kept, ") + buf + " (console: new patient KG or same patient)");
+                } else if (ho.unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
                 // (the three drug-library texts below were updated deliberately after 8bba1a9, when "dose confirm" became
                 // "dose confirm nor|pca|midazolam"; the rest of this copy is verbatim)
-                if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm nor allows the dose asked, up to " + dose_str(pg.hard) + ")");
+                if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm nor allows the dose asked, up to " + dose_str(pg.hard) + ")", true);
                 if (pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit +
                                         " waits for dose confirm pca");
                 if (mida_held) put(2, mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(mida_mgh) + " mg/h refused"
@@ -148,7 +159,7 @@ struct Legacy : Run {
                 std::vector<std::string> names;
                 std::vector<size_t> at;
                 for (size_t i = 0; i < items.size(); ++i)
-                    if (items[i].first == 2) { names.push_back(items[i].second.substr(0, items[i].second.find(':'))); at.push_back(i); }
+                    if (items[i].first == 2 && esc[i]) { names.push_back(items[i].second.substr(0, items[i].second.find(':'))); at.push_back(i); }  // (esc[i]: changed deliberately)
                 const std::vector<bool> up = alarms.escalate(names, t);
                 const std::string after = " (unacknowledged " + std::to_string(int(alarms.escalate_after / 60)) + " min)";
                 for (size_t k = 0; k < up.size(); ++k) if (up[k]) {
@@ -166,16 +177,24 @@ struct Legacy : Run {
             {  // the high-priority alarms this frame, for acknowledgement and latching
                 std::string hi;
                 auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
+                // (changed deliberately after e7dbc39, clinical review R1 / H21: every high-priority item latches and
+                // breaks the audio pause; patient deceased, guardian switched off, severe hypotension, ICU hypoxemia
+                // and the high "new patient not confirmed" added, air in line also while air is present; list order)
+                const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));
+                add(num(line, "alive") == 0, "patient deceased");
+                add(!pump_ok, "pump not answering");
+                add(guarded && (lineg.air || lineg.air_latched), "air in line");
+                add(guarded && lineg.occluded, "occlusion");
                 add(g.alarm.rfind("saturated", 0) == 0, "low response to fluid");
+                add(treat && !guarded, "guardian switched off");
+                add(std::isfinite(v.map) && v.map < 50, "severe hypotension");
                 add(!vg.alarm_high.empty(), "ventilator alarm");
                 add(pcag.hold, "opioid held by the interlock");
-                add(!pump_ok, "pump not answering");
-                add(guarded && lineg.air_latched, "air in line");
-                add(guarded && lineg.occluded, "occlusion");
-                add(selftest.failed && !selftest.passed, "self-test failed");
+                add(field(line, "bed") == "icu" && std::isfinite(v.spo2) && v.spo2 < 88, "hypoxemia");
                 // no breath on the ward bed, whether or not the PCA is already held: its own high-priority alarm
-                const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));
                 add(apnea, "no breath (apnea)");
+                add(selftest.failed && !selftest.passed, "self-test failed");
+                add(ho.unconfirmed && g.volume_cap - g.infused < 1000, "new patient not confirmed");
                 if (apnea && !apnea_on) note(t, std::string("alarm: no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps") +
                                              (num(line, "midazolam") > 0 ? " (and flumazenil: a benzodiazepine is running)" : ""));
                 apnea_on = apnea;
@@ -283,31 +302,32 @@ static State base() {  // a guarded closed loop past its self-test, nothing wron
 static void each_alarm() {
     State s = base();
     expect(s, "none");
-    { State x = s; x.line = "t=100 bed=icu alive=0"; expect(x, "3:patient_deceased"); }
+    { State x = s; x.line = "t=100 bed=icu alive=0"; expect(x, "3:patient_deceased", "patient deceased"); }
     { State x = s; x.line = "t=100 bed=icu"; expect(x, "none"); }  // a missing alive field is not a death
     { State x = s; x.pump_ok = false; expect(x, "3:pump_not_answering", "pump not answering"); }
     // infusion line
     { State x = s; x.lineg.air = x.lineg.air_latched = true; expect(x, "3:air_in_line:_pump_stopped__clear_the_line", "air in line"); }
-    { State x = s; x.lineg.air_latched = true; expect(x, "3:air_cleared:_fluid_held_until_a_clinician_acknowledges_(ack)", "air in line"); }
+    { State x = s; x.lineg.air_latched = true; expect(x, "3:air_cleared:_fluid_held_until_a_clinician_releases_the_line_(line_clear)", "air in line"); }
+    { State x = s; x.lineg.air = true; expect(x, "3:air_in_line:_pump_stopped__clear_the_line", "air in line"); }  // latched or not
     { State x = s; x.lineg.occluded = true; expect(x, "3:occlusion:_no_flow_delivered__check_the_line_and_the_cannula", "occlusion"); }
     { State x = s; x.lineg.air = x.lineg.air_latched = x.lineg.occluded = true; x.guarded = false;  // guardian off: not its alarms
-      expect(x, "3:guardian_switched_off"); }
+      expect(x, "3:guardian_switched_off", "guardian switched off"); }
     { State x = s; x.guarded = x.treat = false; expect(x, "none"); }  // no treatment: nothing to guard
     { State x = s; x.g.alarm = "saturated: MAP still below the floor"; expect(x, "3:low_response_to_fluid:_consider_obstruction_or_uncontrolled_bleeding", "low response to fluid"); }
     { State x = s; x.g.alarm = "volume cap reached"; expect(x, "2:volume_cap_reached:_pump_held_at_0"); }
     { State x = s; x.g.alarm = "deadline missed"; expect(x, "none"); }
     // MAP: severe at any order, hypotension below the order's floor (65 / 50 / 80), not in the first minute
-    { State x = s; x.v.map = 49.9; expect(x, "3:severe_hypotension:_MAP_49.9"); }
+    { State x = s; x.v.map = 49.9; expect(x, "3:severe_hypotension:_MAP_49.9", "severe hypotension"); }
     { State x = s; x.v.map = 62; expect(x, "2:hypotension:_MAP_62.0"); }
     { State x = s; x.v.map = 65; expect(x, "none"); }
     { State x = s; x.v.map = 62; x.t = 59; expect(x, "none"); }
-    { State x = s; x.v.map = 49; x.t = 10; expect(x, "3:severe_hypotension:_MAP_49.0"); }
+    { State x = s; x.v.map = 49; x.t = 10; expect(x, "3:severe_hypotension:_MAP_49.0", "severe hypotension"); }
     { State x = s; x.v.map = NAN; expect(x, "none"); }
     { State x = s; x.g.order = *find_order("permissive"); x.v.map = 55; expect(x, "none"); }
-    { State x = s; x.g.order = *find_order("permissive"); x.v.map = 49.5; expect(x, "3:severe_hypotension:_MAP_49.5"); }
+    { State x = s; x.g.order = *find_order("permissive"); x.v.map = 49.5; expect(x, "3:severe_hypotension:_MAP_49.5", "severe hypotension"); }
     { State x = s; x.g.order = *find_order("head-injury"); x.v.map = 78; expect(x, "2:hypotension:_MAP_78.0"); }
     { State x = s; x.g.order = *find_order("head-injury"); x.v.map = 80; expect(x, "none"); }
-    { State x = s; x.g.order = *find_order("head-injury"); x.v.map = 45; expect(x, "3:severe_hypotension:_MAP_45.0"); }
+    { State x = s; x.g.order = *find_order("head-injury"); x.v.map = 45; expect(x, "3:severe_hypotension:_MAP_45.0", "severe hypotension"); }
     // ventilator: high-priority subset first, else medium; the codes follow the concurrent flags
     { State x = s; x.vg.a_apnea = true; x.vg.alarm = x.vg.alarm_high = "no breath"; expect(x, "3:ventilator:_apnea", "ventilator alarm"); }
     { State x = s; x.vg.a_pressure = x.vg.a_leak = x.vg.a_plateau = true; x.vg.alarm_high = "p | l"; x.vg.alarm = "p | l | plateau";
@@ -319,7 +339,7 @@ static void each_alarm() {
     { State x = s; x.g.locked = true; expect(x, "2:AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear"); }
     { State x = s; x.pcag.hold = true; expect(x, "3:opioid_and_sedative_held_by_the_interlock:_a_clinician_must_resume", "opioid held by the interlock"); }
     // oxygenation (ICU bed) and breathing (ward bed)
-    { State x = s; x.v.spo2 = 85; expect(x, "3:hypoxemia:_SpO2_85%"); }
+    { State x = s; x.v.spo2 = 85; expect(x, "3:hypoxemia:_SpO2_85%", "hypoxemia"); }
     { State x = s; x.v.spo2 = 88; expect(x, "none"); }
     { State x = s; x.v.spo2 = 85; x.line = "t=100 bed=ward alive=1"; expect(x, "none"); }
     { State x = s; x.line = "t=100 bed=ward alive=1"; x.bv.rr = 3; expect(x, "3:no_breath_(apnea)", "no breath (apnea)"); }
@@ -342,18 +362,25 @@ static void each_alarm() {
     { State x = s; x.sens.distrust = true; x.sens.artifact = 2; expect(x, "2:a-line_distrusted:_dosing_from_the_cuff"); }
     { State x = s; x.sens.artifact = 2; expect(x, "1:a-line_artifact:_last_good_value_held"); }
     // transfusion advisories
-    { State x = s; x.tw.mt = true; expect(x, "2:massive_transfusion:_consider_activating_the_protocol_(calcium;_warming;_tranexamic_acid;_lab_Hb)"); }
+    { State x = s; x.tw.mt = true; expect(x, "1:massive_transfusion:_consider_activating_the_protocol_(ionised_calcium;_fibrinogen_/_viscoelastic_tests;_warming;_tranexamic_acid;_lab_Hb)"); }
+    { State x = s; x.tw.mt = x.tw.mt_acked = true; expect(x, "none"); }  // acknowledged: gone for the episode
     { State x = s; x.tw.low_hb = true; x.v.hb = 6.43; expect(x, "2:low_Hb:_6.4_g/dL:_check_a_lab_Hb_(the_loop_doses_on_pressure_only)"); }
     // model update, handover
     { State x = s; x.model_ready = "v2"; expect(x, "1:model_v2_passed_shadow_evaluation:_waiting_for_clinician_confirmation"); }
     { State x = s; x.ho.unconfirmed = true; expect(x, "2:new_patient_not_confirmed:_volume_total_kept_(console:_new_patient_KG_or_same_patient)"); }
+    { State x = s; x.ho.unconfirmed = true; x.g.infused = 3000; expect(x, "2:new_patient_not_confirmed:_volume_total_kept_(console:_new_patient_KG_or_same_patient)"); }
+    { State x = s; x.ho.unconfirmed = true; x.g.infused = 3200.4;  // less than 1 L of the carried cap left: high
+      expect(x, "3:new_patient_not_confirmed:_volume_total_kept__800_mL_left_of_the_volume_cap_(console:_new_patient_KG_or_same_patient)", "new patient not confirmed"); }
+    { State x = s; x.ho.unconfirmed = true; x.g.infused = 4100; x.g.alarm = "volume cap reached";
+      expect(x, "2:volume_cap_reached:_pump_held_at_0,3:new_patient_not_confirmed:_volume_total_kept__0_mL_left_of_the_volume_cap_(console:_new_patient_KG_or_same_patient)",
+             "new patient not confirmed"); }
     // drug library holds
     { State x = s; x.pg.above_soft = true; expect(x, "2:norepinephrine_above_the_soft_limit:_held_at_30_ug/min_(dose_confirm_nor_allows_the_dose_asked__up_to_75)"); }
     { State x = s; x.pg.above_soft = true; x.pg.size(60); expect(x, "2:norepinephrine_above_the_soft_limit:_held_at_24_ug/min_(dose_confirm_nor_allows_the_dose_asked__up_to_60)"); }
     { State x = s; x.pg.above_soft = true; x.pg.confirmed = true; x.pg.confirmed_max = 45; AlarmInputs ai; ai.take(x.pg);
-      assert(decide_alarms(ai).back().second == "norepinephrine above the soft limit: held at 45 ug/min (dose confirm nor allows the dose asked, up to 75)"); }
+      assert(decide_alarms(ai).back().text == "norepinephrine above the soft limit: held at 45 ug/min (dose confirm nor allows the dose asked, up to 75)"); }
     { State x = s; x.pg.above_soft = true; x.treat = false; expect(x, "none"); }
-    { State x = s; x.pg.above_soft = true; x.guarded = false; expect(x, "3:guardian_switched_off"); }
+    { State x = s; x.pg.above_soft = true; x.guarded = false; expect(x, "3:guardian_switched_off", "guardian switched off"); }
     { State x = s; x.pca_pending = &kFentanylBolus; x.pca_pending_v = 45; expect(x, "2:PCA_program_beyond_the_soft_limit:_bolus_45_ug_waits_for_dose_confirm_pca"); }
     { State x = s; x.pca_pending = &kFentanylLimit4h; x.pca_pending_v = 450; expect(x, "2:PCA_program_beyond_the_soft_limit:_limit_450_ug_per_4_h_waits_for_dose_confirm_pca"); }
     { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveHard; x.mida_mgh = 18; expect(x, "2:midazolam_above_the_hard_limit:_18_mg/h_refused"); }
@@ -362,16 +389,16 @@ static void each_alarm() {
     { State x = s; x.pump_ok = false; x.lineg.occluded = x.lineg.air_latched = true; x.g.alarm = "saturated"; x.v.map = 62; x.g.locked = true;
       x.pcag.hold = true; x.line = "t=100 bed=ward alive=0"; x.bv.rr = 7; x.g.active = Source::Fallback; x.sens.artifact = 1; x.tw.mt = true;
       x.model_ready = "v2"; x.ho.unconfirmed = true; x.mida_held = true; x.mida_mgh = 9;
-      expect(x, "3:patient_deceased,3:pump_not_answering,3:air_cleared:_fluid_held_until_a_clinician_acknowledges_(ack),"
+      expect(x, "3:patient_deceased,3:pump_not_answering,3:air_cleared:_fluid_held_until_a_clinician_releases_the_line_(line_clear),"
                 "3:occlusion:_no_flow_delivered__check_the_line_and_the_cannula,3:low_response_to_fluid:_consider_obstruction_or_uncontrolled_bleeding,"
                 "2:hypotension:_MAP_62.0,2:AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear,"
                 "3:opioid_and_sedative_held_by_the_interlock:_a_clinician_must_resume,2:hypoventilation:_RR_7_EtCO2_38,"
                 "2:AI_benched:_fallback_controller_in_charge,1:a-line_artifact:_last_good_value_held,"
-                "2:massive_transfusion:_consider_activating_the_protocol_(calcium;_warming;_tranexamic_acid;_lab_Hb),"
+                "1:massive_transfusion:_consider_activating_the_protocol_(ionised_calcium;_fibrinogen_/_viscoelastic_tests;_warming;_tranexamic_acid;_lab_Hb),"
                 "1:model_v2_passed_shadow_evaluation:_waiting_for_clinician_confirmation,"
                 "2:new_patient_not_confirmed:_volume_total_kept_(console:_new_patient_KG_or_same_patient),"
                 "2:midazolam_above_the_soft_limit:_9_mg/h_held_until_dose_confirm_midazolam",
-             "low response to fluid | opioid held by the interlock | pump not answering | air in line | occlusion"); }
+             "patient deceased | pump not answering | air in line | occlusion | low response to fluid | opioid held by the interlock"); }
 }
 
 // Escalation and latching through the guardian's frame code (both versions on every frame).
@@ -419,14 +446,34 @@ static void escalation() {
     CHECK(l3.log == "100.000000 alarm: no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps (and flumazenil: a benzodiazepine is running)\n");
     l3.bv.rr = 12; l3.t = 105; st = both(l3, n3);
     CHECK(st == "audio_paused=0 latched=no_breath_(apnea) alarms=none");
-    // the API alone: escalate_alarms() raises only medium items and names them for latching
+    // the API alone: escalate_alarms() raises only the medium items marked escalate and names them for latching (a
+    // medium item without the flag, here AI benched, stays medium however long it lasts)
     AlarmLatch al;
-    AlarmItems items{{3, "pump not answering"}, {2, "AI benched: fallback controller in charge"}, {1, "a-line artifact: last good value held"}};
+    AlarmItems items{{3, "pump not answering"}, {2, "AI benched: fallback controller in charge"}, {2, "volume cap reached: pump held at 0", true},
+                     {1, "a-line artifact: last good value held"}};
     for (double t = 0; t < 300; ++t) { AlarmItems c = items; CHECK(escalate_alarms(c, al, t).empty() && c == items); }
     AlarmItems c = items;
-    CHECK(escalate_alarms(c, al, 300) == "AI benched (unacknowledged 5 min)" && al.escalated_event == "AI benched");
-    CHECK(c[0] == items[0] && c[2] == items[2] && c[1] == std::make_pair(3, std::string("AI benched: fallback controller in charge (unacknowledged 5 min)")));
-    CHECK(alarm_list_field(c) == "3:pump_not_answering,3:AI_benched:_fallback_controller_in_charge_(unacknowledged_5_min),1:a-line_artifact:_last_good_value_held");
+    CHECK(escalate_alarms(c, al, 300) == "volume cap reached (unacknowledged 5 min)" && al.escalated_event == "volume cap reached");
+    CHECK((c[0] == items[0] && c[1] == items[1] && c[3] == items[3] && c[2] == AlarmItem{3, "volume cap reached: pump held at 0 (unacknowledged 5 min)", true}));
+    CHECK(alarm_list_field(c) == "3:pump_not_answering,2:AI_benched:_fallback_controller_in_charge,3:volume_cap_reached:_pump_held_at_0_(unacknowledged_5_min),"
+                                 "1:a-line_artifact:_last_good_value_held");
+    for (double t = 301; t < 3000; ++t) { AlarmItems d = items; escalate_alarms(d, al, t); CHECK(d[1] == items[1]); }
+    // an escalated alarm resolved by its own console command (here dose confirm nor) leaves no latch needing an ack
+    Legacy l4; Now n4;
+    static_cast<State&>(l4) = base();
+    l4.pg.above_soft = true;
+    for (double t = 100; t <= 400; ++t) { l4.t = t; st = both(l4, n4); }
+    CHECK(st.find("alarms=3:norepinephrine_above_the_soft_limit") != std::string::npos);
+    l4.alarms.resolved("norepinephrine above the soft limit"); n4.alarms = l4.alarms;  // the guardian's ctl_command, dose confirm nor
+    l4.pg.above_soft = false; l4.t = 401; st = both(l4, n4);
+    CHECK(st == "audio_paused=0 latched=none alarms=none");
+    // the same patient confirmed while "new patient not confirmed" is high (less than 1 L left): not latched either
+    l4.ho.unconfirmed = true; l4.g.infused = 3500;
+    for (double t = 402; t < 410; ++t) { l4.t = t; st = both(l4, n4); }
+    CHECK(st.find("alarms=3:new_patient_not_confirmed") != std::string::npos);
+    l4.alarms.resolved("new patient not confirmed"); n4.alarms = l4.alarms;  // ctl_command, same patient
+    l4.ho.unconfirmed = false; l4.t = 410; st = both(l4, n4);
+    CHECK(st == "audio_paused=0 latched=none alarms=none");
     CHECK(alarm_list_field({}).empty());
 }
 
@@ -448,6 +495,7 @@ static void random_runs(int runs, int frames, unsigned seed) {
     const Dose doses[] = {Dose::Ok, Dose::AboveSoft, Dose::AboveHard};
     const double mghs[] = {0, 7.2, 9.6, 18, 2.4000000001};
     const double kgs[] = {NAN, 20, 60, 77.2, 120, 300};
+    const double infuseds[] = {0, 0, 1500, 2999.5, 3000.5, 3900, 4200};
     std::set<std::string> seen;  // "priority:name" of every alarm the old code raised
     long latched_frames = 0, paused_frames = 0;
     for (int r = 0; r < runs; ++r) {
@@ -483,8 +531,19 @@ static void random_runs(int runs, int frames, unsigned seed) {
             maybe(s.model_ready, std::string(one_of(readies)));
             maybe(s.pca_pending, one_of(pendings)); maybe(s.pca_pending_v, one_of(pending_vs));
             coin(s.mida_held, 0.3); maybe(s.mida_dose, one_of(doses)); maybe(s.mida_mgh, one_of(mghs));
-            if (u() < 0.003) { l.alarms.ack(t - 0.5); n.alarms.ack(t - 0.5); }  // the console's "ack" between frames
+            if (u() < p) s.g.infused = one_of(infuseds);
+            if (u() < 0.003) { l.alarms.ack(t - 0.5); n.alarms.ack(t - 0.5); s.tw.ack_mt(); }  // the console's "ack" between frames
+            if (u() < p) s.tw.mt_acked = false;  // a new massive-transfusion episode
             const std::string st = both(l, n);
+            {  // every priority-3 item (escalated ones aside) has its entry on the high-priority list for latching
+                const AlarmInputs ai = inputs_of(l);
+                const std::string h = high_alarms(ai);
+                int n3 = 0, nh = h.empty() ? 0 : 1;
+                for (const AlarmItem& it : decide_alarms(ai)) n3 += it.prio == 3;
+                for (size_t k = h.find(" | "); k != std::string::npos; k = h.find(" | ", k + 3)) ++nh;
+                if (n3 != nh) { std::fprintf(stderr, "high list \"%s\" misses a priority-3 item (%d items)\n", h.c_str(), n3); std::exit(1); }
+                ++checks;
+            }
             if (st.find("latched=none") == std::string::npos) ++latched_frames;
             if (st.find("audio_paused=1") != std::string::npos) ++paused_frames;
             std::string list = st.substr(st.find("alarms=") + 7);
@@ -504,16 +563,16 @@ static void random_runs(int runs, int frames, unsigned seed) {
     const char* expected[] = {
         "3:patient_deceased", "3:pump_not_answering", "3:air_in_line", "3:air_cleared", "3:occlusion", "3:low_response_to_fluid",
         "3:guardian_switched_off", "3:severe_hypotension", "2:hypotension", "3:hypotension escalated", "3:ventilator", "2:ventilator",
-        "3:ventilator escalated", "2:AI_locked_out", "3:AI_locked_out escalated", "3:opioid_and_sedative_held_by_the_interlock", "3:hypoxemia",
+        "2:AI_locked_out", "3:opioid_and_sedative_held_by_the_interlock", "3:hypoxemia",
         "3:no_breath_(apnea)", "2:hypoventilation", "3:hypoventilation escalated", "3:pre-use_self-test_failed", "1:pre-use_self-test_running",
-        "1:MAP_target_60_(permissive)", "1:MAP_target_85_(head-injury)", "2:AI_benched", "3:AI_benched escalated", "2:a-line_distrusted",
-        "3:a-line_distrusted escalated", "1:a-line_artifact", "2:volume_cap_reached", "3:volume_cap_reached escalated", "2:massive_transfusion",
-        "3:massive_transfusion escalated", "2:low_Hb", "3:low_Hb escalated", "2:ventilator_controller_benched",
-        "3:ventilator_controller_benched escalated", "1:closed_loop_suspended", "1:model_v2_passed_shadow_evaluation",
-        "1:model_v3_passed_shadow_evaluation", "2:new_patient_not_confirmed", "3:new_patient_not_confirmed escalated",
+        "1:MAP_target_60_(permissive)", "1:MAP_target_85_(head-injury)", "2:AI_benched", "2:a-line_distrusted",
+        "3:a-line_distrusted escalated", "1:a-line_artifact", "2:volume_cap_reached", "3:volume_cap_reached escalated", "1:massive_transfusion",
+        "2:low_Hb", "2:ventilator_controller_benched", "1:closed_loop_suspended", "1:model_v2_passed_shadow_evaluation",
+        "1:model_v3_passed_shadow_evaluation", "2:new_patient_not_confirmed", "3:new_patient_not_confirmed",
         "2:norepinephrine_above_the_soft_limit", "3:norepinephrine_above_the_soft_limit escalated", "2:PCA_program_beyond_the_soft_limit",
-        "3:PCA_program_beyond_the_soft_limit escalated", "2:midazolam_above_the_hard_limit", "3:midazolam_above_the_hard_limit escalated",
-        "2:midazolam_above_the_soft_limit", "3:midazolam_above_the_soft_limit escalated"};
+        "2:midazolam_above_the_hard_limit", "2:midazolam_above_the_soft_limit"};
+    // (changed deliberately with the clinical review's escalation scope: only hypotension, volume cap, a-line distrusted,
+    // hypoventilation and norepinephrine at the soft limit escalate; the other medium alarms never reach high priority)
     for (const char* e : expected) {
         if (!seen.count(e)) { std::fprintf(stderr, "random runs never produced %s\n", e); std::exit(1); }
         ++checks;

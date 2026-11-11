@@ -211,7 +211,7 @@ struct VentGuard {
         no_breath = breathless ? no_breath + 1 : 0;
         a_apnea = no_breath >= apnea_cycles;
         alarm.clear();
-        if (a_apnea) alarm = "no breath detected (EtCO2 near 0 or rate below 4): check the circuit, the tube and the ventilator; ventilate by hand";
+        if (a_apnea) alarm = "no breath detected (EtCO2 near 0 or rate below 4): check for a pulse (EtCO2 near 0 can mean cardiac arrest), the circuit, the tube and the ventilator; ventilate by hand";
         if (a_pressure) alarm += std::string(alarm.empty() ? "" : " | ") + (std::isfinite(v.pip) ? "high airway pressure: peak above " : "high airway pressure: plateau above ") +
                                  std::to_string(int(peak_max)) + " cmH2O (kinked or blocked tube, secretions, bronchospasm, coughing?)";
         if (a_leak) alarm += std::string(alarm.empty() ? "" : " | ") + "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";

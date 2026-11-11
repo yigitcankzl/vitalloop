@@ -580,6 +580,15 @@ struct AlarmLatch {
         latched.clear();
         for (auto& [a, m] : medium) m.acked = true, m.up = false;
     }
+    // A clinician's console command that resolves one alarm (same patient, new patient, dose confirm nor) acknowledges that
+    // alarm alone: the clinician is at the console, so when it ends it is not latched (no extra ack needed), and an
+    // escalation of it is dropped. `name`: the alarm's name (its text before the first ':'); the escalated name, which
+    // carries a suffix, is matched by prefix.
+    void resolved(const std::string& name) {
+        for (auto it = since.begin(); it != since.end();) it = it->first.rfind(name, 0) == 0 ? since.erase(it) : std::next(it);
+        auto m = medium.find(name);
+        if (m != medium.end()) m->second.acked = true, m->second.up = false;
+    }
 };
 
 // Transfusion advisories (clinical review point #2). Advisory only: they never change a dose. Illustrative thresholds,
@@ -588,7 +597,10 @@ struct AlarmLatch {
 //    administration threshold" of 3 red-cell units within 1 h (Savage et al., J Trauma Acute Care Surg 2013 and 2015),
 //    an early trigger to activate a massive-transfusion protocol, much earlier than the classic 10 units in 24 h. Raised
 //    once per episode; the episode ends when the volume given in the last 60 min falls below rearm_ml (half the
-//    threshold), so a volume hovering at 1.5 L does not raise it again and again.
+//    threshold), so a volume hovering at 1.5 L does not raise it again and again. A low-priority advisory that never
+//    escalates; the clinician's ack clears it for the episode (mt_acked, ack_mt()).
+//    The protocol's checks it names: ionised calcium (citrate), fibrinogen / viscoelastic tests (coagulopathy), warming,
+//    tranexamic acid, a lab Hb.
 //  - low haemoglobin: Hb below hb_low (7 g/dL, the restrictive transfusion threshold; the European trauma guideline aims
 //    at 7-9) for hb_persist s (30: one noisy sample is not a finding) while closed loop runs: the loop doses on pressure,
 //    not on oxygen delivery. Ends when Hb is back at 7 or more, or closed loop stops (the clinician decides then).
@@ -597,7 +609,9 @@ struct TransfusionWatch {
     double mt_ml = 1500, window = 3600, rearm_ml = 750;  // mL, s, mL
     double hb_low = 7, hb_persist = 30;                  // g/dL, s
     bool mt = false, low_hb = false;
+    bool mt_acked = false;  // the clinician acknowledged this episode's massive-transfusion advisory (console ack)
     double window_ml = 0, hb_since = NAN;
+    void ack_mt() { mt_acked = mt; }
     std::deque<std::pair<double, double>> hist;  // (t, total given), the last `window` s
     std::string event;
     void update(double t, double given, double hb, bool closed_loop) {
@@ -605,14 +619,15 @@ struct TransfusionWatch {
         hist.emplace_back(t, given);
         while (hist.size() > 1 && hist[1].first <= t - window) hist.pop_front();
         window_ml = given - hist.front().second;
-        char e[192];
+        char e[256];
         if (!mt && window_ml >= mt_ml) {
             mt = true;
             std::snprintf(e, sizeof e, "advisory: massive transfusion: %.0f mL given in the last %.0f min: consider activating the protocol "
-                          "(calcium, warming, tranexamic acid, lab Hb)", window_ml, std::ceil((t - hist.front().first) / 60));
+                          "(ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)", window_ml,
+                          std::ceil((t - hist.front().first) / 60));
             event = e;
         } else if (mt && window_ml < rearm_ml) {
-            mt = false;
+            mt = mt_acked = false;
         }
         if (closed_loop && std::isfinite(hb) && hb < hb_low) {
             if (!std::isfinite(hb_since)) hb_since = t;

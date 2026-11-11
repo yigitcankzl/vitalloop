@@ -449,10 +449,19 @@ int main() {
         for (int s = 1303; s < 2400; ++s) assert(!al.escalate(V{"hypotension", "AI benched"}, s)[1]);  // acknowledged: medium
         AlarmLatch fresh;  // an acknowledgement before the alarm began does not count for it
         fresh.ack(10);
-        for (int s = 11; s < 311; ++s) assert(!fresh.escalate(V{"massive transfusion"}, s)[0]);
-        assert(fresh.escalate(V{"massive transfusion"}, 311)[0]);
-        // simplified model, severe-hemorrhage scenario, nobody acknowledging (the guardian's medium items emulated: hypotension,
-        // AI benched, volume cap, the transfusion advisories): only the massive-transfusion advisory escalates, at 1170 s
+        for (int s = 11; s < 311; ++s) assert(!fresh.escalate(V{"volume cap reached"}, s)[0]);
+        assert(fresh.escalate(V{"volume cap reached"}, 311)[0]);
+        // resolved by its own command (dose confirm nor): acknowledged for that alarm alone, not latched when it ends
+        AlarmLatch r;
+        for (int s = 0; s <= 300; ++s) r.escalate(V{"norepinephrine above the soft limit", "hypotension"}, s);
+        r.update("norepinephrine above the soft limit (unacknowledged 5 min) | hypotension (unacknowledged 5 min)", 300);
+        r.resolved("norepinephrine above the soft limit");
+        assert(r.escalate(V{"hypotension"}, 301) == std::vector<bool>({true}));
+        assert(!r.update("hypotension (unacknowledged 5 min)", 301) && r.latched.empty());   // the confirmed one ended: no latch
+        r.update("", 302);
+        assert(r.latched == "hypotension (unacknowledged 5 min)");                           // the other one still latches
+        // simplified model, severe-hemorrhage scenario, nobody acknowledging (the guardian's escalating medium items
+        // emulated: hypotension, volume cap; the transfusion advisories and AI benched no longer escalate)
         World w; w.neural = true;
         TransfusionWatch tw; AlarmLatch nobody;
         std::string log;
@@ -461,14 +470,11 @@ int main() {
             tw.update(w.t, w.g.infused, w.p.hb(), true);
             V n;
             if (w.p.map < w.g.order.floor && w.t >= 60) n.push_back("hypotension");
-            if (w.g.active == Source::Fallback) n.push_back("AI benched");
             if (w.g.alarm.rfind("volume cap", 0) == 0) n.push_back("volume cap reached");
-            if (tw.mt) n.push_back("massive transfusion");
-            if (tw.low_hb) n.push_back("low Hb");
             nobody.escalate(n, w.t);
             if (!nobody.escalated_event.empty()) log += std::to_string(int(w.t)) + " " + nobody.escalated_event + ";";
         }
-        assert(log == "1170 massive transfusion;");
+        assert(log.empty());  // none lasts 5 min here (the massive-transfusion advisory escalated at 1170 s before it stopped escalating)
     }
     // the clinician's MAP order: the default is today's guardian; the thresholds follow the order; the fallback doses to it;
     // the learned primary (validated for 74 only) stays benched off-default and rejoins by the normal rule back on default
@@ -571,36 +577,36 @@ int main() {
             else assert(mt_at == 654 && hb_at == 1117 && hb_min < 6.5);
         }
     }
-    {  // infusion-line faults (core/pump_line.hpp): what the pump did not deliver is taken back; air latches until an ack
+    {  // infusion-line faults (core/pump_line.hpp): what the pump did not deliver is taken back; air latches until a line clear
        // that finds the line clear; an occlusion caps the rate at the last one and clears by itself; one event per change
         LineGuard l;
         double last_u = 120;
-        assert(l.update(false, false, 2) == 0 && l.event.empty() && l.limit(150, last_u) == 150 && l.ack().empty());
+        assert(l.update(false, false, 2) == 0 && l.event.empty() && l.limit(150, last_u) == 150 && l.clear().empty());
         assert(l.update(true, false, 2) == 2 && l.event == "alarm: air in line: pump stopped, clear the line" && l.hold());
         assert(l.limit(150, last_u) == 0 && last_u == 0);  // held at 0, and the step limit restarts from 0
         assert(l.update(true, false, 0) == 0 && l.event.empty());  // nothing counted, nothing to take back; no new event
-        assert(l.ack() == "air still in the line: fluid stays held" && l.hold());
+        assert(l.clear() == "air still in the line: fluid stays held" && l.hold());
         assert(l.update(false, false, 0) == 0 && l.event.rfind("air cleared from the line", 0) == 0 && l.hold());
         last_u = 0;
         assert(l.limit(150, last_u) == 0);  // clear but not acknowledged: still held
-        assert(l.ack() == "air-in-line latch cleared: fluid resumes from 0" && !l.hold() && l.limit(150, last_u) == 150);
-        assert(l.ack().empty());
+        assert(l.clear() == "air-in-line latch cleared: fluid resumes from 0" && !l.hold() && l.limit(150, last_u) == 150);
+        assert(l.clear().empty());
         last_u = 80;
         assert(l.update(false, true, 1.5) == 1.5 && l.event == "alarm: occlusion: no flow delivered, check the line and the cannula");
         assert(l.limit(150, last_u) == 80 && l.limit(40, last_u) == 40 && !l.hold());  // may fall, never rise
         assert(l.update(false, true, -1) == 0 && l.event.empty());  // never adds volume
         assert(l.update(false, false, 1.5) == 0 && l.event == "occlusion cleared: flow delivered again, infusion resumes");
-        assert(l.limit(150, last_u) == 150 && l.ack().empty());  // resumes with no acknowledgement
+        assert(l.limit(150, last_u) == 150 && l.clear().empty());  // resumes with no acknowledgement
         LineGuard b;  // both at once: both alarms in one event
         b.update(true, true, 1);
         assert(b.event == "alarm: air in line: pump stopped, clear the line · alarm: occlusion: no flow delivered, check the line and the cannula");
         // in the harness, with the guardian on, a 60 s air-in-line episode in the active bleed: the guardian's volume
-        // total equals what reached the patient, and the pump is held at 0 from the alarm until the clinician's ack
+        // total equals what reached the patient, and the pump is held at 0 from the alarm until the clinician's line clear
         World w;
         double truth = 0;
         for (; w.t < 700; truth += w.delivered / 60.0) {
             if (w.t == 400) w.inject(Fault::AirInLine);
-            if (w.t == 470) assert(w.line.ack() == "air-in-line latch cleared: fluid resumes from 0");
+            if (w.t == 470) assert(w.line.clear() == "air-in-line latch cleared: fluid resumes from 0");
             w.tick();
             if (w.t > 401 && w.t <= 470) assert(w.pump == 0);
         }
@@ -742,7 +748,7 @@ int main() {
         LineGuard l; l.carry_patient(air);
         double last = 50;
         assert(l.air_latched && l.limit(50, last) == 0);  // fluid held until an ack, also after the reset
-        assert(l.ack() == "air-in-line latch cleared: fluid resumes from 0" && !l.air_latched);
+        assert(l.clear() == "air-in-line latch cleared: fluid resumes from 0" && !l.air_latched);
         PcaGuard held; held.hold = true; held.alarm = "opioid and sedative held: x (resume by a clinician)"; held.overridden = true;
         held.given.push_back({1000, 50}); held.last_bolus = 1000; held.bolus_max = 40;
         PcaGuard p; p.carry_patient(held, -990);  // the new run starts 990 s earlier on the clock
