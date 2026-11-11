@@ -549,6 +549,7 @@ allow user_root_t self:ability {
     vfs/mount-blk
     plms/comp_heartbeat
     iofunc/chown
+    signal
 };
 
 # === Rules for type vl_controller_t ============
@@ -601,6 +602,8 @@ allow vl_pcactl_t self:ability {
     channel_connect:vl_vitals_t,vl_pca_in_t,vl_signedfs_t
 };
 
+# The operator (a root shell on the device) may signal processes of other uids: stopping the stack before a redeploy
+# needs it now that the dashboard runs as uid 1006. The untrusted controllers' types have no signal ability.
 # === Rules for type vl_srvmon_t ============
 allow vl_srvmon_t self:ability {
     server_monitor

@@ -38,6 +38,8 @@
 //    the system log (slog2info -b vl_guardian).
 #include <openssl/evp.h>
 #include <sys/mman.h>
+#include <sys/procmgr.h>
+#include <sys/sysmgr.h>
 #include <sys/slog2.h>
 #include <dlfcn.h>
 #include <signal.h>
@@ -741,6 +743,30 @@ static void judge_frames() {
     }
 }
 
+// Process-death notification (procmgr_event_notify_add): the kernel pulses the guardian whenever a process dies, and the
+// handler checks at once whether it was the primary (the close of its connection can arrive late on a busy CPU). The
+// per-frame kill(pid, 0) check stays as the backstop when the notification is not granted.
+static std::atomic<int> death_pulses{0};
+static int on_death(message_context_t*, int, unsigned, void*) {
+    ++death_pulses;
+    std::lock_guard<std::mutex> lk(mu);
+    if (!primary_lost && primary_pid > 0 && kill(primary_pid, 0) == -1 && errno == ESRCH) {
+        primary_lost = true;
+        primary_pid = 0;
+        primary_ocb = nullptr;
+    }
+    return 0;
+}
+static void watch_deaths(Server& srv) {
+    int code = pulse_attach(srv.dpp, MSG_FLAG_ALLOC_PULSE, 0, on_death, nullptr);
+    int coid = message_connect(srv.dpp, MSG_FLAG_SIDE_CHANNEL);
+    sigevent ev;
+    SIGEV_PULSE_INIT(&ev, coid, kPrioGuardian, code, 0);
+    int r = code == -1 || coid == -1 ? -1 : MsgRegisterEvent(&ev, SYSMGR_COID);  // QNX 8.0: events must be registered
+    int id = r == -1 ? -1 : procmgr_event_notify_add(PROCMGR_EVENT_PROCESS_DEATH, &ev);
+    std::fprintf(stderr, "vl-guardian: process-death notification %s\n", id == -1 ? strerror(errno) : "registered");
+}
+
 int main() {
     set_prio(kPrioGuardian, true);  // every thread below inherits it
     open_persist();
@@ -751,6 +777,7 @@ int main() {
     srv.iofuncs.write = io_write;
     srv.iofuncs.close_ocb = io_close_ocb;
     srv.attach(infusion("primary").c_str(), &a_primary, 0622);
+    watch_deaths(srv);
     static Server st;  // status channel (read-only): its own security type, so a reader (the network-facing monitor)
     st.iofuncs.read = io_read;  // gains no route to a controller's command slot
     st.attach(infusion("status").c_str(), &a_status, 0444);
