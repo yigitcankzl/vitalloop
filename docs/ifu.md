@@ -114,7 +114,7 @@ sepsis) both are wrong: the patient may need the pressor before 1 L, and may be 
 What stays under either order: the 30 µg/min cap, the titration limit (2 µg/min per minute), no pressor above the MAP
 target + 11 (85 for the default MAP order), none on the ward bed, none in manual mode or before the self-test. Anything
 else than `early` or `default` is refused and logged. The order belongs to the patient: a guardian restart keeps it
-(state VLS6); a new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
+(state VLS7); a new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
 
 On the simplified model (the network as the primary, norepinephrine titrated by the primary's PI under the guard):
 - anesthetic vasodilation from minute 1, no bleed, fluid restricted to 10 mL/min (the lung-protective interlock's cap):
