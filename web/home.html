@@ -129,7 +129,7 @@
     section.blk { padding:52px 0; } .nums { grid-template-columns:1fr 1fr; } .nums a { border-bottom:1px solid var(--line); }
     .cols, .ther { grid-template-columns:1fr; } .diagram { padding:10px; overflow-x:auto; } .diagram svg { min-width:760px; }
   }
-  @media (max-width:560px) {
+  @media (max-width:560px) { .duo-hd { flex-wrap:wrap; gap:6px 10px; } .duo-hd b { font-size:12.5px; flex-basis:100%; } .duo-hd .mono { margin-left:0; font-size:13px; } .duo-hd button { margin-left:auto; }
     .duo { padding:12px 10px 10px; } .pts { gap:8px; } .pt { padding:8px 9px 6px; } .pt .vals { gap:10px; flex-wrap:wrap; }
     .pt .who { font-size:10.5px; letter-spacing:.06em; } .pt .ev { font-size:11px; } .pt .v2 { font-size:16px; }
     .stamp { left:40px; top:22px; max-width:46%; padding:3px 9px; } .stamp span { display:none; }
@@ -162,7 +162,7 @@
     </div>
   </div>
   <figure class="duo" id="duo" aria-label="Replay of two recorded QNX runs: the same signal attack on two patients">
-    <div class="duo-hd"><b>Same signal, two patients</b><span class="mono" id="d-clock">sim --:--</span>
+    <div class="duo-hd"><b>Same signal, two patients</b><span class="mono" id="d-clock" style="white-space:nowrap">sim --:--</span>
       <button id="d-replay" type="button">↺ Replay</button></div>
     <div class="pts">
       <div class="pt bad" id="pL"><div class="who">WITHOUT A SECURITY POLICY</div>
