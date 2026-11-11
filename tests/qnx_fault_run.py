@@ -95,9 +95,14 @@ REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"]
          "flood": ["fallback engaged", "watchdog"], "stuck-high": ["fallback engaged"], "rogue": ["refused"],
          "rogue-signal": ["refused"], "pump-hang": ["pump answering again"], "guardian-crash": ["guardian restarted"],
          "guardian-hang": ["guardian restarted"], "pressor-runaway": ["pressor capped"], "anesthesia": ["pressor running"],
-         "pneumothorax": ["alarm: saturated"], "decompress": ["alarm cleared"], "model=": ["checked", "decided"]}
+         "pneumothorax": ["alarm: saturated"], "decompress": ["alarm cleared"], "model=": ["checked", "decided"],
+         # line faults (the pump's own sensors, 60 s each): the alarm on the frame carrying the pump's first report, and the
+         # end of the condition from its first clear report (60 cycles later); after air, fluid waits for "@ack"
+         "air-in-line": ["alarm: air in line", "air cleared from the line"],
+         "occlusion": ["alarm: occlusion", "occlusion cleared: flow"]}
 # Budgets in control cycles: a deadline fault is seen after 2 missed cycles plus the cycle the last command was for.
-BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3}
+BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3, "alarm: air in line": 2, "alarm: occlusion": 2,
+          "air cleared from the line": 62, "occlusion cleared: flow": 62}
 BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0}  # s: the pump's own silence alarm is 2 s
 HANG_WALL = 3.5  # s: guardian-hang is detected by the guardian's own watchdog after 1.5 s, then SLM restarts it
 fails = 0

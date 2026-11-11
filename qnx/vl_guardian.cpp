@@ -40,6 +40,10 @@
 //    carrying the SHA-256 of the previous line plus its own text (tests/verify_blackbox.py checks the chain: an edited,
 //    deleted or inserted line breaks it; the chain is not keyed, so a complete rewrite is not detected), and to
 //    the system log (slog2info -b vl_guardian).
+//  - the pump's line sensors (pump_air= / pump_occlusion= in the frame, from the pump's status; vl::LineGuard,
+//    core/pump_line.hpp): air or an occlusion raises a high-priority alarm and the volume counted for that cycle is taken
+//    back (it was not delivered); air holds the fluid at 0 until the line is clear and a clinician acknowledges ("ack",
+//    latched, kept across a guardian restart); after an occlusion the infusion resumes by itself.
 #include <openssl/evp.h>
 #include <sys/mman.h>
 #include <sys/procmgr.h>
@@ -62,6 +66,7 @@
 
 #include "../core/vitalloop.hpp"
 #include "../core/bedside.hpp"
+#include "../core/pump_line.hpp"
 #include "common.hpp"
 #include "model_sig.hpp"
 
@@ -101,6 +106,8 @@ static bool sed_hold = false, sed_adv = false, ventilated = false;
 static std::string valarm, last_vent_note;
 static SelfTest selftest;  // per run: closed loop (fluid, pressor, PCA) only once the pre-use checks pass
 static AlarmLatch alarms;  // acknowledgement (console "ack") and latching of high-priority alarms
+static LineGuard lineg;    // the pump's air-in-line and occlusion reports
+static double line_counted = 0;  // mL the guardian counted as infused on the last judged frame
 static bool audio_paused = false, apnea_on = false;
 static iofunc_ocb_t* cand_ocb = nullptr;
 // Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
@@ -234,10 +241,11 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     } else if (ocb->attr == &a_ctl) {
         char what[16], val[24];
         if (std::sscanf(s.c_str(), "%15s", what) == 1 && !std::strcmp(what, "ack")) {  // IEC 60601-1-8 acknowledgement
-            std::string was = alarms.latched;
+            std::string was = alarms.latched, line = lineg.ack();
             alarms.ack(last_t);
             audio_paused = true;
-            note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")"));
+            note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")") +
+                             (line.empty() ? "" : "; " + line));
             return EOK;
         }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
@@ -557,6 +565,7 @@ static void judge_frames() {
                 g.manual = persist->manual; g.manual_rate = persist->manual_rate;
                 selftest.passed = persist->selftest_passed;
                 g.locked = persist->locked;  // a restart mid-run must not gate the infusion again
+                lineg.air_latched = persist->air_latched;  // nor resume the fluid after air without a clinician's ack
                 if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
                 pg.early = persist->pressor_early == 1;
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
@@ -595,6 +604,7 @@ static void judge_frames() {
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
                 pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear();
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
+                lineg = LineGuard{}; line_counted = 0;
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
                          " candidate=none target=default target_map=74 pressor_order=default event_t=-1 event=\n";  // until the first judged frame of the new run
@@ -671,6 +681,10 @@ static void judge_frames() {
             if (!treat) {
                 pump = 0;
             } else if (guarded) {
+                // the pump's report for the cycle of the last command: what it did not deliver is not infused
+                g.infused -= lineg.update(num(line, "pump_air") == 1, num(line, "pump_occlusion") == 1, line_counted);
+                if (!lineg.event.empty()) note(t, lineg.event);
+                const double before = g.infused;
                 bool aline_ok = sens.update(v.map, nibp, nibp_new);
                 if (!sens.event.empty()) note(t, sens.event);
                 g.who = "model " + model_live;
@@ -699,14 +713,16 @@ static void judge_frames() {
                     live_bytes = probation.prev_bytes;
                 }
                 if (aline_ok) {
-                    pump = g.bound(g.manual ? g.manual_rate : st_ok ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0, v, 1.0);
+                    pump = g.bound(lineg.limit(g.manual ? g.manual_rate : st_ok ? std::min(g.choose(got, primary.rate, uf), fluid_cap) : 0.0, g.last_u),
+                                   v, 1.0);
                 } else {  // safe mode: hold through an artifact, run on the cuff while the a-line is distrusted
                     Vitals vc = v;
                     vc.map = sens.cuff;
                     FallbackController fc;
                     fc.follow(g.order);
-                    pump = g.bound(g.manual ? g.manual_rate : sens.distrust ? fc.command(vc) : g.last_u, vc, 1.0);
+                    pump = g.bound(lineg.limit(g.manual ? g.manual_rate : sens.distrust ? fc.command(vc) : g.last_u, g.last_u), vc, 1.0);
                 }
+                line_counted = g.infused - before;
                 if (!g.alarm_event.empty()) note(t, g.alarm_event);
                 // the pressor: the primary's dose while it is in charge, otherwise the last bounded dose is held
                 pg.map_max = g.order.target + 11;  // 85 under the default order
@@ -774,6 +790,9 @@ static void judge_frames() {
                 char buf[96];
                 if (num(line, "alive") == 0) put(3, "patient deceased");
                 if (!pump_ok) put(3, "pump not answering");
+                if (guarded && lineg.air) put(3, "air in line: pump stopped, clear the line");
+                else if (guarded && lineg.air_latched) put(3, "air cleared: fluid held until a clinician acknowledges (ack)");
+                if (guarded && lineg.occluded) put(3, "occlusion: no flow delivered, check the line and the cannula");
                 if (g.alarm.rfind("saturated", 0) == 0) put(3, "low response to fluid: consider obstruction or uncontrolled bleeding");
                 if (treat && !guarded) put(3, "guardian switched off");
                 if (std::isfinite(v.map) && v.map < 50) { std::snprintf(buf, sizeof buf, "severe hypotension: MAP %.1f", v.map); put(3, buf); }
@@ -827,6 +846,8 @@ static void judge_frames() {
                 add(!vg.alarm_high.empty(), "ventilator alarm");
                 add(pcag.hold, "opioid held by the interlock");
                 add(!pump_ok, "pump not answering");
+                add(guarded && lineg.air_latched, "air in line");
+                add(guarded && lineg.occluded, "occlusion");
                 add(selftest.failed && !selftest.passed, "self-test failed");
                 // no breath on the ward bed, whether or not the PCA is already held: its own high-priority alarm
                 const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));
@@ -868,6 +889,7 @@ static void judge_frames() {
                 ps.fallback_active = g.active == Source::Fallback; ps.under_trip = g.under_trip; ps.kills = kills;
                 ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
                 ps.locked = g.locked;
+                ps.air_latched = lineg.air_latched;
                 for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
                 ps.pressor_early = pg.early;
                 std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());

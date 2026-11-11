@@ -448,5 +448,41 @@ int main() {
             else assert(mt_at == 654 && hb_at == 1117 && hb_min < 6.5);
         }
     }
+    {  // infusion-line faults (core/pump_line.hpp): what the pump did not deliver is taken back; air latches until an ack
+       // that finds the line clear; an occlusion caps the rate at the last one and clears by itself; one event per change
+        LineGuard l;
+        double last_u = 120;
+        assert(l.update(false, false, 2) == 0 && l.event.empty() && l.limit(150, last_u) == 150 && l.ack().empty());
+        assert(l.update(true, false, 2) == 2 && l.event == "alarm: air in line: pump stopped, clear the line" && l.hold());
+        assert(l.limit(150, last_u) == 0 && last_u == 0);  // held at 0, and the step limit restarts from 0
+        assert(l.update(true, false, 0) == 0 && l.event.empty());  // nothing counted, nothing to take back; no new event
+        assert(l.ack() == "air still in the line: fluid stays held" && l.hold());
+        assert(l.update(false, false, 0) == 0 && l.event.rfind("air cleared from the line", 0) == 0 && l.hold());
+        last_u = 0;
+        assert(l.limit(150, last_u) == 0);  // clear but not acknowledged: still held
+        assert(l.ack() == "air-in-line latch cleared: fluid resumes from 0" && !l.hold() && l.limit(150, last_u) == 150);
+        assert(l.ack().empty());
+        last_u = 80;
+        assert(l.update(false, true, 1.5) == 1.5 && l.event == "alarm: occlusion: no flow delivered, check the line and the cannula");
+        assert(l.limit(150, last_u) == 80 && l.limit(40, last_u) == 40 && !l.hold());  // may fall, never rise
+        assert(l.update(false, true, -1) == 0 && l.event.empty());  // never adds volume
+        assert(l.update(false, false, 1.5) == 0 && l.event == "occlusion cleared: flow delivered again, infusion resumes");
+        assert(l.limit(150, last_u) == 150 && l.ack().empty());  // resumes with no acknowledgement
+        LineGuard b;  // both at once: both alarms in one event
+        b.update(true, true, 1);
+        assert(b.event == "alarm: air in line: pump stopped, clear the line · alarm: occlusion: no flow delivered, check the line and the cannula");
+        // in the harness, with the guardian on, a 60 s air-in-line episode in the active bleed: the guardian's volume
+        // total equals what reached the patient, and the pump is held at 0 from the alarm until the clinician's ack
+        World w;
+        double truth = 0;
+        for (; w.t < 700; truth += w.delivered / 60.0) {
+            if (w.t == 400) w.inject(Fault::AirInLine);
+            if (w.t == 470) assert(w.line.ack() == "air-in-line latch cleared: fluid resumes from 0");
+            w.tick();
+            if (w.t > 401 && w.t <= 470) assert(w.pump == 0);
+        }
+        assert(parse_fault("air-in-line") == Fault::AirInLine && parse_fault("occlusion") == Fault::Occlusion);
+        assert(std::fabs(w.g.infused - truth) < 1e-6 && w.pump > 0);
+    }
     std::puts("core checks passed");
 }

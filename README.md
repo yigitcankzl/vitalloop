@@ -273,6 +273,11 @@ patient outcomes, and the regulatory mapping around it.
   any other order it is benched and the simple proportional fallback doses, settling below the order (simplified model,
   severe bleed: 56.7 for 60; 80.1 for 85, with MAP under 80 for 95% of the active bleed). Measured on the simplified model
   only: no Pulse run and no QNX recording of an order yet.
+- **Infusion line.** Air in the line and an occlusion come from the pump's own sensors, set by bench faults
+  (`air-in-line`, `occlusion`): flags, not sensor models (no bubble size or cumulative air, no partial occlusion). The
+  pump stops itself on air and holds on an occlusion; the guardian alarms, holds the fluid after air until a clinician
+  acknowledges, and does not count what was not delivered (`core/pump_line.hpp`). Tested in the Linux harness only
+  (`tests/fault_matrix.cpp`); no QNX recording yet.
 - **Platform.**
   - The system partition itself is not QTD: the signed container rides on a loopback disk ([`docs/BUILD.md`](docs/BUILD.md)).
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.

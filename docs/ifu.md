@@ -157,6 +157,9 @@ escalated at 1170 s). After a guardian restart the 5 minutes start again.
 | low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
 | pump stopped: no command for 2 s (the pump's own alarm) | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
 | pump not answering | !!! | the pump process hangs; it is killed and restarted | if it does not come back, take over by hand |
+| air in line: pump stopped, clear the line | !!! | the pump's air-in-line detector: air in the fluid line. The pump stops itself; the guardian holds the fluid at 0, also a manual rate | clear the air from the line (do not let it reach the patient), then acknowledge (`ack`) |
+| air cleared: fluid held until a clinician acknowledges (ack) | !!! | the line is clear again, but fluid stays at 0 until someone has looked | `echo ack > /dev/infusion/ctl`: the infusion restarts from 0 and ramps up under the step limit. An `ack` while air is still detected only pauses the audio |
+| occlusion: no flow delivered, check the line and the cannula | !!! | the pump's downstream pressure is high: a kinked or clamped line, a closed stopcock, a blocked cannula. The pump holds; nothing reaches the patient | find and clear the occlusion. The infusion resumes by itself once the pump delivers again, at no more than the rate before the occlusion |
 | guardian switched off | !!! | operator action | take over by hand |
 | guardian silent (decided by the dashboard: a silent guardian cannot report itself) | !!! | the guardian is down or starved | take over by hand |
 | severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
@@ -192,6 +195,8 @@ change a dose, and each is logged once per episode in the black box.
 **Alarm delays:**
 - under-dosing (asking for 30 mL/min or more less than the fallback while MAP is below the order's floor, or while HR >= 100) is detected after 10 cycles;
 - an a-line artifact is held for up to 12 frames;
+- air in line and occlusion: on the frame that carries the pump's first report (the pump itself stops or holds at once);
+  fluid the pump did not deliver is not added to the volume total;
 - the low-response alarm after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
 
 ## Ventilator and PCA (bedside)

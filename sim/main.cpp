@@ -53,6 +53,10 @@ int main(int argc, char** argv) {
             world.g.resume(std::atof(v.c_str()));
             world.pending = "clinician resumed closed loop: " + v + " mL given by hand added, fallback first";
         }
+        if (!http::query(path, "ack").empty()) {  // the clinician's acknowledgement (on QNX: console "ack"): the air-in-line latch
+            std::string r = world.line.ack();
+            world.pending = "clinician: alarms acknowledged" + (r.empty() ? "" : " (" + r + ")");
+        }
         if (!(v = http::query(path, "target")).empty()) {  // the clinician's MAP order (on QNX: the operator channel)
             if (const MapOrder* o = find_order(v)) {
                 world.order(*o);

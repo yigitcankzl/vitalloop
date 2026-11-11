@@ -15,6 +15,10 @@
 //         gives the basal rate and the bolus count; the patient presses for a bolus every 10 min (every minute while the
 //         pca-runaway fault is on). Bench event: sedation (midazolam 3 mg IV, then 80 ug/min).
 //   The pump's sedhold=1 (the guardian's interlock) stops the midazolam.
+// Line faults (both builds): "fault air-in-line" / "fault occlusion" make the pump's line sensors detect air or a
+// downstream occlusion for 60 s (written to the pump as "sensor air=.. occlusion=..", resent whenever the pump's report
+// disagrees, e.g. after a pump restart). The pump stops itself on air; while it reports occlusion=1 the patient gets no
+// fluid. pump= in the frame is the flow delivered; pump_air= and pump_occlusion= are the pump's report.
 #include <time.h>
 
 #include <cstring>
@@ -42,7 +46,7 @@ static Scenario sc;
 static std::unique_ptr<PatientT> p;
 static double t = 0, speed = 10, pump = 0, pressor = 0;
 static double aline = 0, nibp = std::nan(""), nibp_t = -1;  // sensor readings: arterial line, cuff (every minute)
-static std::string pump_info = "pump_writer=0 pump_alarm=none pump_pid=0";  // from the pump's status line
+static std::string pump_info = "pump_writer=0 pump_alarm=none pump_pid=0 pump_air=0 pump_occlusion=0";  // from the pump's status line
 static Fault fault = Fault::None;
 static double fault_at = -1;
 static std::string pending;  // event to publish with the next frame
@@ -199,6 +203,15 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     last_tick = w;
     if (t >= sc.duration || !p->alive) return 0;  // the run is over: hold the last frame
     std::string ps = pump_io();  // "<rate> writer=.. alarm=.. pid=.."; "" while the pump is hung or restarting
+    // The line sensors for this cycle (bench line faults): tell the pump when its report differs, then read it again.
+    const bool want_air = fault == Fault::AirInLine && fault_active(), want_occl = fault == Fault::Occlusion && fault_active();
+    auto flag = [](const std::string& s, const char* k) { return num(" " + s, k) == 1; };
+    if (!ps.empty() && (flag(ps, "air") != want_air || flag(ps, "occlusion") != want_occl)) {
+        char sv[48];
+        std::snprintf(sv, sizeof sv, "sensor air=%d occlusion=%d\n", int(want_air), int(want_occl));
+        pump_io(sv);
+        ps = pump_io();
+    }
     static bool pump_lost = false;
     if (ps.empty() != pump_lost) {
         pump_lost = ps.empty();
@@ -212,9 +225,21 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     if (ne != pressor) { p->drug("Norepinephrine", ne); pressor = ne; }
     char wr[16] = "0", al[16] = "none", pp[16] = "0";
     if (const char* q = std::strstr(ps.c_str(), "writer=")) std::sscanf(q, "writer=%15s alarm=%15s pid=%15s", wr, al, pp);
-    char info[64];
-    std::snprintf(info, sizeof info, "pump_writer=%s pump_alarm=%s pump_pid=%s", wr, al, pp);
+    const bool air = flag(ps, "air"), occl = flag(ps, "occlusion");
+    char info[128];
+    std::snprintf(info, sizeof info, "pump_writer=%s pump_alarm=%s pump_pid=%s pump_air=%d pump_occlusion=%d", wr, al, pp, int(air), int(occl));
     pump_info = info;
+    static bool air_on = false, occl_on = false;  // announce each line-sensor transition once
+    if (air != air_on) {
+        air_on = air;
+        pending += std::string(pending.empty() ? "" : " · ") + (air ? "pump: air in line detected, pump stopped itself" : "pump: line clear of air");
+    }
+    if (occl != occl_on) {
+        occl_on = occl;
+        pending += std::string(pending.empty() ? "" : " · ") +
+                   (occl ? "pump: occlusion (downstream pressure high), holding: no flow delivered" : "pump: occlusion cleared, delivering again");
+    }
+    if (occl) pump = 0;  // held: the rate stays set on the pump, nothing reaches the patient
     static bool alarmed = false;  // announce the pump's own silence alarm once per transition
     if ((std::strcmp(al, "silence") == 0) != alarmed) {
         alarmed = !alarmed;

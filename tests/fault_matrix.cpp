@@ -17,8 +17,10 @@ static Result run(bool treat, bool guarded, Fault f, double at) {
     int n = 0, band = 0;
     while (w.t < w.sc.duration) {
         if (f != Fault::None && w.t == at) w.inject(f);
+        // the clinician acknowledges the air-in-line alarm 10 s after the line is clear (fluid is held until then)
+        if (w.line.hold() && !w.line.air && w.t >= at + fault_length(f) + 10) w.line.ack();
         w.tick();
-        r.fluid += w.pump / 60.0 * World::kControl;
+        r.fluid += w.delivered / 60.0 * World::kControl;
         r.min_hb = std::min(r.min_hb, w.p.hb());
         r.min_spo2 = std::min(r.min_spo2, w.p.spo2);
         if (w.t >= 300) {  // MAP judged after the first 5 min of resuscitation
@@ -43,6 +45,43 @@ static Result worst(bool treat, bool guarded, Fault f) {
         r.fluid = std::max(r.fluid, x.fluid);
     }
     return r;
+}
+
+// Air in the line or an occlusion (the pump's own sensors, core/pump_line.hpp), guardian on, injected at `at`: the
+// reactions the device promises. Nothing flows while the fault lasts; the alarm comes on the cycle after the pump's
+// report, once per episode; the volume total stays what reached the patient; air holds the fluid at 0 until a clinician
+// acknowledges (10 s after the line is clear here), then the rate ramps from 0; an occlusion never raises the rate and
+// the infusion resumes by itself.
+static void line_checks(Fault f, double at) {
+    World w;
+    const bool air = f == Fault::AirInLine;
+    const double end = at + fault_length(f);
+    double truth = 0, alarm_t = -1, ack_t = -1, cleared_t = -1, prev = 0, resumed_t = -1;
+    int alarms = 0;
+    while (w.t < w.sc.duration) {
+        if (w.t == at) w.inject(f);
+        if (air && w.line.hold() && !w.line.air && w.t >= end + 10 && ack_t < 0) {
+            assert(w.line.ack() == "air-in-line latch cleared: fluid resumes from 0");
+            ack_t = w.t;
+        }
+        if (air && w.line.hold() && w.line.air) assert(w.line.ack() == "air still in the line: fluid stays held");
+        const double t0 = w.t;
+        w.tick();
+        truth += w.delivered / 60.0 * World::kControl;
+        if (w.event.find(air ? "alarm: air in line" : "alarm: occlusion") != std::string::npos) { ++alarms; if (alarm_t < 0) alarm_t = t0; }
+        if (w.event.find(air ? "air cleared from the line" : "occlusion cleared") != std::string::npos) cleared_t = t0;
+        if (t0 >= at && t0 < end) assert(w.delivered == 0);                    // nothing reaches the patient
+        if (air && t0 > at && ack_t < 0) assert(w.pump == 0);                  // held from the alarm until the ack
+        if (air && t0 == ack_t) assert(w.pump <= w.g.max_step);               // then ramps from 0
+        if (!air && t0 > at && t0 <= end) assert(w.pump <= prev + 1e-9);      // no rise while occluded: no bolus on release
+        if (resumed_t < 0 && t0 >= end && w.delivered > 0) resumed_t = t0;
+        prev = w.pump;
+    }
+    assert(alarm_t == at + 1 && alarms == 1);  // on the cycle after the pump's first report, once
+    assert(cleared_t == end + 1);              // the end of the condition, from the pump's first clear report
+    assert(std::fabs(w.g.infused - truth) < 1e-6);  // the undelivered volume was not counted
+    // during the active bleed the infusion comes back: after the ack (air), by itself as soon as the line opens (occlusion)
+    if (at == 400) assert(air ? resumed_t == ack_t : resumed_t == end);
 }
 
 // A fault is "contained" when the patient cannot tell it happened: every outcome stays
@@ -83,6 +122,13 @@ int main() {
         } else {
             assert(contained(on));  // with the guardian these faults are invisible to the patient
         }
+    }
+    // Line faults: the device cannot clear a line, so no containment claim; it must react as line_checks() says. Without
+    // the guardian the pump's own interlock still stops the flow, but nothing alarms, holds or corrects the volume total.
+    for (Fault f : {Fault::AirInLine, Fault::Occlusion}) {
+        row(name(f), "on", worst(true, true, f));
+        row(name(f), "off", worst(true, false, f));
+        for (double at : {400.0, 900.0, 1500.0}) line_checks(f, at);
     }
     // without the guardian, the dangerous faults actually hurt the patient.
     // Not asserted for crash/hang (pump holds its last rate, restart is quick) or overdose
