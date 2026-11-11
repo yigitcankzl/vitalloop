@@ -652,6 +652,7 @@ static void judge_frames() {
                 pressor = std::isfinite(primary.pressor) ? std::max(primary.pressor, 0.0) : 0;
             }
             if (!treat) pressor = 0;
+            if (guarded && field(line, "bed") == "ward") pressor = 0;  // no vasopressor infusion on a general ward
 
             // Bedside: the PCA, every frame. Its interlock also holds the clinician's sedative (sedhold to the pump). Only on
             // a bedside bed: a patient without a PCA has nothing to hold.

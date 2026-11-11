@@ -28,7 +28,8 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
 - **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
   the opioid stop, but the **ventilator keeps its last settings**.
 
-**PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl):
+**PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl). No vasopressor runs on the ward bed:
+the guardian holds that channel at 0 there (recordings before 11 Nov 2026, evening, still show "pressor held" lines on it).
 - **The controller.** It sets a basal rate and passes on the patient's demand presses.
 - **Limits.**
   - 25 µg boluses with a 6-min lockout;
