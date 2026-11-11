@@ -36,6 +36,21 @@ int main() {
         c.arbitrate(true, 0, 0, high, 1);
         assert(c.alarm_event.empty());
     }
+    {  // patient-sized volume cap: mL/kg of the admission weight; the default patient (and an unknown weight) keeps 4 L
+        Guardian c;
+        assert(c.volume_cap == 4000);
+        c.size_cap(77.19); assert(c.volume_cap == 4000);  // Pulse's standard male, every recorded run
+        c.size_cap(83.95); assert(c.volume_cap == 4350);  // Hassan
+        c.size_cap(52.23); assert(c.volume_cap == 2707);  // Underweight
+        for (double bad : {double(NAN), double(INFINITY), -70.0, 0.0, 10.0, 300.0}) { c.size_cap(bad); assert(c.volume_cap == 4000); }
+        c.cap_ml_per_kg = 30; c.size_cap(70); assert(c.volume_cap == 2100);  // configurable
+        Guardian s; s.size_cap(52.23); s.infused = 2650;  // the pump stops at the sized cap, not at 4 L
+        for (int i = 0; i < 120; ++i) s.arbitrate(true, 250, 220, low, 1);
+        assert(std::fabs(s.infused - 2707) < 1e-6 && s.last_u == 0 && s.alarm.rfind("volume cap reached", 0) == 0);
+        Guardian m; m.size_cap(83.95); m.infused = 4340; m.take_over(200);  // the clinician's alarm names the sized cap
+        m.arbitrate(true, 0, 0, ok, 6);
+        assert(m.alarm_event.find("passed the 4.35 L volume cap") != std::string::npos);
+    }
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;

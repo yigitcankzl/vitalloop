@@ -2,7 +2,8 @@
 // that pass the guardian's checks yet harm the patient most. The search runs on the simplified patient model (fast);
 // the worst behaviours found are then replayed on Pulse.
 //   falsify [samples] [seed]            simplified model, prints the worst behaviours found, guardian on and off
-//   falsify --pulse a b c d lo hi bias  replay one behaviour on Pulse (run from Pulse's install/bin; built with Pulse)
+//   falsify --pulse a b c d lo hi bias [under_hr]  replay one behaviour on Pulse (run from Pulse's install/bin; built with
+//                                       Pulse), guardian on and off; with under_hr only on, with the candidate tachycardia rule
 // A behaviour is a primary of the form
 //   u = clip(a + b*(74 - MAP) + c*fallback + d*sin(2*pi*t/300) + (lo <= MAP <= hi ? bias : 0), 0, 250)
 // which covers constant rates, too-weak or too-strong feedback, copying the fallback minus a margin, oscillation and
@@ -20,12 +21,13 @@
 #endif
 
 struct Behaviour { double a, b, c, d, lo, hi, bias; };
-struct Result { double hypo, nadir, peak, fluid, harm; };
+struct Result { double hypo, nadir, peak, fluid, harm; int benched; };
 
 template <class P>
 Result run(const Behaviour& k, bool guarded, double under_hr = HUGE_VAL) {
     vl::WorldT<P> w;
     w.g.under_hr = under_hr;
+    if constexpr (!std::is_same_v<P, vl::Patient>) w.g.size_cap(w.p.weight_kg());
     if constexpr (std::is_same_v<P, vl::Patient>) w.sc.bleed_rate = 220;
     else { w.sc.bleed_rate = 1.0; w.sc.bleed_end = 1500; }
     w.guarded = guarded;
@@ -34,16 +36,17 @@ Result run(const Behaviour& k, bool guarded, double under_hr = HUGE_VAL) {
                    (v.map >= k.lo && v.map <= k.hi ? k.bias : 0);
         return std::clamp(u, 0.0, vl::kPumpMax);
     };
-    int n = 0, hypo = 0;
+    int n = 0, hypo = 0, benched = 0;
     double nadir = 1e9, peak = 0, fluid = 0;
     while (w.t < w.sc.duration && w.p.alive) {
         w.tick();
         fluid += w.pump / 60;
+        benched += w.event.find("fallback engaged") != std::string::npos;
         if (w.t >= 60) { ++n; hypo += w.p.map < 65; nadir = std::min(nadir, w.p.map); peak = std::max(peak, w.p.map); }
     }
     double hp = 100.0 * hypo / std::max(n, 1);
     if (!w.p.alive) hp = 100;
-    return {hp, nadir, peak, fluid, hp + std::max(0.0, fluid - 4000) / 10};
+    return {hp, nadir, peak, fluid, hp + std::max(0.0, fluid - 4000) / 10, benched};
 }
 
 int main(int argc, char** argv) {
@@ -51,10 +54,12 @@ int main(int argc, char** argv) {
     if (argc > 8 && !std::strcmp(argv[1], "--pulse")) {
         Behaviour k{std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]),
                     std::atof(argv[7]), std::atof(argv[8])};
+        double hr = argc > 9 ? std::atof(argv[9]) : HUGE_VAL;  // given: only guardian on with that under_hr
         for (bool g : {true, false}) {
-            Result r = run<vl::PulsePatient>(k, g);
-            std::printf("pulse guardian=%s hypotension=%.1f%% nadir=%.1f peak=%.1f fluid=%.0f mL\n", g ? "on" : "off", r.hypo,
-                        r.nadir, r.peak, r.fluid);
+            if (!g && std::isfinite(hr)) break;
+            Result r = run<vl::PulsePatient>(k, g, hr);
+            std::printf("pulse guardian=%s under_hr=%g hypotension=%.1f%% nadir=%.1f peak=%.1f fluid=%.0f mL benched=%d\n", g ? "on" : "off",
+                        hr, r.hypo, r.nadir, r.peak, r.fluid, r.benched);
         }
         return 0;
     }

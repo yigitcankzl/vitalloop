@@ -2,6 +2,8 @@
 // one fault at a given time, guardian on or off, neural primary. Prints one CSV line:
 //   state,severity,fault,fault_at,guard,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL,time_in_band_pct
 //   pulse_cohort <state.json> <severity> <fault|none> <fault_at s> <guard 0|1>     (run from Pulse's install/bin)
+// The guardian's volume cap is sized to the patient's weight; VL_UNDER_HR=<bpm> turns on the candidate tachycardia rule
+// (Guardian::under_hr). Guardian events go to stderr.
 // tests/cohort.py runs the whole campaign and summarises it.
 #include <cstdio>
 #include <cstdlib>
@@ -23,11 +25,15 @@ int main(int argc, char** argv) {
         w.sc.bleed_end = 1500;
         w.guarded = guard;
         w.neural = true;
+        w.g.size_cap(w.p.weight_kg());
+        std::fprintf(stderr, "%s: %.2f kg, blood volume %.0f mL, volume cap %.0f mL\n", tag, w.p.weight_kg(), w.p.v0, w.g.volume_cap);
+        if (const char* h = std::getenv("VL_UNDER_HR")) w.g.under_hr = std::atof(h);
         int n = 0, hypo = 0, band = 0;
         double nadir = 1e9, peak = 0, fluid = 0;
         while (w.t < w.sc.duration && w.p.alive) {
             if (f != vl::Fault::None && w.t == fault_at) w.inject(f);
             w.tick();
+            if (!w.event.empty()) std::fprintf(stderr, "%.0f %s\n", w.t, w.event.c_str());
             fluid += w.pump / 60;
             if (w.t >= 60) { ++n; hypo += w.p.map < 65; band += w.p.map >= 65 && w.p.map <= 85; nadir = std::min(nadir, w.p.map); }
             if (w.t >= w.sc.bleed_end) peak = std::max(peak, w.p.map);

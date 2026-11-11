@@ -10,6 +10,7 @@
 int main(int argc, char** argv) {
     if (argc < 4) { std::fprintf(stderr, "usage: %s kp ki target [fallback_only]\n", argv[0]); return 2; }
     vl::WorldT<vl::PulsePatient> w;
+    w.g.size_cap(w.p.weight_kg());
     w.sc.bleed_rate = 1.0;
     w.sc.bleed_end = 1500;
     w.pc.kp = std::atof(argv[1]);

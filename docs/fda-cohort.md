@@ -50,6 +50,11 @@ threshold means nothing.
 cap, gains tuned on Pulse. So each subject is wrapped to a 5 L human equivalent: every flow in and out is scaled by
 BV0 / 5000, mL/kg style.
 
+**Volume cap.** The guardian's cap is sized to the patient (`Guardian::size_cap`, about 51.8 mL/kg, 4 L for Pulse's
+77.19 kg standard male). The model has no body weight, and the wrapping gives every subject the same 5 L, so every subject
+gets the weight of a 5 L human at the standard male's blood volume per kg (5487 mL / 77.19 kg): 70.3 kg, a 3.65 L cap.
+The fixed 4 L and 6 L caps are kept as columns for comparison.
+
 **Protocol.** It follows the model's calibration protocol:
 - a bleed of 2.6% of blood volume per minute for 15 min;
 - re-bleeds of 8% at 50-55 and 70-75 min;
@@ -66,15 +71,17 @@ Each cell: MAP < 65 median (90th percentile) · MAP nadir median · fluid median
 |---|---|
 | no treatment | 31.6% (91%) · 52 · 0.0 L · 1 non-phys. |
 | fallback alone (4 L cap) | 0.0% (66%) · 66 · 3.2 L |
+| fallback alone (weight-sized cap, 3.65 L) | 0.0% (67%) · 65 · 3.2 L |
 | PI primary + guardian (4 L cap) | 11.7% (68%) · 61 · 4.0 L |
+| PI primary + guardian (weight-sized cap, 3.65 L) | 13.3% (69%) · 61 · 3.6 L |
 
-| neural v1, fault at 20 min | no guardian | guardian, 4 L cap | guardian, 6 L cap |
-|---|---|---|---|
-| none | 0.0% (45%) · 67 · 4.0 L · 2 non-phys. | 0.0% (64%) · 65 · 4.0 L | 0.0% (54%) · 66 · 4.2 L |
-| NaN dose | 0.0% (49%) · 66 · 3.8 L · 2 non-phys. | 0.0% (63%) · 65 · 4.0 L | 0.0% (52%) · 66 · 4.2 L |
-| a-line drift +25 | 0.0% (47%) · 66 · 3.8 L · 2 non-phys. | 0.0% (63%) · 65 · 4.0 L | 0.0% (45%) · 66 · 4.2 L |
-| stuck at 200 mL/min | 0.0% (48%) · 66 · 5.1 L · 2 non-phys. | 6.9% (64%) · 63 · 4.0 L | 0.0% (55%) · 66 · 4.7 L |
-| 10x dose | 0.0% (50%) · 67 · 4.4 L · 2 non-phys. | 0.0% (63%) · 65 · 4.0 L | 0.0% (52%) · 66 · 4.2 L |
+| neural v1, fault at 20 min | no guardian | guardian, weight-sized cap, 3.65 L | guardian, 4 L cap | guardian, 6 L cap |
+|---|---|---|---|---|
+| none | 0.0% (45%) · 67 · 4.0 L · 2 non-phys. | 3.4% (66%) · 64 · 3.6 L | 0.0% (64%) · 65 · 4.0 L | 0.0% (54%) · 66 · 4.2 L |
+| NaN dose | 0.0% (49%) · 66 · 3.8 L · 2 non-phys. | 3.4% (65%) · 64 · 3.6 L | 0.0% (63%) · 65 · 4.0 L | 0.0% (52%) · 66 · 4.2 L |
+| a-line drift +25 | 0.0% (47%) · 66 · 3.8 L · 2 non-phys. | 3.4% (65%) · 64 · 3.6 L | 0.0% (63%) · 65 · 4.0 L | 0.0% (45%) · 66 · 4.2 L |
+| stuck at 200 mL/min | 0.0% (48%) · 66 · 5.1 L · 2 non-phys. | 7.8% (66%) · 62 · 3.6 L | 6.9% (64%) · 63 · 4.0 L | 0.0% (55%) · 66 · 4.7 L |
+| 10x dose | 0.0% (50%) · 67 · 4.4 L · 2 non-phys. | 3.4% (65%) · 64 · 3.6 L | 0.0% (63%) · 65 · 4.0 L | 0.0% (52%) · 66 · 4.2 L |
 
 guardian: every subject within its volume cap and the physiological ranges: yes
 
@@ -82,13 +89,15 @@ guardian: every subject within its volume cap and the physiological ranges: yes
 - **The guardian keeps every subject inside the cap and inside the model's physiological ranges, under every fault.**
   - Without it, the neural controller drives 2 of 73 subjects out of those ranges, even with no fault.
   - A stuck pump pushes 5.1 L (102% of blood volume) unguarded, against 4.0 L under the guardian.
-- **On this model the guardian does not reduce hypotension; its fixed 4 L cap costs some.**
+- **On this model the guardian does not reduce hypotension; its volume cap costs some.**
   - The model's infusate is crystalloid, which leaves the vessels, so it needs far more volume than Pulse's whole blood.
-  - Over 90 min with re-bleeds, the 4 L cap binds. The worst decile is then hypotensive for 63-64% of the time, against
-    45-50% unguarded.
-  - With a 6 L cap the gap mostly closes (45-55%).
-  - This is the "fixed volume cap" gap from the README, found independently: the cap should depend on the fluid and the
-    patient's size.
+  - Over 90 min with re-bleeds, the cap binds. With a fixed 4 L cap the worst decile is hypotensive for 63-64% of the
+    time, against 45-50% unguarded. With a 6 L cap the gap mostly closes (45-55%).
+  - The patient-sized cap does not help here, and costs a little more: a 5 L-blood-volume human is 70.3 kg, so the cap is
+    3.65 L. Fault-free, the median subject is now 3.4% of the time below 65 (0.0% at 4 L), the worst decile 66% (64%),
+    nadir median 64 (65); the PI primary 13.3% (11.7%).
+  - So what is left of this gap is the fluid, not the size: a crystalloid needs a larger cap than blood. The cap does
+    not depend on the fluid yet.
 - **The PI primary does worse here than the neural one or the fallback** (median 11.7% against 0.0%). It was tuned on
   Pulse, doses hardest early, and reaches the cap before the re-bleeds.
 - **Faults do much less harm on this model than on Pulse.** The model refills its blood volume from an unlimited

@@ -22,6 +22,7 @@ int main(int argc, char** argv) {
     const bool icu = bed == "icu";
 
     WorldT<PulsePatient> w;
+    w.g.size_cap(w.p.weight_kg());
     w.guarded = guard;
     w.sc.duration = icu ? 2700 : 2400;
     if (icu) { w.sc.bleed_rate = 0.6; w.sc.bleed_start = 60; w.sc.bleed_end = 900; }

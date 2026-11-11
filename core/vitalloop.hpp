@@ -3,6 +3,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <iterator>
 #include <map>
@@ -194,7 +195,13 @@ enum class Source { Primary, Fallback };
 // lets the primary rejoin after N consecutive valid cycles, and bounds whatever is active.
 struct Guardian {
     double max_step = 60;      // mL/min change per control cycle
-    double volume_cap = 4000;  // mL total per run
+    double volume_cap = 4000;  // mL total per run (sized to the patient by size_cap())
+    // Patient-sized volume cap: cap_ml_per_kg x body weight, rounded to whole mL. Call once per run with the admission
+    // (pre-bleed) weight: Pulse's weight falls as the patient bleeds, and the cap must not shrink with it. The default,
+    // about 51.8 mL/kg, gives exactly 4 L to Pulse's standard male (77.19 kg in the state every recorded run starts
+    // from). An unknown or implausible weight (not finite, outside 20-250 kg) keeps the 4 L default.
+    double cap_ml_per_kg = 4000 / 77.19;
+    void size_cap(double kg) { volume_cap = std::isfinite(kg) && kg >= 20 && kg <= 250 ? std::round(cap_ml_per_kg * kg) : 4000; }
     double map_high = 90;      // no fluid above this MAP
     int deadline_cycles = 2, rejoin_cycles = 10;
     int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
@@ -292,7 +299,9 @@ struct Guardian {
             infused += u / 60.0 * dt;
             if (infused > volume_cap && !cap_passed) {
                 cap_passed = true;
-                alarm_event = "alarm: the clinician's manual rate has passed the 4 L volume cap (allowed, logged)";
+                char e[96];
+                std::snprintf(e, sizeof e, "alarm: the clinician's manual rate has passed the %.4g L volume cap (allowed, logged)", volume_cap / 1000);
+                alarm_event = e;
             }
             last_u = u;
             return u;
