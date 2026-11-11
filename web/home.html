@@ -359,7 +359,7 @@ const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // neve
     g.textContent = lag > 5 ? 'SILENT ' + fmt(lag) : 'RUNNING'; g.classList.toggle('alarm', lag > 5);
     const e = [...fs].reverse().find(x => x.t > T0 && x.event);
     q('ev').innerHTML = e ? `<span class="tm">${fmt(e.t)}</span>` : '&nbsp;';
-    if (e) q('ev').append(e.event);
+    if (e) q('ev').append(e.event + (lag > 5 && /pump answering again/.test(e.event) ? ' (no guardian to command it: pump at 0)' : ''));
   }
 
   function render() {
