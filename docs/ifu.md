@@ -6,7 +6,9 @@ this page shows what its labeling would have to say, and where the bench falls s
 ## What the device does
 VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near the **MAP target you
 order** (74 mmHg unless you order otherwise, [below](#map-target-clinician-order)) in a bleeding patient.
-Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute. It is held until 1 L of fluid has been
+Norepinephrine is held at its drug-library soft limit, 0.4 µg/kg/min of the admission weight (30 µg/min for the bench's
+77 kg patient or an unknown weight); above it only after you confirm, never above 1.0 µg/kg/min
+([drug library](#drug-library)). It changes by at most 2 µg/min per minute. It is held until 1 L of fluid has been
 given and while HR ≥ 100, unless you order `pressor early` ([below](#pressor-order-clinician-order)); the guardian holds
 it at 0 on the ward bed.
 - A **learned controller** (a neural network) proposes a rate every second.
@@ -14,8 +16,9 @@ it at 0 on the ward bed.
   - at most 250 mL/min, changing by at most 60 mL/min per second;
   - no fluid while MAP is above the target + 16 (90 for the default order);
   - a total volume cap sized to the patient's admission weight: about 52 mL/kg (4 L for the bench's standard 77 kg
-    patient). If the weight is unknown or implausible (outside 20-250 kg, or the patient arrived already bleeding),
-    the cap is 4 L.
+    patient). The weight is the one you enter with `new patient KG` ([below](#new-patient-handover)), else the bed's
+    admission weight. If it is unknown or implausible (outside 20-250 kg, or the patient arrived already bleeding and
+    no weight was entered), the cap is 4 L.
 - A **simpler fallback controller** takes over whenever the guardian rejects the learned one.
 - The clinician can **take over** at any time.
 
@@ -81,8 +84,8 @@ low-priority note on the alarm list. This bench is not the model's fault: it doe
 model rollback. Back on `default` it rejoins after 10 valid cycles, like after any bench (a locked-out model stays
 locked out).
 
-The order belongs to the patient: a guardian restart keeps it; a new patient (scenario reset) starts on `default`,
-logged. The status line (`target=`, `target_map=`) and the dashboard header (MAP TARGET chip) show it.
+The order belongs to the patient: a guardian restart keeps it; a new patient you confirm (`new patient KG`,
+[below](#new-patient-handover)) starts on `default`, logged; a scenario reset you did not confirm keeps it. The status line (`target=`, `target_map=`) and the dashboard header (MAP TARGET chip) show it.
 
 On the simplified model, in the severe-hemorrhage scenario (200 mL/min from minute 1 to 15, 40 min run), MAP judged
 from minute 5 (the network as the primary, as on QNX):
@@ -111,10 +114,10 @@ sepsis) both are wrong: the patient may need the pressor before 1 L, and may be 
 - `echo "pressor early" > /dev/infusion/ctl` lifts both gates;
 - `echo "pressor default" > /dev/infusion/ctl` restores them.
 
-What stays under either order: the 30 µg/min cap, the titration limit (2 µg/min per minute), no pressor above the MAP
+What stays under either order: the drug library's limits (soft 30 µg/min for the bench patient), the titration limit (2 µg/min per minute), no pressor above the MAP
 target + 11 (85 for the default MAP order), none on the ward bed, none in manual mode or before the self-test. Anything
 else than `early` or `default` is refused and logged. The order belongs to the patient: a guardian restart keeps it
-(state VLS7); a new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
+(state VLS8); a confirmed new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
 
 On the simplified model (the network as the primary, norepinephrine titrated by the primary's PI under the guard):
 - anesthetic vasodilation from minute 1, no bleed, fluid restricted to 10 mL/min (the lung-protective interlock's cap):
@@ -127,6 +130,91 @@ On the simplified model (the network as the primary, norepinephrine titrated by 
 
 The simplified model's heart rate falls under vasodilation, so the tachycardia gate is shown by a unit check only.
 Not run on Pulse or recorded on QNX yet. Not tested in septic or cardiogenic shock (see Before use).
+
+## Drug library
+One table in the guardian (`core/druglib.hpp`) holds, per drug, the dose unit, the stated concentration and a soft and
+a hard limit:
+- at or below the soft limit: allowed;
+- above the soft limit: a **!!** alarm; allowed only after you confirm on the device console, `echo "dose confirm" >
+  /dev/infusion/ctl`, and never past the hard limit;
+- above the hard limit: refused, also with a confirmation (logged).
+
+For a lockout, shorter is riskier: "above" reads "below". Weight-based limits are converted with the weight you entered
+(`new patient KG`), else the bed's admission weight, else 75 kg, and rounded down to a whole unit.
+
+| Drug | Limited | Unit | Concentration (stated) | Bench default | Soft | Hard | Who sets the dose |
+|---|---|---|---|---|---|---|---|
+| norepinephrine | infusion rate | µg/kg/min | 4 mg in 250 mL (16 µg/mL) | titrated by the closed loop | 0.4 (30 µg/min at 77 kg) | 1.0 (77 µg/min at 77 kg) | the learned controller, under the guardian |
+| fentanyl PCA | demand bolus | µg | 1000 µg in 100 mL (10 µg/mL) | 25 | 40 | 50 | you: `pca bolus N` |
+| fentanyl PCA | lockout (minimum) | min | same | 6 | 5 | 3 | you: `pca lockout N` |
+| fentanyl PCA | 4-hour limit | µg per 4 h | same | 300 | 400 | 500 | you: `pca limit N` |
+| fentanyl PCA | basal (the most the controller may give) | µg/min | same | 0.3 (18 µg/h) | 0.5 (30 µg/h) | 0.8 (48 µg/h) | you: `pca basal N` |
+| midazolam | continuous infusion | mg/h | 50 mg in 50 mL (1 mg/mL) | the bench's order: 2.4 (ICU), 4.8 (ward) | 7 | 15 | your order (the bench's sedation event) |
+
+**The values are illustrative, not clinical advice**, and not taken from any one hospital's library. The table has
+the shape of a hospital smart-pump drug library (soft and hard limits per drug). The concentrations are standard
+adult concentrations of the kind national standardisation programmes publish; the pumps here are programmed in dose,
+so the concentration is stated, not used. The limits are round values within the ranges adult labels and order sets
+commonly give: fentanyl PCA demand doses of 10-50 µg and lockouts of 5-10 min; midazolam maintenance of 0.02-0.1 mg/kg/h
+(about 1-7 mg/h) on its label. The norepinephrine soft limit is the closed loop's own ceiling: 0.4 µg/kg/min gives
+30 µg/min for the bench's 77.2 kg patient (30.9, rounded down) and for an unknown weight (75 kg), the flat cap every
+recorded run had. 0.3 µg/kg/min would have lowered it to 23 µg/min and changed the recorded behaviour.
+
+What each limit does:
+- **Norepinephrine.** The closed loop titrates up to the soft limit by itself. If the controller asks for more, the dose
+  stays at the soft limit and **!!** "norepinephrine above the soft limit: held at 30 ug/min (dose confirm allows up
+  to 77)" shows. After `dose confirm` the dose may rise (still 2 µg/min per minute) to the hard limit, never past it.
+  The confirmation ends as soon as the controller asks for the soft limit or less, and with a new patient; a guardian
+  restart keeps it.
+- **PCA program.** `echo "pca bolus 30" > /dev/infusion/ctl` (also `lockout`, `limit`, `basal`). Within the soft limit
+  it applies at once and the log reads it back ("PCA bolus 30 ug (was 25)"). Beyond the soft limit it does not apply:
+  **!!** "PCA program beyond the soft limit" shows until you `dose confirm` it, or enter a value within the limits.
+  Beyond the hard limit it is refused. The program belongs to the patient (kept by a restart and by an unconfirmed
+  reset); a confirmed new patient starts on the defaults.
+- **Midazolam.** An order above 7 mg/h is not started (the sedative stays held) and **!!** "midazolam above the soft
+  limit" shows until you `dose confirm`; above 15 mg/h it is refused and held. The bench's own orders are within the
+  soft limit; it has no way yet to order more (shown in `tests/core_checks.cpp` only).
+
+Not in the library: care-area profiles (ICU, ward, theatre), loading doses, the bench's 3 mg midazolam bolus on the ward
+bed, and the fluid (its cap is the volume cap above).
+
+## New patient (handover)
+The volume total, the volume cap and the weight-based limits, and your orders (MAP target, pressor order, PCA program)
+belong to the patient. They are reset only when you say the patient is new, on the device console:
+- `echo "new patient 70" > /dev/infusion/ctl` (the weight in kg, 20-250; anything else is refused). At once: the
+  previous patient's volume total is closed (logged) and starts again from 0; the cap and the norepinephrine limits are
+  sized from the weight you entered; the MAP target and the pressor order go back to `default`, the PCA program to its
+  defaults. The log reads it all back ("volume cap 3627 mL; norepinephrine soft 28 / hard 70 ug/min; ...").
+- The bench's next scenario reset (within 2 minutes) is then the new patient.
+- A scenario reset without it (an accidental reset, the bench restarted) keeps the volume total, the cap, the orders and
+  the PCA program and its 4-hour dose, and raises **!!** "new patient not confirmed: volume total kept". Enter `new
+  patient KG` if the patient is new, or `echo "same patient" > /dev/infusion/ctl` if not: the alarm then ends and the
+  totals stay.
+- The first patient after the device starts (or is deployed) needs no handover: there is nothing to keep.
+- A guardian restart keeps all of it, also a restart across a scenario reset.
+
+On the bench, `tests/qnx_fault_run.py` enters `new patient 77.2` (the standard patient, as the bed reports the weight)
+through `VL_SSH` before every reset. A guardian started with `VL_HANDOVER=0` (`scripts/deploy-qnx.sh`) starts a new
+patient on every reset without it, as the bench did before.
+
+## Console commands
+Operator only, on the device console (`echo "COMMAND" > /dev/infusion/ctl`); the network dashboard cannot send them.
+Every command and every refusal is written to the black box. Malformed or out-of-range values are refused.
+
+| Command | Does | Refused when |
+|---|---|---|
+| `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, air-in-line latch released once the line is clear | - |
+| `manual RATE` / `resume ML` | take over at RATE mL/min (0-250) / back to closed loop, ML given by hand added | out of range; `resume` when not taken over |
+| `lockout clear` | lets a locked-out learned controller rejoin | nothing is locked out |
+| `target default\|permissive\|head-injury` | the MAP order | anything else |
+| `pressor early\|default` | the pressor order | anything else |
+| `pca resume [reason]` | resumes a held PCA (with a reason: over low SpO2 or MAP) | breathing or pressure not back |
+| `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) | beyond the hard limit (beyond the soft limit it waits for `dose confirm`) |
+| `dose confirm` | confirms everything waiting beyond a soft limit (norepinephrine, a PCA setting, a midazolam order), read back in the log | nothing is waiting |
+| `new patient KG` | handover: totals and orders reset, limits sized from KG | KG missing or outside 20-250 |
+| `same patient` | after an unconfirmed reset: the totals stay, the alarm ends | no unconfirmed reset |
+| `model NAME` / `model confirm` | requests a model update / makes a model that passed shadow evaluation live | no model waiting |
+| `guard on\|off`, `treat on\|off` | bench only: guardian and treatment switches | - |
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the
@@ -168,6 +256,10 @@ escalated at 1170 s). After a guardian restart the 5 minutes start again.
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | the weight-sized cap has been given | decide on more volume yourself (take over) |
+| new patient not confirmed: volume total kept | !! | a scenario reset (or a bench restart) without `new patient KG`: the previous totals and orders are kept | `new patient KG` if the patient is new, `same patient` if not |
+| norepinephrine above the soft limit: held at N ug/min | !! | the controller asks for more than the drug library's soft limit | assess; `dose confirm` allows up to the hard limit |
+| PCA program beyond the soft limit: ... waits for dose confirm | !! | you entered a PCA setting beyond its soft limit | `dose confirm`, or enter a value within the limits |
+| midazolam above the soft limit / above the hard limit | !! | a sedative order beyond the library's limits: not started | above soft: `dose confirm`; above hard: change the order |
 | massive transfusion: consider activating the protocol (calcium, warming, tranexamic acid, lab Hb) (1.5 L given within 60 min) | !! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, warming the blood and the patient, tranexamic acid, a lab Hb and coagulation; advisory, the dose does not change |
 | low Hb: below 7 g/dL for 30 s during closed loop | !! | blood loss, dilution | check a lab Hb; the loop doses on pressure, not on oxygen delivery; advisory, the dose does not change |
 | pre-use self-test failed: closed loop not started | !!! | a check did not pass within 20 s (the missing checks are logged) | fix what is missing; closed loop starts as soon as every check holds |
@@ -212,7 +304,7 @@ change a dose, and each is logged once per episode in the black box.
   - If the device's commander stops, the ventilator keeps its last settings.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
-    order (0.3 µg/min here); a demand press while breathing has slowed is refused ("PCA by proxy?").
+    order (0.3 µg/min unless you program another, [drug library](#drug-library)); a demand press while breathing has slowed is refused ("PCA by proxy?").
   - **!!!** "no breath": open the airway, ventilate; consider naloxone titrated in 40 µg steps (and flumazenil if a
     benzodiazepine is running).
   - **!!** hypoventilation (RR < 9 or EtCO2 > 45).

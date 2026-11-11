@@ -64,7 +64,8 @@ scripts/deploy-qnx.sh vm-key pulse-build/install/bin
 
 **Models:** `models/*.vlm` with ed25519 signatures. The signing key is not in the repository: sign your own with `scripts/sign-model.sh` and put its public half into `qnx/model_sig.hpp`. `tests/train_mlp.py` trains (`--vlm` writes a model file), and `tests/pulse_collect.cpp` collects data and runs the host evaluations.
 
-**Reproducing a run by hand:** `python3 tests/qnx_fault_run.py http://localhost:8080 on 5 out.json`.
+**Reproducing a run by hand:** `VL_SSH="ssh -p 2222 -i vm-key root@127.0.0.1" python3 tests/qnx_fault_run.py http://localhost:8080 on 5 out.json`.
+- Before its scenario reset it enters the handover on the device console through `VL_SSH`, `new patient 77.2` (`VL_WEIGHT` changes the weight). Without `VL_SSH` the guardian keeps the previous run's volume total and orders over the reset and alarms "new patient not confirmed", unless it was deployed with `VL_HANDOVER=0 scripts/deploy-qnx.sh ...` (every reset a new patient, as before the handover rule). `scripts/qnx-evidence.sh` gives every run `VL_SSH`.
 - It runs the 40-minute scenario at 5x (about 8 minutes) and injects all faults.
 - `VL_FAULTS=crash,hang` limits the faults; `VL_SCHEDULE=700:cpu-hog,900:model=v2` sets your own schedule.
 - `VL_LATE=900` starts with a patient in shock; `VL_DECOMPRESS_AFTER=30` decompresses 30 s after the saturation alarm; `VL_HTTP_FLOOD=900:300` floods the dashboard.
