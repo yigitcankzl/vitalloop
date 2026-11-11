@@ -18,4 +18,8 @@ case "${EXTRA_OPTS:-}" in *--policy=*) echo 'PROC_OPTIONS=-P39' > local/snippets
 # VL_PATHTRUST=1 (with a policy): procnto -qt, only the IFS and file systems mounted -o trusted may provide code to a
 # process without the untrusted_exec ability (no VitalLoop type has it; deploy with VL_QTD=1 to run from the signed container)
 [ -n "${VL_PATHTRUST:-}" ] && echo 'PROC_OPTIONS="-P39 -qt"' > local/snippets/options.custom
+# dumper: the template starts it at priority 10, below the Pulse patient's compute thread (12). A crashed process stays
+# until its core is written, and on a busy CPU that held a guardian restart for up to 4 s: run it at 20 instead.
+grep -q 'vitalloop: dumper' local/snippets/post_start.custom || printf '%s\n' '# vitalloop: dumper above the patient model' \
+  'slay -f dumper; on -T dumper_t -u 30:30 -p 20 dumper -d /data/var/dumper -M 1000 -D cores' >> local/snippets/post_start.custom
 mkqnximage --type=qemu --arch=$A --ssh-ident="$KEY" --data-size=400 ${EXTRA_OPTS:-} --build

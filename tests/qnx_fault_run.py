@@ -119,7 +119,7 @@ for t0, what, w0 in injected:
                         f.get("guardianLag", 9) <= 2), None)  # by the next frame's event before the dashboard reads it)
             if new and (not hit or new["t"] < hit["t"]): hit = new
         if not hit: print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  no reaction seen"); continue
-        cyc, ws = hit["t"] - tf, wall.get(hit["t"], w0) - w0
+        cyc, ws = hit["t"] - tf, min((w for k, w in wall.items() if k >= hit["t"] and w >= w0), default=w0) - w0  # first poll showing that frame or a later one
         if key == "stuck-high":
             b, ok = "none: plausibility acts once MAP > 80", True
         elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]

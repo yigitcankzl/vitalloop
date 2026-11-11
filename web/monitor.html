@@ -61,7 +61,8 @@
   .c-hr { color:var(--hr); } .c-spo2 { color:var(--spo2); } .c-map { color:var(--map); } .c-resp { color:var(--resp); } .c-pump { color:var(--pump); }
   .tile.alarm3 { background:rgba(255,77,94,.14); } .tile.alarm3 .v { animation:blinkp .5s steps(2) infinite; }
   .tile.alarm2 { background:rgba(255,176,32,.1); }
-  #second { display:grid; grid-template-columns:repeat(6, 1fr); border-top:1px solid var(--line); background:#05090d; }
+  #second { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); border-top:1px solid var(--line); background:#05090d; }
+  #second > div[hidden] { display:none; }
   #second > div { padding:10px 16px; border-right:1px solid #111b24; display:flex; flex-direction:column; justify-content:center; min-width:0; }
   #second .k { font:600 11px var(--sans); overflow:hidden; text-overflow:ellipsis; color:var(--dim); letter-spacing:.07em; white-space:nowrap; }
   #second .n { font:700 clamp(20px, 2.8vh, 30px)/1.1 var(--mono); white-space:nowrap; } #second .n small { font:500 12px var(--sans); color:var(--dim); margin-left:4px; }
@@ -94,9 +95,9 @@
   #procs .st { text-align:right; font-weight:700; font-size:12px; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--ok); vertical-align:middle; }
   .dot.w { background:var(--warn); } .dot.b { background:var(--bad); } .dot.g { background:var(--faint); }
-  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:10px; }
+  .stats { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:10px; }
   .stats div { background:var(--panel); border:1px solid #16222d; border-radius:4px; padding:6px 9px; }
-  .stats .k { font:600 10.5px var(--sans); color:var(--dim); letter-spacing:.06em; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stats .k { font:600 10.5px/1.2 var(--sans); color:var(--dim); letter-spacing:.05em; display:block; }
   .stats .n { font:700 24px/1.15 var(--mono); }
   #log { flex:1; min-height:0; overflow:hidden; padding:10px 18px; font-size:13px; }
   #log h2 { margin:0 0 6px; font:700 12px var(--sans); letter-spacing:.12em; color:var(--dim); }
@@ -145,9 +146,9 @@
       <div class="tile" id="t-co2"><div class="hd c-resp"><span>EtCO<sub>2</sub></span><span id="l-rr"></span></div><div class="unit">mmHg</div><div class="v c-resp num" id="v-etco2">--</div><div class="s" id="s-rr">&nbsp;</div></div></div>
     <div id="second">
       <div><span class="k">A-LINE · CUFF</span><span class="n" id="x-sens">--</span></div>
-      <div><span class="k">BLOOD VOLUME</span><span class="n" id="x-vol">--</span></div>
-      <div><span class="k">BLOOD LOST</span><span class="n" id="x-lost">--</span></div>
-      <div><span class="k">BLEEDING</span><span class="n" id="x-bleed">--</span></div>
+      <div><span class="k">BLOOD IN THE BODY</span><span class="n" id="x-vol">--</span></div>
+      <div id="xd-lost"><span class="k">BLOOD LOST SO FAR</span><span class="n" id="x-lost" style="color:#ff8f9b">--</span></div>
+      <div id="xd-bleed"><span class="k">BLEEDING</span><span class="n" id="x-bleed">--</span></div>
       <div><span class="k">TIME MAP &lt; 65 SO FAR</span><span class="n" id="x-hypo">--</span></div>
       <div><span class="k">PATIENT</span><span class="n" id="x-alive">--</span></div>
     </div>
@@ -324,6 +325,7 @@ function renderFrame() {
   $('apnea').style.display = hasResp && (s.rr < 1 || s.etco2 < 1) ? 'block' : 'none';
 
   $('x-sens').innerHTML = fin(s.aline) ? `${s.aline.toFixed(0)}<small>/</small>${s.nibp.toFixed(0)}<small>mmHg</small>` : '--';
+  $('xd-lost').hidden = $('xd-bleed').hidden = bedMode() === 'ward';   // no hemorrhage on the ward bed
   $('x-vol').innerHTML = fin(s.vol) ? `${(s.vol / 1000).toFixed(2)}<small>L</small>` : '--';
   $('x-lost').innerHTML = `${((s.lost || 0) / 1000).toFixed(2)}<small>L</small>`;
   $('x-bleed').innerHTML = s.bleed > 0 ? `<span class="k-bad">${s.bleed.toFixed(0)}</span><small>mL/min</small>` : '<span class="k-ok">none</span>';

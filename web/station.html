@@ -21,8 +21,14 @@
 <script>
 // station.html?bed1=http://localhost:8080&bed2=http://localhost:8082 (defaults: this host, ports 8080 and 8082)
 const q = new URLSearchParams(location.search), h = location.hostname || 'localhost';
+if (!q.get('bed1') && !q.get('bed2') && /\/web\//.test(location.pathname)) {
+  // a static copy of the repo: no live beds to show
+  document.querySelector('main').outerHTML = '<p style="padding:24px;color:#7d8e9e">No live target: the central station shows two live beds (station.html?bed1=URL&amp;bed2=URL). ' +
+    '<a style="color:#4cc9f0" href="home.html">Open a recorded run</a> instead.</p>';
+} else {
 document.getElementById('b1').src = (q.get('bed1') || `http://${h}:8080`) + '/index.html';
 document.getElementById('b2').src = (q.get('bed2') || `http://${h}:8082`) + '/index.html';
+}
 </script>
 </body>
 </html>

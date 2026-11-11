@@ -19,7 +19,7 @@ nan             fallback engaged              2    0.61  <= 4 cycles ok
 
 guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=66.6 peak while infusing=90.0 infused=1935 mL blood lost=3640 mL
 
-# on the target: the primary's own log (which model it loaded) and the black box lines of this session
+# on the target: the primary's own log (which model it loaded) and the black box lines since boot (the first two, at 900 and 1200, are from the clinician-takeover run recorded before this one)
 primary: running model v2
 primary: running model v1
 primary: running model v2

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VitalLoop — try to break it</title>
 <link rel="stylesheet" href="brand.css">
 <style>
@@ -18,8 +19,21 @@
   main { display:grid; grid-template-columns:1fr 1fr; flex:1; min-height:0; }
   .side { display:flex; flex-direction:column; overflow:hidden; border-right:1px solid var(--line); }
   .frame { flex:1; overflow:hidden; }
-  .side .tag { font:700 13px var(--sans); padding:8px 14px; letter-spacing:.04em; border-bottom:1px solid var(--line); }
-  .side.l .tag { color:#ffb3bb; background:rgba(255,77,94,.08); } .side.r .tag { color:#9ff0c4; background:rgba(61,220,132,.07); }
+  .side { position:relative; }
+  .side .tag { padding:10px 16px 12px; border-bottom:1px solid var(--line); border-top:3px solid var(--c); }
+  .side .tag small { display:block; font:800 12px var(--sans); letter-spacing:.12em; color:var(--c); }
+  .side .tag b { display:block; font:800 clamp(17px, 1.45vw, 26px)/1.2 var(--sans); color:#fff; letter-spacing:-.01em; margin-top:3px; }
+  .side.l { --c:#ff5a6a; } .side.l .tag { background:rgba(255,77,94,.09); } .side.r { --c:#3ddc84; } .side.r .tag { background:rgba(61,220,132,.07); }
+  .hung { position:absolute; left:0; right:0; bottom:0; top:var(--top, 80px); display:none; align-items:center; justify-content:center; flex-direction:column; gap:8px;
+          background:rgba(20,2,6,.78); color:#ff6b78; z-index:3; text-align:center; padding:20px; }
+  .hung b { font:900 clamp(22px, 2.3vw, 42px)/1.1 var(--mono); letter-spacing:.04em; }
+  .hung span { font:600 15px var(--sans); color:#ffb3bb; max-width:520px; }
+  .side.is-hung .hung { display:flex; }
+  @media (max-width:900px) {
+    html, body { height:auto; } header.pg { flex-direction:column; gap:6px; padding:12px 14px; } header.pg h1 { white-space:normal; }
+    #menu { padding:10px 14px; } #menu button { font-size:13px; padding:6px 10px; } #verdict { padding:10px 14px; }
+    main { grid-template-columns:1fr; } .side { height:78vh; border-right:0; border-bottom:1px solid var(--line); }
+  }
   iframe { width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
 </style>
 </head>
@@ -30,8 +44,9 @@
 <div id="menu"></div>
 <div id="verdict">Choose an attack above.</div>
 <main>
-  <div class="side l"><span class="tag" id="tl">WITHOUT PROTECTION</span><div class="frame"><iframe id="L"></iframe></div></div>
-  <div class="side r"><span class="tag" id="tr">QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN</span><div class="frame"><iframe id="R"></iframe></div></div>
+  <div class="side l" id="sl"><div class="tag"><small id="tl">WITHOUT PROTECTION</small><b id="ol">&nbsp;</b></div><div class="frame"><iframe id="L" title="Left: recorded run without the protection"></iframe></div>
+    <div class="hung"><b id="hung-t"></b><span id="hung-s"></span></div></div>
+  <div class="side r"><div class="tag"><small id="tr">QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN</small><b id="or">&nbsp;</b></div><div class="frame"><iframe id="R" title="Right: recorded run on QNX 8.0 with the protection"></iframe></div></div>
 </main>
 <script>
 // Each attack: left and right recording (docs/qnx-runs/*.json), the time to start from, and what to look for.
@@ -67,14 +82,40 @@ function play(i, btn) {
   btn.className = 'sel';
   document.getElementById('verdict').textContent = a.why;
   // the outcome of each side, under its label (the numbers come from the recorded runs, see docs/qnx-runs/)
-  document.getElementById('tl').textContent = (a.tl || 'WITHOUT PROTECTION') + ' → ' + a.lo;
-  document.getElementById('tr').textContent = (a.tr || 'QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN') + ' → ' + a.ro;
-  document.getElementById('L').src = `index.html?replay=${RUNS}${a.l[0]}.json&from=${a.l[1]}&x=10`;
-  document.getElementById('R').src = `index.html?replay=${RUNS}${a.r[0]}.json&from=${a.r[1]}&x=10`;
+  document.getElementById('tl').textContent = a.tl || 'WITHOUT PROTECTION';
+  document.getElementById('ol').textContent = a.lo;
+  document.getElementById('tr').textContent = a.tr || 'QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN';
+  document.getElementById('or').textContent = a.ro;
+  document.getElementById('L').src = `index.html?replay=${RUNS}${a.l[0]}.json&from=${AT || a.l[1]}&x=${X}`;
+  document.getElementById('R').src = `index.html?replay=${RUNS}${a.r[0]}.json&from=${AT || a.r[1]}&x=${X}`;
   history.replaceState(null, '', '#' + i);
+  hungCheck(a, ++gen);
+}
+// A left recording that stops early (the open target hung and never answered again): once the replay has played its
+// last frame, say so, with the time of that last frame taken from the recording itself.
+// attack.html?at=<s>#N starts both replays at patient time s instead (links, screenshots)
+const AT = +new URLSearchParams(location.search).get('at') || 0;
+const X = 10, DUR = 2400, fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+let gen = 0, hungTimer = 0;
+function hungCheck(a, g) {
+  const side = document.getElementById('sl'); side.classList.remove('is-hung'); clearTimeout(hungTimer);
+  fetch(`${RUNS}${a.l[0]}.json`).then(r => r.json()).then(h => {
+    if (g !== gen || !h.length) return;
+    const last = h[h.length - 1].t;
+    if (last >= DUR - 5) return;
+    const n = h.filter(f => f.t >= (AT || a.l[1])).length;   // frames the replay plays, at X frames/s
+    side.style.setProperty('--top', side.querySelector('.tag').offsetHeight + 'px');
+    hungTimer = setTimeout(() => {
+      document.getElementById('hung-t').textContent = 'TARGET HUNG: no frames after ' + fmt2(last);
+      document.getElementById('hung-s').textContent = `The recording ends at ${fmt2(last)} of ${fmt2(DUR)}: the open target stopped answering the dashboard after the attack.`;
+      side.classList.add('is-hung');
+    }, n * 1000 / X + 400);
+  }).catch(e => console.error(e));
 }
 // attack.html#N opens attack N directly (for links and screenshots)
-if (location.hash) { const i = +location.hash.slice(1); if (ATTACKS[i]) play(i, menu.children[i]); }
+// with no hash it opens #1 (the signal attack, the same one as on the landing page)
+const first = location.hash && ATTACKS[+location.hash.slice(1)] ? +location.hash.slice(1) : 1;
+play(first, menu.children[first]);
 </script>
 </body>
 </html>

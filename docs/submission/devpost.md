@@ -29,7 +29,7 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-model-update.txt)). The next shock
   patient: 5% hypotension against v1's 7%, never benched.
 - **Try to break it.** Nine attacks, each recorded with and without the protection
-  ([attack page](https://github.com/yigitcankzl/vitalloop/blob/main/web/attack.html)). The AI sends SIGKILL to the pump
+  ([attack page](https://yigitcankzl.github.io/vitalloop/web/attack.html)). The AI sends SIGKILL to the pump
   and SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the run; with it every signal
   is refused, 0%.
 - **The whole bedside.** A 900 mL ventilator request is capped at 8 mL/kg (603 mL); a runaway PCA basal is held at the
@@ -51,7 +51,7 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
   plan image without the policy).
   (`secure-guardian-restarts.txt`).
 - **server-monitor:** slog2 shows `Server 2703384 timed out.`, then `Sent signal 9` (`qnx-os-evidence.txt`).
-- **TimerTimeout:** a hung pump command times out, recovered in 1.35 s (`secure-1cpu-all-faults.txt`); lost vitals stop
+- **TimerTimeout:** a hung pump command times out, recovered in 1.3 s (`secure-1cpu-all-faults.txt`); lost vitals stop
   the pump after 5 s (`secure-selftest-vitals-ack.txt`).
 - **PLMS:** restarts a hung guardian on missed heartbeats (`plms-guardian-secure.txt`).
 - **QTD:** the stack, SLM included, runs from an ed448-signed container; change one byte and `vl-guardian` reads as
@@ -104,7 +104,7 @@ javascript, html, github-actions
 
 ## Tracks and prizes
 **Category: Robotics & Medical.** A timing- and safety-critical application. *Technological Implementation:* every
-claim is a recorded QNX 8.0 run whose reaction table fails over budget. *Design:* a
+claim is a recorded QNX 8.0 run with its event log; fault runs print a reaction table against a time budget. *Design:* a
 bedside dashboard with IEC 60601-1-8 alarm priorities, clinician takeover, instructions for use, replays anyone can
 open. *Potential Impact:* AI-enabled medical devices, with an update path modelled on the FDA's PCCP guidance, and the
 case for an RTOS in one pair of runs: the same bug ends at MAP 38.3 with flat priorities and 78.6 with the plan.

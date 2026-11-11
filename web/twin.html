@@ -18,6 +18,7 @@
   .head { padding:12px 18px 6px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .head .nm { font-size:20px; font-weight:700; margin-right:8px; }
   .chip { padding:4px 10px; border-radius:4px; border:1px solid var(--line); font-size:13px; font-weight:700; letter-spacing:.03em; }
+  .chip.na { color:var(--dim); font-weight:600; }
   .chip.ok { color:var(--ok); border-color:#1f5c3b; } .chip.bad { color:var(--bad); border-color:#6b1f28; }
   .vit { display:flex; gap:28px; padding:4px 18px 8px; align-items:baseline; }
   .vit .big { font-size:72px; font-weight:800; line-height:1; }
@@ -69,6 +70,8 @@
 const qs = new URLSearchParams(location.search);
 const urls = { L: qs.get('left') || 'http://localhost:8080', R: qs.get('right') || 'http://localhost:8090' };
 // twin.html?replay=1[&from=s&x=speed]: play the recorded twin runs instead of two live targets
+// a static copy of the repo (…/web/twin.html) has no live targets unless they are given explicitly
+const NOLIVE = !qs.get('left') && !qs.get('right') && /\/web\//.test(location.pathname);
 const REPLAY = qs.get('replay') ? { L: '../docs/qnx-runs/twin-cpu-hog-L.json', R: '../docs/qnx-runs/twin-cpu-hog-R.json' } : null;
 if (REPLAY) document.body.classList.add('replay');
 const DUR = 2400, HYPO = 65;
@@ -102,9 +105,9 @@ function Side(id, url, rec) {
     lastT = f.t;
     const q = f.qnx || {};
     $('.chips').innerHTML = [
-      [q.policyEnforced ? 'SECURITY POLICY' : 'NO SECURITY POLICY', q.policyEnforced],
+      [q.policyEnforced ? 'SECURITY POLICY' : REPLAY && id === 'R' ? 'policy: not under test' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY && id === 'R'],
       [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
-      [f.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', f.guarded]].map(([t, ok]) => `<span class="chip ${ok ? 'ok' : 'bad'}">${t}</span>`).join('');
+      [f.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', f.guarded]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join('');
     const big = $('.big'); big.textContent = f.map.toFixed(0); big.classList.toggle('alarm', f.map < HYPO);
     $('.pump').textContent = f.pump.toFixed(0);
     const lag = f.guardianLag || 0, g = $('.guard');
@@ -144,6 +147,7 @@ function Side(id, url, rec) {
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / x); } };
     step();
   }).catch(e => { $('.head .chips').innerHTML = `<span class="chip bad">${rec}: ${e}</span>`; console.error(e); });
+  else if (NOLIVE) $('.head .chips').innerHTML = `<span class="chip">No live target: <a href="?replay=1">replay the recording</a> or <a href="home.html">open a recorded run</a></span>`;
   else fetch(url + '/history').then(r => r.json()).then(h => {
     h.forEach(f => onFrame(f, true)); draw();
     new EventSource(url + '/events').onmessage = e => onFrame(JSON.parse(e.data));

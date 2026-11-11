@@ -746,6 +746,8 @@ static void judge_frames() {
 // Process-death notification (procmgr_event_notify_add): the kernel pulses the guardian whenever a process dies, and the
 // handler checks at once whether it was the primary (the close of its connection can arrive late on a busy CPU). The
 // per-frame kill(pid, 0) check stays as the backstop when the notification is not granted.
+// Opt-in (VL_DEATH_EVENTS=1): registration works on the secured image, but the recorded runs use the per-frame check,
+// so the published timings do not depend on it.
 static std::atomic<int> death_pulses{0};
 static int on_death(message_context_t*, int, unsigned, void*) {
     ++death_pulses;
@@ -777,7 +779,7 @@ int main() {
     srv.iofuncs.write = io_write;
     srv.iofuncs.close_ocb = io_close_ocb;
     srv.attach(infusion("primary").c_str(), &a_primary, 0622);
-    watch_deaths(srv);
+    if (std::getenv("VL_DEATH_EVENTS")) watch_deaths(srv);  // opt-in, see the note at watch_deaths
     static Server st;  // status channel (read-only): its own security type, so a reader (the network-facing monitor)
     st.iofuncs.read = io_read;  // gains no route to a controller's command slot
     st.attach(infusion("status").c_str(), &a_status, 0444);

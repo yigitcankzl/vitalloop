@@ -85,6 +85,11 @@
   #handover.bad h3 { color:var(--bad); } #handover .r { display:flex; justify-content:space-between; gap:10px; color:var(--dim); }
   #handover .r b { color:var(--txt); font-weight:600; text-align:right; } #handover .why { margin:6px 0; color:var(--txt); }
   #replaybar { display:none; } body.replay #replaybar { display:inline; } body.replay footer button { pointer-events:none; opacity:.4; }
+  /* replay: the live inject/clinician controls do nothing, so the event log takes the footer */
+  body.replay { grid-template-rows:64px 58px 1fr 116px 180px; } body.replay .ctrl { display:none; } body.replay footer { grid-template-columns:1fr; }
+  body.replay #log { border-left:0; columns:2; column-gap:28px; column-rule:1px solid var(--line); } body.replay #log div { break-inside:avoid; }
+  #nolive { display:none; } body.nolive #nolive { display:inline; } body.nolive #b-txt { display:none; }
+  #nolive a { color:var(--info); }
 </style>
 </head>
 <body>
@@ -102,7 +107,8 @@
   <span id="c-alive" class="chip bad" hidden>PATIENT DECEASED</span>
   <span class="clock mono">sim <b id="clock">00:00</b> <span id="speed" class="note"></span></span>
 </header>
-<div id="banner" class="stale"><span class="t mono" id="b-t"></span><span id="b-txt">waiting for the first frame…</span></div>
+<div id="banner" class="stale"><span class="t mono" id="b-t"></span><span id="b-txt">waiting for the first frame…</span>
+  <span id="nolive">No live target here. <a href="home.html">Open a recorded run</a> or <a href="replay.html">pick one from the list</a>.</span></div>
 <main>
   <div id="pt">
     <svg viewBox="0 0 200 330" preserveAspectRatio="xMidYMid meet">
@@ -409,16 +415,23 @@ if (RP.get('replay')) {
     let i = 0; speedNow = +(RP.get('x') || 20);
     while (i < h.length && h[i].t < from) onFrame(h[i++], true);
     if (i) { renderProcs(); renderSpeeds(); draw(); renderPatient(); }
+    // the banner shows the last event before the start point (or that a replay is starting), never "waiting"
+    const le = h.slice(0, i).reverse().find(f => f.event);
+    $('b-t').textContent = fmt2(le ? le.t : (h[i] || {}).t || 0);
+    $('b-txt').textContent = le ? le.event : 'replaying the recorded run from ' + fmt2(from);
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / speedNow); } };
     step();
   });
-} else fetch('/history').then(r => r.json()).then(h => {
+} else if (!/^\/(index\.html)?$/.test(location.pathname)) {
+  // a live target serves this page at / ; anywhere else (a static copy of the repo) there is nothing to connect to
+  document.body.classList.add('nolive');
+} else fetch('/history').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(h => {
   h.forEach(f => onFrame(f, true));
   const le = [...h].reverse().find(f => f.event);
   if (le) { $('b-t').textContent = fmt2(le.t); $('b-txt').textContent = le.event; }
   renderProcs(); renderSpeeds(); draw(); renderPatient();
   new EventSource('/events').onmessage = e => onFrame(JSON.parse(e.data));
-});
+}).catch(() => document.body.classList.add('nolive'));
 
 function draw() {
   const c = $('trends'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;

@@ -55,7 +55,7 @@ const RUNS = [
 ];
 document.getElementById('runs').innerHTML = RUNS.map(([n, d]) =>
   `<tr><td><a href="index.html?replay=../docs/qnx-runs/${n}.json">${n}</a></td><td>${d}</td>` +
-  `<td><a class="btn m" href="monitor.html?run=${n}">Bedside monitor</a><a class="btn" href="index.html?replay=../docs/qnx-runs/${n}.json">Dashboard</a><a class="btn" href="../docs/qnx-runs/${n}.txt">Log</a></td></tr>`).join('');
+  `<td><a class="btn m" href="monitor.html?run=${n}">Bedside monitor</a><a class="btn" href="index.html?replay=../docs/qnx-runs/${n}.json">Dashboard</a><a class="btn" href="../docs/qnx-runs/${n.replace(/^(twin-[a-z-]+)-[LR]$/, '$1')}.txt">Log</a></td></tr>`).join('');
 </script>
 </body>
 </html>

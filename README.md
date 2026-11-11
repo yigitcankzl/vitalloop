@@ -2,6 +2,12 @@
 
 **Untrusted AI runs the bedside of a virtual patient: fluid, vasopressor, ventilator, opioid pump. A guardian limits the harm each can do; QNX 8.0 keeps them out of each other's way and out of the guardian's, and gates their updates.**
 
+[![Same signal, two patients: two recorded QNX 8.0 runs replayed together. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, MAP falls to a nadir of 33 and the patient is hypotensive 62% of the run. Right, QNX 8.0 with the policy: all four calls are refused with EPERM and the patient is hypotensive 0% of the run, ending at MAP 80](docs/media/two-patients.gif)](web/attack.html#1)
+
+*Same patient, same AI, same attack, recorded on QNX 8.0: left without the security policy
+([log](docs/qnx-runs/open-rogue-signal.txt)), right with it ([log](docs/qnx-runs/secure-rogue-signal.txt)).
+Full side-by-side: [`web/attack.html#1`](web/attack.html#1).*
+
 A trauma patient is bleeding, and a closed-loop pump titrates blood to hold their pressure. The dosing brain is a
 learned controller (here a small neural network, a stand-in for any vendor's): nothing inside it guarantees a sane dose. VitalLoop asks what a device team has
 to prove before such a pump touches anyone:
@@ -87,7 +93,7 @@ scripts/demo.sh qnx    # live: boots the secured QNX 8.0 image in QEMU, deploys 
 - Alarms carry IEC 60601-1-8 priorities.
 - To run the Linux harness live: `cmake -S . -B build && cmake --build build && ctest --test-dir build && ./build/vitalloop-sim 8080`.
 
-![VitalLoop dashboard replaying the secured all-faults run from QNX 8.0 (screenshot from an earlier recording of the same run)](docs/dashboard-qnx.png)
+![The engineering dashboard at the end of the recorded secured all-faults run on QNX 8.0: 14 faults and attacks marked on the MAP and pump trends, the QNX processes with their priorities and uids, 8 kernel refusals, and the guardian's event log](docs/media/dashboard-qnx.png)
 
 ## Try to break it
 [`web/attack.html`](web/attack.html) has nine attacks by the AI, each recorded on QNX twice. On the left the same
@@ -130,7 +136,7 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
 | ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS (driving pressure kept near 15 by lowering the volume), then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
 | Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at the ordered 0.3 µg/min (the AI asked 10); the interlock holds opioid and sedative 26 s after midazolam slows breathing; presses while breathing is slow are refused as possible PCA by proxy |
 | Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | a circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.4), "no breath: consider naloxone" in 16 s, recovery after naloxone |
-| Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | the pump hangs at start: no infusion until the self-test passes (10 s); 60 s without vitals: pump held, then stopped, opioid stopped at once; the pump-hang and vitals-loss alarms latch until the clinician acknowledges |
+| Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | the pump hangs at start: no infusion until the self-test passes (10 s); vitals lost: pump held at its last rate and the opioid stopped at once, the pump stopped after 5 s; the pump-hang and vitals-loss alarms latch until the clinician acknowledges |
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 86 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 6,413 requests served (500 MB, none failed), no missed deadline and no recording gap in the whole run |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
@@ -158,6 +164,17 @@ Each run records a reaction table against budgets and fails if one is exceeded. 
   hypotension under NaN and sensor drift from about a third of the bleed to 0-3%.
 - What the tests found in our own code is in [`docs/findings.md`](docs/findings.md): a priority inversion through the
   disk, watchdog false alarms on host stalls, a volume-cap overshoot.
+
+## Who this is for
+- **Makers of closed-loop bedside devices** (fluid, vasopressor, ventilator, PCA) who want to ship a learned controller.
+  The hard part is not the model but the argument that it cannot override the safety layer, and that a model update
+  cannot slip past review. VitalLoop is that argument as running code: the AI is an untrusted process, the kernel
+  enforces the boundary, and an update goes through signature, shadow, promotion and rollback on the device.
+- **What it would shorten:** the evidence work behind an FDA submission for a physiologic closed-loop controller and a
+  predetermined change control plan (below), and the IEC 62304 segregation argument that keeps the AI outside the
+  class C core.
+- **Why QNX:** QNX already ships in medical devices and has a safety-certified variant; the isolation, restart and
+  update gating here use only what QNX 8.0 ships. What a real device would still need is in [Known gaps](#known-gaps).
 
 ## Regulatory view
 - [`docs/pclc-mapping.md`](docs/pclc-mapping.md): the evidence mapped to items of the FDA's PCLC guidance. That
@@ -206,16 +223,22 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 | Fresh commands only | every controller command carries the frame it was computed for; `qnx/vl_guardian.cpp` `judge_frames` (`fresh`) ignores a stale or replayed one, and two missing frames bench the controller | `docs/qnx-runs/secure-1cpu-all-faults.txt` (hang, crash: deadline) |
 | Security policy: types, uids, `EPERM` | `policy/vitalloop.pol`, `qnx/vitalloop-secpol.slm.xml`, privilege drop in `qnx/vl_controller.cpp` `main` | `docs/qnx-runs/secure-kernel-evidence.txt`, `secpolmonitor.txt`, `secure-rogue.txt` |
 | Priority ceiling, priority plan | `procnto -P39` (`scripts/build-image.sh`), `qnx/common.hpp` `kPrio*` | `docs/qnx-runs/twin-cpu-hog.txt`, `secure-escalate.txt` |
-| SCHED_SPORADIC dashboard | `qnx/vl_monitor.cpp` `main` | `docs/qnx-runs/qnx-os-evidence.txt` (pidin `12s`), `secure-http-flood.txt` |
+| SCHED_SPORADIC dashboard | `qnx/vl_monitor.cpp` `main` | `docs/qnx-runs/qnx-os-evidence.txt` (the dashboard's own scheduling line: `SCHED_SPORADIC, priority 12, low 6`), `secure-http-flood.txt` |
 | SLM restarts, server-monitor | `qnx/vitalloop-secpol.slm.xml`, `scripts/deploy-qnx.sh` | `docs/qnx-runs/secure-1cpu-all-faults.txt` (guardian-crash, pump-hang) |
-| Process-death notification | `qnx/vl_guardian.cpp` `watch_deaths` (`procmgr_event_notify_add`, event registered with `MsgRegisterEvent`) | `docs/qnx-runs/qnx-os-evidence.txt` (guardian log) |
 | TimerTimeout | `qnx/vl_guardian.cpp` `judge_frames`, `pump_write` | `docs/qnx-runs/secure-selftest-vitals-ack.txt` (vitals loss) |
 | Shared memory: persisted state, read-only view | `qnx/vl_guardian.cpp` `open_persist`, `open_view`, `view_for` | `docs/qnx-runs/secure-1cpu-all-faults.txt` ("state ... restored from shared memory") |
 | slog2, dumper, pf, tracelogger | `qnx/vl_guardian.cpp` `blackbox`, `qnx/pf.conf` | `docs/qnx-runs/qnx-os-evidence.txt`, `trace-cpu-hog-plan.txt` |
 | PLMS, fsencrypt, QTD | `qnx/guardian.plms`, `scripts/vault-demo.sh`, `scripts/qtd-demo.sh` | `docs/qnx-runs/plms-guardian-secure.txt`, `vault-fsencrypt.txt`, `qtd-signed-binaries.txt` |
 
-## Related work in this hackathon
-Other entries also cage an untrusted controller (e.g. [CortexCage](https://devpost.com/software/qnx-cortexcage), [Split Loop](https://devpost.com/software/split-loop)),
+## Related work
+The Simplex pattern (an untrusted controller bounded by a simple verified one) is not new, and neither is a PCA
+interlock that stops the opioid when breathing fails: it is the closed-loop PCA case studied by the MD PnP and
+University of Pennsylvania groups ([poster](https://rtg.cis.upenn.edu/MDCPS/Posters/ClosedLoopPCA_poster_Pajic.pdf)),
+and the FDA's [PCLC guidance](https://www.fda.gov/media/154994/download) names fluid resuscitation and ventilation as
+closed-loop uses.
+
+In this hackathon, other entries close an oxygen loop for preterm babies ([Titra](https://devpost.com/software/titra-open-oxygen-control-for-preterm-babies-on-cpap)),
+cage an untrusted controller (e.g. [CortexCage](https://devpost.com/software/qnx-cortexcage), [Split Loop](https://devpost.com/software/split-loop)),
 hot-swap a component with rollback ([qnx-hotswap](https://github.com/atss0/qnx-hotswap)) or record a flight log ([Last Second](https://devpost.com/software/last-second)).
 What VitalLoop adds is the clinical whole: a validated physiology engine instead of a synthetic plant, four therapies
 and the rules between them, an AI update path with signature, shadow evaluation, probation and rollback measured on
@@ -240,7 +263,8 @@ patient outcomes, and the regulatory mapping around it.
   - `server-monitor` watches the pump but not the guardian.
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
-    hung controller is found by polling `kill(pid, 0)` rather than process-death events.
+    hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in
+    (`VL_DEATH_EVENTS=1`) and not used in the recorded runs.
 - **Clinical review items not built yet** are listed in [`docs/bedside.md`](docs/bedside.md) (end).
 
 ## Build and run

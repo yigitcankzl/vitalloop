@@ -34,7 +34,7 @@ python3 tests/verify_blackbox.py $D/blackbox.log > $D/qnx-os-evidence.txt
 { echo; echo "# slog2info: server-monitor and guardian"; $R 'slog2info -b server_monitor 2>/dev/null | tail -20; slog2info -b vl_guardian 2>/dev/null | tail -40' || true
   echo; echo "# the dashboard's scheduling, as it reports it (it runs as uid 1006, which the operator's pidin cannot query)"; $R 'grep -E "SCHED_SPORADIC|running as uid" /data/vitalloop/log/monitor.log | tail -2' || true
   echo; echo "# SLM log"; $R 'cat /data/vitalloop/log/slm.log' || true
-  echo; echo "# dumper: post-mortem core of the crashed guardian (guardian-crash fault)"; $R 'ls -la /data/var/dumper/ 2>&1; for c in /data/var/dumper/vl-guardian*; do coreinfo $c 2>&1 | head -20; done' || true
+  echo; echo "# dumper: post-mortem core of the crashed guardian (guardian-crash fault)"; $R 'ls -la /data/var/dumper/ 2>&1' || true
   echo; echo "# pf: packet filter rules and counters"; $R 'pfctl -s rules 2>/dev/null; pfctl -s info 2>/dev/null | head -12' || true
   echo; echo "# tracelogger works on the secured image (the operator type has the trace ability): 2 buffers, first events"
   $R 'tracelogger -n 2 -f /tmp/ev.kev >/dev/null 2>&1; ls -l /tmp/ev.kev' || true
