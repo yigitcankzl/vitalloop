@@ -141,7 +141,11 @@ int main() {
     {  // apnea on the ward: no breath holds at once (no 15 s wait) and says what to do
         PcaGuard pg; bool held = false;
         pg.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
-        assert(held && pg.alarm.find("naloxone") != std::string::npos);
+        assert(held && pg.alarm.find("open the airway, ventilate; consider naloxone titrated in 40 ug steps") != std::string::npos &&
+               pg.alarm.find("flumazenil") == std::string::npos);
+        PcaGuard bz; bz.benzodiazepine = true;
+        bz.bound({0.3, false}, {80, 100, 90, 0, 0, NAN}, 600, 1, &held);
+        assert(bz.alarm.find("flumazenil") != std::string::npos);
     }
     {  // tidal-volume ratchet, no PEEP rise while hypotensive or leaking, disconnection alarms at once, plateau is medium
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};
@@ -161,6 +165,24 @@ int main() {
         VentGuard st; st.kg = 70; st.last = {0.6, 10, 280, 14};
         for (int i = 0; i < 6; ++i) st.bound({0.6, 10, 280, 14}, {80, 80, 95, 14, 38, 34, 280});
         assert(st.a_plateau && st.alarm.find("plateau") != std::string::npos && st.alarm_high.empty());  // medium priority
+    }
+    {  // PCA resume override: with a reason while SpO2 < 92 or MAP < 65 (logged), never while breathing is not back
+        PcaGuard pg; bool held = false;
+        for (double t = 1000; t < 1020; ++t) pg.bound({0.3, false}, {60, 70, 97, 12, 38, NAN}, t, 1, &held);
+        assert(pg.hold);
+        BedVitals low_map{60, 70, 97, 12, 38, NAN}, low_sat{80, 70, 89, 12, 38, NAN}, slow{80, 70, 97, 7, 38, NAN};
+        assert(!pg.resume(low_map) && pg.event.find("override needs a reason") != std::string::npos);
+        assert(!pg.resume(slow, "comfort") && pg.hold);
+        assert(pg.resume(low_map, "analgesia needed, MAP 60 is her baseline") && !pg.hold &&
+               pg.event.find("override: analgesia needed") != std::string::npos);
+        for (double t = 1100; t < 1140; ++t) pg.bound({0.3, false}, low_map, t, 1, &held);
+        assert(!pg.hold);                              // the overridden finding no longer holds
+        for (double t = 1140; t < 1160; ++t) pg.bound({0.3, false}, slow, t, 1, &held);
+        assert(pg.hold);                               // breathing still does
+        PcaGuard s2; for (double t = 1000; t < 1020; ++t) s2.bound({0.3, false}, low_sat, t, 1, &held);
+        assert(s2.hold && s2.resume(low_sat, "COPD, baseline SpO2 89") && !s2.hold);
+        PcaGuard s3; for (double t = 1000; t < 1020; ++t) s3.bound({0.3, false}, low_sat, t, 1, &held);
+        assert(!s3.resume(BedVitals{80, 70, 84, 12, 38, NAN}, "reason") && s3.hold);  // SpO2 < 85: no override
     }
     {  // driving pressure, hypercapnia rate, lost SpO2
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};

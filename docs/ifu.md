@@ -90,11 +90,13 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
     order (0.3 µg/min here); a demand press while breathing has slowed is refused ("PCA by proxy?").
-  - **!!!** "no breath (apnea)": clear the airway, consider naloxone.
+  - **!!!** "no breath": open the airway, ventilate; consider naloxone titrated in 40 µg steps (and flumazenil if a
+    benzodiazepine is running).
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
     (MAP < 65). Assess the patient; consider naloxone.
   - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console. It is refused until breathing and
-    pressure are back.
+    pressure are back. With a reason you may override a low SpO2 (85 or more) or a low MAP, not breathing that has not
+    come back; the override and its reason are logged. (The QNX console command does not take a reason yet.)
 - **Not validated:** the opioid thresholds were tuned to Pulse, whose opioid effect on breathing is weaker than in
   patients. Clinical capnography alarms are usually at EtCO2 > 50 mmHg or a rise of 10.
 

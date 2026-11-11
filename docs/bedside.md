@@ -48,8 +48,11 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
   - MAP < 65.
 
   A finding must last 15 s (one noisy sample must not lock analgesia away); no breath at all (apnea) acts at once and
-  says "clear the airway, consider naloxone". The hold **latches**. Only a clinician can resume it (`pca resume` on the device console), and only once breathing and
-  pressure are back.
+  says "no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps" (and flumazenil while a
+  benzodiazepine runs). The hold **latches**. Only a clinician can resume it (`pca resume` on the device console), once
+  breathing and pressure are back. With a reason (`PcaGuard::resume(v, reason)`), the clinician may override a low SpO2
+  (85 or more) or a low MAP, never breathing that has not come back; the override is logged with its reason, and those
+  two findings no longer hold the PCA until both have recovered once (breathing findings and SpO2 < 85 still do).
 - **Fail-safe.** If the pump goes silent, the PCA stops.
 
 **Between therapies:**

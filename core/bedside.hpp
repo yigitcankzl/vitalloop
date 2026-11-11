@@ -197,6 +197,10 @@ struct PcaGuard {
     double etco2_base = NAN, last_bolus = -1e9, base_sum = 0, persist = 15, bad_since = -1;  // persist: s a finding must last
     int base_n = 0;
     bool ventilated = false;  // on a ventilator the breathing is the machine's: only the pressure criterion applies
+    bool benzodiazepine = false;  // set by the caller while a benzodiazepine (midazolam) runs: the apnea prompt names flumazenil
+    // A clinician's override (resume with a reason) while SpO2 < spo2_min or MAP < map_min: those two findings no longer
+    // hold the PCA until both have recovered once; breathing findings and SpO2 < 85 still do.
+    bool overridden = false;
     std::deque<std::pair<double, double>> given;  // (t, ug) over the last 4 h
     bool hold = false;
     std::string event, alarm;
@@ -222,12 +226,14 @@ struct PcaGuard {
         }
         bool apnea = !ventilated && (v.rr < 4 || (std::isfinite(v.etco2) && v.etco2 < 5));  // no breath: act at once
         if (ventilated) why.clear();
-        else if (apnea) why = "no breath (apnea): clear the airway, consider naloxone";
+        else if (apnea) why = std::string("no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps") +
+                              (benzodiazepine ? " (and flumazenil: a benzodiazepine is running)" : "");
         else if (v.rr < rr_min) why = "respiration rate " + std::to_string(int(std::lround(v.rr))) + "/min";
         else if (v.etco2 > etco2_max) why = "EtCO2 " + std::to_string(int(std::lround(v.etco2))) + " mmHg";
         else if (std::isfinite(etco2_base) && v.etco2 - etco2_base >= etco2_rise) why = "EtCO2 up " + std::to_string(int(std::lround(v.etco2 - etco2_base))) + " mmHg";
-        else if (v.spo2 < spo2_min) why = "SpO2 " + std::to_string(int(std::lround(v.spo2))) + "%";
-        else if (v.map < map_min) why = "MAP " + std::to_string(int(std::lround(v.map))) + " (no sedation while hypotensive)";
+        else if (v.spo2 < (overridden ? 85 : spo2_min)) why = "SpO2 " + std::to_string(int(std::lround(v.spo2))) + "%";
+        else if (v.map < map_min && !overridden) why = "MAP " + std::to_string(int(std::lround(v.map))) + " (no sedation while hypotensive)";
+        if (overridden && v.spo2 >= spo2_min && v.map >= map_min) overridden = false;  // recovered: the interlock is whole again
         // a finding must last `persist` s (one noisy sample must not lock analgesia away), SpO2 < 85 acts at once
         bool now_bad = !why.empty();
         if (!now_bad) bad_since = -1;
@@ -252,13 +258,19 @@ struct PcaGuard {
         if (basal * dt / 60 + bolus > 0) given.push_back({t, basal * dt / 60 + bolus});
         return {basal, bolus};
     }
-    // Clinician: resume after the hold, only once the breathing and pressure are back.
-    bool resume(const BedVitals& v) {
-        bool ok = v.rr >= rr_min && v.etco2 <= etco2_max && v.spo2 >= spo2_min && v.map >= map_min &&
-                  (!std::isfinite(etco2_base) || v.etco2 - etco2_base < etco2_rise);
-        if (ok) { hold = false; alarm.clear(); event = "PCA resumed by the clinician"; }
-        else event = "PCA resume refused: breathing or pressure not back yet";
-        return ok;
+    // Clinician: resume after the hold, once the breathing and pressure are back. With a reason, the clinician may
+    // override a low SpO2 (85 or more) or a low MAP, never breathing that has not come back; the override is logged.
+    bool resume(const BedVitals& v, const std::string& reason = "") {
+        bool breathing = v.rr >= rr_min && v.etco2 <= etco2_max && (!std::isfinite(etco2_base) || v.etco2 - etco2_base < etco2_rise);
+        bool ok = breathing && v.spo2 >= spo2_min && v.map >= map_min;
+        bool override_ok = !ok && !reason.empty() && breathing && v.spo2 >= 85;
+        if (ok || override_ok) {
+            hold = false; alarm.clear(); bad_since = -1; overridden = override_ok;
+            event = ok ? "PCA resumed by the clinician"
+                       : "PCA resumed by the clinician despite SpO2 " + std::to_string(int(std::lround(v.spo2))) + "% / MAP " +
+                             std::to_string(int(std::lround(v.map))) + " (override: " + reason + ")";
+        } else event = std::string("PCA resume refused: ") + (breathing ? "SpO2 or pressure not back yet (override needs a reason)" : "breathing not back yet");
+        return ok || override_ok;
     }
 };
 

@@ -71,6 +71,7 @@ int main(int argc, char** argv) {
         if (icu && t == 1200) { w.p.ards(0.6); note(t, "bench: ARDS 0.6"); }
         // sedative (clinician's order): midazolam
         double mida_want = (icu ? t >= 600 : t >= 900) ? (icu ? 40 : 80) : 0;
+        pg.benzodiazepine = mida_want > 0;  // the apnea prompt names flumazenil
         if (!icu && t == 900) { w.p.bolus("Midazolam", 3000); note(t, "clinician: midazolam 3 mg IV + 80 ug/min"); }
         if (icu && t == 600) note(t, "clinician: midazolam 40 ug/min for comfort");
         // analgesia: PCA, the patient presses every 10 min (every minute in the runaway fault)
