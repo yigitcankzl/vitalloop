@@ -34,7 +34,20 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   is refused, 0%.
 - **The whole bedside.** A 900 mL ventilator request is capped at 8 mL/kg (603 mL); a runaway PCA basal is held at the
   ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
-- Every recorded run replays in a browser, no QNX needed.
+- **The clinician is in charge.** Orders go in on the device console, a channel neither the AI nor the network
+  dashboard can open, and each lands in the black box: the MAP target (`target permissive`: 60, default 74,
+  head-injury 85), `pressor early` for vasoplegia, `model confirm` before an update goes live, `lockout clear` for an
+  AI benched 3 times in 10 min, `dose confirm` above a drug-library soft limit, `new patient KG` at handover, and the
+  PCA program ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
+- **Safety layers.** Every device process runs without root (uids 1001-1008). The guardian, the class C item, decides
+  every alarm and its priority; the dashboard only shows them. Since the recorded runs it also sizes the volume cap to
+  the weight, applies a drug library with soft and hard limits, detects air in the line and occlusion, treats
+  tachycardia as hidden hypovolemia, raises massive-transfusion and low-Hb advisories (escalated if unacknowledged),
+  and alarms on high airway pressure and no breath. These answer a clinical review by an ICU anaesthesiologist and a
+  biomedical engineer, point by point ([clinical review](https://github.com/yigitcankzl/vitalloop/blob/main/docs/clinical-review.md)). They are checked on the host;
+  the QNX re-record is pending.
+- Every recorded run replays in a browser, no QNX needed, and a one-hour
+  [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) walks through booting, breaking and updating it.
 
 **What is new here.** Caging an untrusted controller behind a simple one (Simplex) is a known pattern, and so is a
 PCA interlock that stops the opioid when breathing fails (the closed-loop PCA work of the MD PnP and Penn groups). What
@@ -71,14 +84,28 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
   ([design](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-design.md)); 6,413 requests (500 MB, 0 failed)
   leave the guardian on time (`secure-http-flood.txt`; the scheduling line is in `qnx-os-evidence.txt`).
 
-Off target: a C++ port of the FDA's virtual cohort for fluid controllers, a falsification search in CI, and a risk file
-of 21 hazards ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/risk.md)).
+Off target: host unit checks of every guardian rule (`tests/core_checks.cpp`), a C++ port of the FDA's virtual cohort for
+fluid controllers, a falsification search in CI, also around a given model (`falsify --model`: `scripts/sign-model.sh`
+refuses to sign a model that fails it), and a risk file of 35 hazards with an ISO 14971 acceptability policy and
+residual risk ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/risk.md)), which grades the overall residual risk as not acceptable yet.
 
 ### Challenges we ran into
 - **A priority inversion through the disk** froze the secured target once: the guardian wrote its black box from the
   judge loop and blocked on a disk driver running below the runaway. The writer now has its own thread
   ([findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findings.md)).
   image ran `dumper` below the patient model, and a crashed guardian waited for its core to be written (4.8 s): dumper
+- **Our own falsification search found a hole in the guardian.** Searching around v2 itself, with delayed, stuck and
+  dropped output added, it found a primary that sends 0 in a third to a half of the frames: it never had enough low
+  frames in a row to be benched, and MAP fell to 47.1 on the simplified model. A frame now also counts as under-dosing
+  when the mean gap to the fallback over the last 10 frames is too large; the same search then finds nothing below
+  63.2 ([falsification](https://github.com/yigitcankzl/vitalloop/blob/main/docs/falsification.md#around-a-given-model)). Pulse has one run with the fix; no QNX
+  recording yet.
+- **Dropping root broke supervision twice.** With the pump at uid 1007, `server-monitor` could no longer find or signal
+  it after a hang, until its type got `xprocess_query` and `signal` for that uid. With the guardian at uid 1008, the
+  self-test could not see the controllers, until the guardian got `xprocess_query` for them; every type that may switch
+  into the guardian's type must hold the same grants, and the policy compiler said so one error at a time.
+- **server-monitor cannot see a deadlocked guardian:** the resource-manager layer still answers its unblock pulse, so
+  the guardian's own watchdog stays the hang detector ([findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findings.md)).
 - **Host stalls are not hangs:** a swapping host paused QEMU and the watchdog restarted a healthy guardian.
 - **QNX 8.0 has no adaptive partitioning,** so CPU budgets use SCHED_SPORADIC and the `-P39` ceiling.
 
@@ -98,14 +125,21 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. We a
 - **QEMU only, no hardware:** no real-time latency is claimed for a device. Inside QEMU, a timer at the guardian's
 - **Pulse caps the opioid effect on breathing:** the PCA limits work (30 µg instead of 328 in a runaway), but the harm
   they prevent cannot be shown.
-- On the FDA model the fixed 4 L cap binds and the guardian does not reduce hypotension.
-- A controller can hold MAP at 62-64 for up to 30% of a bleed, against 18.5% for the fallback (simplified model).
+- On the FDA model the volume cap binds, fixed at 4 L or sized to weight, and the guardian does not reduce
+  hypotension: the cap would have to depend on the fluid.
+- A controller could hold MAP at 62-64 for up to 30% of a bleed, against 18.5% for the fallback (simplified model).
+  The tachycardia rule brings that to about 20%; it changes the recorded runs, which are being re-recorded.
+- A clinical review showed what a guardian built by engineers misses (permissive hypotension, vasoplegia, handover,
+  line faults, drug limits). Each of its 34 points is answered, fixed or partly; none was argued away.
 - **Thresholds are illustrative. VitalLoop is not a medical device.**
 
 ### What's next
+- Re-record every QNX run with the clinical-review changes (clinician orders, drug library, handover, line faults,
+  ventilator alarms, the mean-gap rule), and repeat the fault-free Pulse runs with the mean-gap rule.
+- Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
+  settings) and add a lockout for the ventilator's controller.
 - Boot the aarch64 build on a board.
 - Drop root with `secpol_transition_type()` instead of setuid.
-- A patient-sized volume cap, and the hidden-hypovolemia rule validated on Pulse.
 
 ## Built with
 qnx, qnx-sdp-8.0, qnx-security-policy, slm, qemu, kvm, c++17, cmake, openssl, pulse-physiology-engine, python, numpy,
@@ -114,8 +148,8 @@ javascript, html, github-actions
 ## Tracks and prizes
 **Category: Robotics & Medical.** A timing- and safety-critical application. *Technological Implementation:* every
 claim is a recorded QNX 8.0 run with its event log; fault runs print a reaction table against a time budget. *Design:* a
-bedside dashboard with IEC 60601-1-8 alarm priorities, clinician takeover, instructions for use, replays anyone can
-open. *Potential Impact:* AI-enabled medical devices, with an update path modelled on the FDA's PCCP guidance, and the
+bedside dashboard with IEC 60601-1-8 alarm priorities, clinician orders and takeover on the device console,
+instructions for use, a clinical review answered point by point, replays anyone can open. *Potential Impact:* AI-enabled medical devices, with an update path modelled on the FDA's PCCP guidance, and the
 case for an RTOS in one pair of runs: the same bug ends at MAP 38.3 with flat priorities and 78.6 with the plan.
 *Innovation:* a vendor's neural network treated as untrusted software, four therapies and the rules between them on
 Pulse, and a port of the FDA's own virtual cohort.

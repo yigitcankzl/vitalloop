@@ -37,6 +37,10 @@ before any hardware exists: shift-left for medical devices.
 > **Not a medical device.** The controllers and thresholds are illustrative and not clinically validated. Patient
 > physiology comes from Pulse (Kitware, Apache-2.0).
 
+**Start here:** [`docs/codelab.md`](docs/codelab.md) (about an hour: boot the secured target, break the AI, watch the
+kernel refuse it) · [`docs/clinical-review.md`](docs/clinical-review.md) (an ICU anaesthesiologist's and a biomedical
+engineer's review, answered point by point) · [`docs/ifu.md`](docs/ifu.md) (instructions for use).
+
 ## The story in four QNX runs
 1. **The AI fails.** A patient arrives in shock at 15:00, a state the network never saw in training, and it keeps
    under-dosing. The guardian sees it asking for far less than the fallback while the patient is hypotensive, benches
@@ -65,6 +69,52 @@ targets that differ only in the priority plan.
   hypotensive 62% of the run and ends at MAP 38.
 - **Right, the priority plan.** The guardian kills the runaway after 6 frames and SLM restarts it. The patient is
   hypotensive 1% and ends at MAP 79 ([log](docs/qnx-runs/twin-cpu-hog.txt)).
+
+## What the device does
+Closed-loop therapy for a bleeding patient: whole blood with an optional vasopressor, plus a ventilator and an opioid
+PCA pump on the same target ([`docs/ifu.md`](docs/ifu.md)).
+
+**The clinician is in charge.** Orders go in on the device console (`echo "COMMAND" > /dev/infusion/ctl`), an operator
+channel that neither the AI nor the network dashboard can open. Every command and every refusal is written to the
+black box ([all commands](docs/ifu.md#console-commands)).
+
+| Order | What it does |
+|---|---|
+| `target default\|permissive\|head-injury` | MAP target 74, 60 or 85 mmHg; the guardian's thresholds and the fallback follow it, and the dashboard shows it as a chip |
+| `pressor early\|default` | lifts the fluid-first and tachycardia gates on norepinephrine (vasoplegia); the cap and the titration limit stay |
+| `manual RATE` / `resume ML` | take over the pump; the guardian does not overrule the clinician |
+| `model confirm` | a model update that passed shadow evaluation goes live only on this |
+| `lockout clear` | a learned controller benched 3 times in 10 min stays out until a clinician clears it |
+| `dose confirm` | allows a dose above a drug-library soft limit; a hard limit is never passed |
+| `new patient KG` | handover: the volume total is closed, the cap and weight-based limits are sized from KG, the orders go back to default |
+| `pca bolus\|lockout\|limit\|basal N`, `pca resume REASON` | program the PCA within the drug library; resume a held PCA over low SpO2 or MAP with a reason, never over breathing that has not come back |
+
+**Safety layers**, from the bottom up ([`docs/qnx-design.md`](docs/qnx-design.md), [`docs/risk.md`](docs/risk.md)):
+1. **The kernel.** Every device process runs without root under its own security type (controllers uids 1001-1005,
+   dashboard 1006, pump 1007, guardian 1008); the AI cannot reach a device, signal the guardian or rise above
+   priority 38.
+2. **The guardian** (the IEC 62304 class C item). It bounds every command, and it decides every alarm and its
+   IEC 60601-1-8 priority; the dashboard only displays the list (`qnx/vl_guardian.cpp` `judge_frames`).
+3. **The fallback**, a simple controller that takes over when the guardian benches the AI.
+4. **The pump itself** stops the fluid, pressor and PCA after 2 s without a command from the guardian (`qnx/vl_pump.cpp`).
+
+**Added after the recorded runs**, mostly in answer to the clinical review. Each is unit-checked on the host
+(`tests/core_checks.cpp`) and compiled into the QNX build; none is in a QNX recording yet (a full re-record is pending):
+- **Fluid and drugs.** A volume cap sized to the admission weight (`Guardian::size_cap`); a drug library with soft and hard
+  limits for norepinephrine, fentanyl PCA and midazolam (`core/druglib.hpp`); air-in-line and occlusion from the pump's
+  line sensors (`core/pump_line.hpp`); no closed-loop fluid or pressor on the ward bed.
+- **Under-dosing.** Tachycardia (HR >= 100) counts as hidden hypovolemia, and a frame also counts as under-dosing when
+  the primary's mean gap to the fallback over the last 10 frames is too large. The second rule closes a hole that our own falsification search around a
+  given model found (`falsify --model`, [`docs/falsification.md`](docs/falsification.md#around-a-given-model));
+  `scripts/sign-model.sh` refuses to sign a model that fails that check.
+- **Advisories.** Massive transfusion (1.5 L within 60 min) and low Hb, both prompts only; a medium alarm left
+  unacknowledged for 5 min is raised to high priority (`core/vitalloop.hpp` `TransfusionWatch`, `AlarmLatch`).
+- **Ventilator.** High airway pressure and no-breath alarms, a limit of 50 mL per cycle on raising the tidal volume, a
+  hyperoxia rule that lowers FiO2 step by step, and a restarted guardian continues from the held settings
+  (`core/bedside.hpp` `VentGuard`).
+
+The risk file now has an ISO 14971 acceptability policy, a residual risk per hazard and overall, and a bench-only
+benefit-risk ([`docs/risk.md`](docs/risk.md)); it grades the overall residual risk as not acceptable yet.
 
 ## The whole bedside
 One QNX target also runs a **ventilator** and an **opioid PCA pump**. Each has its own untrusted controller process,
@@ -187,9 +237,11 @@ below and on the landing page match the recordings they cite (`tests/claims_chec
 - [`docs/pclc-mapping.md`](docs/pclc-mapping.md): the evidence mapped to items of the FDA's PCLC guidance. That
   guidance gives no specific recommendations for learned controllers.
 - [`docs/pccp.md`](docs/pccp.md): the change control plan.
-- [`docs/risk.md`](docs/risk.md): 22 hazards with their controls and evidence. CI fails if a link breaks. The file also
-  has IEC 62304 software classes and SOUP, and the segregation argument: QNX process isolation is what lets the AI sit
-  outside the class C core.
+- [`docs/risk.md`](docs/risk.md): 35 hazards with their controls and evidence. CI fails if a link breaks. The file also
+  has the ISO 14971 acceptability policy and residual risk, IEC 62304 software classes and SOUP, and the segregation
+  argument: QNX process isolation is what lets the AI sit outside the class C core.
+- [`docs/clinical-review.md`](docs/clinical-review.md): the clinical review's 34 points, each with its status, the code
+  that changed and the evidence.
 - [`docs/ifu.md`](docs/ifu.md): instructions for use, with modes and alarms.
 
 ## QNX technologies used
@@ -253,6 +305,10 @@ and the rules between them, an AI update path with signature, shadow evaluation,
 patient outcomes, and the regulatory mapping around it.
 
 ## Known gaps
+- **The QNX recordings predate the clinical-review changes.** Everything under "Added after the recorded runs" is
+  checked on the host only (unit checks, the Linux harness, the simplified model, some Pulse runs); a full QNX
+  re-record is pending. [`docs/clinical-review.md`](docs/clinical-review.md) gives the status of each point (fixed or
+  partly) and what is still missing for each.
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device; the only latency measured
   frame period.
 - **The tachycardia rule changes the recorded runs.** A controller that withholds fluid while MAP is still at or above
@@ -271,10 +327,13 @@ patient outcomes, and the regulatory mapping around it.
 - **Volume cap sized by weight, not by fluid.** The cap is about 51.8 mL/kg of the admission weight
   (`Guardian::size_cap`): 4 L for Pulse's 77.19 kg standard patient (so the recorded runs keep 4 L), 4.35 L for Hassan,
   2.71 L for Underweight. It does not depend on the fluid: on the FDA's crystalloid cohort the weight-sized cap (3.65 L)
-  costs a little (fault-free median 3.4% below 65, against 0.0% at 4 L). The QNX guardian does not size it yet: the
-  patient frames carry no body weight ([`docs/cohort.md`](docs/cohort.md), [`docs/fda-cohort.md`](docs/fda-cohort.md)).
+  costs a little (fault-free median 3.4% below 65, against 0.0% at 4 L). On QNX the guardian sizes it from the weight in
+  the patient frames (`kg=`) or from `new patient KG` (`qnx/vl_guardian.cpp` `size_patient`); no QNX recording has it
+  yet, and a plausible but wrong weight is not caught ([`docs/cohort.md`](docs/cohort.md),
+  [`docs/fda-cohort.md`](docs/fda-cohort.md)).
 - **Updates.** Models are evaluated in a stable phase only. The probation is not kept across a guardian restart, and
-  a failure after it only benches the model.
+  a failure after it only benches the model. `model confirm` still changes the model on a live patient, and nothing
+  stops a confirmation in the middle of a resuscitation (H32).
 - **MAP target.** The clinician orders it on the device console (`target default|permissive|head-injury`: 74, 60, 85;
   [`docs/ifu.md`](docs/ifu.md)), and the guardian's MAP thresholds follow it, but the network was trained for 74 only: under
   any other order it is benched and the simple proportional fallback doses, settling below the order (simplified model,
@@ -299,7 +358,18 @@ patient outcomes, and the regulatory mapping around it.
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in
     (`VL_DEATH_EVENTS=1`) and not used in the recorded runs.
-- **Clinical review items not built yet** are listed in [`docs/bedside.md`](docs/bedside.md) (end).
+- **Clinical, from the review** ([`docs/clinical-review.md`](docs/clinical-review.md)):
+  - Transfusion: dosing is on MAP only (no flow or oxygen-delivery target); temperature, ionised calcium and
+    coagulation are not measured, and the massive-transfusion and low-Hb advisories are prompts only.
+  - Drug library: illustrative values in the shape of a smart-pump library, not one hospital's; no care-area
+    profiles or loading doses.
+  - Ventilator: its controller has no lockout after repeated faults; the plateau is read every cycle as if a hold were
+    done; PEEP is not lowered when MAP falls after a rise; no Pulse or QNX run of an apnea or a blocked tube.
+  - Ward bed: the bench still gives midazolam as a continuous infusion (the test script, not device advice).
+  - Alarms: the 5-minute escalation restarts after a guardian restart; the load of several alarms together is not
+    measured (H29); the dashboard's handover panel does not show a handover yet.
+- **Residual risk.** [`docs/risk.md`](docs/risk.md) grades a number of hazards not yet acceptable and the OPEN ones
+  (no verification yet) not acceptable, so the overall residual risk is not acceptable, even on the bench.
 
 ## Build and run
 - Step by step: [`docs/codelab.md`](docs/codelab.md), about an hour, no Pulse needed.

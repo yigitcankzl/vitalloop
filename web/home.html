@@ -70,6 +70,11 @@
   .ther div { border:1px solid var(--line); border-radius:12px; padding:18px 20px; background:var(--panel); border-top:3px solid var(--c); }
   .ther b { display:block; font-size:16px; margin-bottom:4px; } .ther span { color:#b3c1ce; font-size:14px; }
 
+  .clin .col h3 { font-size:18px; } .clin .col li { margin:7px 0; }
+  .clin .col li code { white-space:nowrap; }
+  .clin .note { color:var(--faint); font-size:13px; margin-top:14px; }
+  .clin .note a { color:#8fb9c9; }
+
   footer { border-top:1px solid var(--line); padding:36px 0 48px; color:var(--dim); font-size:14px; background:#05080b; }
   footer .nmd { display:flex; gap:16px; align-items:flex-start; padding:18px 20px; border:1px solid #5a4210; border-radius:10px; background:rgba(255,176,32,.05); color:#e8d6ae; margin-bottom:22px; }
   footer .nmd b { color:#ffd27a; white-space:nowrap; }
@@ -318,11 +323,39 @@
     <h2>Four therapies, one guardian, and the rules between them.</h2>
     <p class="sub">One QNX target runs every therapy, each with its own untrusted controller process. The ventilator's AI cannot reach the fluid pump or the PCA: on QNX the kernel refuses all three attempts.</p>
     <div class="ther">
-      <div style="--c:var(--pump)"><b>Fluid pump</b><span>Whole blood titrated to hold MAP; 4 L volume cap; fallback on any fault.</span></div>
-      <div style="--c:var(--map)"><b>Vasopressor</b><span>Norepinephrine held while fluid comes first, capped on a runaway.</span></div>
+      <div style="--c:var(--pump)"><b>Fluid pump</b><span>Whole blood titrated to the ordered MAP; volume cap sized to the patient's weight; fallback on any fault.</span></div>
+      <div style="--c:var(--map)"><b>Vasopressor</b><span>Norepinephrine held while fluid comes first (unless ordered early), within the drug library's limits.</span></div>
       <div style="--c:var(--spo2)"><b>Ventilator</b><span>Lung-protective limits: Vt 4-8 mL/kg, plateau 30, driving pressure 15; ARDSnet fallback.</span></div>
       <div style="--c:var(--resp)"><b>Opioid PCA</b><span>Basal never above the order; a respiratory interlock holds opioid and sedative.</span></div>
     </div>
+  </div>
+</section>
+
+<section class="blk clin" id="clinician">
+  <div class="wrap">
+    <div class="kicker">Clinician in charge</div>
+    <h2>The AI proposes, the guardian bounds, the clinician orders.</h2>
+    <p class="sub">Orders go in on the device console, an operator channel that neither the AI nor the network dashboard can open. Every command and every
+      refusal is written to the black box. Most of what follows was added in answer to a <a href="../docs/clinical-review.md">clinical review</a>: checked on the host, QNX recordings pending.</p>
+    <div class="cols">
+      <div class="col"><h3><i style="background:#0d2a36;color:#3fd0f5">1</i>Orders on the console</h3>
+        <ul><li><code>target permissive</code>: the MAP target (default 74, permissive 60, head-injury 85); the guardian and the fallback follow it, the dashboard shows it</li>
+          <li><code>pressor early</code>: lifts the fluid-first and tachycardia gates on norepinephrine, for vasoplegia</li>
+          <li><code>model confirm</code>: a model update goes live only on this</li>
+          <li><code>lockout clear</code>, <code>dose confirm</code>, <code>new patient KG</code>, <code>pca bolus N</code>, <code>pca resume REASON</code></li></ul></div>
+      <div class="col"><h3><i style="background:#0f2c1d;color:#3ddc84">2</i>Guardian rules</h3>
+        <ul><li>Decides every alarm and its IEC 60601-1-8 priority; the dashboard only shows them</li>
+          <li>Volume cap sized to the weight; drug library with soft and hard limits</li>
+          <li>Air in the line and occlusion; locks out an AI benched 3 times in 10 min</li>
+          <li>Under-dosing on tachycardia and on the mean gap to the fallback: a hole our own falsification search found</li>
+          <li>Massive-transfusion and low-Hb advisories; a medium alarm unacknowledged for 5 min becomes high</li></ul></div>
+      <div class="col"><h3><i style="background:#2a1d3d;color:#c79bff">3</i>Ventilator, privileges, risk</h3>
+        <ul><li>High airway pressure and no-breath alarms, a hyperoxia ceiling on FiO2, tidal volume raised in small steps</li>
+          <li>Every device process runs without root: uids 1001-1008, one per role</li>
+          <li>ISO 14971 residual risk per hazard; the overall residual risk is graded not acceptable yet</li></ul></div>
+    </div>
+    <div class="note">Sources: <a href="../docs/ifu.md#console-commands">console commands (IFU)</a> · <a href="../docs/clinical-review.md">clinical review, point by point</a> ·
+      <a href="../docs/falsification.md#around-a-given-model">falsification around a given model</a> · <a href="../docs/risk.md">risk file</a> · <a href="../docs/codelab.md">codelab: try it in an hour</a></div>
   </div>
 </section>
 
@@ -330,7 +363,7 @@
   <div class="wrap">
     <div class="nmd"><b>Not a medical device.</b><span>The controllers and thresholds are illustrative and not clinically validated. Patient physiology comes from the Pulse
       Physiology Engine (Kitware, Apache-2.0). Everything ran in QEMU, so no real-time latency on hardware is claimed.</span></div>
-    <div class="links"><a href="../README.md">README</a><a href="../docs/qnx-design.md">QNX design</a><a href="../docs/risk.md">Risk file</a><a href="../docs/bedside.md">Bedside safety</a>
+    <div class="links"><a href="../README.md">README</a><a href="../docs/qnx-design.md">QNX design</a><a href="../docs/risk.md">Risk file</a><a href="../docs/bedside.md">Bedside safety</a><a href="../docs/clinical-review.md">Clinical review</a><a href="../docs/ifu.md">Instructions for use</a><a href="../docs/codelab.md">Codelab</a>
       <a href="../docs/qnx-runs/">Run index</a><a href="index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json">Engineering dashboard</a><span style="margin-left:auto">VitalLoop · Apache-2.0</span></div>
   </div>
 </footer>
