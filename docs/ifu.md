@@ -8,7 +8,8 @@ VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial p
 order** (74 mmHg unless you order otherwise, [below](#map-target-clinician-order)) in a bleeding patient.
 Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute. It is held until 1 L of fluid has been
 given and while HR ≥ 100, unless you order `pressor early` ([below](#pressor-order-clinician-order)); the guardian holds
-it at 0 on the ward bed.
+it at 0 on the ward bed. On the ward bed there is no closed-loop fluid
+either: the guardian holds the pump at 0 (a manual rate you set still runs).
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;
@@ -32,7 +33,9 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
   - children;
   - other fluids;
   - head injury (a head-injury order exists, below, but nothing about it is validated);
-  - cardiogenic or septic shock.
+  - cardiogenic or septic shock;
+  - on the ventilator, a falsely high SpO2 (carbon monoxide poisoning after smoke inhalation, methaemoglobinaemia, the
+    oximeter's overestimation in darker skin): the hyperoxia rule (below) would lower FiO2 that may be needed.
 - **Pre-use self-test.** At the start of each patient the device checks that vitals arrive and are plausible, the
   a-line agrees with the cuff (within 15 mmHg), the pump answers, the fallback and primary are alive and the live model's
   signature is valid. Fluid, pressor and PCA stay off until every check has held for 3 s. If that has not happened
@@ -203,13 +206,24 @@ change a dose, and each is logged once per episode in the black box.
 - **Ventilator.**
   - The dashboard's VENTILATOR box shows FiO2, PEEP, tidal volume (mL/kg) and plateau, and whether the controller or
     the ARDSnet fallback drives.
-  - Alarms: **!!!** hypoxemia (SpO2 < 88); **!!!** low exhaled volume (leak or disconnection: check the circuit and the tube cuff; below 50% of the
-    set volume it alarms on the first cycle); **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!** plateau
-    above 30 cmH2O at 4 mL/kg (consider PEEP, recruitment, sedation or paralysis); **!!** ventilator controller benched
-    (the ARDSnet table drives). There is no high-pressure or apnea alarm on the ventilated bed.
-  - After a pressure limit lowers the tidal volume, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
+  - Alarms: **!!!** hypoxemia (SpO2 < 88); **!!!** no breath detected (EtCO2 below 5 mmHg or a measured rate below
+    4/min on two ventilator cycles, 10-20 s: check the circuit, the tube and the ventilator, ventilate by hand);
+    **!!!** high airway pressure (peak inspiratory pressure above 40 cmH2O on a ventilator cycle, the plateau if no
+    peak is measured: a kinked or blocked tube, secretions, bronchospasm, coughing); **!!!** low exhaled volume (leak
+    or disconnection: check the circuit and the tube cuff; below 50% of the set volume it alarms on the first cycle);
+    **!!!** refractory hypoxemia (SpO2 < 88 at FiO2 ≥ 0.9); **!!** plateau above 30 cmH2O at 4 mL/kg (consider PEEP,
+    recruitment, sedation or paralysis); **!!** ventilator controller benched (the ARDSnet table drives). The guardian
+    reads the ventilator every 10 s, so none of these is breath by breath: the ventilator's own pressure limit and
+    apnea alarm are still needed.
+  - The tidal volume rises by at most 50 mL per 10 s cycle. After a pressure limit lowers it, it is held for 5 min. PEEP is not raised while MAP < 65 or during a
     leak alarm. The fallback starts one table row above the current setting and climbs one row per minute of SpO2 < 88.
-  - If the device's commander stops, the ventilator keeps its last settings.
+  - Hyperoxia: with SpO2 above 97% at FiO2 above 0.6 for 1 min, the guardian lowers FiO2 by 0.1 (one FiO2 step of the
+    ARDSnet table; PEEP unchanged) and keeps it there against the controller and the fallback; again after each further
+    minute, never below 0.6 by this rule. It lets go as soon as SpO2 falls below 92. Each step is logged.
+  - If the device's commander stops, the ventilator keeps its last settings; nothing adapts them until it is back
+    (the pump's silence alarm sounds after 2 s if fluid or pressor was running; otherwise the dashboard's "guardian
+    silent" is the alarm). The restarted guardian continues from those settings and logs how
+    long they were held. If only the ventilator's controller stops, the ARDSnet fallback takes over.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
     order (0.3 µg/min here); a demand press while breathing has slowed is refused ("PCA by proxy?").

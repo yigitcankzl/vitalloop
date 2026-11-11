@@ -46,7 +46,7 @@ static Scenario sc;
 static std::unique_ptr<PatientT> p;
 static double t = 0, speed = 10, pump = 0, pressor = 0;
 static double aline = 0, nibp = std::nan(""), nibp_t = -1;  // sensor readings: arterial line, cuff (every minute)
-static std::string pump_info = "pump_writer=0 pump_alarm=none pump_pid=0 pump_air=0 pump_occlusion=0";  // from the pump's status line
+static std::string pump_info = "pump_writer=0 pump_alarm=none pump_pid=0 pump_air=0 pump_occlusion=0 pump_vent_stale=0";  // from the pump's status line
 static Fault fault = Fault::None;
 static double fault_at = -1;
 static std::string pending;  // event to publish with the next frame
@@ -127,7 +127,9 @@ static double rr() { return p->rr; }
 static double etco2() { return p->etco2; }
 static double plateau() { return std::isfinite(p->plateau) ? p->plateau : NAN; }
 static double vte() { return p->vte; }
+static double pip() { return p->pip; }
 #else
+static double pip() { return NAN; }
 static double vte() { return NAN; }
 static double rr() { return NAN; }
 static double etco2() { return NAN; }
@@ -180,12 +182,12 @@ static void publish() {
     std::snprintf(b, sizeof b,
         "t=%.0f run=%lu map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f pressor=%.1f alive=%d "
         "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f "
-        "kg=%.1f bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f pca_demand=%d fentanyl=%.2f "
-        "midazolam_order=%.0f midazolam=%.0f vte=%.0f event_t=%.0f event=%s\n",
+        "kg=%.1f bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f pca_demand=%d fentanyl=%.2f "
+        "midazolam_order=%.0f midazolam=%.0f vte=%.0f pip=%.1f event_t=%.0f event=%s\n",
         t, run_id, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, pressor, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),
         pump_info.c_str(), model_req.c_str(), model_req_t, adm_kg, bedmode.c_str(), bedmode == "icu" ? 1 : 0, pbw_kg, rr(), etco2(), plateau(),
-        vent_applied.fio2, vent_applied.peep, vent_applied.tv, pca_demand, fent_basal, mida_order, mida_applied, vte(), last_event_t, last_event.c_str());
+        vent_applied.fio2, vent_applied.peep, vent_applied.tv, vent_applied.rr, pca_demand, fent_basal, mida_order, mida_applied, vte(), pip(), last_event_t, last_event.c_str());
     frame = b;
     ++seq;
     for (auto& w : waiters) {
@@ -226,8 +228,9 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     char wr[16] = "0", al[16] = "none", pp[16] = "0";
     if (const char* q = std::strstr(ps.c_str(), "writer=")) std::sscanf(q, "writer=%15s alarm=%15s pid=%15s", wr, al, pp);
     const bool air = flag(ps, "air"), occl = flag(ps, "occlusion");
-    char info[128];
-    std::snprintf(info, sizeof info, "pump_writer=%s pump_alarm=%s pump_pid=%s pump_air=%d pump_occlusion=%d", wr, al, pp, int(air), int(occl));
+    char info[160];
+    std::snprintf(info, sizeof info, "pump_writer=%s pump_alarm=%s pump_pid=%s pump_air=%d pump_occlusion=%d pump_vent_stale=%.1f", wr, al, pp,
+                  int(air), int(occl), num(" " + ps, "vent_stale"));
     pump_info = info;
     static bool air_on = false, occl_on = false;  // announce each line-sensor transition once
     if (air != air_on) {

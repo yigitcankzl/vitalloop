@@ -11,12 +11,14 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <string>
 
 namespace vl {
 
-struct BedVitals { double map, hr, spo2, rr, etco2, plateau, vte = NAN; };  // vte: exhaled tidal volume, mL (ventilated)
+// vte: exhaled tidal volume, mL; pip: peak inspiratory pressure, cmH2O (both ventilated only)
+struct BedVitals { double map, hr, spo2, rr, etco2, plateau, vte = NAN, pip = NAN; };
 
 // Predicted body weight (ARDSnet), kg, from height in cm.
 inline double pbw(double height_cm, bool male) { return (male ? 50.0 : 45.5) + 0.91 * (height_cm - 152.4); }
@@ -84,10 +86,22 @@ struct VentGuard {
     int healthy = 0, wrong_way = 0, refractory = 0, stiff = 0;
     bool a_hypox = false, a_plateau = false, a_leak = false;
     int low_vte = 0;
+    // High airway pressure: peak inspiratory pressure above peak_max (the plateau when no peak is measured), high
+    // priority at once. No breath: EtCO2 below 5 mmHg or a measured rate below 4/min for apnea_cycles cycles (20 s, a
+    // common ventilator apnea time), high priority.
+    double peak_max = 40;
+    int apnea_cycles = 2, no_breath = 0;
+    bool a_pressure = false, a_apnea = false;
     // Tidal-volume ratchet: after a pressure limit lowered the volume, the controller may not raise it again for
     // tv_hold_cycles cycles (10 s each: 5 min), so it cannot climb straight back into the injurious pressure.
     int tv_hold_cycles = 30, tv_hold = 0;
-    std::string alarm_high;  // the high-priority subset of `alarm` (leak, refractory hypoxemia); plateau is medium
+    double tv_up = 50;  // mL: the most the tidal volume may rise in one cycle (10 s)
+    // Hyperoxia (H28): SpO2 above 97% at FiO2 above 0.6 for hyperoxia_cycles cycles (1 min) lowers a ceiling on FiO2 by
+    // one step of the ARDSnet table's FiO2 scale (0.1; PEEP is left alone), never below 0.6. The ceiling holds against
+    // whatever drives until SpO2 falls below 92 (the controller's target), and steps again after each further minute.
+    int hyperoxia_cycles = 6, hyperoxic = 0;
+    double fio2_ceiling = 1.0;
+    std::string alarm_high;  // the high-priority subset of `alarm` (no breath, high pressure, leak, refractory hypoxemia); plateau is medium
     double prev_tv = 0;
     VentSettings last;
     std::string event, alarm, last_note;
@@ -114,12 +128,22 @@ struct VentGuard {
         }
     }
 
+    // A guardian (re)starting on a ventilated patient continues from what the ventilator delivers (the pump held it while
+    // no guardian ran), so its step limits count from there and not from the defaults.
+    void resume_from(const VentSettings& held) { last = held; prev_tv = held.tv; }
+
     // Lung-protective envelope on whatever drives the ventilator.
     VentSettings bound(VentSettings s, const BedVitals& v) {
         std::string note;
         double lo = 4 * kg, hi = 8 * kg;
         if (s.tv > hi) note = "tidal volume capped at 8 mL/kg";
         s.tv = std::clamp(s.tv, lo, hi);
+        // at most tv_up mL more per cycle, whatever drives (review #7): 4 to 8 mL/kg takes several cycles, so the plateau
+        // shows each rise before the next one (the pressure rules below can still lower it at once)
+        if (s.tv > std::max(lo, last.tv + tv_up)) {
+            s.tv = std::max(lo, last.tv + tv_up);
+            note = (note.empty() ? "tidal volume" : note + ",") + " raised at most " + std::to_string(int(tv_up)) + " mL per cycle";
+        }
         if (std::isfinite(v.plateau) && v.plateau > plateau_max) {  // plateau too high: step the volume down, no more PEEP
             s.tv = std::max(lo, std::min(s.tv, last.tv - 0.5 * kg));
             s.peep = std::min(s.peep, last.peep);
@@ -141,6 +165,18 @@ struct VentGuard {
         // ventilation: lower volumes need a higher rate (ARDSnet raises it to keep pH up); EtCO2 stands in for PaCO2
         if (std::isfinite(v.etco2) && v.etco2 > 50) s.rr = std::max(s.rr, std::min(35.0, last.rr + 2));
         else if (std::isfinite(v.etco2) && v.etco2 >= 40) s.rr = std::max(s.rr, last.rr);  // hold a raised rate
+        hyperoxic = std::isfinite(v.spo2) && v.spo2 > 97 && last.fio2 > 0.6 + 1e-9 ? hyperoxic + 1 : 0;
+        if (hyperoxic >= hyperoxia_cycles) {
+            hyperoxic = 0;
+            double lower = 0.6;  // the next FiO2 of the table below the current one
+            for (const auto& r : kArdsnet) if (r[0] < last.fio2 - 1e-9 && r[0] > lower) lower = r[0];
+            fio2_ceiling = std::min(fio2_ceiling, lower);
+            char h[112];
+            std::snprintf(h, sizeof h, "hyperoxia: SpO2 above 97%% at FiO2 %.2f for 1 min: FiO2 lowered to %.1f (PEEP unchanged)", last.fio2, fio2_ceiling);
+            note = note.empty() ? h : note + "; " + h;
+        }
+        if (std::isfinite(v.spo2) && v.spo2 > 0 && v.spo2 < 92) fio2_ceiling = 1.0;
+        s.fio2 = std::min(s.fio2, fio2_ceiling);
         // a lost SpO2 signal is no reason to give less oxygen: FiO2 held, not lowered
         if (!std::isfinite(v.spo2) || v.spo2 <= 0) { s.fio2 = std::max(s.fio2, last.fio2); note = "SpO2 signal lost: FiO2 held"; }
         s.fio2 = std::clamp(s.fio2, std::max(0.21, last.fio2 - fio2_down), std::min(1.0, last.fio2 + fio2_up));
@@ -161,8 +197,16 @@ struct VentGuard {
         low_vte = std::isfinite(v.vte) && v.vte < 0.8 * ref_tv ? low_vte + 1 : 0;
         if (low_vte >= 3 || (std::isfinite(v.vte) && v.vte < 0.5 * ref_tv)) a_leak = true;
         else if (std::isfinite(v.vte) && v.vte >= 0.9 * ref_tv) a_leak = false;
+        const double paw = std::isfinite(v.pip) ? v.pip : v.plateau;
+        if (std::isfinite(paw)) a_pressure = paw > peak_max;
+        const bool breathless = (std::isfinite(v.etco2) && v.etco2 < 5) || (std::isfinite(v.rr) && v.rr < 4);
+        no_breath = breathless ? no_breath + 1 : 0;
+        a_apnea = no_breath >= apnea_cycles;
         alarm.clear();
-        if (a_leak) alarm = "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";
+        if (a_apnea) alarm = "no breath detected (EtCO2 near 0 or rate below 4): check the circuit, the tube and the ventilator; ventilate by hand";
+        if (a_pressure) alarm += std::string(alarm.empty() ? "" : " | ") + (std::isfinite(v.pip) ? "high airway pressure: peak above " : "high airway pressure: plateau above ") +
+                                 std::to_string(int(peak_max)) + " cmH2O (kinked or blocked tube, secretions, bronchospasm, coughing?)";
+        if (a_leak) alarm += std::string(alarm.empty() ? "" : " | ") + "low exhaled volume: leak or disconnection (check the circuit and the tube cuff)";
         if (a_hypox) alarm += std::string(alarm.empty() ? "" : " | ") + "refractory hypoxemia: SpO2 < 88 at FiO2 >= 0.9 (prone? recruitment? ECMO?)";
         alarm_high = alarm;
         if (a_plateau) alarm += std::string(alarm.empty() ? "" : " | ") + "plateau above 30 cmH2O at 4 mL/kg: compliance very low (PEEP? recruitment? sedation/paralysis?)";
