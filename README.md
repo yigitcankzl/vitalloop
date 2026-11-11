@@ -25,7 +25,7 @@ before any hardware exists: shift-left for medical devices.
   deterministic is that the safety layer always gets its turn, whatever the AI does, and that is the property the
   runs below test.
 
-![The VitalLoop bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing; the guardian's interlock has already held the opioid and the sedative, and the apnea alarm tells the clinician what to do](docs/media/apnea.gif)
+![The VitalLoop bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing; the guardian's interlock has already held the opioid and the sedative, the apnea alarm tells the clinician what to do, and after naloxone breathing returns](docs/media/apnea.gif)
 
 **Product tour** (all from recorded QNX 8.0 runs; `scripts/demo.sh` serves them locally):
 
