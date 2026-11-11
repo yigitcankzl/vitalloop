@@ -14,9 +14,10 @@ minute. Every number spoken or captioned comes from the file named in the shot l
 
 ## Scenes
 
-**Cold open (recommended, 0:00-0:06, taken from scene B's time):** `web/home.html`, the "Same signal, two patients"
+**Cold open (recommended, 0:00-0:06):** `web/home.html`, the "Same signal, two patients"
 panel at the moment the traces split and the EPERM stamp lands (`docs/media/two-patients.gif`). Caption only, no
-narration: "Same AI attack. Left: no security policy. Right: QNX 8.0." Then scene A as written.
+narration: "Same AI attack. Left: no security policy. Right: QNX 8.0." With the cold open, scene A runs 0:06-0:18
+(cut its first 3 s, from=904) and scene B 0:18-0:27; the times in the table below are without the cold open.
 
 | Time | On screen | Narration | Caption |
 |---|---|---|---|

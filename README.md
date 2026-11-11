@@ -1,6 +1,6 @@
 # VitalLoop
 
-**Untrusted AI runs the bedside of a virtual patient: fluid, vasopressor, ventilator, opioid pump. A guardian limits the harm each can do; QNX 8.0 keeps them out of each other's way and out of the guardian's, and gates their updates.**
+**Untrusted AI runs a virtual patient's bedside: fluid, vasopressor, ventilator, opioid pump. A guardian bounds every dose; QNX 8.0 keeps each AI in its own sandbox, away from the guardian, and gates every model update.**
 
 [![Same signal, two patients: two recorded QNX 8.0 runs replayed together. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, MAP falls to a nadir of 33 and the patient is hypotensive 62% of the run. Right, QNX 8.0 with the policy: all four calls are refused with EPERM and the patient is hypotensive 0% of the run, ending at MAP 80](docs/media/two-patients.gif)](web/attack.html#1)
 
@@ -172,7 +172,8 @@ below and on the landing page match the recordings they cite (`tests/claims_chec
   cannot slip past review. VitalLoop is that argument as running code: the AI is an untrusted process, the kernel
   enforces the boundary, and an update goes through signature, shadow, promotion and rollback on the device.
 - **What it would shorten:** the evidence work behind an FDA submission for a physiologic closed-loop controller and a
-  predetermined change control plan (below), and the IEC 62304 segregation argument that keeps the AI outside the
+  predetermined change control plan (the FDA finalised its PCCP guidance for AI-enabled device software in December
+  2024; our mapping is below), and the IEC 62304 segregation argument that keeps the AI outside the
   class C core.
 - **Why QNX:** QNX already ships in medical devices and has a safety-certified variant; the isolation, restart and
   update gating here use only what QNX 8.0 ships. What a real device would still need is in [Known gaps](#known-gaps).
@@ -214,7 +215,7 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 - **QTD.** The binaries, SLM included, run from an ed448-signed container that is verified block by block.
 - **aarch64:** everything, Pulse included, cross-builds for 64-bit Arm (not booted yet). **ICU mode** runs two beds on one target.
 - **Checked against QNX 8.0, not assumed.** Adaptive partitioning was discontinued in 8.0, so CPU budgets use
-  SCHED_SPORADIC and the `-P39` ceiling; HAM is not used, restarts are SLM's (or PLMS's). Each item above has a recorded
+  SCHED_SPORADIC and the `-P39` ceiling; HAM is not used (it is not in the SDP packages we installed): restarts are SLM's (or PLMS's). Each item above has a recorded
   log in the [run index](docs/qnx-runs/).
 
 ## Where to verify the QNX parts

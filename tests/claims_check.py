@@ -15,7 +15,11 @@ CLAIMS = [
     ("web/home.html", "0.6 s</span><span class=\"t\">guardian back after its crash", R + "secure-1cpu-all-faults.txt", r"guardian-crash\s+guardian restarted\s+\d+\s+0\.[56]\d\s+<= 2\.0 s ok"),
     ("web/home.html", "flat priorities: 62% hypotensive, ends at MAP 38", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% .*MAP at the end 38\."),
     ("web/home.html", "6,413</span>", R + "secure-http-flood.txt", r"6413 requests served .* 0 failed"),
-    ("web/home.html", "5.3%</span>", "docs/mlp-eval.txt", r"vs 5\.3%"),
+    ("web/home.html", "5.3%</span>", "docs/mlp-eval.txt", r"(?m)^1000,v2,mlp,[^\n]*,1,5\.3,"),
+    ("web/home.html", "v1: 34.1%", "docs/mlp-eval.txt", r"(?m)^1000,v1,mlp,[^\n]*,1,34\.1,"),
+    ("docs/submission/devpost.md", "104 events, chain intact", R + "qnx-os-evidence.txt", r"104 events, chain intact"),
+    ("docs/submission/devpost.md", "Sent signal 9 to server 2117656.", R + "qnx-os-evidence.txt", r"Sent signal 9 to server 2117656\."),
+    ("web/home.html", "6</span><span class=\"t\">frames to kill a runaway", R + "twin-cpu-hog.txt", r"901s  fault injected: cpu-hog[\s\S]*907s  watchdog: hung primary killed"),
 ]
 
 bad = 0

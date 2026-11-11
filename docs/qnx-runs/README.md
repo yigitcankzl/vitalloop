@@ -4,9 +4,8 @@ Each run has an event log, a reaction-time table (budgets: control cycles from t
 dashboard) in `.json`. Watch any `.json` in the dashboard without a target: `web/replay.html`.
 
 Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add types and abilities):
-- **Final build (11 Nov 2026):** the seven runs of `scripts/qnx-evidence.sh` (`secure-1cpu-all-faults`,
-  `secure-shock-v1`, `secure-model-update`, `secure-shock-v2`, `secure-pneumothorax`, `secure-http-flood`,
-  `secure-sensor-faults`), `blackbox.log`, `qnx-os-evidence.txt`, `secure-kernel-evidence.txt`, and
+- **Final build (11 Nov 2026):** six runs of `scripts/qnx-evidence.sh` (`secure-shock-v1`, `secure-model-update`,
+  `secure-shock-v2`, `secure-pneumothorax`, `secure-http-flood`, `secure-sensor-faults`), and
   `secure-guardian-restarts`, `secure-replay`, `secure-bed-icu`, `secure-bed-ward`, `secure-bed-leak`,
   `secure-bed-apnea`, recorded in one session on the secured image (one vCPU). This build has the review fixes: the
   dashboard as uid 1006, SLM backoff 0 for the guardian, checksummed state, the pre-use self-test, alarm latching,
@@ -33,7 +32,7 @@ the fluid given is the sum of the `pump` field.
 | `secure-pneumothorax` | same | tension pneumothorax at 600 s, needle decompression 30 s after the saturation alarm |
 | `secure-http-flood` | same | 12 clients hammer the dashboard from 900 s for 300 s, no faults |
 | `secure-sensor-faults` | same | sensor-drift at 600 s, sensor-artifact at 1300 s |
-| `blackbox.log` | same session | the guardian's hash-chained black box over all the runs above (`tests/verify_blackbox.py`) |
+| `blackbox.log` | same session | the guardian's hash-chained black box since the target's last boot: the evening re-recording session (an earlier all-faults attempt, a five-crash restart run, the committed all-faults run; `tests/verify_blackbox.py`) |
 | `qnx-os-evidence.txt` | same session | black box verification, slog2 lines of server-monitor and the guardian, monitor thread scheduling (SCHED_SPORADIC), SLM log, dumper core of the crashed guardian, pf rules and counters, a tracelogger capture on the secured image |
 | `icu-bed1`, `icu-bed2` | `policy/vitalloop-icu.pol` and `vitalloop-icu-secpol.slm.xml` (`scripts/icu-config.py`), two beds on one target, 2 vCPUs (so bed 2's runaway leaves bed 1 a core: this shows isolation, not the priority plan) | bed 1: no faults; bed 2 at the same time: rogue-neighbor (attacks bed 1), flood, escalate, cpu-hog |
 | `secpolmonitor.txt` | secured image (operator shell) | QNX's secpolmonitor during rogue, rogue-signal and escalate: every refused connect, signal and priority |
@@ -43,7 +42,7 @@ the fluid given is the sum of the `pump` field.
 | `qtd-signed-binaries.txt` | secured image (and pathtrust image `-qt`) | QTD: signed container verified at mount, a tampered binary cannot be read; the whole stack, SLM included, started from it |
 | `secure-qtd-all-faults` | pathtrust image, `VL_QTD=1` deploy | all faults with every binary started from the signed, trusted container |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
-| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1003), refused introspection, thread priorities | - |
+| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1006), refused introspection, thread priorities | - |
 | `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
 | `plain-all-faults` | no policy, everything root, priority plan | default schedule of that build without rogue-signal and escalate |
 | `plain-attacks` | same, full schedule of that build: the run is lost when the delivered `SIGKILL` restarts the stack | eight faults |

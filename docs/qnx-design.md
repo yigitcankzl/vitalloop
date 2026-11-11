@@ -65,8 +65,8 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
     bench), so it can reconnect when the guardian or the patient restarts. Abilities otherwise apply to root only.
   - **The superset rule.** Types that can switch into `vl_monitor_t` must hold those read channels too; that is why
     `user_root_t` and `sshd_t` list them.
-  over 30 crashes. With `backoff="0"` for the guardian, all five crashes of `docs/qnx-runs/secure-guardian-restarts.txt`
-  took 0.6 s. `slm -R 20/min` still bounds a crash loop.
+  over 30 crashes. With `backoff="0"` for the guardian, the five crashes of `docs/qnx-runs/secure-guardian-restarts.txt`
+  written (`docs/findings.md`). `slm -R 20/min` still bounds a crash loop.
 - **Persisted state.** It carries a magic number, a layout version and an FNV-1a checksum, and is written byte-exact
   with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
   corruption, not a root attacker.

@@ -124,7 +124,7 @@ slm: Component 'vl-controller' (pid 3305492) terminated by uncaught signal 9
 slm: Component 'vl-controller' (pid 3309588) terminated by uncaught signal 9
 slm: Component 'vl-controller' (pid 3313684) terminated by uncaught signal 9
 
-# dumper: post-mortem core of the crashed guardian (guardian-crash fault)
+# dumper: post-mortem core of the guardian (the last one that aborted: the guardian-hang fault ends in an abort)
 total 21752
 drwx------   2 30   30       4096 2026-11-11 14:59 .
 drwxr-xr-x  11 root root     4096 2026-11-11 14:37 ..

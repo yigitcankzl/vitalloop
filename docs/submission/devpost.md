@@ -122,4 +122,4 @@ Pulse, and a port of the FDA's own virtual cohort.
 managers and priority inheritance, secpol types and uids, the `procnto -P39` ceiling, SLM, server-monitor, PLMS,
 TimerTimeout, QTD, fsencrypt, pf, slog2, tracelogger and SCHED_SPORADIC, each with a log a reviewer can open; every
 refused attack ends in the kernel's `EPERM`. Where 8.0 differs from older releases (no adaptive
-partitioning, no HAM), the design uses what 8.0 ships.
+partitioning), the design uses what 8.0 ships; restarts are SLM's (HAM is not in the SDP packages we installed).
