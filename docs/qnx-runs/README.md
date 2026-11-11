@@ -20,6 +20,9 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
 - The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build.
 - The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
+- **Recording pending:** six runs added to `scripts/qnx-evidence.sh` for newer device behaviour (`secure-line-faults`,
+  `secure-bed-icu-restart`, `secure-orders`, `secure-transfusion`, `secure-druglib`, `secure-ward-pca-program`); their
+  rows below give the schedule, no file exists yet. Every run of the script starts with the handover (`new patient 77.2`).
 
 The `infused` figure in the summary comes from the guardian, so it reads 0 when the guardian is off or switched off;
 the fluid given is the sum of the `pump` field.
@@ -43,7 +46,7 @@ the fluid given is the sum of the `pump` field.
 | `qtd-signed-binaries.txt` | secured image (and pathtrust image `-qt`) | QTD: signed container verified at mount, a tampered binary cannot be read; the whole stack, SLM included, started from it |
 | `secure-qtd-all-faults` | pathtrust image, `VL_QTD=1` deploy | all faults with every binary started from the signed, trusted container |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
-| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1007), refused introspection, thread priorities | - |
+| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1007: the guardian dropped to 1008 in a later build, re-record pending), refused introspection, thread priorities | - |
 | `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
 | `plain-all-faults` | no policy, everything root, priority plan | default schedule of that build without rogue-signal and escalate |
 | `plain-attacks` | same, full schedule of that build: the run is lost when the delivered `SIGKILL` restarts the stack | eight faults |
@@ -63,3 +66,9 @@ the fluid given is the sum of the `pump` field.
 | `secure-bed-leak` | final build, `VL_BED=icu` (the leak alarm compares with the smaller of the last two set volumes) | sedation 600 s, vent-leak 1200 s (circuit leak for 5 min) |
 | `secure-bed-apnea` | final build, `VL_BED=ward`; console commands through ssh | sedation 900 s, airway-obstruction 1200 s (apnea), naloxone 1290 s (airway cleared, 0.4 mg), `@pca resume` 1500 s |
 | `secure-replay` | final build | replay at 900 s: the primary resends a 250 mL/min command from 30 frames earlier |
+| `secure-line-faults` | **recording pending** (`scripts/qnx-evidence.sh`, secured image); infusion-line faults (H23, H24) | air-in-line 500 s, `@ack` 530 s (line not clear yet) and 620 s, occlusion 1000 s, air-in-line 1300 s, guardian-crash 1380 s (the air latch across a restart), `@ack` 1420 s |
+| `secure-bed-icu-restart` | **recording pending**; `VL_BED=icu`: a ventilated patient across guardian restarts (H33) | sedation 600 s, ards 1200 s, guardian-crash 1500 s, guardian-hang 1800 s |
+| `secure-orders` | **recording pending**; the clinician's MAP and pressor orders (H34, H10) | `@target permissive` 300 s, `@target bogus` 330 s (refused), guardian-crash 600 s (the order across a restart), `@target default` 900 s, `@target head-injury` 1200 s, `@target default` 1500 s, `@pressor early` 1700 s, anesthesia 1710 s, `@pressor default` 1900 s |
+| `secure-transfusion` | **recording pending**; transfusion advisories and alarm escalation (H25, M7) | no faults, `@ack` 1500 s: meant to show the massive-transfusion advisory during the bleed and its escalation after 5 min unacknowledged |
+| `secure-druglib` | **recording pending**; the drug library's norepinephrine limits (M6) | pressor-runaway 1950 s (meant to be held at the soft limit), `@dose confirm` 1980 s (then up to the hard limit, never past it) |
+| `secure-ward-pca-program` | **recording pending**; `VL_BED=ward`: the PCA program on the console (M6, H30) | `@pca bolus 45` 300 s (beyond the soft limit: waits), `@dose confirm` 330 s, `@pca bolus 60` 400 s (beyond the hard limit: refused), `@pca lockout 2` 450 s (below the hard limit: refused), sedation 900 s, `@pca resume` 1500 s |
