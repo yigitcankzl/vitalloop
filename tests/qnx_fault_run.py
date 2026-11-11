@@ -72,7 +72,7 @@ cmd("reset=1")
 deadline, f = time.monotonic() + 60, before
 while time.monotonic() < deadline:
     f = latest()
-    if f.get("run") is not None and f.get("run") != before.get("run") and f.get("guardianLag", 9) <= 2: break
+    if f.get("run") is not None and f.get("run") != before.get("run") and 0 <= f.get("guardianLag", 9) <= 2: break  # a negative lag is the previous run's status
     time.sleep(0.05)
 else: sys.exit(f"FAIL: no frame of the new run judged by the guardian within 60 s after the reset (last t={f.get('t')})")
 if f.get("handover") != "ok" or f.get("infused", 1e9) > 50:
