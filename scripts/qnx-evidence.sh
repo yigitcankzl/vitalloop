@@ -23,7 +23,7 @@ run secure-1cpu-all-faults VL_LATE=0
 # the AI's failure and its fix: a patient arrives in shock with v1 live; the model is updated in a stable phase of a
 # normal run (tampered and broken models refused, v2 promoted); the next patient arrives in shock with v2 live
 run secure-shock-v1 VL_LATE=900 VL_FAULTS=none
-run secure-model-update VL_LATE=0 VL_SCHEDULE=650:model=v2-tampered,670:model=v3,700:model=v2
+run secure-model-update VL_LATE=0 VL_SCHEDULE=650:model=v2-tampered,670:model=v3,700:model=v2,840:@model\ confirm VL_SSH="$R"
 run secure-shock-v2 VL_LATE=900 VL_FAULTS=none
 run secure-pneumothorax VL_LATE=0 VL_SCHEDULE=600:pneumothorax VL_DECOMPRESS_AFTER=30
 run secure-http-flood VL_LATE=0 VL_FAULTS=none VL_HTTP_FLOOD=900:300

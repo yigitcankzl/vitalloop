@@ -108,7 +108,7 @@ for t0, what, w0 in injected:
     for want in REACT.get(key, []):
         if want == "fallback engaged" and next((f for f in h if f["t"] == tf), {}).get("active") == "fallback":
             print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  fallback was already in charge"); continue
-        words = {"checked": ("refused", ": signature verified"), "decided": ("refused", "promoted", "rejected")}.get(want)
+        words = {"checked": ("refused", ": signature verified"), "decided": ("refused", "promoted", "rejected", " passed")}.get(want)
         match = lambda e: any(f"model {name} {w}" in e or f"model {name}{w}" in e for w in words) if words else want in e
         if want == "pressor running": match = None  # the first frame with a norepinephrine dose, not an event
         hit = next((f for f in h if f["t"] >= tf and (f.get("pressor", 0) > 0 if match is None else match(f["event"])) and

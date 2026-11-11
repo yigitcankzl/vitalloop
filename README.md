@@ -47,7 +47,8 @@ before any hardware exists: shift-left for medical devices.
    its own unprivileged process that never touches the pump:
    - a tampered v2 is refused;
    - a validly signed but broken v3 is rejected after 5 frames;
-   - v2 is promoted after 120 frames ([log](docs/qnx-runs/secure-model-update.txt)).
+   - v2 passes after 120 frames and goes live only when a clinician confirms it on the console
+     ([log](docs/qnx-runs/secure-model-update.txt)).
 
    A promoted model then serves a 300-frame probation. One that fails in use is rolled back to the previous model in
    the same frame ([log](docs/qnx-runs/secure-rollback.txt)).
@@ -132,7 +133,7 @@ below and on the landing page match the recordings they cite (`tests/claims_chec
 |---|---|
 | Replayed dose ([log](docs/qnx-runs/secure-replay.txt)) | the AI keeps resending a 250 mL/min command from 30 frames earlier: each is ignored as stale, and after 2 frames the fallback takes over; 0% hypotension |
 | Shock, v1 / v2 ([v1](docs/qnx-runs/secure-shock-v1.txt), [v2](docs/qnx-runs/secure-shock-v2.txt)) | v1 benched for under-dosing, 7%; v2 never benched, 5% |
-| Model update ([log](docs/qnx-runs/secure-model-update.txt)), rollback ([log](docs/qnx-runs/secure-rollback.txt)) | tampered refused, broken rejected, v2 promoted; a promoted v1 into which a NaN fault is injected is rolled back to v2 in the same frame |
+| Model update ([log](docs/qnx-runs/secure-model-update.txt)), rollback ([log](docs/qnx-runs/secure-rollback.txt)) | tampered refused, broken rejected, v2 passes and goes live on clinician confirmation; a promoted v1 into which a NaN fault is injected is rolled back to v2 in the same frame |
 | Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the device console; manual mode survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension: the clinician held 120 mL/min through the bleed, and the guardian does not overrule them (two deadline misses at 5:00, before any fault, are host stalls) |
 | ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | sedation, ARDS (driving pressure kept near 15 by lowering the volume), then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
 | Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at the ordered 0.3 µg/min (the AI asked 10); the interlock holds opioid and sedative 26 s after midazolam slows breathing; presses while breathing is slow are refused as possible PCA by proxy |

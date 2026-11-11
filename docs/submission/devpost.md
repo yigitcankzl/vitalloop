@@ -25,7 +25,7 @@ vasopressor, a ventilator and an opioid PCA pump. Each therapy's AI is an untrus
 command once a second; a simpler fallback takes over on any fault (Simplex).
 - **The AI fails, is fixed, and the fix is gated.** Retrained v2 is hypotensive 5.3% of a held-out case where v1 was
   34.1% ([eval](https://github.com/yigitcankzl/vitalloop/blob/main/docs/mlp-eval.txt)). On the device a tampered v2 is
-  refused, a signed but broken v3 is rejected in shadow after 5 frames, v2 is promoted after 120
+  refused, a signed but broken v3 is rejected in shadow after 5 frames, v2 passes after 120 and goes live when a clinician confirms it
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-model-update.txt)). The next shock
   patient: 5% hypotension against v1's 7%, never benched.
 - **Try to break it.** Nine attacks, each recorded with and without the protection
@@ -39,7 +39,7 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
 **What is new here.** Caging an untrusted controller behind a simple one (Simplex) is a known pattern, and so is a
 PCA interlock that stops the opioid when breathing fails (the closed-loop PCA work of the MD PnP and Penn groups). What
 VitalLoop adds is the field life of the AI on the device: a signed model update that runs in shadow on the live
-patient, is promoted only on patient outcomes, stays on probation and rolls back by itself; and four therapies on one
+patient, passes only on patient outcomes, goes live only when a clinician confirms it, stays on probation and rolls back by itself; and four therapies on one
 RTOS with rules between them (fluid capped while the lungs fail, opioid held when breathing slows), each AI in its own
 kernel-enforced sandbox.
 

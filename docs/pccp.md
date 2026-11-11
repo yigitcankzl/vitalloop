@@ -67,11 +67,15 @@ check has not been run for a given model yet (above), so v2 was signed on the ot
 3. An operator on the device console requests it (`model NAME` on `/dev/infusion/ctl`). The AI and the dashboard
    cannot reach that channel. (On the test bench the dashboard can also request an update through the bench's
    channel, to drive the demo; a device would not have that path.)
-4. The device verifies the signature, runs the shadow evaluation, then promotes or rejects.
-5. If promoted, probation follows, with rollback.
+4. The device verifies the signature and runs the shadow evaluation, then rejects the model or marks it as passed.
+   A passed model goes live only when a clinician confirms it on the device console (`model confirm`): the controller
+   dosing a patient never changes without a person deciding it should. The shadow evaluation is a consistency check
+   against the model in use on this patient, not evidence of performance; that evidence comes from the off-device
+   checks above.
+5. Once confirmed, probation follows, with rollback.
 
 Every step goes to the hash-chained black box. Recorded on QNX: `docs/qnx-runs/secure-model-update.txt` (tampered
-refused, broken rejected, v2 promoted) and `docs/qnx-runs/secure-rollback.txt` (a promoted model that fails in use is
+refused, broken rejected, v2 passed and confirmed) and `docs/qnx-runs/secure-rollback.txt` (a promoted model that fails in use is
 rolled back).
 
 ## 3. Impact assessment

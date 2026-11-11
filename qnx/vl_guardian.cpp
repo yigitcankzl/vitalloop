@@ -100,6 +100,9 @@ static bool audio_paused = false, apnea_on = false;
 static iofunc_ocb_t* cand_ocb = nullptr;
 // Model hot update. Live model: what the primary runs ("v1" = built in). Candidate: verified, running in shadow.
 static std::string model_live = "v1", model_cand, live_bytes, cand_bytes, model_pending;
+// A model that passed shadow evaluation waits here until a clinician confirms it on the console ("model confirm"):
+// the AI that doses the patient never changes without a person deciding it should.
+static std::string model_ready, ready_bytes;
 static ShadowCheck shadow;
 static Probation probation;  // after a promotion: rolled back to the previous model if benched for its own fault
 static double last_req_t = -1;
@@ -235,6 +238,15 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
             pcag.resume(last_bv);
             note(last_t, "clinician: " + pcag.event);
+            return EOK;
+        }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model") && !std::strcmp(val, "confirm")) {
+            if (model_ready.empty()) { note(last_t, "clinician: model confirm refused: no model is waiting"); return EOK; }
+            note(last_t, "clinician: model " + model_ready + " confirmed: now live, on probation for " + std::to_string(probation.frames) + " frames");
+            probation.start(model_live, live_bytes);
+            model_live = model_ready;
+            live_bytes = ready_bytes;
+            model_ready.clear(); ready_bytes.clear();
             return EOK;
         }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
@@ -608,11 +620,11 @@ static void judge_frames() {
                 if (!model_cand.empty()) {  // shadow evaluation against the rate applied while the live model drives
                     double ref = was_primary && got ? g.last_u : NAN;
                     const std::string& vd = shadow.update(fresh(cand), cand.rate, ref, uf, v);
-                    if (vd.rfind("promoted", 0) == 0) {
-                        note(t, "model " + model_cand + " " + vd + ": now live, on probation for " + std::to_string(probation.frames) + " frames");
-                        probation.start(model_live, live_bytes);
-                        model_live = model_cand;
-                        live_bytes = cand_bytes;
+                    if (vd.rfind("promoted", 0) == 0) {  // shadow evaluation passed: a clinician makes it live
+                        std::string why = vd.substr(vd.find(' ') + 1);  // "after N frames in shadow (...)"
+                        note(t, "model " + model_cand + " passed " + why + ": waiting for clinician confirmation (console: model confirm)");
+                        model_ready = model_cand;
+                        ready_bytes = cand_bytes;
                     } else if (!vd.empty()) {
                         note(t, "model " + model_cand + " " + vd);
                     }
@@ -713,6 +725,7 @@ static void judge_frames() {
                 if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0");
                 if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
+                if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
             }
 
             {  // the high-priority alarms this frame, for acknowledgement and latching
