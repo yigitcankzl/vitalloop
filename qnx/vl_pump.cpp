@@ -1,7 +1,7 @@
 // vl-pump: simulated infusion pump as a resource manager.
 //   echo 120 4 > /dev/pump0   set the fluid rate in mL/min (clamped to the pump's hardware limit) and, optionally,
 //                             the second channel: norepinephrine in ug/min (syringe channel, 0-100)
-//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min>"
+//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min> ... air=0|1 occlusion=0|1"
 // It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
 // silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
 // Bedside channels (core/bedside.hpp), after the two rates: "vent=FiO2,PEEP,tidal,rate pca=basal,boluses sedhold=0|1".
@@ -11,6 +11,12 @@
 //   echo hang > /dev/pump0    test bench only (pump-hang fault): the firmware stops answering for good. Clients time
 //                             out (TimerTimeout), the kernel's server-monitor sees the pump ignore the unblock and
 //                             kills it, SLM restarts it.
+// Line sensors, as on a real pump (hazards H23, H24; core/pump_line.hpp): an air-in-line detector and a downstream
+// pressure sensor on the fluid channel, reported as air= and occlusion=. On air the pump stops itself (its own
+// interlock: rate 0, and it will not run while air is detected); on an occlusion it holds its rate but delivers
+// nothing until the line opens (the bench gives the patient no fluid while occlusion=1). The guardian alarms on both.
+//   echo sensor air=1 occlusion=0 > /dev/pump0   test bench only (air-in-line / occlusion faults): what the sensors
+//                             detect. Not a command: the writer and the silence timer are left alone.
 #include <time.h>
 #include <unistd.h>
 
@@ -26,6 +32,7 @@ static std::string vent = "none", pca = "0.000,0";
 static int sedhold = 0;
 static pid_t writer = 0;
 static bool alarmed = false;
+static bool air = false, occlusion = false;  // line sensors (set by the bench)
 static iofunc_attr_t attr;
 
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
@@ -34,8 +41,9 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
     char b[256];
-    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d\n", rate, int(writer),
-                  alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold);
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d air=%d occlusion=%d\n", rate,
+                  int(writer), alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold, int(air),
+                  int(occlusion));
     return reply_text(ctp, msg, ocb, b);
 }
 
@@ -48,10 +56,19 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         std::fprintf(stderr, "vl-pump: firmware hang (bench fault), pid %d\n", int(getpid()));
         for (;;) pause();
     }
+    int a, o;
+    if (std::sscanf(s.c_str(), "sensor air=%d occlusion=%d", &a, &o) == 2) {  // bench: what the line sensors detect
+        if (bool(a) != air || bool(o) != occlusion)
+            std::fprintf(stderr, "vl-pump: line sensors: air=%d occlusion=%d%s\n", a != 0, o != 0, a && !air && rate > 0 ? ", stopping" : "");
+        air = a != 0;
+        occlusion = o != 0;
+        if (air) rate = 0;  // the pump's own interlock
+        return EOK;
+    }
     char* end;
     double r = std::strtod(s.c_str(), &end);
     if (end == s.c_str() || !std::isfinite(r)) return EINVAL;  // reject the command, keep the current rate
-    rate = std::clamp(r, 0.0, vl::kPumpMax);
+    rate = air ? 0 : std::clamp(r, 0.0, vl::kPumpMax);  // no fluid while air is detected, whoever asks
     double ne = std::strtod(end, &end);  // optional second channel; absent or invalid: 0
     pressor = std::isfinite(ne) ? std::clamp(ne, 0.0, 100.0) : 0;
     auto tok = [&](const char* key) {  // "key=value" up to the next space, or "" when absent

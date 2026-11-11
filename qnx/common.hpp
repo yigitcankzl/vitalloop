@@ -161,9 +161,10 @@ struct GuardianState {
     int selftest_passed;  // the pre-use self-test is per patient, not per guardian process
     int locked;           // the primary is locked out after repeated benches: a restart must not clear it
     int map_order;        // the clinician's MAP order (index into vl::kMapOrders): a restart must not drop it
+    int air_latched;      // fluid held after air in the line until a clinician acknowledges: a restart must not resume it
     uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
-constexpr uint32_t kStateMagic = 0x564c5335;  // "VLS5": bump when the layout changes
+constexpr uint32_t kStateMagic = 0x564c5336;  // "VLS6": bump when the layout changes
 // FNV-1a over every byte before `sum`.
 inline uint32_t state_sum(const GuardianState& g) {
     const auto* b = reinterpret_cast<const unsigned char*>(&g);
