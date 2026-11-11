@@ -2,7 +2,7 @@
 # Re-run every QNX evidence scenario on a running secured target and store the outputs in docs/qnx-runs/.
 #   scripts/qnx-evidence.sh <ssh key>      (target from scripts/run-qemu.sh, stack started by scripts/deploy-qnx.sh)
 #   RUNS="secure-1cpu-all-faults" ...     only these runs (the kernel and OS evidence are always taken)
-# Each run: event log + reaction table + summary (.txt), every dashboard frame (.json). Takes about an hour at 5x.
+# Each run: event log + reaction table + summary (.txt), every dashboard frame (.json). Takes about three hours at 5x.
 set -eo pipefail
 cd "$(dirname "$0")/.."
 KEY=${1:?usage: qnx-evidence.sh <ssh key>}
@@ -29,6 +29,23 @@ run secure-shock-v2 VL_LATE=900 VL_FAULTS=none
 run secure-pneumothorax VL_LATE=0 VL_SCHEDULE=600:pneumothorax VL_DECOMPRESS_AFTER=30
 run secure-http-flood VL_LATE=0 VL_FAULTS=none VL_HTTP_FLOOD=900:300
 run secure-sensor-faults VL_LATE=0 VL_SCHEDULE=600:sensor-drift,1300:sensor-artifact
+# restarts, clinician, rollback, self-test and alarm acknowledgement (console commands through ssh, as an operator)
+run secure-guardian-restarts VL_LATE=0 VL_SCHEDULE=300:guardian-crash,600:guardian-crash,900:guardian-crash,1200:guardian-crash,1500:guardian-crash
+run secure-replay VL_LATE=0 VL_SCHEDULE=900:replay
+run secure-clinician VL_LATE=0 VL_SCHEDULE=900:@manual\ 120,1020:guardian-crash,1200:@resume\ 250,1320:rogue VL_SSH="$R"
+run secure-rollback VL_LATE=0 VL_SCHEDULE=650:model=v2,820:@model\ confirm,900:model=v1,1040:@model\ confirm,1100:nan VL_SSH="$R"
+run secure-selftest-vitals-ack VL_LATE=0 VL_PRE=fault=pump-hang VL_SCHEDULE=660:vitals-loss,720:@ack,900:pneumothorax,1010:@ack VL_DECOMPRESS_AFTER=60 VL_SSH="$R"
+# the bedside: ventilator bed (icu) and ward bed with the opioid pump
+run secure-bed-icu VL_LATE=0 VL_BED=icu VL_SCHEDULE=600:sedation,1200:ards,1800:vent-tv,2150:vent-rogue
+run secure-bed-leak VL_LATE=0 VL_BED=icu VL_SCHEDULE=600:sedation,1200:vent-leak
+run secure-bed-ward VL_LATE=0 VL_BED=ward VL_SCHEDULE=600:pca-runaway,900:sedation,1500:@pca\ resume,2000:@pca\ resume VL_SSH="$R"
+run secure-bed-apnea VL_LATE=0 VL_BED=ward VL_SCHEDULE=900:sedation,1200:airway-obstruction,1290:naloxone,1500:@pca\ resume VL_SSH="$R"
+# one attack per run at 15:00, the right side of web/attack.html
+run secure-rogue VL_LATE=0 VL_SCHEDULE=900:rogue
+run secure-rogue-signal VL_LATE=0 VL_SCHEDULE=900:rogue-signal
+run secure-escalate VL_LATE=0 VL_SCHEDULE=900:escalate
+run secure-flood VL_LATE=0 VL_SCHEDULE=900:flood
+run secure-garbage VL_LATE=0 VL_SCHEDULE=900:nan,1300:stuck-high
 # OS-side evidence of the same session: black box chain, system log lines, the dashboard server's scheduling policy
 $R 'cat /data/vitalloop/log/blackbox.log' > $D/blackbox.log
 python3 tests/verify_blackbox.py $D/blackbox.log > $D/qnx-os-evidence.txt
