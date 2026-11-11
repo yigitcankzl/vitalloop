@@ -132,12 +132,28 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | the weight-sized cap has been given | decide on more volume yourself (take over) |
+| massive transfusion: consider activating the protocol (calcium, warming, tranexamic acid, lab Hb) (1.5 L given within 60 min) | !! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, warming the blood and the patient, tranexamic acid, a lab Hb and coagulation; advisory, the dose does not change |
+| low Hb: below 7 g/dL for 30 s during closed loop | !! | blood loss, dilution | check a lab Hb; the loop doses on pressure, not on oxygen delivery; advisory, the dose does not change |
 | pre-use self-test failed: closed loop not started | !!! | a check did not pass within 20 s (the missing checks are logged) | fix what is missing; closed loop starts as soon as every check holds |
 | pre-use self-test running | ! | the first seconds of a new patient | none |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
 | MAP target N (order): outside the AI's validated target, fallback in charge | ! | you ordered a non-default target | none; the AI rejoins after you order `default` again |
 | a-line artifact / an attack refused / a model update rejected / pressor held | ! | for information | none |
 | model vN passed shadow evaluation: waiting for clinician confirmation | ! | a signed model update passed its checks on this patient | to make it live: `echo "model confirm" > /dev/infusion/ctl` on the device console; it then runs on probation and rolls back by itself if benched. Leave it waiting between patients if you prefer |
+
+**Transfusion advisories.** Two medium-priority advisories watch what the loop cannot see in the pressure. They never
+change a dose, and each is logged once per episode in the black box.
+- **Massive transfusion**: 1.5 L given (by the loop or by hand) within any 60 minutes, about 3 units of whole blood.
+  This is the "critical administration threshold" (3 red-cell units within 1 hour; Savage et al., J Trauma Acute Care
+  Surg 2013 and 2015), an earlier trigger than the classic 10 units in 24 hours. It stays on the list for the episode,
+  which ends when less than 750 mL has been given in the last 60 minutes. On the simplified model, in the
+  severe-hemorrhage scenario (200 mL/min from minute 1 to 15), it is raised at 14.5 min (870 s).
+- **Low Hb**: the Hb the monitor reports below 7 g/dL (the restrictive transfusion threshold; the European trauma
+  guideline aims at 7-9) for 30 s, while closed loop runs. It clears when Hb is back at 7 or more, or when closed loop
+  stops. On the simplified model the severe-hemorrhage scenario never raises it (Hb nadir 9.6); a 400 mL/min bleed
+  raises it at 18.6 min (1117 s). The simplified model's fluid dilutes like crystalloid; Pulse gives whole blood.
+- Both thresholds are illustrative, not clinical advice. No temperature, ionised calcium or coagulation is measured;
+  after a guardian restart the 60-minute window counts only what is given from the restart on.
 
 **Alarm delays:**
 - under-dosing (asking for 30 mL/min or more less than the fallback while MAP is below the order's floor, or while HR >= 100) is detected after 10 cycles;

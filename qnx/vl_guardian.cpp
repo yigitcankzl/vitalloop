@@ -76,6 +76,7 @@ static std::mutex mu;  // guards everything below (two dispatch threads + the vi
 static Guardian g;
 static PressorGuard pg;  // bounds the second therapy (norepinephrine)
 static double pressor = 0;
+static TransfusionWatch tw;  // massive-transfusion and low-Hb advisories (never change a dose)
 static SensorCheck sens;
 static double last_nibp_t = -1;
 static bool guarded = true, treat = true, primary_lost = false;
@@ -566,6 +567,7 @@ static void judge_frames() {
                 g.size_cap(num(line, "kg"));  // volume cap sized to the admission weight (unknown: 4 L)
                 pg = PressorGuard{};
                 pressor = 0;
+                tw = TransfusionWatch{};
                 sens = SensorCheck{};
                 last_nibp_t = -1;
                 primary = fallback = Cmd{};
@@ -700,6 +702,8 @@ static void judge_frames() {
             }
             if (!treat) pressor = 0;
             if (guarded && field(line, "bed") == "ward") pressor = 0;  // no vasopressor infusion on a general ward
+            tw.update(t, g.infused, v.hb, guarded && treat && !g.manual && st_ok);  // advisories: the dose is already decided
+            if (!tw.event.empty()) note(t, tw.event);
 
             // Bedside: the PCA, every frame. Its interlock also holds the clinician's sedative (sedhold to the pump). Only on
             // a bedside bed: a patient without a PCA has nothing to hold.
@@ -777,6 +781,8 @@ static void judge_frames() {
                 if (sens.distrust) put(2, "a-line distrusted: dosing from the cuff");
                 else if (sens.artifact) put(1, "a-line artifact: last good value held");
                 if (g.alarm.rfind("volume cap", 0) == 0) put(2, "volume cap reached: pump held at 0");
+                if (tw.mt) put(2, "massive transfusion: consider activating the protocol (calcium; warming; tranexamic acid; lab Hb)");
+                if (tw.low_hb) { std::snprintf(buf, sizeof buf, "low Hb: %.1f g/dL: check a lab Hb (the loop doses on pressure only)", v.hb); put(2, buf); }
                 if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
                 if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");

@@ -467,6 +467,57 @@ struct AlarmLatch {
     void ack(double t) { ack_t = t; latched.clear(); }
 };
 
+// Transfusion advisories (clinical review point #2). Advisory only: they never change a dose. Illustrative thresholds,
+// not clinical advice:
+//  - massive transfusion: mt_ml (1.5 L, about 3 units of whole blood) given within `window` s (60 min), the "critical
+//    administration threshold" of 3 red-cell units within 1 h (Savage et al., J Trauma Acute Care Surg 2013 and 2015),
+//    an early trigger to activate a massive-transfusion protocol, much earlier than the classic 10 units in 24 h. Raised
+//    once per episode; the episode ends when the volume given in the last 60 min falls below rearm_ml (half the
+//    threshold), so a volume hovering at 1.5 L does not raise it again and again.
+//  - low haemoglobin: Hb below hb_low (7 g/dL, the restrictive transfusion threshold; the European trauma guideline aims
+//    at 7-9) for hb_persist s (30: one noisy sample is not a finding) while closed loop runs: the loop doses on pressure,
+//    not on oxygen delivery. Ends when Hb is back at 7 or more, or closed loop stops (the clinician decides then).
+// `given` is the total volume given (Guardian::infused, also by hand); call once per frame.
+struct TransfusionWatch {
+    double mt_ml = 1500, window = 3600, rearm_ml = 750;  // mL, s, mL
+    double hb_low = 7, hb_persist = 30;                  // g/dL, s
+    bool mt = false, low_hb = false;
+    double window_ml = 0, hb_since = NAN;
+    std::deque<std::pair<double, double>> hist;  // (t, total given), the last `window` s
+    std::string event;
+    void update(double t, double given, double hb, bool closed_loop) {
+        event.clear();
+        hist.emplace_back(t, given);
+        while (hist.size() > 1 && hist[1].first <= t - window) hist.pop_front();
+        window_ml = given - hist.front().second;
+        char e[192];
+        if (!mt && window_ml >= mt_ml) {
+            mt = true;
+            std::snprintf(e, sizeof e, "advisory: massive transfusion: %.0f mL given in the last %.0f min: consider activating the protocol "
+                          "(calcium, warming, tranexamic acid, lab Hb)", window_ml, std::ceil((t - hist.front().first) / 60));
+            event = e;
+        } else if (mt && window_ml < rearm_ml) {
+            mt = false;
+        }
+        if (closed_loop && std::isfinite(hb) && hb < hb_low) {
+            if (!std::isfinite(hb_since)) hb_since = t;
+            if (!low_hb && t - hb_since >= hb_persist) {
+                low_hb = true;
+                std::snprintf(e, sizeof e, "advisory: low haemoglobin: Hb %.1f g/dL for %.0f s during closed loop: check a lab Hb "
+                              "(the loop doses on pressure, not oxygen delivery)", hb, hb_persist);
+                event += (event.empty() ? "" : " · ") + std::string(e);
+            }
+        } else {
+            hb_since = NAN;
+            if (low_hb && closed_loop && std::isfinite(hb)) {
+                std::snprintf(e, sizeof e, "advisory cleared: Hb back to %.1f g/dL", hb);
+                event += (event.empty() ? "" : " · ") + std::string(e);
+            }
+            low_hb = false;
+        }
+    }
+};
+
 // Second therapy: a vasopressor (norepinephrine, ug/min) titrated on MAP by a PI, for hypotension that is not
 // hypovolemia (e.g. vasodilation under anesthesia). It is part of the untrusted primary's output and the guardian
 // bounds it with PressorGuard.

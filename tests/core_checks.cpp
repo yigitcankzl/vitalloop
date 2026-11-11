@@ -333,5 +333,45 @@ int main() {
             else assert(on_fallback == int(w.sc.duration) && late >= o.floor && late <= o.target && late >= o.target - 6);
         }
     }
+    // transfusion advisories: massive transfusion (1.5 L within 60 min, once per episode) and low Hb (< 7 g/dL for 30 s
+    // during closed loop); advisory only, nothing here feeds a dose
+    {
+        TransfusionWatch a;  // 1.5 L in 10 min: raised once, at the 1500th mL
+        int raised = 0;
+        for (int s = 0; s <= 600; ++s) { a.update(s, 2.5 * s, 12, true); raised += !a.event.empty(); if (s < 600) assert(!a.mt); }
+        assert(a.mt && raised == 1 && a.window_ml == 1500 && a.event.find("1500 mL given in the last 10 min") != std::string::npos);
+        for (int s = 601; s < 3600; ++s) { a.update(s, 1500, 12, true); assert(a.mt && a.event.empty()); }  // the same episode
+        for (int s = 3600; s < 7200 && a.mt; ++s) a.update(s, 1500, 12, true);
+        assert(!a.mt && a.window_ml < a.rearm_ml);  // under 750 mL in the last 60 min: the episode is over
+        TransfusionWatch b;  // 2 L spread over 2 h (1 L per hour): never within one window
+        for (int s = 0; s <= 7200; ++s) { b.update(s, s / 3.6, 12, true); assert(!b.mt); }
+        assert(std::fabs(b.window_ml - 1000) < 1);
+        TransfusionWatch h;  // Hb 6.5: raised after 30 s, not after 29; one reading of 7.2 restarts the clock
+        for (int s = 0; s < 30; ++s) { h.update(s, 0, s == 10 ? 7.2 : 6.5, true); assert(!h.low_hb); }
+        for (int s = 30; s <= 41; ++s) h.update(s, 0, 6.5, true);
+        assert(h.low_hb && h.event.find("low haemoglobin: Hb 6.5 g/dL") != std::string::npos);
+        h.update(42, 0, 7.3, true);
+        assert(!h.low_hb && h.event == "advisory cleared: Hb back to 7.3 g/dL");
+        TransfusionWatch m;  // not during manual mode or before the self-test (closed_loop false), nor on a missing Hb
+        for (int s = 0; s < 100; ++s) { m.update(s, 0, s < 50 ? 6.0 : NAN, s < 50 ? false : true); assert(!m.low_hb && m.event.empty()); }
+
+        // on the simplified model (the network as primary, as on QNX): the severe-hemorrhage scenario (200 mL/min from
+        // minute 1 to 15) raises the massive-transfusion advisory at 870 s and never the low-Hb one (Hb nadir 9.6; the
+        // simplified model's fluid dilutes like crystalloid); a 400 mL/min bleed also raises the low-Hb advisory, at 1117 s
+        for (double rate : {200.0, 400.0}) {
+            World w; w.neural = true; w.sc.bleed_rate = rate;
+            TransfusionWatch tw;
+            double mt_at = -1, hb_at = -1, hb_min = 99;
+            while (w.t < w.sc.duration) {
+                w.tick();
+                tw.update(w.t, w.g.infused, w.p.hb(), true);
+                if (tw.mt && mt_at < 0) mt_at = w.t;
+                if (tw.low_hb && hb_at < 0) hb_at = w.t;
+                hb_min = std::min(hb_min, w.p.hb());
+            }
+            if (rate == 200) assert(mt_at == 870 && hb_at < 0 && hb_min > 9.5);
+            else assert(mt_at == 654 && hb_at == 1117 && hb_min < 6.5);
+        }
+    }
     std::puts("core checks passed");
 }
