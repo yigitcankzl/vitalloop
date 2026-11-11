@@ -62,6 +62,15 @@ int main() {
         f.bound(250, Vitals{66, 110, 97, 10}, 1);
         assert(f.alarm.empty() && f.sat_ml == 0);
     }
+    {  // pressor titration: at most 2 ug/min per minute (1 s cycles), whatever the controller asks; a runaway is capped
+        PressorGuard pg; Vitals vaso{55, 80, 97, 10};
+        double ne = 0;
+        for (int i = 0; i < 60; ++i) ne = pg.bound(30, vaso, 2000);
+        assert(std::fabs(ne - 2) < 1e-9);
+        for (int i = 0; i < 60 * 14; ++i) ne = pg.bound(500, vaso, 2000);  // runaway: capped, and still ramping
+        assert(std::fabs(ne - 30) < 1e-6 && pg.why_last == "pressor capped at 30 ug/min");
+    }
+
 
     // probation: a bench for the model's own reason within the window rolls back, a deadline does not, after it nothing
     Probation p;

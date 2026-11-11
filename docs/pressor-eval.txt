@@ -2,10 +2,14 @@
 # Severe hemorrhage (severity 1, 60-1500 s) resuscitated with blood by the neural primary under the guardian; at
 # 1600 s anesthesia starts (propofol 10 mg/min infusion: vasodilation, the heart rate falls).
 # tests/pulse_collect 1 1500 0 1 <mode> with VL_DRUG=1600:Propofol:10000
-# The pressor (vl::PressorController, PI on MAP, target 72) is bounded by vl::PressorGuard: <= 30 ug/min, <= 2 ug/min
-# change per cycle, fluid first (>= 1 L given), none while HR >= 100 (hypovolemia), none above MAP 85.
+# The pressor (vl::PressorController, PI on MAP, target 72) is bounded by vl::PressorGuard: <= 30 ug/min, titrated by
+# at most 2 ug/min per minute (2/60 per 1 s cycle), fluid first (>= 1 L given), none while HR >= 100 (hypovolemia),
+# none above MAP 85.
 # mode,severity,bleed_end,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL
 mlp+guardian,1,1500,1,0.0,67.2,76.6,4001          fluid only: the controller holds ~220 mL/min against the vasodilation, MAP ~68, until the 4 L volume cap stops the pump at ~2270 s
-mlp+guardian+pressor,1,1500,1,0.0,68.0,76.6,2392  fluid + norepinephrine (4-6 ug/min, 43 ug in total): MAP ~72, 1.6 L less fluid
+mlp+guardian+pressor,1,1500,1,0.0,67.2,78.9,2829  fluid + norepinephrine (4-5 ug/min, 44 ug in total): MAP ~72, 1.2 L less fluid
 # Events in the pressor run: 821 s "pressor held: fluid first (< 1 L given)" (during the bleed); 1602 s "pressor held:
 # tachycardic (hypovolemia likely)"; from ~1640 s the pressor runs once HR falls under anesthesia.
+# Before the titration limit (2 ug/min per 1 s cycle), same run: 0.0% hypotension, nadir 68.0, peak 76.6, 2392 mL,
+# 43 ug. The slower ramp (1.4 ug/min at 1680 s instead of 4.5) leaves MAP at about 68 for the first minutes of
+# anesthesia, so the fluid controller gives 437 mL more meanwhile; MAP then overshoots to 77.9 at 1920 s.

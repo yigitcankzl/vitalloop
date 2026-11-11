@@ -424,13 +424,14 @@ struct PressorController {
 };
 
 // The guardian's rules for the vasopressor (FDA PCLC guidance: concurrent therapies, limits consistent with labeling):
-//  - dose cap (labeling-style ceiling, here 30 ug/min, about 0.4 ug/kg/min for 75 kg) and a step limit per cycle;
+//  - dose cap (labeling-style ceiling, here 30 ug/min, about 0.4 ug/kg/min for 75 kg) and a titration rate limit:
+//    max_step per 1 s cycle, 2 ug/min per minute (the drug acts over minutes; one cycle's step used to be 2 ug/min);
 //  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
 //    in hemorrhage), and none while the patient is tachycardic (HR >= 100: the compensation of hypovolemia; under
 //    anesthetic vasodilation the heart rate falls instead);
 //  - none above MAP 85; a non-finite or out-of-range command gives 0 and is reported.
 struct PressorGuard {
-    double cap = 30, max_step = 2, fluid_first = 1000, last = 0;
+    double cap = 30, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {

@@ -5,7 +5,7 @@ this page shows what its labeling would have to say, and where the bench falls s
 
 ## What the device does
 VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near **74 mmHg** in a
-bleeding patient.
+bleeding patient. Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute.
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;
