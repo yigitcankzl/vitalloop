@@ -1,7 +1,8 @@
 // vl-pump: simulated infusion pump as a resource manager.
 //   echo 120 4 > /dev/pump0   set the fluid rate in mL/min (clamped to the pump's hardware limit) and, optionally,
 //                             the second channel: norepinephrine in ug/min (syringe channel, 0-100)
-//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min>"
+//   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min> ... vent_stale=<s>"
+//                             (vent_stale: seconds since the ventilator settings were last sent, 0 before any)
 // It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
 // silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
 // Bedside channels (core/bedside.hpp), after the two rates: "vent=FiO2,PEEP,tidal,rate pca=basal,boluses sedhold=0|1".
@@ -21,7 +22,8 @@ using namespace vl::qnx;
 
 constexpr double kSilence = 2.0;  // seconds of wall time without a command
 
-static double rate = 0, pressor = 0, last_write = 0;
+static double rate = 0, pressor = 0, last_write = 0, vent_write = 0;  // vent_write: when vent= last arrived
+static bool vent_held = false;  // logged once per silence: the ventilator runs on its last settings
 static std::string vent = "none", pca = "0.000,0";
 static int sedhold = 0;
 static pid_t writer = 0;
@@ -34,8 +36,8 @@ static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
     char b[256];
-    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d\n", rate, int(writer),
-                  alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold);
+    std::snprintf(b, sizeof b, "%.3f writer=%d alarm=%s pid=%d pressor=%.3f vent=%s pca=%s sedhold=%d vent_stale=%.1f\n", rate, int(writer),
+                  alarmed ? "silence" : "none", int(getpid()), pressor, vent.c_str(), pca.c_str(), sedhold, vent == "none" ? 0.0 : now() - vent_write);
     return reply_text(ctp, msg, ocb, b);
 }
 
@@ -60,7 +62,12 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         at += std::strlen(key);
         return s.substr(at, s.find_first_of(" \n", at) - at);
     };
-    if (auto v = tok("vent="); !v.empty() && v.size() < 40) vent = v;
+    if (auto v = tok("vent="); !v.empty() && v.size() < 40) {
+        if (vent_held) std::fprintf(stderr, "vl-pump: ventilator settings updated again after %.1f s on held settings\n", now() - vent_write);
+        vent = v;
+        vent_write = now();
+        vent_held = false;
+    }
     if (auto v = tok("pca="); !v.empty() && v.size() < 40) pca = v;
     if (auto v = tok("sedhold="); !v.empty()) sedhold = v == "1";
     writer = ctp->info.pid;
@@ -70,6 +77,10 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
 }
 
 static int on_check(message_context_t*, int, unsigned, void*) {
+    if (vent != "none" && !vent_held && now() - vent_write > kSilence) {  // fail-operational: keep them, say so
+        std::fprintf(stderr, "vl-pump: no ventilator update for %.1f s, holding the last settings (vent=%s)\n", kSilence, vent.c_str());
+        vent_held = true;
+    }
     if ((rate > 0 || pressor > 0) && now() - last_write > kSilence) {
         std::fprintf(stderr, "vl-pump: no command for %.1f s, stopping (was %.1f mL/min)\n", kSilence, rate);
         rate = pressor = 0;

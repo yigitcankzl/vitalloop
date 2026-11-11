@@ -77,4 +77,4 @@ Totals: 34 rows. 15 Fixed, 10 Partly, 9 Not done.
 | Console use error | H30 | strict parsing, range checks, refusals, everything logged; no read-back (OPEN) |
 | Analgesia wrongly denied | H31 | 15 s persistence, override with a reason |
 | Model swap mid-resuscitation | H32 | clinician confirmation, probation with rollback (OPEN) |
-| Stale ventilator settings (commander silent) | H33 | the pump's 2 s silence alarm; settings kept, not adapted (OPEN) |
+| Stale ventilator settings (commander silent) | H33 | the controller silent: benched, the ARDSnet fallback adapts on SpO2; the guardian silent: the pump's 2 s silence alarm (only while fluid or pressor runs), settings kept (fail-operational), the pump logs the hold and reports `vent_stale=`; a restarted guardian now continues from the held settings instead of sending defaults (OPEN) |

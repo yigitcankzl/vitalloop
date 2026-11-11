@@ -128,6 +128,10 @@ struct VentGuard {
         }
     }
 
+    // A guardian (re)starting on a ventilated patient continues from what the ventilator delivers (the pump held it while
+    // no guardian ran), so its step limits count from there and not from the defaults.
+    void resume_from(const VentSettings& held) { last = held; prev_tv = held.tv; }
+
     // Lung-protective envelope on whatever drives the ventilator.
     VentSettings bound(VentSettings s, const BedVitals& v) {
         std::string note;

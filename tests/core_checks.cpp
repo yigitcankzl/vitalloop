@@ -195,6 +195,16 @@ int main() {
         assert(cycles == 6);
         assert(vg.bound({0.4, 5, 300, 14}, fine).tv == 300);  // down in one cycle
     }
+    {  // a restarted guardian continues from the held settings (H33): a controller asking FiO2 0.4 / PEEP 5 gets one step
+        VentGuard fresh; fresh.kg = 70;                                     // from the defaults it would be sent 0.4 / 5
+        VentSettings s = fresh.bound({0.4, 5, 420, 14}, {80, 80, 93, 14, 38, 20, 420});
+        assert(s.fio2 == 0.4 && s.peep == 5);
+        VentGuard back; back.kg = 70;
+        back.resume_from({0.9, 14, 420, 18});
+        s = back.bound({0.4, 5, 420, 14}, {80, 80, 93, 14, 38, 20, 420});
+        assert(std::fabs(s.fio2 - 0.8) < 1e-9 && s.peep == 12 && s.rr == 14);  // FiO2 -0.1, PEEP -2: the step limits hold
+        assert(!back.a_leak);                                               // exhaled 420 of the held 420: no leak alarm
+    }
     {  // hyperoxia (H28): SpO2 > 97 at FiO2 > 0.6 for 1 min lowers FiO2 one table step, PEEP unchanged, never below 0.6
         VentGuard vg; vg.kg = 70; vg.last = {0.85, 14, 420, 14};
         BedVitals pink{80, 80, 99, 14, 38, 20, 420}, low{80, 80, 90, 14, 38, 20, 420};

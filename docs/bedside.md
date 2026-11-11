@@ -45,6 +45,21 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
     reads the ventilator every 10 s, so these alarms are not breath by breath.
 - **Fail-operational.** The pump process carries the ventilator's settings. If its commander goes silent, the fluid and
   the opioid stop, but the **ventilator keeps its last settings**.
+  - The pump logs when it starts holding them (no update for 2 s) and when they are updated again, and its status line
+    reports `vent_stale=<s>`, the seconds since the last update; `vl-patient` passes it on as `pump_vent_stale=` in
+    every frame.
+  - A restarted guardian continues from the settings the ventilator delivers (`VentGuard::resume_from`, read from the
+    frame), and logs how long they were held. Before this it started from defaults: on the frames before its next
+    10 s cycle it sent FiO2 0.4 / PEEP 5 / 500 mL, and its step limits then counted from there (an ARDS patient at FiO2
+    0.9 / PEEP 14 would have been dropped to 0.4 / 5 and climbed back at +0.2 / +2 per cycle). Found by reading the
+    code; no QNX run of it either way. The ventilator's fallback state, its alarms and the 5-min tidal-volume hold are
+    not persisted across the restart.
+  - No alarm is raised on the stale time itself: once the guardian is back, the held time is a log entry, not a
+    condition that still holds. While it is silent, the pump's own silence alarm sounds only if fluid or pressor was
+    running (it is the alarm for stopping them); with only the ventilator running, the alarm is the dashboard's
+    "guardian silent". The pump does not know whether a ventilator is connected, so it logs the hold on any bed.
+  - When only the ventilator's controller is silent, the guardian benches it for the missed deadline and the ARDSnet
+    fallback adapts the rows on SpO2 (one row a minute), as for any other fault.
 
 **PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl). No vasopressor runs on the ward bed:
 the guardian holds that channel at 0 there (recordings before 11 Nov 2026, evening, still show "pressor held" lines on it).
@@ -166,7 +181,8 @@ The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-
   ([probe](../data/bedside/probe-glucose-100Uh.txt)), so the hazard a glucose guardian would control (hypoglycemia)
   cannot be shown.
 - **Not covered:**
-  - The PCA's 4-hour dose history and the ventilator's fallback state are not persisted across a guardian restart.
+  - The PCA's 4-hour dose history and the ventilator's fallback state are not persisted across a guardian restart (the
+    ventilator's settings now carry over from the frame).
   - Pressure-control ventilation, weaning and spontaneous breathing trials are not modelled.
   - From the clinical review, still open: the rate rule uses EtCO2, not arterial pH; the
     fluid target (74) ignores permissive hypotension before bleed control (a clinical choice the device should take as

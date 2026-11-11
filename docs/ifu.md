@@ -164,7 +164,10 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
   - Hyperoxia: with SpO2 above 97% at FiO2 above 0.6 for 1 min, the guardian lowers FiO2 by 0.1 (one FiO2 step of the
     ARDSnet table; PEEP unchanged) and keeps it there against the controller and the fallback; again after each further
     minute, never below 0.6 by this rule. It lets go as soon as SpO2 falls below 92. Each step is logged.
-  - If the device's commander stops, the ventilator keeps its last settings.
+  - If the device's commander stops, the ventilator keeps its last settings; nothing adapts them until it is back
+    (the pump's silence alarm sounds after 2 s if fluid or pressor was running; otherwise the dashboard's "guardian
+    silent" is the alarm). The restarted guardian continues from those settings and logs how
+    long they were held. If only the ventilator's controller stops, the ARDSnet fallback takes over.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
     order (0.3 µg/min here); a demand press while breathing has slowed is refused ("PCA by proxy?").

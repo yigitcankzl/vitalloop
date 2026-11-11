@@ -95,6 +95,7 @@ static BedVitals last_bv{NAN, NAN, NAN, NAN, NAN, NAN};
 static double pca_basal = 0;
 static int pca_boluses = 0;
 static bool sed_hold = false, sed_adv = false, ventilated = false;
+static bool vent_seeded = false;  // vent_out taken from what the ventilator delivers (first ventilated frame of a run or process)
 static std::string valarm, last_vent_note;
 static SelfTest selftest;  // per run: closed loop (fluid, pressor, PCA) only once the pre-use checks pass
 static AlarmLatch alarms;  // acknowledgement (console "ack") and latching of high-priority alarms
@@ -578,7 +579,7 @@ static void judge_frames() {
                 primary_starts = primary_pid ? 1 : 0;
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
-                pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear();
+                pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear(); vent_seeded = false;
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
                          std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
@@ -623,6 +624,23 @@ static void judge_frames() {
             ventilated = num(line, "ventilated") == 1;
             if (double kg = num(line, "pbw"); std::isfinite(kg)) { vg.kg = kg; vfb.kg = kg; }
             auto fresh_s = [t](double seq) { return seq >= t - 10 && seq <= t; };
+            // Start from the settings the ventilator delivers (the pump held them while no guardian ran: fail-operational),
+            // not from defaults: a restarted guardian would otherwise send FiO2 0.4 / PEEP 5 until its next cycle, and its
+            // step limits would count from there.
+            if (ventilated && !vent_seeded) {
+                VentSettings held{num(line, "fio2"), num(line, "peep"), num(line, "tv"), num(line, "vrr")};
+                if (std::isfinite(held.fio2) && std::isfinite(held.peep) && std::isfinite(held.rr) && held.tv > 0) {
+                    vent_out = held;
+                    vg.resume_from(held);
+                    if (double held_s = num(line, "pump_vent_stale"); held_s >= 1) {
+                        char e[200];
+                        std::snprintf(e, sizeof e, "ventilator: ran %.1f s on held settings without a guardian update (FiO2 %.2f, PEEP %.0f, "
+                                      "tidal %.0f mL, rate %.0f); continuing from them", held_s, held.fio2, held.peep, held.tv, held.rr);
+                        note(t, e);
+                    }
+                }
+                vent_seeded = true;
+            }
             if (ventilated && int(t) % 10 == 0) {
                 bool vgot = fresh_s(ventc.seq);
                 if (guarded) {
