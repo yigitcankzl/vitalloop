@@ -52,7 +52,7 @@ run secure-spin-busy VL_LATE=0 VL_SCHEDULE=900:spin-busy
 run secure-garbage VL_LATE=0 VL_SCHEDULE=900:nan,1300:stuck-high
 # newer device behaviour: infusion-line faults, a ventilated patient across a guardian restart, the clinician's orders,
 # transfusion advisories with alarm escalation, and the drug library
-run secure-line-faults VL_LATE=0 VL_SCHEDULE=500:air-in-line,530:@ack,620:@ack,1000:occlusion,1300:air-in-line,1380:guardian-crash,1420:@ack
+run secure-line-faults VL_LATE=0 VL_SCHEDULE=500:air-in-line,530:@line\ clear,620:@line\ clear,1000:occlusion,1300:air-in-line,1380:guardian-crash,1420:@line\ clear
 run secure-bed-icu-restart VL_LATE=0 VL_BED=icu VL_SCHEDULE=600:sedation,1200:ards,1500:guardian-crash,1800:guardian-hang
 run secure-orders VL_LATE=0 VL_SCHEDULE=300:@target\ permissive,330:@target\ bogus,600:guardian-crash,900:@target\ default,1200:@target\ head-injury,1500:@target\ default,1700:@pressor\ early,1710:anesthesia,1900:@pressor\ default
 run secure-transfusion VL_LATE=0 VL_SCHEDULE=1500:@ack

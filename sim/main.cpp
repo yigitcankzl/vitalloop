@@ -53,9 +53,10 @@ int main(int argc, char** argv) {
             world.g.resume(std::atof(v.c_str()));
             world.pending = "clinician resumed closed loop: " + v + " mL given by hand added, fallback first";
         }
-        if (!http::query(path, "ack").empty()) {  // the clinician's acknowledgement (on QNX: console "ack"): the air-in-line latch
-            std::string r = world.line.ack();
-            world.pending = "clinician: alarms acknowledged" + (r.empty() ? "" : " (" + r + ")");
+        if (!http::query(path, "ack").empty()) world.pending = "clinician: alarms acknowledged";  // on QNX: console "ack" (never restarts fluid)
+        if (http::query(path, "line") == "clear") {  // the clinician's release of an air-in-line latch (on QNX: console "line clear")
+            std::string r = world.line.clear();
+            world.pending = "clinician: line clear" + (r.empty() ? std::string(": no air-in-line latch") : ": " + r);
         }
         if (!(v = http::query(path, "target")).empty()) {  // the clinician's MAP order (on QNX: the operator channel)
             if (const MapOrder* o = find_order(v)) {

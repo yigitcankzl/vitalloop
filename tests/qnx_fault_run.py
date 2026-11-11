@@ -136,7 +136,7 @@ REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"]
          "guardian-hang": ["guardian restarted"], "pressor-runaway": ["pressor capped"], "anesthesia": ["pressor running"],
          "pneumothorax": ["alarm: saturated"], "decompress": ["alarm cleared"], "model=": ["checked", "decided"],
          # line faults (the pump's own sensors, 60 s each): the alarm on the frame carrying the pump's first report, and the
-         # end of the condition from its first clear report (60 cycles later); after air, fluid waits for "@ack"
+         # end of the condition from its first clear report (60 cycles later); after air, fluid waits for "@line clear"
          "air-in-line": ["alarm: air in line", "air cleared from the line"],
          "occlusion": ["alarm: occlusion", "occlusion cleared: flow"],
          # threads spinning at 38 while the primary keeps sending valid commands: never silent, so the CPU budget kills it

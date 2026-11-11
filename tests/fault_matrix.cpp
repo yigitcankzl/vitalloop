@@ -17,8 +17,8 @@ static Result run(bool treat, bool guarded, Fault f, double at) {
     int n = 0, band = 0;
     while (w.t < w.sc.duration) {
         if (f != Fault::None && w.t == at) w.inject(f);
-        // the clinician acknowledges the air-in-line alarm 10 s after the line is clear (fluid is held until then)
-        if (w.line.hold() && !w.line.air && w.t >= at + fault_length(f) + 10) w.line.ack();
+        // the clinician releases the air-in-line latch (line clear) 10 s after the line is clear (fluid is held until then)
+        if (w.line.hold() && !w.line.air && w.t >= at + fault_length(f) + 10) w.line.clear();
         w.tick();
         r.fluid += w.delivered / 60.0 * World::kControl;
         r.min_hb = std::min(r.min_hb, w.p.hb());
@@ -50,7 +50,7 @@ static Result worst(bool treat, bool guarded, Fault f) {
 // Air in the line or an occlusion (the pump's own sensors, core/pump_line.hpp), guardian on, injected at `at`: the
 // reactions the device promises. Nothing flows while the fault lasts; the alarm comes on the cycle after the pump's
 // report, once per episode; the volume total stays what reached the patient; air holds the fluid at 0 until a clinician
-// acknowledges (10 s after the line is clear here), then the rate ramps from 0; an occlusion never raises the rate and
+// releases the line (line clear, 10 s after the line is clear here), then the rate ramps from 0; an occlusion never raises the rate and
 // the infusion resumes by itself.
 static void line_checks(Fault f, double at) {
     World w;
@@ -61,10 +61,10 @@ static void line_checks(Fault f, double at) {
     while (w.t < w.sc.duration) {
         if (w.t == at) w.inject(f);
         if (air && w.line.hold() && !w.line.air && w.t >= end + 10 && ack_t < 0) {
-            assert(w.line.ack() == "air-in-line latch cleared: fluid resumes from 0");
+            assert(w.line.clear() == "air-in-line latch cleared: fluid resumes from 0");
             ack_t = w.t;
         }
-        if (air && w.line.hold() && w.line.air) assert(w.line.ack() == "air still in the line: fluid stays held");
+        if (air && w.line.hold() && w.line.air) assert(w.line.clear() == "air still in the line: fluid stays held");
         const double t0 = w.t;
         w.tick();
         truth += w.delivered / 60.0 * World::kControl;

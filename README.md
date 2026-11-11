@@ -106,8 +106,10 @@ black box ([all commands](docs/ifu.md#console-commands)).
   the primary's mean gap to the fallback over the last 10 frames is too large. The second rule closes a hole that our own falsification search around a
   given model found (`falsify --model`, [`docs/falsification.md`](docs/falsification.md#around-a-given-model));
   `scripts/sign-model.sh` refuses to sign a model that fails that check.
-- **Advisories.** Massive transfusion (1.5 L within 60 min) and low Hb, both prompts only; a medium alarm left
-  unacknowledged for 5 min is raised to high priority (`core/vitalloop.hpp` `TransfusionWatch`, `AlarmLatch`).
+- **Advisories.** Massive transfusion (1.5 L within 60 min, low priority, gone for the episode after `ack`) and low Hb,
+  both prompts only; the medium alarms that mean the patient may be worsening (hypotension, volume cap, a-line
+  distrusted, hypoventilation, norepinephrine held) are raised to high priority after 5 min unacknowledged
+  (`core/vitalloop.hpp` `TransfusionWatch`, `AlarmLatch`; `core/alarms.hpp`).
 - **Ventilator.** High airway pressure and no-breath alarms, a limit of 50 mL per cycle on raising the tidal volume, a
   hyperoxia rule that lowers FiO2 step by step, and a restarted guardian continues from the held settings
   (`core/bedside.hpp` `VentGuard`).
@@ -350,7 +352,7 @@ patient outcomes, and the regulatory mapping around it.
 - **Infusion line.** Air in the line and an occlusion come from the pump's own sensors, set by bench faults
   (`air-in-line`, `occlusion`): flags, not sensor models (no bubble size or cumulative air, no partial occlusion). The
   pump stops itself on air and holds on an occlusion; the guardian alarms, holds the fluid after air until a clinician
-  acknowledges, and does not count what was not delivered (`core/pump_line.hpp`). Tested in the Linux harness only
+  releases the line (`line clear`; `ack` only silences), and does not count what was not delivered (`core/pump_line.hpp`). Tested in the Linux harness only
   (`tests/fault_matrix.cpp`); no QNX recording yet.
 - **Platform.**
   - The system partition itself is not QTD: the signed container rides on a loopback disk ([`docs/BUILD.md`](docs/BUILD.md)).

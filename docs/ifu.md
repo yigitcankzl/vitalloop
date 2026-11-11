@@ -203,7 +203,7 @@ What each limit does:
   Beyond the hard limit it is refused. The program belongs to the patient (kept by a restart and by an unconfirmed
   reset); a confirmed new patient starts on the defaults.
 - **Midazolam.** As a smart pump takes a new order: an order above 7 mg/h waits and **!!** "midazolam above the soft
-  limit" shows until you `dose confirm midazolam` (for that order: a higher one waits again until you confirm it); above
+  limit: N mg/h waits for dose confirm midazolam; the previous M mg/h keeps running" shows until you `dose confirm midazolam` (for that order: a higher one waits again until you confirm it); above
   15 mg/h it is refused. Meanwhile the pump **keeps running the previous accepted rate** (the log names it); a library
   hold never stops the sedation (stopping a ventilated patient's sedation risks awareness and self-extubation). With no
   previous rate the new order is simply not started. The bench's own orders are within the soft limit; it has no way
@@ -236,6 +236,8 @@ belong to the patient. They are reset only when you say the patient is new, on t
   restarts), a norepinephrine dose set by hand and the PCA program go back to default, each logged. It raises **!!**
   "new patient not confirmed: volume total kept". Enter `echo "same patient" > /dev/infusion/ctl` if the patient is the
   same: the alarm ends and the totals stay; order again what you want kept. If the
+  When less than 1 L of the carried volume cap is left the alarm is **!!!**; it latches like any high alarm,
+  except when `same patient` or `new patient KG` ends it (no extra `ack` needed).
   patient is new, enter `new patient KG`: here it applies at once, because the patient connected is the one that came
   with that reset. The volume carried over the reset is closed as the previous patient's; what was given since the reset
   stays with this patient (fluid, and PCA doses for the 4-hour limit), the limits are sized from KG and the orders go
@@ -257,7 +259,8 @@ restart right after it keeps it.
 
 | Command | Does | Refused when |
 |---|---|---|
-| `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, an air-in-line latch released once the line is clear | never |
+| `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, escalated alarms back to medium, the massive-transfusion advisory gone for its episode. It never restarts fluid (an air-in-line latch stays: `line clear`) | never |
+| `line clear` | releases the air-in-line latch once the pump reports the line clear: fluid restarts from 0 under the step limit | no air latch, or air still detected (error, logged; fluid stays held) |
 | `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, logged) |
 | `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total; a norepinephrine dose set by hand goes back to automatic too (with only that set by hand: `resume 0`) | not taken over (fluid or norepinephrine), ML not a number or outside 0 to the volume cap, or ML above 0 with only the norepinephrine set by hand (error, logged) |
 | `manual nor N`, `manual nor auto` | sets the norepinephrine dose by hand (µg/min, 0 to the hard limit: no gate or step limit, logged, kept over a restart); `auto` gives it back to the automatic source (the learned controller, or the guardian's step) | N not a number, below 0 or above the hard limit, more text, or `auto` with nothing set by hand (error, logged) |
@@ -287,52 +290,65 @@ follow IEC 60601-1-8, by how soon harm can follow:
 - **!** low, cyan, steady
 
 **Acknowledging:** `echo ack > /dev/infusion/ctl` on the device console pauses the audible signal for 2 minutes (the
-visual signal stays; the dashboard shows AUDIO PAUSED). A high-priority alarm whose condition has ended stays on the list
-as "ended, latched until acknowledged" until you acknowledge it. A new high-priority alarm during the pause sounds again.
+visual signal stays; the dashboard shows AUDIO PAUSED). Every **!!!** alarm in the table below latches: one whose
+condition has ended stays on the list as "ended, latched until acknowledged" until you acknowledge it, and a new one
+during the pause sounds again (also patient deceased, guardian switched off, severe hypotension and hypoxemia). `ack`
+only acknowledges: it never restarts fluid after air in the line (that is `line clear`). A command that resolves an
+alarm itself (`same patient` or `new patient KG` for "new patient not confirmed", `dose confirm nor` for the
+norepinephrine hold) acknowledges that alarm: it is not latched when it ends.
 
-**Escalation:** a **!!** alarm left unacknowledged for 5 minutes is shown as **!!!**, with "(unacknowledged 5 min)"
-after its text, until you acknowledge it (`ack`); it then shows as **!!** again for as long as it lasts. An alarm that
-ends and comes back starts its 5 minutes again. The escalation is logged ("alarm escalated to high priority"), and an
-escalated alarm that ends unacknowledged latches like any **!!!**. On the simplified model, in the severe-hemorrhage
-scenario with nobody acknowledging, the massive-transfusion advisory is the only alarm that escalates (raised at 870 s,
-escalated at 1170 s). After a guardian restart the 5 minutes start again.
+**Escalation:** five **!!** alarms, the ones that mean the patient may be getting worse while nobody looks, are shown
+as **!!!** after 5 minutes unacknowledged, with "(unacknowledged 5 min)" after the text, until you acknowledge them
+(`ack`); they then show as **!!** again for as long as they last: hypotension, volume cap reached, a-line distrusted,
+hypoventilation, norepinephrine above the soft limit. The other **!!** alarms (AI benched, AI locked out, low Hb, the
+ventilator's plateau alarm, ventilator controller benched, a PCA setting or a midazolam order waiting) keep their
+priority however long they last, and "new patient not confirmed" has its own rule (**!!!** when less than 1 L of the
+cap is left). An alarm that ends and comes back starts its 5 minutes again. The escalation is logged ("alarm escalated
+to high priority"), and an escalated alarm that ends unacknowledged latches like any **!!!**, unless the command that
+resolves it ended it (`dose confirm nor`). On the simplified model, in the severe-hemorrhage scenario with nobody
+acknowledging, no alarm escalates (before this scope the massive-transfusion advisory did, at 1170 s). After a
+guardian restart the 5 minutes start again.
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
 | low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
 | pump stopped: no command for 2 s (the pump's own alarm) | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
 | pump not answering | !!! | the pump process hangs; it is killed and restarted | if it does not come back, take over by hand |
-| air in line: pump stopped, clear the line | !!! | the pump's air-in-line detector: air in the fluid line. The pump stops itself; the guardian holds the fluid at 0, also a manual rate | clear the air from the line (do not let it reach the patient), then acknowledge (`ack`) |
-| air cleared: fluid held until a clinician acknowledges (ack) | !!! | the line is clear again, but fluid stays at 0 until someone has looked | `echo ack > /dev/infusion/ctl`: the infusion restarts from 0 and ramps up under the step limit. An `ack` while air is still detected only pauses the audio |
+| air in line: pump stopped, clear the line | !!! | the pump's air-in-line detector: air in the fluid line. The pump stops itself; the guardian holds the fluid at 0, also a manual rate | clear the air from the line (do not let it reach the patient); `ack` silences the alarm; then release the line (`line clear`) |
+| air cleared: fluid held until a clinician releases the line (line clear) | !!! | the line is clear again, but fluid stays at 0 until someone has looked | `echo "line clear" > /dev/infusion/ctl`: the infusion restarts from 0 and ramps up under the step limit. `line clear` while air is still detected is refused; `ack` never restarts fluid |
 | occlusion: no flow delivered, check the line and the cannula | !!! | the pump's downstream pressure is high: a kinked or clamped line, a closed stopcock, a blocked cannula. The pump holds; nothing reaches the patient | find and clear the occlusion. The infusion resumes by itself once the pump delivers again, at no more than the rate before the occlusion |
+| patient deceased (the bench's alive=0) | !!! | the simulated patient died | none on the bench; latches until acknowledged |
 | guardian switched off | !!! | operator action | take over by hand |
 | guardian silent (decided by the dashboard: a silent guardian cannot report itself) | !!! | the guardian is down or starved | take over by hand |
 | severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
-| hypotension: MAP below the order's floor (65; 50 permissive, 80 head-injury) | !! | an ongoing bleed | watch the trend and the mode |
+| hypoxemia: SpO2 < 88 (ICU bed) | !!! | ventilation or oxygenation failing | check the ventilator and the patient |
+| hypotension: MAP below the order's floor (65; 50 permissive, 80 head-injury) | !! (escalates) | an ongoing bleed | watch the trend and the mode |
 | AI benched: fallback in charge | !! | the learned controller misbehaved; the reason is shown | check the reason |
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
-| a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
-| volume cap reached: pump held at 0 | !! | the weight-sized cap has been given | decide on more volume yourself (take over) |
-| new patient not confirmed: volume total kept | !! | a scenario reset (or a bench restart) without `new patient KG`: the volume total and the PCA doses are kept, the orders go back to default (logged) | `new patient KG` if the patient is new, `same patient` if not |
-| norepinephrine above the soft limit: held at N ug/min | !! | the controller asks for more than the drug library's soft limit | assess; `dose confirm nor` allows the dose asked (never past the hard limit) |
+| a-line distrusted: dosing from the cuff | !! (escalates) | line drift or a kink | check the line |
+| volume cap reached: pump held at 0 | !! (escalates) | the weight-sized cap has been given | decide on more volume yourself (take over) |
+| new patient not confirmed: volume total kept | !! (!!! when less than 1 L of the carried volume cap is left: "..., N mL left of the volume cap") | a scenario reset (or a bench restart) without `new patient KG`: the previous totals and orders are kept | `new patient KG` if the patient is new, `same patient` if not (either ends it without a latch) |
+| norepinephrine above the soft limit: held at N ug/min | !! (escalates) | the controller asks for more than the drug library's soft limit | assess; `dose confirm nor` allows the dose asked (never past the hard limit) |
 | PCA program beyond the soft limit: ... waits for dose confirm pca | !! | you entered a PCA setting beyond its soft limit | `dose confirm pca`, or enter that setting within the limits |
-| midazolam above the soft limit / above the hard limit | !! | a sedative order beyond the library's limits: not started | above soft: `dose confirm midazolam`; above hard: change the order |
-| massive transfusion: consider activating the protocol (calcium, warming, tranexamic acid, lab Hb) (1.5 L given within 60 min) | !! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, warming the blood and the patient, tranexamic acid, a lab Hb and coagulation; advisory, the dose does not change |
+| midazolam above the soft limit: N mg/h waits for dose confirm midazolam; the previous M mg/h keeps running / above the hard limit: N mg/h refused; the previous M mg/h keeps running ("not started (no previous rate)" when nothing ran before) | !! | a sedative order beyond the library's limits: the new order is not applied, the previous accepted rate keeps running (sedation is never stopped by a library hold) | above soft: `dose confirm midazolam`; above hard: change the order |
+| massive transfusion: consider activating the protocol (ionised calcium; fibrinogen / viscoelastic tests; warming; tranexamic acid; lab Hb) (1.5 L given within 60 min) | ! | a major bleed: about 3 units of blood within an hour | consider activating your massive-transfusion protocol: ionised calcium, fibrinogen and viscoelastic tests (TEG/ROTEM) or coagulation, warming the blood and the patient, tranexamic acid, a lab Hb; advisory, the dose does not change. `ack` removes it for this episode |
 | low Hb: below 7 g/dL for 30 s during closed loop | !! | blood loss, dilution | check a lab Hb; the loop doses on pressure, not on oxygen delivery; advisory, the dose does not change |
 | pre-use self-test failed: closed loop not started | !!! | a check did not pass within 20 s (the missing checks are logged) | fix what is missing; closed loop starts as soon as every check holds |
-| any !! alarm above, unacknowledged for 5 min: "... (unacknowledged 5 min)" | !!! | nobody has acknowledged a medium alarm | attend to the alarm, then `echo ack > /dev/infusion/ctl` |
+| hypotension, volume cap, a-line distrusted, hypoventilation or norepinephrine held, unacknowledged for 5 min: "... (unacknowledged 5 min)" | !!! | nobody has acknowledged a medium alarm that may mean the patient is getting worse | attend to the alarm, then `echo ack > /dev/infusion/ctl` |
 | pre-use self-test running | ! | the first seconds of a new patient | none |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
 | MAP target N (order): outside the AI's validated target, fallback in charge | ! | you ordered a non-default target | none; the AI rejoins after you order `default` again |
 | a-line artifact / an attack refused / a model update rejected / pressor held | ! | for information | none |
 | model vN passed shadow evaluation: waiting for clinician confirmation | ! | a signed model update passed its checks on this patient | to make it live: `echo "model confirm" > /dev/infusion/ctl` on the device console; it then runs on probation and rolls back by itself if benched. Leave it waiting between patients if you prefer |
 
-**Transfusion advisories.** Two medium-priority advisories watch what the loop cannot see in the pressure. They never
-change a dose, and each is logged once per episode in the black box.
+**Transfusion advisories.** Two advisories watch what the loop cannot see in the pressure: massive transfusion (low
+priority) and low Hb (medium). They never change a dose, never escalate, and each is logged once per episode in the
+black box.
 - **Massive transfusion**: 1.5 L given (by the loop or by hand) within any 60 minutes, about 3 units of whole blood.
   This is the "critical administration threshold" (3 red-cell units within 1 hour; Savage et al., J Trauma Acute Care
   Surg 2013 and 2015), an earlier trigger than the classic 10 units in 24 hours. It stays on the list for the episode,
-  which ends when less than 750 mL has been given in the last 60 minutes. On the simplified model, in the
+  which ends when less than 750 mL has been given in the last 60 minutes, or until you acknowledge it (`ack`: gone
+  for this episode; a new episode raises it again; a guardian restart forgets the acknowledgement). On the simplified model, in the
   severe-hemorrhage scenario (200 mL/min from minute 1 to 15), it is raised at 14.5 min (870 s).
 - **Low Hb**: the Hb the monitor reports below 7 g/dL (the restrictive transfusion threshold; the European trauma
   guideline aims at 7-9) for 30 s, while closed loop runs. It clears when Hb is back at 7 or more, or when closed loop
@@ -353,7 +369,8 @@ change a dose, and each is logged once per episode in the black box.
   - The dashboard's VENTILATOR box shows FiO2, PEEP, tidal volume (mL/kg) and plateau, and whether the controller or
     the ARDSnet fallback drives.
   - Alarms: **!!!** hypoxemia (SpO2 < 88); **!!!** no breath detected (EtCO2 below 5 mmHg or a measured rate below
-    4/min on two ventilator cycles, 10-20 s: check the circuit, the tube and the ventilator, ventilate by hand);
+    4/min on two ventilator cycles, 10-20 s: check for a pulse, EtCO2 near 0 can mean cardiac arrest; check the circuit,
+    the tube and the ventilator, ventilate by hand);
     **!!!** high airway pressure (peak inspiratory pressure above 40 cmH2O on a ventilator cycle, the plateau if no
     peak is measured: a kinked or blocked tube, secretions, bronchospasm, coughing); **!!!** low exhaled volume (leak
     or disconnection: check the circuit and the tube cuff; below 50% of the set volume it alarms on the first cycle);
@@ -376,7 +393,7 @@ change a dose, and each is logged once per episode in the black box.
     order (0.3 µg/min unless you program another, [drug library](#drug-library)); a demand press while breathing has slowed is refused ("PCA by proxy?").
   - **!!!** "no breath": open the airway, ventilate; consider naloxone titrated in 40 µg steps (and flumazenil if a
     benzodiazepine is running).
-  - **!!** hypoventilation (RR < 9 or EtCO2 > 45).
+  - **!!** hypoventilation (RR < 9 or EtCO2 > 45); shown as **!!!** after 5 min unacknowledged.
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
     (MAP < 65). Assess the patient; consider naloxone. The hold, the opioid given over the last 4 hours (counted
     against the 4-hour limit) and the time of the last bolus (the lockout) are kept over a guardian restart (state
