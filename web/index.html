@@ -263,11 +263,11 @@ function renderProcs() {
   P.innerHTML =
     card('vl-patient', 'bench' + (pr ? ' · prio 50' : ''), [`pid ${q.patientPid}`, 'Pulse physiology, timer pulse'], s.alive === false ? 'DECEASED' : 'running', s.alive === false ? 'alarm' : '') +
     card('vl-pump', pr ? 'prio 45' : 'default prio', [`pid ${q.pumpPid}`, `last writer ${q.pumpWriter || '—'}${writerOk ? ' (guardian)' : ''}`],
-         q.pumpAlarm === 'silence' ? 'ALARM: no command' : writerOk ? 'commanded by guardian' : 'WRITTEN BY pid ' + q.pumpWriter, q.pumpAlarm === 'silence' || !writerOk ? 'alarm' : '') +
+         q.pumpAlarm === 'silence' ? 'ALARM: no command' : !writerOk ? 'WRITTEN BY pid ' + q.pumpWriter : starved ? 'no commands (guardian silent)' : 'commanded by guardian', q.pumpAlarm === 'silence' || !writerOk || starved ? 'alarm' : '') +
     card('vl-guardian', pr ? 'prio 40 FIFO' : 'default prio', [`pid ${q.guardianPid}`, `lag ${lag} frame${lag === 1 ? '' : 's'} · ${s.guarded ? 'guarding' : 'OFF'}`],
          starved ? `NOT RUNNING (lag ${lag} frames)` : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'alarm' : '') +
     card('primary', (pr ? 'prio 10' : 'default prio') + (q.policyEnforced ? ' · uid 1001' : ''), [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)} · watchdog kills ${q.kills || 0}`],
-         s.active === 'primary' ? 'in control' : q.primaryPid ? 'standby' : 'down', s.active === 'primary' ? '' : 'warn-t') +
+         starved ? 'unheard (guardian silent)' : s.active === 'primary' ? 'in control' : q.primaryPid ? 'standby' : 'down', s.active === 'primary' && !starved ? '' : 'warn-t') +
     card('fallback', (pr ? 'prio 39' : 'default prio') + (q.policyEnforced ? ' · uid 1002' : ''), [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready') +
     card('security', q.policyEnforced ? 'secpol: secure' : 'no policy', [q.policyEnforced ? 'controllers: vitals + infusion only' : 'all processes unrestricted', `kernel refusals ${q.refusals || 0}`],
          q.policyEnforced ? 'enforced' : 'not enforced', q.policyEnforced ? '' : 'alarm');
@@ -291,8 +291,9 @@ function onFrame(f, replay) {
   }
   $('v-hypo').textContent = 'hypotensive ' + fmt(hypoSec) + (frames.length ? ' since bleeding began' : '');
   $('v-hr').textContent = s.hr.toFixed(0); $('v-pump').textContent = s.pump.toFixed(0);
-  $('v-src').textContent = !s.treat ? 'treatment off' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : 'from FALLBACK';
-  $('v-src').style.color = s.active === 'primary' ? 'var(--dim)' : s.active === 'clinician' ? 'var(--info)' : 'var(--warn)';
+  const silent = (s.guardianLag || 0) > 5;  // the guardian has not judged for a while: nothing reaches the pump
+  $('v-src').textContent = !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : 'from FALLBACK';
+  $('v-src').style.color = silent ? 'var(--alarm, #ff5a6a)' : s.active === 'primary' ? 'var(--dim)' : s.active === 'clinician' ? 'var(--info)' : 'var(--warn)';
   $('v-fluid').textContent = `infused ${s.infused} mL` + (s.pressor > 0 ? ` · norepinephrine ${s.pressor.toFixed(1)} µg/min` : '');
   $('v-lost').textContent = Math.round(s.lost);
   $('v-bleed').textContent = s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped';
