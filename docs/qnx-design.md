@@ -12,7 +12,7 @@ without the policy runs everything as root); dumper from `scripts/build-image.sh
  vl-pump        dual-channel infusion pump (fluid 250        /dev/pump0                                 45 FIFO   1007
                 mL/min max + norepinephrine) and the bedside channels: after 2 s of silence fluid, pressor and PCA
                 stop (fail-safe), the ventilator keeps its last settings (fail-operational)
- vl-guardian    arbitrates the controllers, drives the pump  /dev/infusion/{primary,fallback,shadow,    40 FIFO   1008
+ vl-guardian    arbitrates the controllers, drives the pump  /dev/infusion/{primary,fallback,shadow,    40 FIFO   root
                                                              vent,pca,status}
                                                              /dev/infusion/ctl  operator console (docs/ifu.md, Console commands)
  vl-controller  fallback: rule-based                         writes /dev/infusion/fallback              39 RR     1002
