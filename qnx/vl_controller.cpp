@@ -1,6 +1,7 @@
 // vl-controller: a closed-loop infusion controller as an unprivileged process.
 //   vl-controller primary    neural controller (vl::MlpController; VL_PRIMARY=pi for the PI it imitates); honours injected faults
-//   vl-controller fallback   simple rule-based controller (vl::FallbackController)
+//   vl-controller fallback   simple rule-based controller (vl::FallbackController); doses to the clinician's MAP order,
+//                            read from its own slot every frame (an unknown or missing answer keeps the last order)
 //   vl-controller candidate  model hot update: runs the model the guardian verified (read from /dev/infusion/shadow)
 //                            in shadow and writes its rate there; idle while no update is under evaluation
 // Blocks on /dev/vitals for each frame, computes a rate and writes "<frame t> <rate>" to
@@ -42,8 +43,8 @@ int main(int argc, char** argv) {
     rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
     int vf = open_or_die(kVitals, O_RDONLY);
-    // primary and candidate also read their slot: the model the guardian verified for them
-    int out = open_or_die(infusion(is_cand ? "shadow" : role.c_str()).c_str(), is_primary || is_cand ? O_RDWR : O_WRONLY);
+    // every role also reads its slot: the model the guardian verified (primary, candidate), the MAP order (fallback)
+    int out = open_or_die(infusion(is_cand ? "shadow" : role.c_str()).c_str(), O_RDWR);
     // the guardian's status (live model, candidate), opened while still root (the policy's abilities hold for root only)
     int status_fd = is_primary || is_cand ? open(infusion("status").c_str(), O_RDONLY) : -1;
     // With VL_UID set, give up root now that the devices are open: an unprivileged controller cannot signal the
@@ -91,6 +92,10 @@ int main(int argc, char** argv) {
                 }
             }
             if (is_cand && model == "none") continue;  // nothing under evaluation
+        }
+        if (!is_primary && !is_cand) {  // the clinician's MAP order, from the guardian
+            const MapOrder* o = find_order(field(read_dev(out), "target"));
+            if (o && o->target != fc.target + 2) { fc.follow(*o); std::fprintf(stderr, "fallback: dosing to MAP %.0f (%s)\n", o->target, o->name); }
         }
         double u = !is_primary && !is_cand ? fc.command(v) : use_pi ? pc.command(v, 1.0) : nn.command(v, 1.0);
         double ne = is_primary ? prc.command(v, 1.0) : 0;
