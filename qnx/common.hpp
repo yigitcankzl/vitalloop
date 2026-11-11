@@ -170,6 +170,7 @@ struct GuardianState {
     double handover_kg;   // vl::Handover::kg, confirmed_t
     double handover_t;
     int unconfirmed;      // vl::Handover::unconfirmed: a reset came without "new patient": totals kept, alarm on
+    double handover_kept_ml, handover_reset_t;  // vl::Handover::kept_ml, reset_t: what an unconfirmed reset carried over
     int nor_confirmed;    // vl::PressorGuard::confirmed: norepinephrine above the soft limit, confirmed by a clinician
     int mida_confirmed;   // the midazolam order above its soft limit, confirmed by a clinician
     double pca_bolus, pca_lockout, pca_limit, pca_basal;  // the PCA program (vl::PcaGuard): ug, s, ug per 4 h, ug/min

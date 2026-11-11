@@ -413,26 +413,46 @@ struct Guardian {
 
 // Handover and the volume total (clinical review M8). The volume total, the weight the cap and the weight-based dose
 // limits are sized with, and the clinician's orders (MAP target, pressor order, PCA program) belong to the patient.
-// They are reset only when a clinician says the patient is new: "new patient <kg>" on the device console (enter()),
-// which the QNX guardian applies at once and which also tells it to expect the bench's scenario reset within `window`
-// s. A scenario reset that comes without it (an accidental reset, the bench process restarted) keeps the totals and
-// orders and raises the medium alarm "new patient not confirmed: volume total kept" until the clinician enters either
-// "new patient <kg>" or "same patient". On a fresh device (no earlier patient) and with `required` off (QNX
-// VL_HANDOVER=0: the bench's old behaviour) a reset starts a new patient silently.
+// They are reset only when a clinician says the patient is new: "new patient <kg>" on the device console (enter()).
+// Entered while the patient is connected, it does not touch that patient: it is pending, and the bench's next scenario
+// reset within `window` s of frame time is the new patient (the QNX guardian then starts the totals from 0 and sizes the
+// limits from the entered weight); with no reset in time it lapses (lapse(), logged) and must be entered again. A
+// scenario reset that comes without it (an accidental reset, the bench process restarted) keeps the totals and orders
+// and raises the medium alarm "new patient not confirmed: volume total kept" until the clinician enters either
+// "same patient" or "new patient <kg>"; in that state the patient connected is the one that came with the reset, so the
+// entry applies at once (`now`): the totals carried over the reset (kept_ml, the PCA doses before reset_t) were the
+// previous patient's. On a fresh device (no earlier patient) and with `required` off (QNX VL_HANDOVER=0: the bench's old
+// behaviour) a reset starts a new patient silently.
 struct Handover {
     bool required = true;
     double window = 120;      // s of frames between the console's handover and the bench's reset
     double kg = NAN;          // weight entered with the last handover (NaN: none: the bed's admission weight is used)
-    double confirmed_t = NAN; // frame time of a handover the bench's reset has not consumed yet
+    double confirmed_t = NAN; // frame time of a pending handover the bench's reset has not consumed yet
     bool unconfirmed = false; // a reset came without a handover: totals kept, alarm on
+    bool now = false;         // the last enter() answered an unconfirmed reset: it applies at once, to the patient connected
+    double kept_ml = 0;       // set by the caller at an unconfirmed reset: the volume total carried over it
+    double reset_t = NAN;     // and the frame time that reset's run started (what came before belongs to the previous patient)
     std::string event;
     // Console "new patient <kg>" at frame time t: a plausible weight (20-250 kg) is taken, anything else refused.
     bool enter(double kg_in, double t) {
         if (!plausible_kg(kg_in)) { event = "new patient refused: weight " + dose_str(kg_in) + " kg is not plausible (20-250 kg)"; return false; }
-        kg = kg_in; confirmed_t = t; unconfirmed = false;
-        event = "handover: new patient, " + dose_str(kg) + " kg entered";
+        now = unconfirmed;
+        kg = kg_in; confirmed_t = now ? NAN : t; unconfirmed = false;
+        event = "handover: new patient, " + dose_str(kg) + " kg entered" +
+                (now ? std::string(": the patient connected since the unconfirmed reset is the new patient")
+                     : ": pending until the bench's next scenario reset (within " + std::to_string(int(window)) +
+                           " s); the patient connected keeps the volume total, the PCA doses and the orders");
         return true;
     }
+    // Per frame: a pending handover with no reset within `window` s lapses. Returns true once, when it does.
+    bool lapse(double t) {
+        if (!std::isfinite(confirmed_t) || !(t - confirmed_t > window)) return false;
+        event = "handover of " + dose_str(kg) + " kg lapsed: no scenario reset within " + std::to_string(int(window)) +
+                " s; the patient connected keeps everything; enter it again just before the reset";
+        confirmed_t = NAN; kg = NAN;
+        return true;
+    }
+    bool pending() const { return std::isfinite(confirmed_t); }
     // Console "same patient": the clinician says a reset kept the right patient.
     bool same() {
         if (!unconfirmed) { event = "same patient refused: no unconfirmed reset"; return false; }
@@ -444,8 +464,8 @@ struct Handover {
     bool on_reset(double t_prev, bool fresh_device) {
         const bool expected = std::isfinite(confirmed_t) && t_prev >= confirmed_t && t_prev - confirmed_t <= window;
         confirmed_t = NAN;
-        if (expected) { unconfirmed = false; return true; }  // keeps the entered weight
-        if (fresh_device || !required) { unconfirmed = false; kg = NAN; return true; }
+        if (expected) { unconfirmed = false; kept_ml = 0; reset_t = NAN; return true; }  // keeps the entered weight
+        if (fresh_device || !required) { unconfirmed = false; kg = NAN; kept_ml = 0; reset_t = NAN; return true; }
         unconfirmed = true;
         return false;
     }

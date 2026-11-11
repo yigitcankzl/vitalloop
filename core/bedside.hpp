@@ -288,6 +288,12 @@ struct PcaGuard {
         }
         return out;
     }
+    // A new patient confirmed after an unconfirmed reset (vl::Handover::now): the doses before t0 were the previous
+    // patient's and no longer count against this one's 4-hour limit or lockout.
+    void forget_before(double t0) {
+        while (!given.empty() && given.front().first < t0) given.pop_front();
+        if (last_bolus < t0) last_bolus = -1e9;
+    }
     double dose_4h(double t) {
         while (!given.empty() && given.front().first < t - 4 * 3600) given.pop_front();
         double sum = 0;

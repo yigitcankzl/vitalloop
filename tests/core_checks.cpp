@@ -667,11 +667,29 @@ int main() {
         assert(!h.on_reset(500, false) && h.unconfirmed);       // a reset nobody confirmed: totals kept, alarm
         assert(!h.on_reset(20, false) && h.unconfirmed);        // and again
         assert(h.same() && !h.unconfirmed && !h.same());       // "same patient": alarm off; nothing to confirm twice
-        assert(h.enter(70, 1000) && h.kg == 70 && h.event == "handover: new patient, 70 kg entered");
+        assert(h.enter(70, 1000) && h.kg == 70 && !h.now && h.pending() &&
+               h.event == "handover: new patient, 70 kg entered: pending until the bench's next scenario reset (within 120 s); "
+                          "the patient connected keeps the volume total, the PCA doses and the orders");
+        assert(!h.lapse(1000 + h.window));                     // still in time
         assert(h.on_reset(1004, false) && h.kg == 70 && !h.unconfirmed);  // the reset it announced: new patient, entered weight
         assert(!h.on_reset(30, false) && h.kg == 70);           // one handover, one reset
-        assert(h.enter(82.5, 100) && !h.unconfirmed);           // entering a new patient also clears the alarm
+        assert(h.unconfirmed && h.enter(82.5, 100) && !h.unconfirmed && h.now && !h.pending());  // answers the unconfirmed reset: at once
+        assert(!h.on_reset(150, false));                        // and announces no further reset
+        h.same();
+        assert(h.enter(82.5, 100) && !h.now && h.pending());
         assert(!h.on_reset(100 + h.window + 1, false));         // a reset long after the handover is not the one it announced
+        h.same();
+        assert(h.enter(60, 200) && h.lapse(200 + h.window + 1) && !h.pending() && std::isnan(h.kg) &&
+               h.event.rfind("handover of 60 kg lapsed", 0) == 0 && !h.lapse(400));  // lapses once, logged
+        assert(!h.on_reset(330, false) && h.unconfirmed);       // a lapsed handover does not make the reset a new patient
+        h.kept_ml = 900; h.reset_t = 5;
+        Handover h2 = h; h2.required = false;
+        assert(h2.on_reset(40, false) && h2.kept_ml == 0 && std::isnan(h2.reset_t));  // a new patient: nothing carried
+        {  // the PCA doses before an answered reset were the previous patient's
+            PcaGuard p; p.given = {{-100, 25}, {3, 25}, {8, 0.3}}; p.last_bolus = -100;
+            p.forget_before(5);
+            assert(p.given.size() == 1 && p.given.front().first == 8 && p.last_bolus == -1e9);
+        }
         Handover off; off.required = false;                     // VL_HANDOVER=0: the bench before the rule
         assert(off.on_reset(500, false) && !off.unconfirmed && std::isnan(off.kg));
         // the entered weight sizes the cap as the bench weight does: 77.2 kg gives the same cap as the frames' kg=77.2
