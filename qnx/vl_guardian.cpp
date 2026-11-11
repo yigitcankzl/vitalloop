@@ -890,5 +890,13 @@ int main() {
             if (n - progress > 1.5) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
         }
     }).detach();
+    // With VL_UID set, give up root once every slot is attached, the persisted state and the black box are open and the
+    // threads run: what the guardian still does (judge, reconnect to the pump and the vitals, signal a hung controller)
+    // is granted to it as a non-root process by the policy's nonroot block for vl_guardian_t.
+    if (const char* uid = std::getenv("VL_UID")) {
+        uid_t u = uid_t(std::atoi(uid));
+        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("vl-guardian: drop privileges"); return 1; }  // fail closed
+        std::fprintf(stderr, "vl-guardian: running as uid %d\n", int(u));
+    }
     srv.run();
 }

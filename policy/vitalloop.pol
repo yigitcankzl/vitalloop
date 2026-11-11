@@ -101,7 +101,7 @@ ability vfs/pregrow allow { root };
 ability vfs/relearn allow { root };
 # PLMS custom abilities (created by plms at start-up): a supervised process needs plms/comp_heartbeat to heartbeat
 # (the name secpolmonitor reports; the PLMS documentation calls it plms/heartbeat)
-ability plms/comp_heartbeat;
+ability plms/comp_heartbeat allow { root nonroot };
 ability vfs/stats-clear allow { root };
 ability vfs/fs-control allow { root };
 ability network/privport allow { root };
@@ -491,7 +491,11 @@ allow sshd_t self:ability {
     pgrp
     map_fixed
     chroot:0
-    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
+    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_pump_t,vl_plms_t,vl_signedfs_t
+    signal:0,9
+    xprocess_query:0,1001-1008
+    priority:40
+    plms/comp_heartbeat
     settypeid:sshd_t__privsep,user_root_t
     network/privport
     network/jailroot
@@ -523,14 +527,18 @@ allow_attach user_root_t {
 # this type runs on the target.
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1007
-    setgid:0,1001-1007
+    setuid:0,1001-1008
+    setgid:0,1001-1008
     fork
-    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
+    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_pump_t,slogger_t,vl_plms_t,vl_signedfs_t
+    signal:0,9
+    xprocess_query:0,1001-1008
+    priority:40
+    plms/comp_heartbeat
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1007
+    setgid:0,1001-1008
     pathspace
     spawn
     prot_exec
@@ -538,7 +546,7 @@ allow user_root_t self:ability {
     map_fixed
     child_newapp
     public_channel
-    xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
+    xprocess_query:0,20-22,24-25,29-30,33-34,37-38,43-44,47-48,1001-1008
     channel_connect:slogger_t,devb_t,random_t,pipe_t,fsevmgr_t,user_root_t,vl_signedfs_t,vl_slm_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t
     settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl_slm_t,vl_ventctl_t,vl_pcactl_t
     server_monitor
@@ -622,6 +630,7 @@ allow vl_srvmon_t self:ability {
 # of vl_pump_t, vl_patient_t, vl_guardian_t, vl_controller_t, vl_fallback_t, vl_candidate_t, vl_monitor_t, vl_srvmon_t, vl_plms_t.
 allow_attach vl_slm_t /dev/slm vl_slm_t;
 allow vl_slm_t self:ability {
+    xprocess_query:0,1001-1008
     able_create
     child_newapp
     map_fixed
@@ -634,10 +643,18 @@ allow vl_slm_t self:ability {
     signal
     spawn
     priority:50
-    setuid:1001-1007
-    setgid:1001-1007
+    setuid:1001-1008
+    setgid:1001-1008
     channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t
     settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t
+};
+allow vl_slm_t self:ability {
+    nonroot
+    signal:0,9
+    xprocess_query:0,1001-1008
+    priority:40
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
+    plms/comp_heartbeat
 };
 
 # === Rules for type vl_signedfs_t ============
@@ -666,6 +683,7 @@ allow vl_signedfs_t self:ability {
 allow_attach vl_plms_t /dev/plms vl_plms_t;
 allow_attach vl_plms_t /dev/name/local/plms vl_plms_t;
 allow vl_plms_t self:ability {
+    xprocess_query:0,1001-1008
     signal
     priority:40
     pathspace
@@ -679,6 +697,14 @@ allow vl_plms_t self:ability {
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     settypeid:vl_guardian_t
 };
+allow vl_plms_t self:ability {
+    nonroot
+    signal:0,9
+    xprocess_query:0,1001-1008
+    priority:40
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
+    plms/comp_heartbeat
+};
 
 # === Rules for type vl_guardian_t ============
 allow_attach vl_guardian_t /dev/infusion/shadow vl_shadow_t;
@@ -689,12 +715,25 @@ allow_attach vl_guardian_t /dev/infusion/ctl vl_guardian_ctl_t;
 allow_attach vl_guardian_t /dev/infusion/vent vl_vent_in_t;
 allow_attach vl_guardian_t /dev/infusion/pca vl_pca_in_t;
 allow vl_guardian_t self:ability {
+    xprocess_query:0,1001-1008
     signal:9
+    setuid:1008
+    setgid:1008
     priority:40
     pathspace
     prot_exec
     map_fixed
     public_channel
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
+    plms/comp_heartbeat
+};
+# After the drop to uid 1008 (nonroot): judging, reconnecting to the pump and the vitals, reading model files, logging,
+# the PLMS heartbeat and signalling a hung controller (uids 1001-1005).
+allow vl_guardian_t self:ability {
+    nonroot
+    signal:0,9
+    xprocess_query:0,1001-1008
+    priority:40
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     plms/comp_heartbeat
 };

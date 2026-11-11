@@ -35,6 +35,7 @@
     </SLM:component>
     <SLM:component name="vl-guardian">
         <SLM:type>vl_guardian_t</SLM:type>
+        <SLM:envvar>VL_UID=1008</SLM:envvar>
         <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
         <SLM:depend>vl-patient</SLM:depend>
         <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>
