@@ -11,6 +11,8 @@ target_compile_definitions(vitalloop-sim PRIVATE WEB_DIR="${CMAKE_SOURCE_DIR}/we
 add_executable(fault_matrix tests/fault_matrix.cpp)
 add_executable(falsify tests/falsify.cpp)
 add_test(NAME falsify COMMAND falsify 2000 7)
+# The PCCP falsification check around the signed update candidate (docs/pccp.md 2.3), about 14 s
+add_test(NAME falsify_model_v2 COMMAND falsify --model ${CMAKE_SOURCE_DIR}/models/v2.vlm 2000 7)
 add_executable(core_checks tests/core_checks.cpp)
 add_test(NAME core_checks COMMAND core_checks)
 add_executable(fda_cohort tests/fda_cohort.cpp)
