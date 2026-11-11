@@ -56,6 +56,11 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - The PCA channel is **fail-safe**: it stops.
   - One therapy's controller has no channel to another's slot, to the fluid slot or to `/dev/pump0`. The
     `vent-rogue` fault tries all three (`docs/qnx-runs/secure-bed-icu.txt`).
+- **The guardian runs as uid 1008** once its slots are attached, its state mapped and its black box open
+  (`VL_UID` in the SLM file). What it does after that is granted by a `nonroot` block for `vl_guardian_t`: signal 0 and 9
+  (a hung controller), `xprocess_query` for the uids it serves (to identify its clients), priority 40, and its channels.
+  Every type that may switch into `vl_guardian_t` (the operator, sshd, SLM, PLMS) must hold the same, by the superset
+  rule of `settypeid`.
 - **The pump runs as uid 1007** after attaching `/dev/pump0`, setting its priority and arming its silence timer
   (`VL_UID` in the SLM file; the policy grants `vl_pump_t` `setuid:1007`). server-monitor needs `signal` and
   `xprocess_query:1007` to find and kill it when it hangs (`docs/findings.md`).

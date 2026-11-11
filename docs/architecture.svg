@@ -33,7 +33,7 @@
   <!-- guardian -->
   <rect x="450" y="250" width="320" height="200" class="box trusted"/>
   <text x="466" y="278" class="t">vl-guardian</text>
-  <text x="466" y="300" class="s">prio 40 FIFO · root · vl_guardian_t</text>
+  <text x="466" y="300" class="s">prio 40 FIFO · uid 1008 · vl_guardian_t</text>
   <text x="466" y="324" class="s">deadline · validity · plausibility · under-dosing</text>
   <text x="466" y="344" class="s">envelope: step, MAP ceiling, 4 L cap · alarms</text>
   <text x="466" y="364" class="s">watchdog SIGKILL · signed model check (ed25519)</text>

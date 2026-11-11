@@ -48,7 +48,7 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 ([BUILD.md](https://github.com/yigitcankzl/vitalloop/blob/main/docs/BUILD.md)). Each QNX feature has a recorded log
 ([run index](https://github.com/yigitcankzl/vitalloop/tree/main/docs/qnx-runs)):
 - **Message passing:** every component is a process behind a resource manager with deferred replies (`qnx/common.hpp`).
-- **secpol types and uids:** controllers run as uids 1001-1005, the dashboard drops to 1006 and the pump to 1007, and a root shell may not
+- **secpol types and uids:** controllers run as uids 1001-1005, the dashboard drops to 1006, the pump to 1007 and the guardian to 1008, and a root shell may not
   introspect the AI (`secure-kernel-evidence.txt`). secpolmonitor logs `vl_controller_t lacks ability SIGNAL(9)` and
   `CHANNEL_CONNECT(34) (vl_pump_t)` (`secpolmonitor.txt`).
 - **procnto -P39:** priority 63 refused, the runaway spins at 38, fallback in 4 frames, killed in 7
@@ -104,8 +104,7 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. We a
 
 ### What's next
 - Boot the aarch64 build on a board.
-- Drop root with `secpol_transition_type()` instead of setuid, move the guardian and the patient bench off uid 0, and
-  let server-monitor watch the guardian too.
+- Drop root with `secpol_transition_type()` instead of setuid.
 - A patient-sized volume cap, and the hidden-hypovolemia rule validated on Pulse.
 
 ## Built with

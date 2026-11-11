@@ -197,8 +197,8 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 - **Processes and messages.** Every component is its own process behind a resource manager: deferred replies,
   unblock handling, timer pulses, `io_close_ocb`.
 - **Security policy.** A `secpol` type per process and per channel, uids 1001-1005 for the controllers (fluid primary,
-  fallback, candidate, ventilator, PCA), the network-facing dashboard drops to uid 1006 once its devices are open, and the pump to uid 1007 once its device is
-  attached.
+  fallback, candidate, ventilator, PCA), the network-facing dashboard drops to uid 1006 once its devices are open, the pump to uid 1007 once its device is
+  attached, and the guardian to uid 1008 once its slots, state and black box are set up.
   `procnto -P39` caps unprivileged priorities at 38. The AI's pump access, guardian switch, signals, priority 63 and
   sockets are refused with `EPERM`. Clinician commands arrive on an operator channel that neither the AI nor the
   dashboard can open.
@@ -275,10 +275,10 @@ patient outcomes, and the regulatory mapping around it.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian: a deadlocked guardian still answers unblock pulses, so it
     never times out there; the guardian's own watchdog catches the hang ([finding](docs/findings.md)).
-  - The guardian and the patient bench show as `root` in the process table: they run as uid 0 under their own
-    security types, whose abilities are all they hold. The pump drops to uid 1007 after attaching `/dev/pump0`, as the
-    controllers and the dashboard do; the guardian (it attaches slots, maps shared state and signals controllers for the
-    whole run) does not yet ([finding](docs/findings.md)).
+  - The patient bench (the simulated patient, not device software) runs as uid 0 under its own security type. Every
+    device process drops root after its setup: controllers 1001-1005, dashboard 1006, pump 1007, guardian 1008 (what the
+    guardian still does as a non-root process, judging, reconnecting, signalling a hung controller, is granted by the
+    policy's `nonroot` block for its type).
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in

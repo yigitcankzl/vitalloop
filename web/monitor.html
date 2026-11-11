@@ -400,6 +400,7 @@ function renderFrame() {
 
 // recordings made after the pump started dropping root (VL_UID=1007 in the SLM file); older ones ran it as uid 0
 const PUMP_UID = { 'secure-1cpu-all-faults': '1007' };
+const GUARDIAN_UID = { 'secure-1cpu-all-faults': '1008' };  // recordings after the guardian dropped root
 function renderProcs(q, bed) {
   const pr = q.priorityPlan, pol = q.policyEnforced, lag = s.guardianLag || 0;
   const P = (n) => pr ? n : 'flat';
@@ -407,7 +408,7 @@ function renderProcs(q, bed) {
   const rows = [
     ['vl-patient', 'Pulse patient (bench)', P(50), 'root', q.patientPid, dead() ? ['b', 'deceased'] : ['', 'running']],
     ['vl-pump', 'pump actuator', P(45), PUMP_UID[RUN] || 'root', q.pumpPid, q.pumpAlarm === 'silence' ? ['b', 'no command'] : writerOk ? ['', 'guardian writes'] : ['b', 'written by ' + q.pumpWriter]],
-    ['vl-guardian', 'safety layer · FIFO', P(40), 'root', q.guardianPid, lag > 5 ? ['b', `not running (lag ${lag})`] : !s.guarded ? ['b', 'off'] : ['', 'guarding']],
+    ['vl-guardian', 'safety layer · FIFO', P(40), GUARDIAN_UID[RUN] || 'root', q.guardianPid, lag > 5 ? ['b', `not running (lag ${lag})`] : !s.guarded ? ['b', 'off'] : ['', 'guarding']],
     ['fallback', 'rule-based controller', P(39), pol ? '1002' : 'root', q.fallbackPid, s.active === 'fallback' ? ['w', 'in control'] : ['', 'ready']],
     ['primary', 'AI · untrusted', pr ? '10 (≤38)' : 'flat', pol ? '1001' : 'root', q.primaryPid, s.active === 'primary' ? ['', 'in control'] : q.primaryPid ? ['w', 'benched'] : ['b', 'down']],
   ];

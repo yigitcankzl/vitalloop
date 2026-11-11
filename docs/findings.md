@@ -29,3 +29,11 @@
   it never fired for the guardian: in the `guardian-hang` deadlock every handler waits for the judge loop's lock, but
   the resource-manager layer still answers a client's unblock pulse, so no unblock times out. The watchdog stays the
   hang detector; server-monitor keeps watching the pump, whose hang does block the unblock path.
+- **A guardian without root that could not tell who was talking to it.** Dropping the guardian to uid 1008 after its
+  setup first left closed loop off for a whole run: the pre-use self-test never saw the primary, because a non-root
+  server may not look up a client of another uid (here the controllers, which open their slot as root before they drop)
+  without `xprocess_query` for that uid. With `xprocess_query:0,1001-1008` in the guardian's `nonroot` block it works.
+  Each such grant must also be held by every type that may switch into `vl_guardian_t` (the operator, sshd, SLM, PLMS):
+  the policy compiler refuses the image otherwise, one superset error at a time. Our first tests of this also ran on a
+  host loaded by Pulse simulations, where QEMU stalls produced timeouts that looked like policy failures; the change was
+  judged only on a quiet host.
