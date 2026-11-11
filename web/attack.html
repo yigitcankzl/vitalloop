@@ -34,6 +34,7 @@
     #menu { padding:10px 14px; } #menu button { font-size:13px; padding:6px 10px; } #verdict { padding:10px 14px; }
     main { grid-template-columns:1fr; } .side { height:78vh; border-right:0; border-bottom:1px solid var(--line); }
   }
+  /* each side renders the dashboard at a ~1280 px layout and scales it to the panel (0.75 at 1920; never below 0.5) */
   iframe { width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
 </style>
 </head>
@@ -112,6 +113,14 @@ function hungCheck(a, g) {
     }, n * 1000 / X + 400);
   }).catch(e => console.error(e));
 }
+// scale the two dashboards so their text stays readable: layout width ~1280 px, scale between 0.5 and 1
+function fit() {
+  document.querySelectorAll('.frame').forEach(fr => {
+    const k = Math.max(.5, Math.min(1, fr.clientWidth / 1280)), f = fr.querySelector('iframe');
+    f.style.width = 100 / k + '%'; f.style.height = 100 / k + '%'; f.style.transform = `scale(${k})`;
+  });
+}
+addEventListener('resize', fit); fit();
 // attack.html#N opens attack N directly (for links and screenshots)
 // with no hash it opens #1 (the signal attack, the same one as on the landing page)
 const first = location.hash && ATTACKS[+location.hash.slice(1)] ? +location.hash.slice(1) : 1;

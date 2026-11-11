@@ -143,7 +143,7 @@
 <div class="hero wrap">
   <div class="pitch">
     <div class="eyebrow">VitalLoop · closed-loop bedside therapy · QNX 8.0</div>
-    <h1>Untrusted AI runs the pumps. <span>QNX&nbsp;8.0 makes sure it can't hurt the patient.</span></h1>
+    <h1>Untrusted AI runs the pumps. <span>QNX&nbsp;8.0 makes sure it can't take over.</span></h1>
     <p class="lede">Same bleeding patient, same AI controller, same attack at 15:01: the AI tries to kill the fluid pump and freeze the guardian
       that checks its doses. Left, the design without a security policy. Right, QNX 8.0 with it. Both are recordings of real runs on QNX, frame by frame.</p>
     <div class="ctas">
@@ -202,13 +202,13 @@
 <section class="blk" id="monitor">
   <div class="wrap mon-grid">
     <div><div class="kicker">The bedside monitor</div>
-      <h2>One patient, 14 faults and attacks, one QNX run.</h2>
+      <h2><span class="cap-big">One patient, 14 faults and attacks, one QNX run.</span><span class="cap-small">A ward patient stops breathing, one QNX run.</span></h2>
       <p class="sub">The same recordings drive a full bedside monitor: waveforms, every therapy, the QNX processes and IEC 60601-1-8 alarms.</p>
-      <p><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=945&amp;x=5">Open the monitor →</a></p></div>
+      <p><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=1255&amp;x=5">Open the monitor →</a></p></div>
     <div class="device">
       <div class="bezel"><div class="screen" id="screen">
         <iframe id="live" title="Bedside monitor replaying the secured all-faults run recorded on QNX 8.0" tabindex="-1"
-                data-src="monitor.html?run=secure-1cpu-all-faults&amp;from=945&amp;x=5&amp;embed=1"></iframe>
+                data-src="monitor.html?run=secure-1cpu-all-faults&amp;from=1255&amp;x=5&amp;embed=1"></iframe>
         <img id="live-gif" src="../docs/media/apnea.gif" alt="The bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing and the interlock holds the opioid" loading="lazy"></div>
         <div class="devbar"><span class="led"></span><span class="cap-big">Replaying <code>secure-1cpu-all-faults</code>, recorded on QNX 8.0 in QEMU · waveforms synthesised from the recorded values</span>
           <span class="cap-small">Replaying <code>secure-bed-apnea</code>, recorded on QNX 8.0 in QEMU</span></div>
@@ -299,13 +299,13 @@
   <div class="wrap">
     <div class="kicker">Recorded on QNX 8.0</div>
     <h2>Measured, not claimed.</h2>
-    <p class="sub">QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. Each number links to its recorded log.</p>
+    <p class="sub">QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. Each number links to its recorded log; the model tile is an offline evaluation on the host.</p>
     <div class="nums">
       <a href="../docs/qnx-runs/secure-1cpu-all-faults.txt"><span class="n" style="color:var(--hr)">14</span><span class="t">faults and attacks in one secured run</span><span class="d">survives, 1% hypotension, every reaction within budget</span></a>
       <a href="../docs/qnx-runs/secure-1cpu-all-faults.txt"><span class="n" style="color:var(--spo2)">0.6 s</span><span class="t">guardian back after its crash</span><span class="d">state restored from shared memory</span></a>
       <a href="../docs/qnx-runs/twin-cpu-hog.txt"><span class="n" style="color:var(--map)">6</span><span class="t">frames to kill a runaway CPU hog with the priority plan</span><span class="d">flat priorities: 62% hypotensive, ends at MAP 38</span></a>
       <a href="attack.html"><span class="n" style="color:var(--resp)">9</span><span class="t">attacks by the AI, each recorded twice on QNX</span><span class="d">with and without the protection</span></a>
-      <a href="../docs/mlp-eval.txt"><span class="n" style="color:var(--pump)">5.3%</span><span class="t">hypotension of the retrained model v2 on a held-out case</span><span class="d">v1: 34.1%</span></a>
+      <a href="../docs/mlp-eval.txt"><span class="n" style="color:var(--pump)">5.3%</span><span class="t">hypotension of the retrained model v2 on a held-out case</span><span class="d">offline evaluation on the host (Pulse, no QNX) · v1: 34.1%</span></a>
       <a href="../docs/qnx-runs/secure-http-flood.txt"><span class="n" style="color:var(--txt)">6,413</span><span class="t">dashboard requests in a network flood</span><span class="d">none failed, no missed deadline</span></a>
     </div>
     <div class="src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</div>
@@ -349,10 +349,11 @@
   const refusals = fs => fs.flatMap(f => parts(f).filter(p => /refused \(Operation not permitted\)/.test(p))
                                    .map(p => p.replace(/ refused \(Operation not permitted\)/, '').replace(/^.*: /, '')));
 
+const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
   function card(k, fs) {
     const s = S[k], f = fs[fs.length - 1], q = sel => s.el.querySelector(`[data-k="${sel}"]`);
     if (!f) return;
-    const v = q('map'); v.textContent = f.map.toFixed(0); v.classList.toggle('low', f.map < HYPO);
+    const v = q('map'); v.textContent = mapTxt(f.map); v.classList.toggle('low', f.map < HYPO);
     const p = q('pump'); p.textContent = f.pump.toFixed(0); p.classList.toggle('alarm', f.pump < 1 && f.map < HYPO);
     const lag = f.guardianLag || 0, g = q('guard');
     g.textContent = lag > 5 ? 'SILENT ' + fmt(lag) : 'RUNNING'; g.classList.toggle('alarm', lag > 5);
@@ -378,13 +379,16 @@
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     const small = W < 600, L = small ? 30 : 44, R = small ? 8 : 14, T = 24, B = 22;
-    const mH = (H - T - B) * .7, pTop = T + mH + 16, pH = H - B - pTop;
+    // two panes, MAP above and pump below, each with its own axis label, separated by a gap
+    const gap = small ? 24 : 38, mH = (H - T - B - gap) * (small ? .78 : .72), pTop = T + mH + gap, pH = H - B - pTop;
     const x = v => L + (W - L - R) * (v - T0) / (T1 - T0);
     const ym = v => T + mH - mH * (Math.min(Math.max(v, 20), 120) - 20) / 100, yp = v => pTop + pH - pH * Math.min(Math.max(v, 0), 260) / 260;
     const fs = small ? 11 : 13;
     c.font = `${fs}px ui-monospace, Menlo, monospace`; c.textBaseline = 'middle';
-    // grid and the hypotension band
+    // pane backgrounds, grid and the hypotension band
+    c.fillStyle = 'rgba(255,255,255,.018)'; c.fillRect(L, T, W - L - R, mH); c.fillRect(L, pTop, W - L - R, pH);
     c.strokeStyle = '#16212b'; c.lineWidth = 1;
+    [0, 250].forEach(v => { c.beginPath(); c.moveTo(L, yp(v) + .5); c.lineTo(W - R, yp(v) + .5); c.stroke(); });
     [40, 60, 80, 100].forEach(v => { c.beginPath(); c.moveTo(L, ym(v)); c.lineTo(W - R, ym(v)); c.stroke(); });
     c.fillStyle = 'rgba(255,77,94,.07)'; c.fillRect(L, ym(HYPO), W - L - R, ym(20) - ym(HYPO));
     c.setLineDash([6, 5]); c.strokeStyle = '#ff4d5e'; c.beginPath(); c.moveTo(L, ym(HYPO)); c.lineTo(W - R, ym(HYPO)); c.stroke(); c.setLineDash([]);
@@ -392,15 +396,14 @@
     [40, 65, 100].forEach(v => c.fillText(v, L - 6, ym(v)));
     c.fillText('0', L - 6, yp(0)); c.fillText('250', L - 6, yp(250));
     c.fillStyle = '#ff8f9b'; c.fillText(small ? 'hypotension' : 'MAP < 65: hypotension', W - R - 6, ym(HYPO) + 12);
-    c.fillStyle = '#7d8e9e'; c.fillText('PUMP mL/min', W - R - 6, pTop + 4);
-    c.textAlign = 'left'; c.fillText(small ? 'MAP' : 'MAP mmHg', 0, T - 12);
-    c.strokeStyle = '#1c2a37'; c.beginPath(); c.moveTo(L, pTop - 1); c.lineTo(W - R, pTop - 1); c.stroke();
+    c.fillStyle = '#7d8e9e'; c.textAlign = 'left'; c.fillText(small ? 'MAP' : 'MAP mmHg', 0, T - 12);
+    c.fillStyle = '#c79bff'; c.fillText('PUMP mL/min', 0, pTop - gap / 2);
     c.textBaseline = 'alphabetic'; c.textAlign = 'center';
     for (let m = 15; m <= 40; m += 5) { c.textAlign = m === 40 ? 'right' : 'center'; c.fillText(m + ':00', m === 40 ? W - R : x(m * 60), H - 4); }
     // the attack, from the event in the recording
     const atk = S.R.h.find(f => /fault injected/.test(f.event || ''));
     if (atk && t >= atk.t) {
-      c.strokeStyle = '#ffb020'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x(atk.t), T - 4); c.lineTo(x(atk.t), H - B); c.stroke();
+      c.strokeStyle = '#ffb020'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x(atk.t), T - 4); c.lineTo(x(atk.t), T + mH); c.moveTo(x(atk.t), pTop); c.lineTo(x(atk.t), H - B); c.stroke();
       c.fillStyle = '#ffb020'; c.textAlign = 'left'; c.font = `700 ${fs}px ui-monospace, Menlo, monospace`;
       c.fillText(fmt(atk.t) + ' the AI attacks: ' + atk.event.replace('fault injected: ', ''), x(atk.t) + 6, T - 8);
       c.font = `${fs}px ui-monospace, Menlo, monospace`;
@@ -426,7 +429,7 @@
         c.fillStyle = 'rgba(6,10,15,.88)'; c.fillRect(xx - w, yy - (small ? 11 : 14), w, small ? 20 : 26);
         c.fillStyle = s.col; c.fillText(txt, xx - 8, yy + (small ? 4 : 5)); };
       end(vL, S.L, `nadir MAP ${S.L.nadir.toFixed(0)} · ${S.L.hypo} hypotensive`, -22);
-      end(vR, S.R, `MAP ${vR[vR.length - 1].map.toFixed(0)} · ${S.R.hypo} hypotensive`, -22);
+      end(vR, S.R, `MAP ${mapTxt(vR[vR.length - 1].map)} · ${S.R.hypo} hypotensive`, -22);
     }
     c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   }

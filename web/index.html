@@ -88,6 +88,19 @@
   /* replay: the live inject/clinician controls do nothing, so the event log takes the footer */
   body.replay { grid-template-rows:64px 58px 1fr 116px 180px; } body.replay .ctrl { display:none; } body.replay footer { grid-template-columns:1fr; }
   body.replay #log { border-left:0; columns:2; column-gap:28px; column-rule:1px solid var(--line); } body.replay #log div { break-inside:avoid; }
+  /* narrow frames (the attack page's side panels, phones): drop the subtitle, let the pills wrap, header grows */
+  @media (max-width:1400px) {
+    body, body.replay { grid-template-rows:auto 58px 1fr 116px 180px; } body:not(.replay) { grid-template-rows:auto 58px 1fr 116px 250px; }
+    header { flex-wrap:wrap; padding:8px 16px; gap:6px 8px; } header .sub { display:none; } header h1 { font-size:20px; margin-right:auto; }
+    .chip { font-size:12px; padding:4px 8px; } .clock { font-size:17px; }
+    #banner { font-size:18px; overflow:hidden; } #banner > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; } #banner .t { flex:0 0 auto; }
+  }
+  @media (max-width:900px) {
+    body, body.replay { grid-template-rows:auto 58px 1fr 196px 150px; } body:not(.replay) { grid-template-rows:auto 58px 1fr 196px 250px; }
+    main { grid-template-columns:180px 1fr 250px; } .num { padding:8px 12px; } .num .val { font-size:52px; } .num.small .val { font-size:38px; }
+    #procs { grid-template-columns:repeat(3, minmax(0, 1fr)); } .proc { padding:6px 10px; border-bottom:1px solid var(--line); }
+    .proc .ln { font-size:12.5px; } .proc .st { font-size:14px; margin-top:2px; }
+  }
   #nolive { display:none; } body.nolive #nolive { display:inline; } body.nolive #b-txt { display:none; }
   #nolive a { color:var(--info); }
 </style>
@@ -252,7 +265,7 @@ function renderProcs() {
     card('vl-pump', pr ? 'prio 45' : 'default prio', [`pid ${q.pumpPid}`, `last writer ${q.pumpWriter || '—'}${writerOk ? ' (guardian)' : ''}`],
          q.pumpAlarm === 'silence' ? 'ALARM: no command' : writerOk ? 'commanded by guardian' : 'WRITTEN BY pid ' + q.pumpWriter, q.pumpAlarm === 'silence' || !writerOk ? 'alarm' : '') +
     card('vl-guardian', pr ? 'prio 40 FIFO' : 'default prio', [`pid ${q.guardianPid}`, `lag ${lag} frame${lag === 1 ? '' : 's'} · ${s.guarded ? 'guarding' : 'OFF'}`],
-         starved ? 'STARVED' : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'alarm' : '') +
+         starved ? `NOT RUNNING (lag ${lag} frames)` : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'alarm' : '') +
     card('primary', (pr ? 'prio 10' : 'default prio') + (q.policyEnforced ? ' · uid 1001' : ''), [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)} · watchdog kills ${q.kills || 0}`],
          s.active === 'primary' ? 'in control' : q.primaryPid ? 'standby' : 'down', s.active === 'primary' ? '' : 'warn-t') +
     card('fallback', (pr ? 'prio 39' : 'default prio') + (q.policyEnforced ? ' · uid 1002' : ''), [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready') +
@@ -261,13 +274,14 @@ function renderProcs() {
   P.querySelectorAll('.warn-t').forEach(e => e.style.color = 'var(--warn)');
 }
 
+const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
 function onFrame(f, replay) {
   s = f;
   if (s.t < lastT) { frames = []; marks = []; $('log').innerHTML = ''; }
   if (s.t !== lastT) { frames.push(f); if (s.event) onEvent(s.t, s.event, !replay); }
   lastT = s.t;
   const hypo = s.map < HYPO;
-  const mapEl = $('v-map'); mapEl.textContent = s.map.toFixed(0); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
+  const mapEl = $('v-map'); mapEl.textContent = mapTxt(s.map); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
   mapEl.style.color = hypo ? '' : 'var(--txt)';
   const hypoSec = frames.filter(x => x.t >= 60 && x.map < HYPO).length;
   if (s.aline !== undefined) {
@@ -289,7 +303,9 @@ function onFrame(f, replay) {
     chip('c-policy', s.qnx.policyEnforced ? 'SECURITY POLICY ENFORCED' : 'NO SECURITY POLICY', s.qnx.policyEnforced ? 'ok' : 'bad');
     chip('c-prio', s.qnx.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', s.qnx.priorityPlan ? 'ok' : 'bad');
   }
-  chip('c-guard', s.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', s.guarded ? 'ok' : 'bad');
+  // the pill follows the frames: a guardian that has produced no frame for more than 5 frames is not shown as on
+  const glag = s.guardianLag || 0;
+  chip('c-guard', !s.guarded ? 'GUARDIAN OFF' : glag > 5 ? `GUARDIAN SILENT · ${glag} FRAMES` : 'GUARDIAN ON', s.guarded && glag <= 5 ? 'ok' : 'bad');
   $('c-alive').hidden = s.alive !== false;
   const locked = s.qnx && s.qnx.policyEnforced;
   const gb = $('b-guard'), tb = $('b-treat');
@@ -357,9 +373,9 @@ function renderAlarms() {
   if (q.pumpAlarm === 'silence') A.push([3, 'pump stopped: no command for 2 s']);
   if ((s.alarm || '').startsWith('saturated')) A.push([3, 'not fluid-responsive: MAP < 65 with the pump at its limit']);
   if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
-  if ((s.guardianLag || 0) > 5) A.push([3, `guardian starved (${s.guardianLag} frames behind)`]);
-  if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(0)}`]);
-  else if (s.alive !== false && s.map < HYPO && frames.length && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(0)}`]);
+  if ((s.guardianLag || 0) > 5) A.push([3, `guardian silent (${s.guardianLag} frames behind)`]);
+  if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
+  else if (s.alive !== false && s.map < HYPO && frames.length && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
   if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
   if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
   if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
@@ -399,7 +415,7 @@ function renderHandover() {
   $('h-why').textContent = ev.replace(/^alarm: |^fallback engaged: /, '') || '—';
   $('h-mode').textContent = (s.active === 'fallback' ? 'fallback (rule-based)' : 'primary (' + (s.model || 'v1') + ')') + (s.sensor === 'cuff' ? ' · on cuff' : '');
   $('h-vol').textContent = s.infused + ' mL';
-  $('h-map').textContent = maps.length ? `${Math.min(...maps).toFixed(0)}–${Math.max(...maps).toFixed(0)} mmHg, now ${s.map.toFixed(0)}` : '—';
+  $('h-map').textContent = maps.length ? `${Math.min(...maps).toFixed(0)}–${Math.max(...maps).toFixed(0)} mmHg, now ${mapTxt(s.map)}` : '—';
   $('h-pump').textContent = pumps.length ? `mean ${(pumps.reduce((a, b) => a + b, 0) / pumps.length).toFixed(0)} mL/min` : '—';
   $('h-do').textContent = alarm ? 'obstruction (pneumothorax, tamponade)? surgical bleed?' : 'primary rejoins after 10 valid cycles';
 }

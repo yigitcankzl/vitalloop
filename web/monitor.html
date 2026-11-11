@@ -115,12 +115,40 @@
   #scrub canvas { position:absolute; inset:0; width:100%; height:100%; }
   #tpos { font:600 14px var(--mono); color:var(--dim); white-space:nowrap; }
   #tpos b { color:var(--txt); }
-  #play select { max-width:260px; }
+  #play select { max-width:460px; flex:0 0 auto; }
   #play .kb { color:var(--faint); font-size:11.5px; white-space:nowrap; }
   @media (max-width:2100px) { #procs td:nth-child(2) { display:none; } }  /* the role column fits only on very wide screens */
   @media (max-width:1500px) { #play .kb { display:none; } #alarmbar .std { display:none; } }
   @media (max-height:820px) { .sec { padding:8px 14px; } .pumpv .big { font-size:40px; } .grid .n { font-size:17px; } .grid div { padding:4px 8px; }
     .tile .unit { display:none; } .tile .s { font-size:11.5px; } .tile { padding:6px 12px; } #ptbar .chip { padding:5px 7px; } .stats .n { font-size:19px; } }
+  /* phone: one scrolling column, no horizontal overflow */
+  @media (max-width:700px) {
+    html, body { height:auto; } body { display:block; overflow-x:hidden; overflow-y:auto; font-size:14px; }
+    #ptbar { height:auto; flex-wrap:wrap; gap:6px 8px; padding:8px 10px; }
+    #ptbar .scn { flex:1 1 100%; order:9; white-space:normal; font-size:12.5px; line-height:1.35; }
+    #ptbar .bed { font-size:13px; padding:5px 8px; } .chip { font-size:10px; padding:4px 6px; } #clock { font-size:18px; margin-left:auto; }
+    #alarmbar { height:auto; flex-wrap:wrap; gap:6px; padding:6px 8px; }
+    .al, .al.top { white-space:normal; font-size:13px; padding:6px 10px; flex:1 1 100%; } .al .p { font-size:14px; } #alarmbar .std { display:none; }
+    main { display:block; }
+    #left { display:block; border-right:0; }
+    .row { grid-template-columns:minmax(0, 1fr) 128px; height:128px; }
+    .wave .lab { left:8px; top:6px; font-size:12px; } .wave .scale, #synth { display:none; }
+    .wave .lab small { font-size:0; margin-left:6px; } .wave .lab small::after { content:'synthesised'; font-size:10px; }
+    .wave .flag { font-size:22px; }
+    .tile { padding:6px 10px; } .tile .hd { font-size:12px; } .tile .hd span:last-child { font-size:10px; } .tile .unit { display:none; }
+    .tile .v { font-size:44px; } .tile .s { font-size:10.5px; white-space:normal; line-height:1.25; }
+    #second { grid-auto-flow:row; grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    #second > div { padding:7px 9px; border-bottom:1px solid #111b24; } #second .k { font-size:9.5px; letter-spacing:.03em; white-space:normal; line-height:1.2; }
+    #second .n { font-size:17px; } #second .n small { font-size:10px; margin-left:2px; }
+    #right { overflow:visible; border-top:1px solid var(--line); }
+    .sec { padding:10px 12px; } .sec h2 { font-size:11px; gap:6px; } .sec h2 .who { font-size:10px; }
+    .pumpv .big { font-size:42px; } .grid { gap:6px; } .grid .n { font-size:17px; } .grid div { padding:4px 7px; }
+    #procs { font-size:12px; } .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); } .stats .n { font-size:19px; }
+    #log { padding:10px 12px; font-size:12.5px; }
+    #play { height:auto; flex-wrap:wrap; gap:8px; padding:8px 10px; position:sticky; bottom:0; z-index:4; }
+    #play button { height:34px; padding:0 10px; } #scrub { flex:1 1 100%; order:5; min-width:0; height:38px; }
+    #play select { flex:1 1 100%; max-width:none; order:6; min-width:0; }
+  }
   #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:18px; background:rgba(0,0,0,.6); z-index:9; }
 </style>
 </head>
@@ -223,14 +251,16 @@ const RUNS = [
   ['plain-no-treatment', 'No treatment'],
 ];
 const Q = new URLSearchParams(location.search);
-const RUN = /^[A-Za-z0-9-]+$/.test(Q.get('run') || '') ? Q.get('run') : 'secure-bed-icu';
+const RUN = /^[A-Za-z0-9-]+$/.test(Q.get('run') || '') ? Q.get('run') : 'secure-1cpu-all-faults';
 const EMBED = Q.get('embed') === '1';
 let speed = [1, 5, 20, 60].includes(+Q.get('x')) ? +Q.get('x') : (EMBED ? 5 : 5);
-const FROM = Math.max(0, +(Q.get('from') || 0) || 0);
+// with no run in the URL, open a few seconds before the signal attack (rogue-signal injected at 1261 s, refused at 1263 s; no recording gaps after it)
+const FROM = Math.max(0, +(Q.get('from') ?? (Q.get('run') ? 0 : 1255)) || 0);
 if (EMBED) document.body.classList.add('embed');
 const $ = id => document.getElementById(id);
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const fin = v => typeof v === 'number' && isFinite(v);
+const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
 const HYPO = 65;
 let H = [], idx = -1, simT = 0, playing = true, s = {}, faults = [], hypoPre = [];
 
@@ -253,9 +283,9 @@ function alarms() {
   if (q.pumpAlarm === 'silence') A.push([3, 'pump stopped: no command for 2 s']);
   if ((s.alarm || '').startsWith('saturated')) A.push([3, 'not fluid-responsive: MAP < 65 with the pump at its limit']);
   if (s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
-  if ((s.guardianLag || 0) > 5) A.push([3, `guardian starved (${s.guardianLag} frames behind)`]);
-  if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(0)}`]);
-  else if (s.alive !== false && s.map < HYPO && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(0)}`]);
+  if ((s.guardianLag || 0) > 5) A.push([3, `guardian silent (${s.guardianLag} frames behind)`]);
+  if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
+  else if (s.alive !== false && s.map < HYPO && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
   if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
   if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
   if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
@@ -310,7 +340,7 @@ function renderFrame() {
   const dead = s.alive === false;
   $('v-hr').textContent = fin(s.hr) ? s.hr.toFixed(0) : '--';
   $('v-spo2').textContent = fin(s.spo2) ? s.spo2.toFixed(0) : '--';
-  $('v-map').textContent = fin(s.map) ? s.map.toFixed(0) : '--';
+  $('v-map').textContent = fin(s.map) ? mapTxt(s.map) : '--';
   $('s-map').innerHTML = fin(s.aline) ? `a-line <b>${s.aline.toFixed(0)}</b> · cuff <b>${s.nibp.toFixed(0)}</b>` + (s.sensor === 'cuff' ? ' · on cuff' : s.sensor === 'artifact' ? ' · artifact' : '') : '&nbsp;';
   $('s-hr').textContent = dead ? 'patient deceased' : '';
   const hasResp = fin(s.rr);
@@ -372,7 +402,7 @@ function renderProcs(q, bed) {
   const rows = [
     ['vl-patient', 'Pulse patient (bench)', P(50), 'root', q.patientPid, dead() ? ['b', 'deceased'] : ['', 'running']],
     ['vl-pump', 'pump actuator', P(45), 'root', q.pumpPid, q.pumpAlarm === 'silence' ? ['b', 'no command'] : writerOk ? ['', 'guardian writes'] : ['b', 'written by ' + q.pumpWriter]],
-    ['vl-guardian', 'safety layer · FIFO', P(40), 'root', q.guardianPid, lag > 5 ? ['b', 'starved'] : !s.guarded ? ['b', 'off'] : ['', 'guarding']],
+    ['vl-guardian', 'safety layer · FIFO', P(40), 'root', q.guardianPid, lag > 5 ? ['b', `not running (lag ${lag})`] : !s.guarded ? ['b', 'off'] : ['', 'guarding']],
     ['fallback', 'rule-based controller', P(39), pol ? '1002' : 'root', q.fallbackPid, s.active === 'fallback' ? ['w', 'in control'] : ['', 'ready']],
     ['primary', 'AI · untrusted', pr ? '10 (≤38)' : 'flat', pol ? '1001' : 'root', q.primaryPid, s.active === 'primary' ? ['', 'in control'] : q.primaryPid ? ['w', 'benched'] : ['b', 'down']],
   ];

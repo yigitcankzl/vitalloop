@@ -15,6 +15,12 @@
   td:first-child { white-space:nowrap; font:600 14px var(--mono); } td:last-child { white-space:nowrap; text-align:right; }
   td:nth-child(2) { color:#c9d5df; font-size:15px; }
   .btn { display:inline-block; padding:5px 11px; border:1px solid var(--line2); border-radius:5px; text-decoration:none; font-size:13px; font-weight:600; margin-left:6px; color:var(--txt); }
+  @media (max-width:700px) {   /* phone: one card per run, no horizontal scroll */
+    .pg { padding:20px 14px 36px; } h1 { font-size:27px; }
+    table, tbody, tr, td { display:block; } tr { border-bottom:1px solid var(--line); padding:8px 0; } tr:last-child { border-bottom:0; }
+    td { border-bottom:0; padding:3px 12px; } td:first-child { white-space:normal; word-break:break-all; } td:last-child { white-space:normal; text-align:left; }
+    .btn { margin:4px 6px 0 0; }
+  }
   .btn.m { border-color:#1d4f63; color:#9fe7fb; background:rgba(63,208,245,.06); }
 </style>
 </head>

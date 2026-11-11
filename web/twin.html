@@ -40,6 +40,14 @@
   button.fault { border-color:#6b4c10; color:var(--warn); }
   .note { color:var(--dim); font-size:13px; margin-left:auto; }
   .note a, .chip a, .rp a { color:var(--brand); }
+  @media (max-width:900px) {   /* phone: the two sides stack, the page scrolls */
+    html, body { height:auto; } body { display:block; overflow-x:hidden; overflow-y:auto; }
+    header { flex-wrap:wrap; padding:10px 14px; gap:4px 12px; } header .sub { font-size:13px; }
+    main { grid-template-columns:minmax(0, 1fr); } .chip.na, .chip:only-child { white-space:normal; } .side { height:620px; border-right:0; border-bottom:1px solid var(--line); }
+    .head { padding:10px 14px 4px; } .head .nm { font-size:17px; } .chip { font-size:11.5px; padding:3px 7px; white-space:nowrap; }
+    .vit { gap:16px; flex-wrap:wrap; padding:4px 14px 8px; } .vit .big { font-size:52px; } .vit .mid { font-size:26px; }
+    .log { font-size:13px; } .dead { font-size:40px; } footer { padding:10px 14px; } .note { margin-left:0; }
+  }
   .rp { display:none; } body.replay .rp { display:inline; } body.replay footer button { display:none; } body.replay .live { display:none; }
 </style>
 </head>
@@ -75,6 +83,7 @@ const NOLIVE = !qs.get('left') && !qs.get('right') && /\/web\//.test(location.pa
 const REPLAY = qs.get('replay') ? { L: '../docs/qnx-runs/twin-cpu-hog-L.json', R: '../docs/qnx-runs/twin-cpu-hog-R.json' } : null;
 if (REPLAY) document.body.classList.add('replay');
 const DUR = 2400, HYPO = 65;
+const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const kind = e => /refused|rejected/.test(e) ? 'info' : /died|injected|bypass|switched the guardian off|drove|lost for|stopped itself/.test(e) ? 'bad'
                : /fallback|watchdog|lost|stopped|deadline|distrusted/.test(e) ? 'warn' : 'ok';
@@ -108,7 +117,7 @@ function Side(id, url, rec) {
       [q.policyEnforced ? 'SECURITY POLICY' : REPLAY && id === 'R' ? 'policy: not under test' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY && id === 'R'],
       [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
       [f.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', f.guarded]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join('');
-    const big = $('.big'); big.textContent = f.map.toFixed(0); big.classList.toggle('alarm', f.map < HYPO);
+    const big = $('.big'); big.textContent = mapTxt(f.map); big.classList.toggle('alarm', f.map < HYPO);
     $('.pump').textContent = f.pump.toFixed(0);
     const lag = f.guardianLag || 0, g = $('.guard');
     g.textContent = !f.guarded ? 'OFF' : lag > 5 ? 'STARVED' : f.active; g.classList.toggle('alarm', !f.guarded || lag > 5);
