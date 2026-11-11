@@ -27,6 +27,8 @@ SCHEDULE = [(300, "crash"), (450, "hang"), (600, "nan"), (800, "guardian-crash")
             (1850, "anesthesia"), (1950, "pressor-runaway"), (2100, "cpu-hog")]
 if os.environ.get("VL_SCHEDULE"): SCHEDULE = [(int(a), b) for a, b in (x.split(":") for x in os.environ["VL_SCHEDULE"].split(","))]
 if os.environ.get("VL_FAULTS"): SCHEDULE = [x for x in SCHEDULE if x[1] in os.environ["VL_FAULTS"].split(",")]
+# VL_EXTRA=t:item,... is added to the schedule (e.g. 700:@lockout clear: the clinician clears a lockout on the console)
+if os.environ.get("VL_EXTRA"): SCHEDULE = sorted(SCHEDULE + [(int(a), b) for a, b in (x.split(":", 1) for x in os.environ["VL_EXTRA"].split(","))])
 LATE = int(os.environ.get("VL_LATE", "0"))
 DECOMPRESS_AFTER = os.environ.get("VL_DECOMPRESS_AFTER")
 FLOOD = [int(x) for x in os.environ["VL_HTTP_FLOOD"].split(":")] if os.environ.get("VL_HTTP_FLOOD") else None

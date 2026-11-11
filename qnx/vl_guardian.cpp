@@ -516,7 +516,8 @@ static void judge_frames() {
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
                 g.under_trip = persist->under_trip;
                 g.manual = persist->manual; g.manual_rate = persist->manual_rate;
-                selftest.passed = persist->selftest_passed;  // a restart mid-run must not gate the infusion again
+                selftest.passed = persist->selftest_passed;
+                g.locked = persist->locked;  // a restart mid-run must not gate the infusion again
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -788,6 +789,7 @@ static void judge_frames() {
                 ps.t = t; ps.infused = g.infused; ps.last_u = g.last_u; ps.run = run; ps.pressor = pressor;
                 ps.fallback_active = g.active == Source::Fallback; ps.under_trip = g.under_trip; ps.kills = kills;
                 ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
+                ps.locked = g.locked;
                 std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
                 ps.magic = kStateMagic;
                 ps.sum = state_sum(ps);
