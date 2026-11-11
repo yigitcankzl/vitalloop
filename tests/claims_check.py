@@ -17,8 +17,8 @@ CLAIMS = [
     ("web/home.html", "6,413</span>", R + "secure-http-flood.txt", r"6413 requests served .* 0 failed"),
     ("web/home.html", "5.3%</span>", "docs/mlp-eval.txt", r"(?m)^1000,v2,mlp,[^\n]*,1,5\.3,"),
     ("web/home.html", "v1: 34.1%", "docs/mlp-eval.txt", r"(?m)^1000,v1,mlp,[^\n]*,1,34\.1,"),
-    ("docs/submission/devpost.md", "104 events, chain intact", R + "qnx-os-evidence.txt", r"104 events, chain intact"),
-    ("docs/submission/devpost.md", "Sent signal 9 to server 2117656.", R + "qnx-os-evidence.txt", r"Sent signal 9 to server 2117656\."),
+    ("docs/submission/devpost.md", "52 events, chain intact", R + "qnx-os-evidence.txt", r"52 events, chain intact"),
+    ("docs/submission/devpost.md", "Sent signal 9 to server 2232344.", R + "qnx-os-evidence.txt", r"Sent signal 9 to server 2232344\."),
     ("web/home.html", "6</span><span class=\"t\">frames to kill a runaway", R + "twin-cpu-hog.txt", r"901s  fault injected: cpu-hog[\s\S]*907s  watchdog: hung primary killed"),
 ]
 

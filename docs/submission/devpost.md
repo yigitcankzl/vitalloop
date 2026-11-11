@@ -48,7 +48,7 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 ([BUILD.md](https://github.com/yigitcankzl/vitalloop/blob/main/docs/BUILD.md)). Each QNX feature has a recorded log
 ([run index](https://github.com/yigitcankzl/vitalloop/tree/main/docs/qnx-runs)):
 - **Message passing:** every component is a process behind a resource manager with deferred replies (`qnx/common.hpp`).
-- **secpol types and uids:** controllers run as uids 1001-1005, the dashboard drops to 1006, and a root shell may not
+- **secpol types and uids:** controllers run as uids 1001-1005, the dashboard drops to 1006 and the pump to 1007, and a root shell may not
   introspect the AI (`secure-kernel-evidence.txt`). secpolmonitor logs `vl_controller_t lacks ability SIGNAL(9)` and
   `CHANNEL_CONNECT(34) (vl_pump_t)` (`secpolmonitor.txt`).
 - **procnto -P39:** priority 63 refused, the runaway spins at 38, fallback in 4 frames, killed in 7
@@ -57,14 +57,15 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 - **tracelogger:** the kernel dispatches the guardian 22 times in the second a runaway spins (`trace-cpu-hog-plan.txt`,
   plan image without the policy).
   (`secure-guardian-restarts.txt`).
-- **server-monitor:** slog2 shows `Server 2117656 timed out.`, then `Sent signal 9 to server 2117656.` (`qnx-os-evidence.txt`).
+- **server-monitor:** slog2 shows `Server 2232344 timed out.`, then `Sent signal 9 to server 2232344.`: the hung pump, running as uid 1007
+  (`qnx-os-evidence.txt`, `secure-kernel-evidence.txt`).
 - **TimerTimeout:** a hung pump command times out, recovered in 1.3 s (`secure-1cpu-all-faults.txt`); lost vitals stop
   the pump after 5 s (`secure-selftest-vitals-ack.txt`).
 - **PLMS:** restarts a hung guardian on missed heartbeats (`plms-guardian-secure.txt`).
 - **QTD:** the stack, SLM included, runs from an ed448-signed container; change one byte and `vl-guardian` reads as
   `Input/output error` (`qtd-signed-binaries.txt`).
 - **fsencrypt:** the black-box archive in an AES-256-XTS domain, `Permission denied` while locked (`vault-fsencrypt.txt`).
-- **slog2** carries the hash-chained black box (`104 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
+- **slog2** carries the hash-chained black box (`52 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
   crash cores (`vl-guardian.core`); **pf** denies inbound by default (`qnx/pf.conf`, rules and counters in `qnx-os-evidence.txt`).
 - **SCHED_SPORADIC:** the dashboard gets 10 ms per 50 ms
   ([design](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-design.md)); 6,413 requests (500 MB, 0 failed)
@@ -103,7 +104,7 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. We a
 
 ### What's next
 - Boot the aarch64 build on a board.
-- Drop root with `secpol_transition_type()` instead of setuid, move the guardian, pump and patient bench off uid 0, and
+- Drop root with `secpol_transition_type()` instead of setuid, move the guardian and the patient bench off uid 0, and
   let server-monitor watch the guardian too.
 - A patient-sized volume cap, and the hidden-hypovolemia rule validated on Pulse.
 

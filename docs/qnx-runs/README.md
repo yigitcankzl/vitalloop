@@ -11,11 +11,12 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
   dashboard as uid 1006, SLM backoff 0 for the guardian, checksummed state, the pre-use self-test, alarm latching,
   the bedside guardians. Rows below that name another build are older recordings, kept where nothing they show has
   changed.
-- **Re-recorded on the evening of 11 Nov 2026** (image rebuilt with the operator's `signal` ability and dumper at
-  priority 20; same guardian logic, process-death events off): `secure-1cpu-all-faults`, `blackbox.log`,
-  `qnx-os-evidence.txt`, `secure-kernel-evidence.txt`. In `secure-1cpu-all-faults` a host stall left a 30-frame gap at
-  9:39-10:09 (the pump stopped itself on its silence alarm and the NaN fault went in at 10:11 instead of 10:00) and a
-  25-frame gap at 16:23-16:48; every reaction is within budget.
+- **Re-recorded on the evening of 11 Nov 2026** (image rebuilt with the operator's `signal` ability, dumper at
+  priority 20, and the pump dropping to uid 1007 with server-monitor granted `signal` and `xprocess_query:1007`; same
+  guardian logic, process-death events off): `secure-1cpu-all-faults`, `blackbox.log`, `qnx-os-evidence.txt`,
+  `secure-kernel-evidence.txt`. A host stall left a 14-frame gap at 2:07-2:21, before the first fault; every reaction is
+  within budget. In `qnx-os-evidence.txt` the first server-monitor pair (16:05:58) is a manual `pump-hang` check made
+  before the run, the second (16:10:07) the run's own.
 - The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build.
 - The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
@@ -42,7 +43,7 @@ the fluid given is the sum of the `pump` field.
 | `qtd-signed-binaries.txt` | secured image (and pathtrust image `-qt`) | QTD: signed container verified at mount, a tampered binary cannot be read; the whole stack, SLM included, started from it |
 | `secure-qtd-all-faults` | pathtrust image, `VL_QTD=1` deploy | all faults with every binary started from the signed, trusted container |
 | `trace-cpu-hog-plan` (`.kev` raw) | priority-plan image without policy: tracelogger kernel trace of a cpu-hog, CPU share per second | cpu-hog |
-| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1006), refused introspection, thread priorities | - |
+| `secure-kernel-evidence` | same session, before the runs: procnto arguments, process owners (uids 1001-1007), refused introspection, thread priorities | - |
 | `twin-cpu-hog` (`-L`, `-R`) | final build, neural primary, two images without the policy; left `VL_FLAT_PRIO=1`, right priority plan | cpu-hog at 900 s on both |
 | `plain-all-faults` | no policy, everything root, priority plan | default schedule of that build without rogue-signal and escalate |
 | `plain-attacks` | same, full schedule of that build: the run is lost when the delivered `SIGKILL` restarts the stack | eight faults |

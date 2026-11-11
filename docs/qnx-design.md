@@ -56,6 +56,9 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - The PCA channel is **fail-safe**: it stops.
   - One therapy's controller has no channel to another's slot, to the fluid slot or to `/dev/pump0`. The
     `vent-rogue` fault tries all three (`docs/qnx-runs/secure-bed-icu.txt`).
+- **The pump runs as uid 1007** after attaching `/dev/pump0`, setting its priority and arming its silence timer
+  (`VL_UID` in the SLM file; the policy grants `vl_pump_t` `setuid:1007`). server-monitor needs `signal` and
+  `xprocess_query:1007` to find and kill it when it hangs (`docs/findings.md`).
 - **The dashboard runs as uid 1006.**
   - **The drop.** `vl-monitor` opens its devices and its listening socket as root, sets its reader's priority, then
     drops to uid 1006.

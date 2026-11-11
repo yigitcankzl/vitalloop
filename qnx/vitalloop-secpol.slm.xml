@@ -11,6 +11,7 @@
 <SLM:system>
     <SLM:component name="vl-pump">
         <SLM:type>vl_pump_t</SLM:type>
+        <SLM:envvar>VL_UID=1007</SLM:envvar>
         <SLM:command>/data/vitalloop/bin/vl-pump</SLM:command>
         <SLM:waitfor wait="pathname">/dev/pump0</SLM:waitfor>
         <SLM:repair backoff="1">restart</SLM:repair>

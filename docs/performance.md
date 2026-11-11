@@ -16,7 +16,7 @@ last 10 min.
 
 | run | frames | MAP in 69-79 | MAP < 65 | MDPE | MDAPE | wobble | overshoot | nadir | first dip below 69: back in | settling after bleed | steady-state dev. (last 10 min) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| secure-1cpu-all-faults | 1658 | 51% | 1.2% | -5.4% | 6.6% | 4.3% | 9% | 64.7 | 743 s | 476 s | +0.3 mmHg |
+| secure-1cpu-all-faults | 1682 | 50% | 1.3% | -5.5% | 6.8% | 4.2% | 9% | 64.8 | 743 s | 476 s | +0.3 mmHg |
 | secure-shock-v1 | 1500 | 57% | 7.4% | -3.6% | 4.9% | 6.0% | 5% | 59.1 | 649 s | 50 s | +2.2 mmHg |
 | secure-shock-v2 | 1500 | 48% | 5.2% | +5.8% | 7.0% | 3.6% | 11% | 59.4 | 148 s | - | +6.7 mmHg |
 | secure-model-update | 1672 | 100% | 0.0% | -1.2% | 5.0% | 4.3% | 6% | 69.5 | - | 1 s | +3.0 mmHg |

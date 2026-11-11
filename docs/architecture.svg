@@ -44,7 +44,7 @@
   <!-- pump -->
   <rect x="880" y="280" width="290" height="110" class="box trusted"/>
   <text x="896" y="308" class="t">vl-pump</text>
-  <text x="896" y="330" class="s">prio 45 · vl_pump_t · 250 mL/min max</text>
+  <text x="896" y="330" class="s">prio 45 · vl_pump_t · uid 1007 · 250 mL/min max</text>
   <text x="896" y="350" class="s">stops itself after 2 s without a command</text>
   <text x="896" y="372" class="k">/dev/pump0</text>
 

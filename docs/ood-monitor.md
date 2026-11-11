@@ -23,7 +23,7 @@ flagged when the network is in charge and its input is beyond the threshold. "Ou
 | secure-shock-v1 | v1 | 852 | 101 (11.9%) | 901 | 914 |
 | secure-shock-v2 | v2 | 1500 | 3 (0.2%) | 908 | - |
 | secure-model-update | v1/v2 | 2400 | 0 (0.0%) | - | - |
-| secure-1cpu-all-faults | v1 | 1428 | 348 (24.4%) | 822 | 303 |
+| secure-1cpu-all-faults | v1 | 1422 | 357 (25.1%) | 822 | 303 |
 | secure-http-flood | v2 | 2400 | 0 (0.0%) | - | - |
 | secure-sensor-faults | v2 | 2400 | 223 (9.3%) | 601 | - |
 | secure-pneumothorax | v2 | 2400 | 8 (0.3%) | - | - |

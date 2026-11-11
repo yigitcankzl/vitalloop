@@ -523,14 +523,14 @@ allow_attach user_root_t {
 # this type runs on the target.
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1006
-    setgid:0,1001-1006
+    setuid:0,1001-1007
+    setgid:0,1001-1007
     fork
     channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1006
+    setgid:0,1001-1007
     pathspace
     spawn
     prot_exec
@@ -607,6 +607,8 @@ allow vl_pcactl_t self:ability {
 # === Rules for type vl_srvmon_t ============
 allow vl_srvmon_t self:ability {
     server_monitor
+    signal
+    xprocess_query:1007
     public_channel
     prot_exec
     map_fixed
@@ -632,8 +634,8 @@ allow vl_slm_t self:ability {
     signal
     spawn
     priority:50
-    setuid:1001-1006
-    setgid:1001-1006
+    setuid:1001-1007
+    setgid:1001-1007
     channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t
     settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t
 };
@@ -736,6 +738,8 @@ allow_attach vl_pump_t {
     /dev/pump0
 };
 allow vl_pump_t self:ability {
+    setuid:1007
+    setgid:1007
     channel_connect:vl_signedfs_t
     priority:45
     pathspace

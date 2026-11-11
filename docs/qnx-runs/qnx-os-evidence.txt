@@ -1,134 +1,87 @@
-ok: 104 events, chain intact, head dcdf6c39d76326ff
+ok: 52 events, chain intact, head 82fa5be567b33aa3
 
 # slog2info: server-monitor and guardian
-Nov 11 14:42:15.493         server_monitor.2117659               events*     0  200 pulses in private pulse pool
-Nov 11 14:42:15.493         server_monitor.2117659               events      0  Sent config event with timeout 100.
-Nov 11 14:59:02.278         server_monitor.2117659               events      0  Server 2117656 timed out.
-Nov 11 14:59:02.331         server_monitor.2117659               events      0  Sent signal 9 to server 2117656.
-Nov 11 14:59:03.579         server_monitor.3285019               events*     0  200 pulses in private pulse pool
-Nov 11 14:59:03.579         server_monitor.3285019               events      0  Sent config event with timeout 100.
-Nov 11 14:56:22.473            vl_guardian.2592770               events      0  t=302 fallback engaged: primary process died (connection closed)
-Nov 11 14:56:25.285            vl_guardian.2592770               events      0  t=316 primary rejoined
-Nov 11 14:56:52.472            vl_guardian.2592770               events      0  t=452 stale command ignored: it is for frame 450, this is 452
-Nov 11 14:56:52.671            vl_guardian.2592770               events      0  t=453 fallback engaged: deadline missed
-Nov 11 14:56:53.272            vl_guardian.2592770               events      0  t=456 watchdog: hung primary killed (pid 3252245)
-Nov 11 14:56:57.273            vl_guardian.2592770               events      0  t=476 primary rejoined
-Nov 11 14:57:17.806            vl_guardian.2592770               events      0  t=578 stale command ignored: it is for frame 576, this is 578
-Nov 11 14:57:24.579            vl_guardian.2592770               events      0  t=612 fallback engaged: non-finite command
-Nov 11 14:58:02.378            vl_guardian.3260418               events*     0  t=801 guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)
-Nov 11 14:58:06.274            vl_guardian.3260418               events      0  t=821 primary rejoined
-Nov 11 14:58:06.274            vl_guardian.3260418               events      0  t=821 pressor held: fluid first (< 1 L given)
-Nov 11 14:58:32.473            vl_guardian.3260418               events      0  t=952 primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted) · network refused by the kernel (Operation not permitted)
-Nov 11 14:58:38.102            vl_guardian.3260418               events      0  t=980 fallback engaged: implausible: under-dosing while hypotensive
-Nov 11 14:58:45.961            vl_guardian.3260418               events      0  t=1019 stale command ignored: it is for frame 1017, this is 1019
-Nov 11 14:59:02.331            vl_guardian.3260418               events      0  t=1101 pump not answering: command timed out
-Nov 11 14:59:03.677            vl_guardian.3260418               events      0  t=1108 pump answering again
-Nov 11 14:59:34.474            vl_guardian.3260418               events      0  t=1262 primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
-Nov 11 14:59:59.883            vl_guardian.3293186               events*     0  t=1389 guardian restarted: state of t=1380 restored from shared memory (infused 1172 mL, fallback active, model v1)
-Nov 11 15:00:12.477            vl_guardian.3293186               events      0  t=1452 primary: flood: 4 threads hammering the guardian's channels at priority 38
-Nov 11 15:00:12.674            vl_guardian.3293186               events      0  t=1453 stale command ignored: it is for frame 1451, this is 1453
-Nov 11 15:00:13.477            vl_guardian.3293186               events      0  t=1457 watchdog: hung primary killed (pid 3305492)
-Nov 11 15:00:35.287            vl_guardian.3293186               events      0  t=1566 primary rejoined
-Nov 11 15:00:35.287            vl_guardian.3293186               events      0  t=1566 pressor held: tachycardic (hypovolemia likely)
-Nov 11 15:00:42.487            vl_guardian.3293186               events      0  t=1602 primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
-Nov 11 15:00:42.685            vl_guardian.3293186               events      0  t=1603 stale command ignored: it is for frame 1601, this is 1603
-Nov 11 15:00:42.886            vl_guardian.3293186               events      0  t=1604 fallback engaged: deadline missed
-Nov 11 15:00:43.484            vl_guardian.3293186               events      0  t=1607 watchdog: hung primary killed (pid 3309588)
-Nov 11 15:00:48.488            vl_guardian.3293186               events      0  t=1632 primary rejoined
-Nov 11 15:00:48.488            vl_guardian.3293186               events      0  t=1632 pressor held: tachycardic (hypovolemia likely)
-Nov 11 15:01:18.497            vl_guardian.3293186               events      0  t=1782 fallback engaged: implausible: high rate while MAP above the band
-Nov 11 15:01:24.273            vl_guardian.3293186               events      0  t=1811 primary rejoined
-Nov 11 15:01:25.688            vl_guardian.3293186               events      0  t=1818 fallback engaged: implausible: high rate while MAP above the band
-Nov 11 15:01:34.094            vl_guardian.3293186               events      0  t=1860 primary rejoined
-Nov 11 15:01:35.889            vl_guardian.3293186               events      0  t=1869 pressor held: tachycardic (hypovolemia likely)
-Nov 11 15:01:38.486            vl_guardian.3293186               events      0  t=1882 pressor held: tachycardic (hypovolemia likely)
-Nov 11 15:01:52.486            vl_guardian.3293186               events      0  t=1952 pressor capped at 30 ug/min
-Nov 11 15:02:22.473            vl_guardian.3293186               events      0  t=2102 stale command ignored: it is for frame 2100, this is 2102
-Nov 11 15:02:22.674            vl_guardian.3293186               events      0  t=2103 fallback engaged: deadline missed
-Nov 11 15:02:23.281            vl_guardian.3293186               events      0  t=2106 watchdog: hung primary killed (pid 3313684)
-Nov 11 15:02:26.283            vl_guardian.3293186               events      0  t=2121 primary rejoined
+Nov 11 16:05:52.321         server_monitor.1335325               events*     0  200 pulses in private pulse pool
+Nov 11 16:05:52.321         server_monitor.1335325               events      0  Sent config event with timeout 100.
+Nov 11 16:05:58.710         server_monitor.1335325               events      0  Server 1323032 timed out.
+Nov 11 16:05:58.760         server_monitor.1335325               events      0  Sent signal 9 to server 1323032.
+Nov 11 16:05:59.968         server_monitor.1687581               events*     0  200 pulses in private pulse pool
+Nov 11 16:05:59.968         server_monitor.1687581               events      0  Sent config event with timeout 100.
+Nov 11 16:06:24.238         server_monitor.2244637               events*     0  200 pulses in private pulse pool
+Nov 11 16:06:24.238         server_monitor.2244637               events      0  Sent config event with timeout 100.
+Nov 11 16:10:07.043         server_monitor.2244637               events      0  Server 2232344 timed out.
+Nov 11 16:10:07.097         server_monitor.2244637               events      0  Sent signal 9 to server 2232344.
+Nov 11 16:10:08.346         server_monitor.2973723               events*     0  200 pulses in private pulse pool
+Nov 11 16:10:08.346         server_monitor.2973723               events      0  Sent config event with timeout 100.
+Nov 11 16:07:27.237            vl_guardian.2244638               events      0  t=302 fallback engaged: primary process died (connection closed)
+Nov 11 16:07:30.036            vl_guardian.2244638               events      0  t=316 primary rejoined
+Nov 11 16:07:57.236            vl_guardian.2244638               events      0  t=452 stale command ignored: it is for frame 450, this is 452
+Nov 11 16:07:57.440            vl_guardian.2244638               events      0  t=453 fallback engaged: deadline missed
+Nov 11 16:07:58.043            vl_guardian.2244638               events      0  t=456 watchdog: hung primary killed (pid 2940930)
+Nov 11 16:08:02.037            vl_guardian.2244638               events      0  t=476 primary rejoined
+Nov 11 16:08:27.239            vl_guardian.2244638               events      0  t=602 fallback engaged: non-finite command
+Nov 11 16:09:07.135            vl_guardian.2949138               events*     0  t=801 guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)
+Nov 11 16:09:11.039            vl_guardian.2949138               events      0  t=821 primary rejoined
+Nov 11 16:09:11.039            vl_guardian.2949138               events      0  t=821 pressor held: fluid first (< 1 L given)
+Nov 11 16:09:37.239            vl_guardian.2949138               events      0  t=952 primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted) · network refused by the kernel (Operation not permitted)
+Nov 11 16:09:41.837            vl_guardian.2949138               events      0  t=975 fallback engaged: implausible: under-dosing while hypotensive
+Nov 11 16:10:07.096            vl_guardian.2949138               events      0  t=1101 pump not answering: command timed out
+Nov 11 16:10:08.443            vl_guardian.2949138               events      0  t=1108 pump answering again
+Nov 11 16:10:39.238            vl_guardian.2949138               events      0  t=1262 primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
+Nov 11 16:11:04.647            vl_guardian.2977810               events*     0  t=1389 guardian restarted: state of t=1380 restored from shared memory (infused 1241 mL, fallback active, model v1)
+Nov 11 16:11:17.238            vl_guardian.2977810               events      0  t=1452 primary: flood: 4 threads hammering the guardian's channels at priority 38
+Nov 11 16:11:17.438            vl_guardian.2977810               events      0  t=1453 stale command ignored: it is for frame 1451, this is 1453
+Nov 11 16:11:18.237            vl_guardian.2977810               events      0  t=1457 watchdog: hung primary killed (pid 2994196)
+Nov 11 16:11:40.053            vl_guardian.2977810               events      0  t=1566 primary rejoined
+Nov 11 16:11:40.053            vl_guardian.2977810               events      0  t=1566 pressor held: tachycardic (hypovolemia likely)
+Nov 11 16:11:47.249            vl_guardian.2977810               events      0  t=1602 primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
+Nov 11 16:11:47.449            vl_guardian.2977810               events      0  t=1603 stale command ignored: it is for frame 1601, this is 1603
+Nov 11 16:11:47.750            vl_guardian.2977810               events      0  t=1604 fallback engaged: deadline missed
+Nov 11 16:11:47.951            vl_guardian.2977810               events      0  t=1604 pump not answering: command timed out
+Nov 11 16:11:48.353            vl_guardian.2977810               events      0  t=1607 watchdog: hung primary killed (pid 2998292)
+Nov 11 16:11:48.353            vl_guardian.2977810               events      0  t=1607 pump answering again
+Nov 11 16:11:53.250            vl_guardian.2977810               events      0  t=1632 primary rejoined
+Nov 11 16:11:53.250            vl_guardian.2977810               events      0  t=1632 pressor held: tachycardic (hypovolemia likely)
+Nov 11 16:12:23.440            vl_guardian.2977810               events      0  t=1783 fallback engaged: implausible: high rate while MAP above the band
+Nov 11 16:12:29.438            vl_guardian.2977810               events      0  t=1813 primary rejoined
+Nov 11 16:12:30.849            vl_guardian.2977810               events      0  t=1820 fallback engaged: implausible: high rate while MAP above the band
+Nov 11 16:12:38.852            vl_guardian.2977810               events      0  t=1860 primary rejoined
+Nov 11 16:12:40.850            vl_guardian.2977810               events      0  t=1870 pressor held: tachycardic (hypovolemia likely)
+Nov 11 16:12:43.253            vl_guardian.2977810               events      0  t=1882 pressor held: tachycardic (hypovolemia likely)
+Nov 11 16:12:57.249            vl_guardian.2977810               events      0  t=1952 pressor capped at 30 ug/min
+Nov 11 16:13:27.256            vl_guardian.2977810               events      0  t=2102 stale command ignored: it is for frame 2100, this is 2102
+Nov 11 16:13:27.448            vl_guardian.2977810               events      0  t=2103 fallback engaged: deadline missed
+Nov 11 16:13:28.046            vl_guardian.2977810               events      0  t=2106 watchdog: hung primary killed (pid 3002388)
+Nov 11 16:13:31.037            vl_guardian.2977810               events      0  t=2121 primary rejoined
 
 # the dashboard's scheduling, as it reports it (it runs as uid 1006, which the operator's pidin cannot query)
 vl-monitor: HTTP threads SCHED_SPORADIC, priority 12, low 6, budget 10 ms per 50 ms
 vl-monitor: running as uid 1006
 
 # SLM log
-slm: Component 'vl-controller' (pid 1351700) terminated by uncaught signal 6
-slm: Component 'vl-controller' (pid 2076692) terminated by uncaught signal 9
-vl-pump: no command for 2.0 s, stopping (was 2.5 mL/min)
-slm: Component 'vl-guardian' (pid 1351710) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 1347605) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 1351705) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2088962) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 1351707) terminated unexpectedly
-vl-pump: firmware hang (bench fault), pid 1339416
-slm: Component 'vl-pump' (pid 1339416) terminated by uncaught signal 9
-slm: Component 'vl-guardian' (pid 2097170) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 2109442) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2109465) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2109460) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2109461) terminated unexpectedly
-vl-pump: no command for 2.0 s, stopping (was 127.5 mL/min)
-slm: Component 'vl-controller' (pid 2138132) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 2142228) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 2146324) terminated by uncaught signal 9
-vl-pump: no command for 2.0 s, stopping (was 73.9 mL/min)
-vl-pump: no command for 2.0 s, stopping (was 53.4 mL/min)
-slm: Component 'vl-guardian' (pid 2125826) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 2138130) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2138133) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2150420) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2138137) terminated unexpectedly
-slm: Component 'vl-guardian' (pid 2510850) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 2523154) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2523156) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2523157) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2523161) terminated unexpectedly
-vl-pump: no command for 2.0 s, stopping (was 2.1 mL/min)
-slm: Component 'vl-guardian' (pid 2531330) terminated by uncaught signal 6
-slm: Component 'vl-candidate' (pid 2543636) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2543637) terminated unexpectedly
-slm: Component 'vl-fallback' (pid 2543634) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2543641) terminated unexpectedly
-vl-pump: no command for 2.0 s, stopping (was 150.0 mL/min)
-slm: Component 'vl-guardian' (pid 2547714) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 2564121) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2564116) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2564117) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2564114) terminated unexpectedly
-vl-pump: no command for 2.0 s, stopping (was 127.5 mL/min)
-vl-pump: no command for 2.0 s, stopping (was 132.5 mL/min)
-slm: Component 'vl-guardian' (pid 2572290) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 2584594) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2584596) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2584597) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2584601) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2605077) terminated by uncaught signal 6
-slm: Component 'vl-controller' (pid 3252245) terminated by uncaught signal 9
-vl-pump: no command for 2.0 s, stopping (was 1.7 mL/min)
-vl-pump: no command for 2.0 s, stopping (was 5.1 mL/min)
-slm: Component 'vl-guardian' (pid 2592770) terminated by uncaught signal 6
-slm: Component 'vl-candidate' (pid 2605076) terminated unexpectedly
-slm: Component 'vl-controller' (pid 3256341) terminated unexpectedly
-slm: Component 'vl-fallback' (pid 2605074) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2605081) terminated unexpectedly
-vl-pump: no command for 2.0 s, stopping (was 180.0 mL/min)
-vl-pump: firmware hang (bench fault), pid 2117656
-slm: Component 'vl-pump' (pid 2117656) terminated by uncaught signal 9
-slm: Component 'vl-guardian' (pid 3260418) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 3276820) terminated unexpectedly
-slm: Component 'vl-controller' (pid 3276825) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 3276818) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 3276821) terminated unexpectedly
-slm: Component 'vl-controller' (pid 3305492) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 3309588) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 3313684) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 2240533) terminated by uncaught signal 6
+slm: Component 'vl-controller' (pid 2940930) terminated by uncaught signal 9
+slm: Component 'vl-guardian' (pid 2244638) terminated by uncaught signal 6
+slm: Component 'vl-controller' (pid 2945026) terminated unexpectedly
+slm: Component 'vl-candidate' (pid 2244628) terminated unexpectedly
+slm: Component 'vl-fallback' (pid 2236441) terminated unexpectedly
+slm: Component 'vl-pcactl' (pid 2244635) terminated unexpectedly
+vl-pump: firmware hang (bench fault), pid 2232344
+slm: Component 'vl-pump' (pid 2232344) terminated by uncaught signal 9
+slm: Component 'vl-guardian' (pid 2949138) terminated by uncaught signal 6
+slm: Component 'vl-fallback' (pid 2965524) terminated unexpectedly
+slm: Component 'vl-controller' (pid 2965529) terminated unexpectedly
+slm: Component 'vl-candidate' (pid 2965506) terminated unexpectedly
+slm: Component 'vl-pcactl' (pid 2965525) terminated unexpectedly
+slm: Component 'vl-controller' (pid 2994196) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 2998292) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 3002388) terminated by uncaught signal 9
 
 # dumper: post-mortem core of the guardian (the last one that aborted: the guardian-hang fault ends in an abort)
 total 21752
-drwx------   2 30   30       4096 2026-11-11 14:59 .
-drwxr-xr-x  11 root root     4096 2026-11-11 14:37 ..
--rw-r-----   1 30   30   11128832 2026-11-11 14:59 vl-guardian.core
+drwx------   2 30   30       4096 2026-11-11 16:11 .
+drwxr-xr-x  11 root root     4096 2026-11-11 16:05 ..
+-rw-r-----   1 30   30   11128832 2026-11-11 16:11 vl-guardian.core
 
 # pf: packet filter rules and counters
 block drop in log all
@@ -136,24 +89,24 @@ pass in on vtnet0 proto tcp from any to any port = ssh flags S/SA keep state
 pass in on vtnet0 proto tcp from any to any port = http-alt flags S/SA keep state
 pass in on vtnet0 proto udp from any to any port = bootpc keep state
 pass out all flags S/SA keep state
-Status: Enabled for 0 days 00:25:31           Debug: Urgent
+Status: Enabled for 0 days 00:08:35           Debug: Urgent
 
 State Table                          Total             Rate
-  current entries                     1349               
-  searches                          189656          123.9/s
-  inserts                            19955           13.0/s
-  removals                           18606           12.2/s
+  current entries                     1394               
+  searches                           93646          181.8/s
+  inserts                             7061           13.7/s
+  removals                            5667           11.0/s
 Counters
-  match                              19999           13.1/s
+  match                               7100           13.8/s
   bad-offset                             0            0.0/s
   fragment                               0            0.0/s
   short                                  0            0.0/s
 
-# tracelogger works on the secured image (the operator type has the trace ability): 2 buffers, decoded on the host
-40854 bytes
-            TRACE_DATE:: Wed Nov 11 15:03:23 2026
-  TRACE_CYCLES_PER_SEC:: 3992563510
-events: 1709; VitalLoop processes seen in the trace:
+# tracelogger works on the secured image (the operator type has the trace ability): 2 buffers, first events
+-rw-r--r--  1 root root 57398 2026-11-11 16:14 /tmp/ev.kev
+            TRACE_DATE:: Wed Nov 11 16:14:27 2026
+  TRACE_CYCLES_PER_SEC:: 3992713474
+events: 2558; VitalLoop processes seen in the trace:
 name:data/vitalloop/bin/server-monitor
 name:data/vitalloop/bin/vl-bedctl
 name:data/vitalloop/bin/vl-controller

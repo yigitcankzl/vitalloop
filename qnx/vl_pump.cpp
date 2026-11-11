@@ -12,6 +12,7 @@
 //                             out (TimerTimeout), the kernel's server-monitor sees the pump ignore the unblock and
 //                             kills it, SLM restarts it.
 #include <time.h>
+#include <unistd.h>
 
 #include "../core/vitalloop.hpp"
 #include "common.hpp"
@@ -98,6 +99,12 @@ int main() {
     if (code == -1 || coid == -1 || timer_create(CLOCK_MONOTONIC, &ev, &timer) == -1 || timer_settime(timer, 0, &its, nullptr) == -1) {
         perror("timer");
         return 1;
+    }
+    // With VL_UID set, give up root once the device is attached, the priority set and the timer armed: a compromised
+    // pump then holds no root abilities. server-monitor needs `signal` and `xprocess_query` for this uid to kill it.
+    if (const char* uid = std::getenv("VL_UID")) {
+        uid_t u = uid_t(std::atoi(uid));
+        if (setgid(u) == -1 || setuid(u) == -1) { perror("drop privileges"); return 1; }  // fail closed
     }
     srv.run();
 }

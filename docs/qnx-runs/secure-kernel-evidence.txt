@@ -3,15 +3,16 @@
        1 procnto-smp-instr -mr -d 0777 -u 0777 -P39 
 
 # guardian status (pids)
-t=2400 active=primary guarded=1 treat=1 pump=0.0 pressor=0.0 infused=1441 missed=0 pid=2592770 primary_pid=2605077 fallback_pid=2605074 primary_starts=6 kills=0 refusals=0 sensor=aline alarm=none model=v1 candidate=none shadow_n=0 ventilated=0 fio2=0.40 peep=5 tv=500 vrr=14 vent_src=primary vent_alarm=none pca_basal=0.00 pca_boluses=0 pca_hold=0 sed_hold=0 selftest=passed audio_paused=0 latched=none view=32 event_t=1569 event=primary rejoined · pressor held: tachycardic (hypovolemia likely)
+t=21 active=primary guarded=1 treat=1 pump=0.0 pressor=0.0 infused=0 missed=0 pid=2244638 primary_pid=2240533 fallback_pid=2236441 primary_starts=1 kills=0 refusals=0 sensor=aline alarm=none model=v1 candidate=none shadow_n=0 ventilated=0 fio2=0.40 peep=5 tv=500 vrr=14 vent_src=primary vent_alarm=none pca_basal=0.00 pca_boluses=0 pca_hold=0 sed_hold=0 selftest=passed audio_paused=0 latched=none view=7 event_t=5 event=self-test passed after 3 frames: closed loop allowed
 
-# owners of the unprivileged processes (1001 primary, 1002 fallback, 1003 candidate, 1004 ventilator, 1005 PCA, 1006 dashboard)
-dr-xr-xr-x  2 user4 user4 1 2026-11-11 14:55 /proc/1351706
-dr-xr-xr-x  2 user6 user6 1 2026-11-11 14:55 /proc/1351708
-dr-xr-xr-x  2 user2 user2 1 2026-11-11 14:55 /proc/2605074
-dr-xr-xr-x  2 user3 user3 1 2026-11-11 14:55 /proc/2605076
-dr-xr-xr-x  2 user1 user1 1 2026-11-11 14:55 /proc/2605077
-dr-xr-xr-x  2 user5 user5 1 2026-11-11 14:55 /proc/2605081
+# owners of the unprivileged processes (1001 primary, 1002 fallback, 1003 candidate, 1004 ventilator, 1005 PCA, 1006 dashboard, 1007 pump)
+dr-xr-xr-x  2 1007 1007 1 2026-11-11 16:06 /proc/2232344
+dr-xr-xr-x  2 user2 user2 1 2026-11-11 16:06 /proc/2236441
+dr-xr-xr-x  2 user1 user1 1 2026-11-11 16:06 /proc/2240533
+dr-xr-xr-x  2 user3 user3 1 2026-11-11 16:06 /proc/2244628
+dr-xr-xr-x  2 user4 user4 1 2026-11-11 16:06 /proc/2244634
+dr-xr-xr-x  2 user5 user5 1 2026-11-11 16:06 /proc/2244635
+dr-xr-xr-x  2 user6 user6 1 2026-11-11 16:06 /proc/2244636
 
 # a root shell introspecting the primary: refused by the policy
 piddspinfo: introspection_get_proc_info() failed: Operation not permitted
@@ -19,17 +20,16 @@ piddspinfo: introspection_get_proc_info() failed: Operation not permitted
 
 # device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving
 # or replying runs at the priority of its client (priority inheritance), so idle server threads show the last client's
- 1343511   1 vl-patient-pulse    50f RECEIVE       
- 1343511   2 vl-patient-pulse    12f RECEIVE       
- 2117656   1 vl-pump             45f RECEIVE       
- 2117659   1 server-monitor      10r RECEIVE       
- 2592770   1 vl-guardian         10f RECEIVE       
- 2592770   2 vl-guardian         40f RECEIVE       
- 2592770   3 vl-guardian         10f RECEIVE       
- 2592770   4 vl-guardian         40f RECEIVE       
- 2592770   5 vl-guardian         39f RECEIVE       
- 2592770   6 vl-guardian         10f RECEIVE       
- 2592770   7 vl-guardian         10f RECEIVE       
- 2592770   8 vl-guardian         40f CONDVAR       
- 2592770   9 vl-guardian         40f REPLY         
- 2592770  10 vl-guardian         40f NANOSLEEP     
+ 2236439   1 vl-patient-pulse    10f RECEIVE       
+ 2236439   2 vl-patient-pulse     6f RECEIVE       
+ 2244637   1 server-monitor      10r RECEIVE       
+ 2244638   1 vl-guardian         10f RECEIVE       
+ 2244638   2 vl-guardian         10f RECEIVE       
+ 2244638   3 vl-guardian         10f RECEIVE       
+ 2244638   4 vl-guardian         10f RECEIVE       
+ 2244638   5 vl-guardian         39f RECEIVE       
+ 2244638   6 vl-guardian         10f RECEIVE       
+ 2244638   7 vl-guardian         10f RECEIVE       
+ 2244638   8 vl-guardian         40f CONDVAR       
+ 2244638   9 vl-guardian         40f REPLY         
+ 2244638  10 vl-guardian         40f NANOSLEEP     
