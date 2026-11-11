@@ -7,7 +7,13 @@ Environment:
   VL_SCHEDULE=700:cpu-hog,900:model=v2   replaces the schedule (an item with "=" is sent as a dashboard command;
                                          "@manual 120" is written to the guardian's operator channel on the device
                                          console, through VL_SSH, as a clinician at the bedside would)
-  VL_SSH="ssh -p 2223 -i KEY root@127.0.0.1"   the console used for "@" items
+  VL_SSH="ssh -p 2223 -i KEY root@127.0.0.1"   the console used for "@" items, and for the handover before the reset:
+                                         "new patient $VL_WEIGHT" (the guardian otherwise keeps the previous run's volume
+                                         total and orders and alarms "new patient not confirmed", unless it runs with
+                                         VL_HANDOVER=0, scripts/deploy-qnx.sh)
+  VL_WEIGHT=77.2                         the weight entered at the handover (default: the bench's standard patient,
+                                         Pulse's 77.19 kg as its frames carry it, kg=77.2: the same volume cap and
+                                         norepinephrine limits as without a handover)
   VL_FAULTS=crash,hang                   keeps only these faults of the schedule; VL_FAULTS=none runs without faults
   VL_TREAT=off                           treatment off (no infusion at all)
   VL_LATE=900                            the patient arrives in shock: untreated until 900 s, the run starts there
@@ -50,6 +56,10 @@ def flood(until):  # one dashboard client fetching the whole history in a loop (
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd(f"bed={os.environ.get('VL_BED', 'none')}")
 for q in filter(None, os.environ.get("VL_PRE", "").split(",")): cmd(q)  # e.g. fault=pump-hang: at the very start
+def console(c): subprocess.run(os.environ["VL_SSH"].split() + [f"echo {c} > /dev/infusion/ctl"], timeout=30)
+if os.environ.get("VL_SSH"): console(f"new patient {os.environ.get('VL_WEIGHT', '77.2')}")  # the handover, then the new patient
+else: print("note: VL_SSH unset: no handover on the console; a guardian without VL_HANDOVER=0 keeps the previous run's volume "
+            "total and orders over this reset and alarms 'new patient not confirmed'", file=sys.stderr)
 cmd("reset=1"); time.sleep(2)
 pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)
@@ -68,7 +78,7 @@ while True:
     while pending and t >= pending[0][0]:
         what = pending.pop(0)[1]
         if what.startswith("@"):  # clinician/operator command on the device console, not through the network-facing dashboard
-            subprocess.run(os.environ["VL_SSH"].split() + [f"echo {what[1:]} > /dev/infusion/ctl"], timeout=30)
+            console(what[1:])
         else:
             cmd(what if "=" in what else f"fault={what}")
         injected.append((t, what, time.monotonic()))

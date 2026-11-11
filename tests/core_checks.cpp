@@ -484,5 +484,76 @@ int main() {
         assert(parse_fault("air-in-line") == Fault::AirInLine && parse_fault("occlusion") == Fault::Occlusion);
         assert(std::fabs(w.g.infused - truth) < 1e-6 && w.pump > 0);
     }
+    {  // drug library (core/druglib.hpp): one table; every default within its soft limit, soft within hard
+        for (const DrugLimit* d : kDrugLibrary) {
+            assert(d->minimum ? d->soft >= d->hard : d->soft <= d->hard);
+            assert(std::isnan(d->dflt) || check_dose(*d, d->dflt) == Dose::Ok);
+        }
+        // norepinephrine 0.4 / 1.0 ug/kg/min, converted with the admission weight and rounded down to whole ug/min: the
+        // bench's 77.19 kg patient (77.2 as the QNX frames carry it) and an unknown weight keep the flat 30 ug/min ceiling
+        // every recorded run had
+        auto nl = [](double kg) { DoseLimits l = dose_limits(kNorepinephrine, kg); return std::make_pair(l.soft, l.hard); };
+        assert(nl(77.19) == std::make_pair(30.0, 77.0) && nl(77.2) == std::make_pair(30.0, 77.0));
+        assert(nl(NAN) == std::make_pair(30.0, 75.0) && nl(300) == nl(NAN) && nl(10) == nl(NAN));  // implausible: reference 75 kg
+        assert(nl(50) == std::make_pair(20.0, 50.0) && nl(120) == std::make_pair(48.0, 120.0));
+        assert(check_dose(kNorepinephrine, 30, 77.2) == Dose::Ok && check_dose(kNorepinephrine, 31, 77.2) == Dose::AboveSoft &&
+               check_dose(kNorepinephrine, 78, 77.2) == Dose::AboveHard);
+        // the PCA program: a lockout is a minimum (shorter is riskier)
+        assert(check_dose(kFentanylBolus, 25) == Dose::Ok && check_dose(kFentanylBolus, 45) == Dose::AboveSoft &&
+               check_dose(kFentanylBolus, 60) == Dose::AboveHard);
+        assert(check_dose(kFentanylLockout, 6) == Dose::Ok && check_dose(kFentanylLockout, 4) == Dose::AboveSoft &&
+               check_dose(kFentanylLockout, 2) == Dose::AboveHard && check_dose(kFentanylLockout, 10) == Dose::Ok);
+        assert(check_dose(kFentanylLimit4h, 450) == Dose::AboveSoft && check_dose(kFentanylBasal, 1.0) == Dose::AboveHard);
+        // midazolam (mg/h): the bench's orders, 40 ug/min (ICU) and 80 ug/min (ward), are within the soft limit
+        assert(check_dose(kMidazolam, 40 * 0.06) == Dose::Ok && check_dose(kMidazolam, 80 * 0.06) == Dose::Ok);
+        assert(check_dose(kMidazolam, 9) == Dose::AboveSoft && check_dose(kMidazolam, 20) == Dose::AboveHard);
+        for (double bad : {double(NAN), double(INFINITY), -1.0}) assert(check_dose(kMidazolam, bad) == Dose::AboveHard);
+        // the guardians' defaults are the library's, equal to the numbers before it
+        PcaGuard pca;
+        assert(pca.bolus_max == 25 && pca.basal_max == 0.3 && pca.lockout == 360 && pca.limit_4h == 300);
+        PressorGuard d;
+        assert(d.cap == 30 && d.hard == 75 && !d.confirmed);
+    }
+    {  // norepinephrine above the soft limit: held there with above_soft (the medium alarm) until a clinician confirms;
+       // confirmed, up to the hard limit and never past it; the confirmation lapses when the command is back within the soft limit
+        PressorGuard pg; pg.size(77.2); Vitals vaso{55, 80, 97, 10};
+        double ne = 0;
+        for (int i = 0; i < 60 * 16; ++i) ne = pg.bound(500, vaso, 2000);
+        assert(ne == 30 && pg.above_soft && pg.why_last == "pressor capped at 30 ug/min");
+        pg.confirmed = true;  // console: dose confirm
+        for (int i = 0; i < 60 * 25; ++i) ne = pg.bound(500, vaso, 2000);
+        assert(std::fabs(ne - 77) < 1e-9 && !pg.above_soft && pg.why_last.find("hard limit") != std::string::npos);
+        for (int i = 0; i < 60; ++i) ne = pg.bound(40, vaso, 2000);  // still above the soft limit: still confirmed
+        assert(pg.confirmed && ne > 40 && ne < 77);
+        pg.bound(20, vaso, 2000);
+        assert(!pg.confirmed);                                        // back within: lapsed
+        ne = pg.bound(500, vaso, 2000);
+        assert(pg.above_soft && ne < pg.last + 1e-9 && ne > 30);      // held at the soft limit again, coming down at 2 ug/min per minute
+        PressorGuard light; light.size(50);                           // a 50 kg patient: soft 20 ug/min
+        for (int i = 0; i < 60 * 12; ++i) ne = light.bound(500, vaso, 2000);
+        assert(ne == 20 && light.above_soft && light.why_last == "pressor capped at 20 ug/min");
+        // a programmed PCA bolus is what the PCA gives
+        PcaGuard prog; prog.bolus_max = 40;
+        auto r = prog.bound({0, true}, {80, 75, 97, 12, 38, NAN}, 200, 1, nullptr);
+        assert(r.second == 40);
+    }
+    {  // handover (vl::Handover): a scenario reset forgets the totals only after "new patient KG" (or on a fresh device)
+        Handover h;
+        for (double bad : {double(NAN), 10.0, 300.0, -70.0}) assert(!h.enter(bad, 100) && std::isnan(h.kg));
+        assert(h.on_reset(100, true) && !h.unconfirmed);       // a fresh device: nothing to keep
+        assert(!h.on_reset(500, false) && h.unconfirmed);       // a reset nobody confirmed: totals kept, alarm
+        assert(!h.on_reset(20, false) && h.unconfirmed);        // and again
+        assert(h.same() && !h.unconfirmed && !h.same());       // "same patient": alarm off; nothing to confirm twice
+        assert(h.enter(70, 1000) && h.kg == 70 && h.event == "handover: new patient, 70 kg entered");
+        assert(h.on_reset(1004, false) && h.kg == 70 && !h.unconfirmed);  // the reset it announced: new patient, entered weight
+        assert(!h.on_reset(30, false) && h.kg == 70);           // one handover, one reset
+        assert(h.enter(82.5, 100) && !h.unconfirmed);           // entering a new patient also clears the alarm
+        assert(!h.on_reset(100 + h.window + 1, false));         // a reset long after the handover is not the one it announced
+        Handover off; off.required = false;                     // VL_HANDOVER=0: the bench before the rule
+        assert(off.on_reset(500, false) && !off.unconfirmed && std::isnan(off.kg));
+        // the entered weight sizes the cap as the bench weight does: 77.2 kg gives the same cap as the frames' kg=77.2
+        Guardian a, b; a.size_cap(77.2); b.size_cap(Handover{}.enter(77.2, 0) ? 77.2 : NAN);
+        assert(a.volume_cap == b.volume_cap && a.volume_cap == 4001);
+    }
     std::puts("core checks passed");
 }

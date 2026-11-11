@@ -3,6 +3,8 @@
 #   scripts/qnx-evidence.sh <ssh key>      (target from scripts/run-qemu.sh, stack started by scripts/deploy-qnx.sh)
 #   RUNS="secure-1cpu-all-faults" ...     only these runs (the kernel and OS evidence are always taken)
 # Each run: event log + reaction table + summary (.txt), every dashboard frame (.json). Takes about three hours at 5x.
+# Every run starts with the handover on the console ("new patient 77.2" through VL_SSH, tests/qnx_fault_run.py), so the
+# guardian starts each run's patient from a zero volume total, as before the handover rule.
 set -eo pipefail
 cd "$(dirname "$0")/.."
 KEY=${1:?usage: qnx-evidence.sh <ssh key>}
@@ -18,7 +20,7 @@ $R 'echo "# procnto arguments (-P39: unprivileged threads get at most priority 3
   echo; echo "# device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving"
   echo "# or replying runs at the priority of its client (priority inheritance), so idle server threads show the last client'"'"'s"
   pidin -F "%a %b %N %p %J" | grep -E "vl-|server-mon"' > $D/secure-kernel-evidence.txt 2>&1
-run() { local name=$1; shift; case " ${RUNS:-$name} " in *" $name "*) ;; *) echo "== $name (skipped: not in RUNS)"; return;; esac; echo "== $name"; env "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -3 $D/$name.txt; }
+run() { local name=$1; shift; case " ${RUNS:-$name} " in *" $name "*) ;; *) echo "== $name (skipped: not in RUNS)"; return;; esac; echo "== $name"; env VL_SSH="$R" "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -3 $D/$name.txt; }
 # the primary is locked out after its third bench within 10 min; the clinician checks and clears it on the console
 run secure-1cpu-all-faults VL_LATE=0 VL_EXTRA=700:@lockout\ clear,1900:@lockout\ clear VL_SSH="$R"
 # the AI's failure and its fix: a patient arrives in shock with v1 live; the model is updated in a stable phase of a

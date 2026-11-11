@@ -12,6 +12,15 @@
 //                            follow it; outside the model's validated target (74) the primary stays benched.
 //                            "pressor early|default": the clinician's pressor order (vl::PressorGuard::early): early lifts
 //                            the fluid-first and tachycardia gates (vasoplegia); cap and titration limit stay.
+//                            Drug library (core/druglib.hpp): "pca bolus|lockout|limit|basal VALUE" programs the PCA
+//                            (ug, min, ug per 4 h, ug/min); "dose confirm" confirms what waits above a soft limit (a PCA
+//                            setting, norepinephrine held at its soft limit, a midazolam order); beyond a hard limit it
+//                            is refused. Handover (vl::Handover): "new patient KG" closes the previous patient's volume
+//                            total and orders at once, sizes the cap and the weight-based limits from KG, and makes the
+//                            bench's next scenario reset (within 120 s) a new patient; a reset without it keeps the
+//                            totals and orders with the alarm "new patient not confirmed: volume total kept" until
+//                            "new patient KG" or "same patient". VL_HANDOVER=0 in the environment: every reset is a new
+//                            patient (the bench before the handover rule).
 //   /dev/infusion/shadow     the candidate controller of a model hot update: writes "<frame t> <rate> <model>", reads
 //                            the model it should run (the signed file the guardian verified); never drives the pump
 // Model hot update: a request ("model NAME" from the operator, or model_req= in the frame from the bench) loads
@@ -98,6 +107,13 @@ static iofunc_ocb_t *vent_ocb = nullptr, *pca_ocb = nullptr;
 static VentGuard vg;
 static VentFallback vfb;
 static PcaGuard pcag;
+static Handover ho;           // new patient / same patient on the console; what a scenario reset may forget
+static double weight = NAN;   // kg the volume cap and the weight-based dose limits are sized with (NaN: unknown)
+static const DrugLimit* pca_pending = nullptr;  // a PCA setting beyond its soft limit, waiting for "dose confirm"
+static double pca_pending_v = NAN;
+static Dose mida_dose = Dose::Ok;  // the bench's midazolam order against the library
+static double mida_mgh = 0;
+static bool mida_confirmed = false, mida_held = false;
 static VentSettings vent_out;
 static BedVitals last_bv{NAN, NAN, NAN, NAN, NAN, NAN};
 static double pca_basal = 0;
@@ -179,6 +195,35 @@ static std::atomic<double> progress{0};  // wall time of the judge loop's last i
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
 static void note(double t, const std::string& e);  // black box + event line (below; caller holds mu)
+
+// The PCA program setting a library entry stands for (lockout: the library in min, PcaGuard in s). Caller holds mu.
+static double& pca_setting(const DrugLimit& l) {
+    return &l == &kFentanylBolus ? pcag.bolus_max : &l == &kFentanylLockout ? pcag.lockout : &l == &kFentanylLimit4h ? pcag.limit_4h : pcag.basal_max;
+}
+static double pca_value(const DrugLimit& l) { return &l == &kFentanylLockout ? pca_setting(l) / 60 : pca_setting(l); }
+static void pca_set(const DrugLimit& l, double v) { pca_setting(l) = &l == &kFentanylLockout ? v * 60 : v; }
+static std::string pca_program() {
+    return "bolus " + dose_str(pcag.bolus_max) + " ug, lockout " + dose_str(pcag.lockout / 60) + " min, " + dose_str(pcag.limit_4h) +
+           " ug per 4 h, basal " + dose_str(pcag.basal_max) + " ug/min";
+}
+static std::string nor_limits() { return "norepinephrine soft " + dose_str(pg.cap) + " / hard " + dose_str(pg.hard) + " ug/min"; }
+// The patient's limits from a weight (NaN: unknown: 4 L and the library's reference weight). Caller holds mu.
+static void size_patient(double kg) { weight = kg; g.size_cap(kg); pg.size(kg); }
+// A clinician's handover ("new patient KG"): the previous patient's totals and orders end now. Caller holds mu.
+static void new_patient_state(double kg) {
+    g.infused = 0;
+    g.cap_passed = false;
+    if (g.alarm.rfind("volume cap", 0) == 0) g.alarm.clear();
+    size_patient(kg);
+    g.order = kMapOrders[0];
+    pg.early = pg.confirmed = false;
+    for (const DrugLimit* l : {&kFentanylBolus, &kFentanylLockout, &kFentanylLimit4h, &kFentanylBasal}) pca_set(*l, l->dflt);
+    pcag.given.clear();
+    pcag.last_bolus = -1e9;
+    pca_pending = nullptr;
+    mida_confirmed = false;
+    tw = TransfusionWatch{};
+}
 
 static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_write_verify(ctp, msg, ocb, nullptr);
@@ -294,6 +339,79 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             pcag.resume(last_bv, std::string(r, std::strcspn(r, "\n")));
             note(last_t, "clinician: " + pcag.event);
             return EOK;
+        }
+        // A number after the second word, alone ("new patient 77.2", "pca bolus 30"); NaN when missing or followed by more.
+        auto value_after = [&s](const char* word) {
+            const char* a = std::strstr(s.c_str(), word) + std::strlen(word);
+            char* end;
+            double x = std::strtod(a, &end);
+            if (end == a) return double(NAN);
+            while (*end == ' ' || *end == '\n') ++end;
+            return *end ? double(NAN) : x;
+        };
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "new") && !std::strcmp(val, "patient")) {
+            // handover: the previous patient's volume total and orders end here; the entered weight sizes the new limits
+            const double closed = g.infused;
+            if (!ho.enter(value_after("patient"), last_t)) { note(last_t, "clinician: " + ho.event); return EINVAL; }
+            new_patient_state(ho.kg);
+            char e[480];
+            std::snprintf(e, sizeof e, "clinician: %s: previous patient's volume total closed at %.0f mL, now 0; volume cap %.0f mL; %s; "
+                          "MAP target %.0f (%s); pressor order default; PCA %s", ho.event.c_str(), closed, g.volume_cap, nor_limits().c_str(),
+                          g.order.target, g.order.name, pca_program().c_str());
+            note(last_t, e);
+            return EOK;
+        }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "same") && !std::strcmp(val, "patient")) {
+            const bool ok = ho.same();
+            note(last_t, "clinician: " + ho.event + (ok ? " (volume total " + dose_str(std::round(g.infused)) + " mL)" : ""));
+            return EOK;
+        }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "dose") && !std::strcmp(val, "confirm")) {
+            std::string done;
+            auto add = [&done](const std::string& x) { done += (done.empty() ? "" : "; ") + x; };
+            if (guarded && pg.above_soft && !pg.confirmed) {
+                pg.confirmed = true;
+                add("norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the hard limit " + dose_str(pg.hard) +
+                    " ug/min while the command stays above " + dose_str(pg.cap));
+            }
+            if (pca_pending) {
+                const double was = pca_value(*pca_pending);
+                pca_set(*pca_pending, pca_pending_v);
+                add(std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (was " + dose_str(was) + ")");
+                pca_pending = nullptr;
+            }
+            if (mida_dose == Dose::AboveSoft && !mida_confirmed) {
+                mida_confirmed = true;
+                add("midazolam " + dose_str(mida_mgh) + " mg/h (soft limit " + dose_str(kMidazolam.soft) + ") may run");
+            }
+            note(last_t, done.empty() ? "clinician: dose confirm refused: nothing beyond a soft limit is waiting" : "clinician: dose confirmed: " + done);
+            return EOK;
+        }
+        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") &&
+            (!std::strcmp(val, "bolus") || !std::strcmp(val, "lockout") || !std::strcmp(val, "limit") || !std::strcmp(val, "basal"))) {
+            // the PCA program against the drug library: beyond the soft limit it waits for "dose confirm", beyond the hard
+            // limit it is refused; an entry within the limits replaces one that waits
+            const DrugLimit& l = !std::strcmp(val, "bolus") ? kFentanylBolus : !std::strcmp(val, "lockout") ? kFentanylLockout
+                               : !std::strcmp(val, "limit") ? kFentanylLimit4h : kFentanylBasal;
+            const double x = value_after(val);
+            const std::string what_s = std::string("PCA ") + l.param + " " + dose_str(x) + " " + l.unit;
+            const char* side = l.minimum ? "below" : "above";
+            switch (check_dose(l, x)) {
+            case Dose::AboveHard:
+                note(last_t, "clinician: " + what_s + " refused: " + side + " the hard limit " + dose_str(l.hard) + " (drug library)");
+                return EINVAL;
+            case Dose::AboveSoft:
+                pca_pending = &l; pca_pending_v = x;
+                note(last_t, "clinician: " + what_s + " is " + side + " the soft limit " + dose_str(l.soft) + ": not applied until a clinician confirms (dose confirm)");
+                return EOK;
+            case Dose::Ok: {
+                const double was = pca_value(l);
+                pca_pending = nullptr;
+                pca_set(l, x);
+                note(last_t, "clinician: " + what_s + " (was " + dose_str(was) + ")");
+                return EOK;
+            }
+            }
         }
         if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model") && !std::strcmp(val, "confirm")) {
             if (model_ready.empty()) { note(last_t, "clinician: model confirm refused: no model is waiting"); return EOK; }
@@ -553,11 +671,30 @@ static void judge_frames() {
         int len;
         {
             std::lock_guard<std::mutex> lk(mu);
-            if (last_t < 0 && persist && persist->magic == kStateMagic && persist->sum == state_sum(*persist) && persist->run == run &&
-                t >= persist->t) {
-                // first frame after a restart of this process in the same run: restore the state it had
+            const bool restorable = last_t < 0 && persist && persist->magic == kStateMagic && persist->sum == state_sum(*persist);
+            if (restorable) {  // the patient's part of the state: kept by a restart, also across a scenario reset while down
                 g.infused = persist->infused;
-                g.size_cap(num(line, "kg"));  // the cap follows the admission weight in every frame
+                g.volume_cap = persist->volume_cap;  // as sized for this patient (the admission weight, or the entered one)
+                weight = persist->weight;
+                pg.size(weight);
+                pg.confirmed = persist->nor_confirmed == 1;
+                if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
+                pg.early = persist->pressor_early == 1;
+                ho.kg = persist->handover_kg; ho.confirmed_t = persist->handover_t; ho.unconfirmed = persist->unconfirmed == 1;
+                mida_confirmed = persist->mida_confirmed == 1;
+                pcag.bolus_max = persist->pca_bolus; pcag.lockout = persist->pca_lockout;
+                pcag.limit_4h = persist->pca_limit; pcag.basal_max = persist->pca_basal;
+            }
+            if (restorable && !(persist->run == run && t >= persist->t)) {
+                // the bench reset the scenario while this process was down: the reset below decides what is kept
+                char e[160];
+                std::snprintf(e, sizeof e, "guardian restarted after a scenario reset: patient state of t=%.0f restored (infused %.0f mL) for the handover check",
+                              persist->t, g.infused);
+                note(t, e);
+                last_t = persist->t;
+                last_run = persist->run;
+            } else if (restorable) {
+                // first frame after a restart of this process in the same run: restore the state it had
                 g.last_u = pump = persist->last_u;
                 pg.last = pressor = persist->pressor;
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
@@ -566,8 +703,6 @@ static void judge_frames() {
                 selftest.passed = persist->selftest_passed;
                 g.locked = persist->locked;  // a restart mid-run must not gate the infusion again
                 lineg.air_latched = persist->air_latched;  // nor resume the fluid after air without a clinician's ack
-                if (persist->map_order >= 0 && persist->map_order < int(std::size(kMapOrders))) g.order = kMapOrders[persist->map_order];
-                pg.early = persist->pressor_early == 1;
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -578,17 +713,27 @@ static void judge_frames() {
                 std::string r = e;
                 if (g.outside_envelope()) r.insert(r.size() - 1, ", MAP target " + std::to_string(int(g.order.target)) + " (" + g.order.name + ")");
                 if (pg.early) r.insert(r.size() - 1, ", pressor order early");
+                if (ho.unconfirmed) r.insert(r.size() - 1, ", new patient not confirmed");
                 note(t, r);
                 last_t = t;
                 last_run = run;
             }
             if (t < last_t || run != last_run) {  // scenario reset: forget everything about the previous run
+                // ... except, unless a clinician confirmed a new patient (vl::Handover), the patient's totals and orders
+                const bool fresh_device = last_run < 0;  // no earlier patient on this device: nothing to keep
+                const bool new_patient = ho.on_reset(last_t, fresh_device);
+                const bool handed_over = new_patient && std::isfinite(ho.kg);  // the reset a "new patient KG" announced
+                const double kept_infused = g.infused, kept_cap = g.volume_cap, shift = t - last_t;
+                const bool kept_passed = g.cap_passed;
+                const std::string kept_alarm = g.alarm.rfind("volume cap", 0) == 0 ? g.alarm : "";
+                const MapOrder kept_order = g.order;
+                const PressorGuard kept_pg = pg;
+                const PcaGuard kept_pca = pcag;
                 const bool had_order = g.outside_envelope();  // the MAP order belongs to the patient: back to default
                 const bool had_pressor_order = pg.early;      // so does the pressor order
                 run_start = t;  // a late start begins at t > 0
                 born_t = t;     // a guardian-crash fault of this run is "after this process started" (was carried over)
                 g = Guardian{};
-                g.size_cap(num(line, "kg"));  // volume cap sized to the admission weight (unknown: 4 L)
                 pg = PressorGuard{};
                 pressor = 0;
                 tw = TransfusionWatch{};
@@ -605,11 +750,40 @@ static void judge_frames() {
                 pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear();
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 lineg = LineGuard{}; line_counted = 0;
+                mida_confirmed = mida_held = false; mida_dose = Dose::Ok;  // a confirmation is for a running dose, never carried over
+                if (new_patient) {
+                    size_patient(std::isfinite(ho.kg) ? ho.kg : num(line, "kg"));  // the entered weight, else the admission weight (unknown: 4 L)
+                    pca_pending = nullptr;
+                } else {  // not confirmed: the same patient is assumed, the totals and orders stay
+                    g.infused = kept_infused; g.volume_cap = kept_cap; g.cap_passed = kept_passed; g.alarm = kept_alarm;
+                    g.order = kept_order;
+                    pg.early = kept_pg.early; pg.cap = kept_pg.cap; pg.hard = kept_pg.hard;
+                    pcag.bolus_max = kept_pca.bolus_max; pcag.lockout = kept_pca.lockout; pcag.limit_4h = kept_pca.limit_4h;
+                    pcag.basal_max = kept_pca.basal_max;
+                    pcag.given = kept_pca.given;  // the 4-hour dose and the lockout continue on the new run's clock
+                    for (auto& d : pcag.given) d.first += shift;
+                    pcag.last_bolus = kept_pca.last_bolus + shift;
+                }
                 status = "t=" + std::to_string(int(t)) + " active=primary guarded=" + std::to_string(int(guarded)) + " treat=" +
-                         std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=0 model=" + model_live +
-                         " candidate=none target=default target_map=74 pressor_order=default event_t=-1 event=\n";  // until the first judged frame of the new run
-                if (had_order) note(t, "new patient: MAP target back to 74 (default)");
-                if (had_pressor_order) note(t, "new patient: pressor order back to default (fluid first, none while HR >= 100)");
+                         std::to_string(int(treat)) + " pump=0.0 pressor=0.0 infused=" + std::to_string(int(std::lround(g.infused))) + " model=" + model_live +
+                         " candidate=none target=" + g.order.name + " target_map=" + std::to_string(int(g.order.target)) + " pressor_order=" +
+                         (pg.early ? "early" : "default") + " event_t=-1 event=\n";  // until the first judged frame of the new run
+                if (new_patient) {
+                    if (had_order) note(t, "new patient: MAP target back to 74 (default)");
+                    if (had_pressor_order) note(t, "new patient: pressor order back to default (fluid first, none while HR >= 100)");
+                    if (handed_over) {
+                        char e[256];
+                        std::snprintf(e, sizeof e, "new patient (handover confirmed on the console, %s kg): volume cap %.0f mL; %s",
+                                      dose_str(ho.kg).c_str(), g.volume_cap, nor_limits().c_str());
+                        note(t, e);
+                    }
+                } else {
+                    char e[320];
+                    std::snprintf(e, sizeof e, "alarm: new patient not confirmed: volume total kept (%.0f mL of a %.0f mL cap), MAP target %.0f (%s), "
+                                  "pressor order %s, PCA program kept: console: new patient KG for a new patient, or same patient",
+                                  g.infused, g.volume_cap, g.order.target, g.order.name, pg.early ? "early" : "default");
+                    note(t, e);
+                }
                 kills = refusals = 0;
             }
             last_t = t;
@@ -742,6 +916,7 @@ static void judge_frames() {
             if (const std::string bedm = field(line, "bed"); bedm != "icu" && bedm != "ward") {
                 pca_basal = 0;
                 sed_hold = false;
+                mida_held = false; mida_dose = Dose::Ok;
             } else {
                 pcag.ventilated = ventilated;
                 bool pgot = pcac.seq >= t - 1 && pcac.seq <= t;
@@ -758,6 +933,18 @@ static void judge_frames() {
                     if (pgot && pcac.c.give_bolus) ++pca_boluses;
                     sed_hold = false;
                 }
+                // the drug library on the clinician's midazolam order (ug/min on the bench, mg/h in the library): beyond the soft
+                // limit the sedative is not started until a clinician confirms, beyond the hard limit it is refused (held)
+                const double mgh = std::isfinite(num(line, "midazolam_order")) ? num(line, "midazolam_order") * 0.06 : 0;
+                const Dose md = guarded && mgh > 0 ? check_dose(kMidazolam, mgh) : Dose::Ok;
+                if (md == Dose::Ok) mida_confirmed = false;  // back within the limits (or stopped): a new excursion needs a new one
+                const bool mheld = md == Dose::AboveHard || (md == Dose::AboveSoft && !mida_confirmed);
+                if (mheld && (!mida_held || md != mida_dose || mgh != mida_mgh))
+                    note(t, md == Dose::AboveHard ? "midazolam order " + dose_str(mgh) + " mg/h refused: above the hard limit " + dose_str(kMidazolam.hard) + " mg/h (drug library): held"
+                                                  : "alarm: midazolam order " + dose_str(mgh) + " mg/h above the soft limit " + dose_str(kMidazolam.soft) +
+                                                        " mg/h: held until a clinician confirms (dose confirm)");
+                mida_held = mheld; mida_dose = md; mida_mgh = mgh;
+                if (mheld) sed_hold = true;
                 bool sh_now = guarded && sedation_hypotension(bv, num(line, "midazolam_order") > 0);
                 if (sh_now && !sed_adv) note(t, "advisory: hypotension during sedation: the drug may contribute, hypovolemia not excluded");
                 sed_adv = sh_now;
@@ -819,6 +1006,12 @@ static void judge_frames() {
                 if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
                 if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
+                if (ho.unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
+                if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm allows up to " + dose_str(pg.hard) + ")");
+                if (pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit +
+                                        " waits for dose confirm");
+                if (mida_held) put(2, mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(mida_mgh) + " mg/h refused"
+                                                                   : "midazolam above the soft limit: " + dose_str(mida_mgh) + " mg/h held until dose confirm");
             }
             {  // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
                 std::vector<std::string> names;
@@ -865,7 +1058,8 @@ static void judge_frames() {
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
-                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s target=%s target_map=%.0f pressor_order=%s event_t=%.0f event=%s\n",
+                          "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s target=%s target_map=%.0f pressor_order=%s "
+                          "weight=%.1f cap=%.0f handover=%s nor_limits=%g/%g event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
@@ -874,12 +1068,14 @@ static void judge_frames() {
                           vent_alarm_codes().c_str(), pca_basal, pca_boluses, int(pcag.hold),
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
                           latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), g.order.name, g.order.target,
-                          pg.early ? "early" : "default", event_t, event.c_str());
+                          pg.early ? "early" : "default", weight, g.volume_cap, ho.unconfirmed ? "unconfirmed" : "ok", pg.cap, pg.hard,
+                          event_t, event.c_str());
             status = s;
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
             // whether the sedative is held
-            len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d sedhold=%d\n", pump, pressor,
-                                vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, int(sed_hold));
+            // (pca=basal,boluses,bolus size: the bench gives each new bolus at the programmed size)
+            len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d,%g sedhold=%d\n", pump, pressor,
+                                vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, pcag.bolus_max, int(sed_hold));
             if (persist) {
                 // Byte-exact: padding zeroed and the whole object copied with memcpy, so the checksum over its bytes holds in
                 // shared memory too (a member-wise struct copy may leave padding behind, and the state was then refused).
@@ -892,6 +1088,10 @@ static void judge_frames() {
                 ps.air_latched = lineg.air_latched;
                 for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
                 ps.pressor_early = pg.early;
+                ps.volume_cap = g.volume_cap; ps.weight = weight;
+                ps.handover_kg = ho.kg; ps.handover_t = ho.confirmed_t; ps.unconfirmed = ho.unconfirmed;
+                ps.nor_confirmed = pg.confirmed; ps.mida_confirmed = mida_confirmed;
+                ps.pca_bolus = pcag.bolus_max; ps.pca_lockout = pcag.lockout; ps.pca_limit = pcag.limit_4h; ps.pca_basal = pcag.basal_max;
                 std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
                 ps.magic = kStateMagic;
                 ps.sum = state_sum(ps);
@@ -936,6 +1136,10 @@ static void watch_deaths(Server& srv) {
 
 int main() {
     set_prio(kPrioGuardian, true);  // every thread below inherits it
+    if (const char* h = std::getenv("VL_HANDOVER"); h && !std::strcmp(h, "0")) {  // the bench before the handover rule
+        ho.required = false;
+        std::fprintf(stderr, "vl-guardian: VL_HANDOVER=0: a scenario reset starts a new patient without \"new patient KG\"\n");
+    }
     open_persist();
     open_view();
     open_blackbox();

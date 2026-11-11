@@ -163,9 +163,19 @@ struct GuardianState {
     int map_order;        // the clinician's MAP order (index into vl::kMapOrders): a restart must not drop it
     int pressor_early;    // the clinician's pressor order "early" (vl::PressorGuard::early): a restart must not drop it
     int air_latched;      // fluid held after air in the line until a clinician acknowledges: a restart must not resume it
+    // The patient (handover, clinical review M8; drug library, M6): a restart, also one across a scenario reset, must
+    // neither drop the totals of an unconfirmed reset nor forget a handover or a confirmed dose.
+    double volume_cap;    // mL, as sized for this patient
+    double weight;        // kg the cap and the weight-based dose limits are sized with (NaN: unknown)
+    double handover_kg;   // vl::Handover::kg, confirmed_t
+    double handover_t;
+    int unconfirmed;      // vl::Handover::unconfirmed: a reset came without "new patient": totals kept, alarm on
+    int nor_confirmed;    // vl::PressorGuard::confirmed: norepinephrine above the soft limit, confirmed by a clinician
+    int mida_confirmed;   // the midazolam order above its soft limit, confirmed by a clinician
+    double pca_bolus, pca_lockout, pca_limit, pca_basal;  // the PCA program (vl::PcaGuard): ug, s, ug per 4 h, ug/min
     uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
-constexpr uint32_t kStateMagic = 0x564c5337;  // "VLS7": bump when the layout changes
+constexpr uint32_t kStateMagic = 0x564c5338;  // "VLS8": bump when the layout changes
 // FNV-1a over every byte before `sum`.
 inline uint32_t state_sum(const GuardianState& g) {
     const auto* b = reinterpret_cast<const unsigned char*>(&g);

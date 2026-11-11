@@ -152,11 +152,13 @@ static void bedside(const std::string& ps, bool pump_silent) {
     }
     double basal = 0;
     int boluses = boluses_seen;
-    if (std::sscanf(tok("pca=").c_str(), "%lf,%d", &basal, &boluses) >= 1) {
+    static double bolus_ug = 25;  // the guardian's programmed PCA bolus (third pca= field; the drug library's default 25 ug)
+    if (std::sscanf(tok("pca=").c_str(), "%lf,%d,%lf", &basal, &boluses, &bolus_ug) >= 1) {
         if (!std::isfinite(basal) || pump_silent) basal = 0;
         basal = std::clamp(basal, 0.0, 50.0);  // ponytail: a syringe channel's own limit
         if (basal != fent_basal) { p->drug("Fentanyl", basal); fent_basal = basal; }
-        if (boluses > boluses_seen) p->bolus("Fentanyl", 25.0 * std::min(boluses - boluses_seen, 4));
+        if (!std::isfinite(bolus_ug) || bolus_ug < 0 || bolus_ug > 100) bolus_ug = 25;  // ponytail: a syringe channel's own limit
+        if (boluses > boluses_seen) p->bolus("Fentanyl", bolus_ug * std::min(boluses - boluses_seen, 4));
         boluses_seen = boluses;  // also when it went down (the guardian restarted its count)
     }
     bool hold = tok("sedhold=") == "1";

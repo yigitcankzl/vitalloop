@@ -4,7 +4,7 @@
 //   cat /dev/pump0            "<rate> writer=<pid> alarm=<none|silence> pid=<pump pid> pressor=<ug/min> ... air=0|1 occlusion=0|1"
 // It holds its last rate, but like a real pump it stops and raises an alarm when its commander goes
 // silent for kSilence seconds (a dead or stuck guardian must not leave fluid running).
-// Bedside channels (core/bedside.hpp), after the two rates: "vent=FiO2,PEEP,tidal,rate pca=basal,boluses sedhold=0|1".
+// Bedside channels (core/bedside.hpp), after the two rates: "vent=FiO2,PEEP,tidal,rate pca=basal,boluses[,bolus ug] sedhold=0|1".
 // Each is kept until it is sent again. On silence the fluid, pressor and PCA stop (fail-safe) and the sedative is held;
 // the ventilator keeps its last settings (fail-operational: a ventilator must not stop because its commander did).
 // Only the guardian should write it; the security policy enforces that (policy/vitalloop.pol).

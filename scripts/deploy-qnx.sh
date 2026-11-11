@@ -13,6 +13,9 @@
 #   mounted read-only on /data/vlsigned; the SLM configs then start the binaries from there.
 # VL_UNGATED=1 lets the guardian install a model requested as "!NAME" at once, without shadow evaluation (only for the
 #   update-twin comparison: one target gated, one not).
+# VL_HANDOVER=0 lets every scenario reset start a new patient without the console's "new patient KG" (the bench before the
+#   handover rule). Default: the guardian keeps the volume total and orders over an unconfirmed reset and alarms.
+#   A deploy is a fresh device: the guardian's persisted state (/dev/shmem/vl-guardian*) is removed.
 # VL_PF=1 loads qnx/pf.conf into the packet filter: inbound traffic other than ssh and the dashboard is dropped.
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
@@ -30,7 +33,7 @@ if [ "$PULSE" != - ]; then
 fi
 for b in $BINS; do [ -x $BQ/$b ] || { echo "$BQ/$b missing: run scripts/build-qnx.sh"; exit 1; }; done
 
-$R 'slay -f slm server-monitor vl-monitor vl-bedctl vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
+$R 'slay -f slm server-monitor vl-monitor vl-bedctl vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -f /dev/shmem/vl-guardian*; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
 tar -cf - -C $BQ $BINS | $R 'tar -xf - -C /data/vitalloop/bin'
 tar -cf - -C "${QNX_TARGET:?source qnxsdp-env.sh}/$TA/sbin" server-monitor | $R 'tar -xf - -C /data/vitalloop/bin'  # kernel-assisted pump watchdog
 tar -cf - -C "$QNX_TARGET/$TA" usr/sbin/plms usr/lib/libplms.so.1 | $R 'mkdir -p /data/vitalloop/lib && tar -xf - -C /data/vitalloop && mv /data/vitalloop/usr/sbin/plms /data/vitalloop/bin/ && mv /data/vitalloop/usr/lib/libplms.so.1 /data/vitalloop/lib/ && rm -rf /data/vitalloop/usr'  # PLMS (optional supervisor of the guardian)
@@ -48,6 +51,9 @@ else  # same configs, launching the simplified patient
 fi
 if [ -n "${VL_UNGATED:-}" ]; then
   $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<SLM:component name=\"vl-guardian\">/a\\        <SLM:envvar>VL_UNGATED_UPDATES=1</SLM:envvar>" $c; done'
+fi
+if [ "${VL_HANDOVER:-}" = 0 ]; then
+  $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<SLM:component name=\"vl-guardian\">/a\\        <SLM:envvar>VL_HANDOVER=0</SLM:envvar>" $c; done'
 fi
 if [ -n "${VL_PF:-}" ]; then  # (pfctl warns about a missing /etc/pf.os: OS fingerprints are not used here)
   $R 'cat > /data/vitalloop/pf.conf; pfctl -q -f /data/vitalloop/pf.conf 2>/dev/null; pfctl -e 2>/dev/null; pfctl -s info | head -1' < qnx/pf.conf

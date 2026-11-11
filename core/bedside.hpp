@@ -13,6 +13,7 @@
 #include <cmath>
 #include <deque>
 #include <string>
+#include "druglib.hpp"
 
 namespace vl {
 
@@ -191,8 +192,9 @@ struct PcaController {
 // Thresholds tuned to Pulse, whose opioid respiratory effect is capped (fentanyl at most -25% respiration rate): more
 // sensitive than common capnography alarms (EtCO2 > 50 mmHg or a rise of 10).
 struct PcaGuard {
-    // basal_max is the clinician's order: the AI may give less, never more (opioid-naive patients get little or none)
-    double bolus_max = 25, basal_max = 0.3, lockout = 360, limit_4h = 300;  // ug, ug/min, s, ug
+    // basal_max is the clinician's order: the AI may give less, never more (opioid-naive patients get little or none).
+    // The PCA program; defaults and limits from the drug library (core/druglib.hpp kFentanyl*).
+    double bolus_max = kFentanylBolus.dflt, basal_max = kFentanylBasal.dflt, lockout = kFentanylLockout.dflt * 60, limit_4h = kFentanylLimit4h.dflt;  // ug, ug/min, s, ug
     double rr_min = 9, etco2_max = 45, etco2_rise = 6, spo2_min = 92, map_min = 65;
     double etco2_base = NAN, last_bolus = -1e9, base_sum = 0, persist = 15, bad_since = -1;  // persist: s a finding must last
     int base_n = 0;

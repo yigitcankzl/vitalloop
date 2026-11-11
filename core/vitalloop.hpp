@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "druglib.hpp"
 #include "mlp_weights.hpp"
 
 namespace vl {
@@ -220,7 +221,7 @@ struct Guardian {
     // about 51.8 mL/kg, gives exactly 4 L to Pulse's standard male (77.19 kg in the state every recorded run starts
     // from). An unknown or implausible weight (not finite, outside 20-250 kg) keeps the 4 L default.
     double cap_ml_per_kg = 4000 / 77.19;
-    void size_cap(double kg) { volume_cap = std::isfinite(kg) && kg >= 20 && kg <= 250 ? std::round(cap_ml_per_kg * kg) : 4000; }
+    void size_cap(double kg) { volume_cap = plausible_kg(kg) ? std::round(cap_ml_per_kg * kg) : 4000; }
     // The clinician's MAP order. The guardian's MAP thresholds follow it: hypotension is MAP below order.floor (65 by
     // default) for the under-dosing rule and the low-response alarm; a high rate is implausible above target + 6 (80);
     // no fluid above target + 16 (90). The pump range, step limit and volume cap do not depend on it. The learned
@@ -384,6 +385,46 @@ struct Guardian {
         if (infused >= volume_cap - 0.5 && alarm.empty()) { alarm = "volume cap reached: pump held at 0"; alarm_event = "alarm: " + alarm; }
         last_u = u;
         return u;
+    }
+};
+
+// Handover and the volume total (clinical review M8). The volume total, the weight the cap and the weight-based dose
+// limits are sized with, and the clinician's orders (MAP target, pressor order, PCA program) belong to the patient.
+// They are reset only when a clinician says the patient is new: "new patient <kg>" on the device console (enter()),
+// which the QNX guardian applies at once and which also tells it to expect the bench's scenario reset within `window`
+// s. A scenario reset that comes without it (an accidental reset, the bench process restarted) keeps the totals and
+// orders and raises the medium alarm "new patient not confirmed: volume total kept" until the clinician enters either
+// "new patient <kg>" or "same patient". On a fresh device (no earlier patient) and with `required` off (QNX
+// VL_HANDOVER=0: the bench's old behaviour) a reset starts a new patient silently.
+struct Handover {
+    bool required = true;
+    double window = 120;      // s of frames between the console's handover and the bench's reset
+    double kg = NAN;          // weight entered with the last handover (NaN: none: the bed's admission weight is used)
+    double confirmed_t = NAN; // frame time of a handover the bench's reset has not consumed yet
+    bool unconfirmed = false; // a reset came without a handover: totals kept, alarm on
+    std::string event;
+    // Console "new patient <kg>" at frame time t: a plausible weight (20-250 kg) is taken, anything else refused.
+    bool enter(double kg_in, double t) {
+        if (!plausible_kg(kg_in)) { event = "new patient refused: weight " + dose_str(kg_in) + " kg is not plausible (20-250 kg)"; return false; }
+        kg = kg_in; confirmed_t = t; unconfirmed = false;
+        event = "handover: new patient, " + dose_str(kg) + " kg entered";
+        return true;
+    }
+    // Console "same patient": the clinician says a reset kept the right patient.
+    bool same() {
+        if (!unconfirmed) { event = "same patient refused: no unconfirmed reset"; return false; }
+        unconfirmed = false;
+        event = "same patient confirmed: totals and orders kept";
+        return true;
+    }
+    // A scenario reset; t_prev is the last frame time before it. Returns true for a new patient (forget the totals).
+    bool on_reset(double t_prev, bool fresh_device) {
+        const bool expected = std::isfinite(confirmed_t) && t_prev >= confirmed_t && t_prev - confirmed_t <= window;
+        confirmed_t = NAN;
+        if (expected) { unconfirmed = false; return true; }  // keeps the entered weight
+        if (fresh_device || !required) { unconfirmed = false; kg = NAN; return true; }
+        unconfirmed = true;
+        return false;
     }
 };
 
@@ -564,8 +605,14 @@ struct PressorController {
 };
 
 // The guardian's rules for the vasopressor (FDA PCLC guidance: concurrent therapies, limits consistent with labeling):
-//  - dose cap (labeling-style ceiling, here 30 ug/min, about 0.4 ug/kg/min for 75 kg) and a titration rate limit:
-//    max_step per 1 s cycle, 2 ug/min per minute (the drug acts over minutes; one cycle's step used to be 2 ug/min);
+//  - the drug library's limits (core/druglib.hpp kNorepinephrine, 0.4 / 1.0 ug/kg/min with the admission weight, size()):
+//    the closed loop may titrate up to the soft limit `cap` (30 ug/min for the bench's 77.2 kg patient and for an unknown
+//    weight, as before the library); a command above it is held at the cap and raises `above_soft` (a medium alarm)
+//    until a clinician confirms (`confirmed`, console "dose confirm"); confirmed, it may go up to the hard limit `hard`,
+//    never past it. The confirmation lapses as soon as the command is back at or below the soft limit, and with a new
+//    patient;
+//  - a titration rate limit: max_step per 1 s cycle, 2 ug/min per minute (the drug acts over minutes; one cycle's step
+//    used to be 2 ug/min);
 //  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
 //    in hemorrhage), and none while the patient is tachycardic (HR >= 100: the compensation of hypovolemia; under
 //    anesthetic vasodilation the heart rate falls instead);
@@ -575,19 +622,27 @@ struct PressorController {
 // patient may be tachycardic, or have had under 1 L, and still need the pressor: the clinician's order `early` (QNX
 // console "pressor early|default") lifts both gates; the cap, the titration limit and the MAP ceiling stay.
 struct PressorGuard {
-    double cap = 30, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
+    double cap = dose_limits(kNorepinephrine).soft, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
+    double hard = dose_limits(kNorepinephrine).hard;  // ug/min, never past it
     double map_max = 85;
     bool early = false;  // the clinician's order: no fluid-first or tachycardia gate (vasoplegia)
+    bool confirmed = false;   // a clinician's "dose confirm": above the soft limit up to the hard limit
+    bool above_soft = false;  // this cycle the command asked for more than the soft limit and was held at it
+    // The library's limits for this patient's admission weight (unknown or implausible: the library's reference weight).
+    void size(double kg) { const DoseLimits l = dose_limits(kNorepinephrine, kg); cap = l.soft; hard = l.hard; }
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {
         std::string why;
         double u = want;
+        above_soft = false;
+        if (!(want > cap)) confirmed = false;  // back at or below the soft limit: the next excursion needs a new confirmation
         if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
         else if (!early && fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
         else if (!early && v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
         else if (v.map > map_max) { u = 0; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
-        else if (u > cap) { u = cap; why = "pressor capped at 30 ug/min"; }
+        else if (u > cap && !confirmed) { u = cap; above_soft = true; why = "pressor capped at " + dose_str(cap) + " ug/min"; }
+        else if (u > hard) { u = hard; why = "pressor capped at " + dose_str(hard) + " ug/min: hard limit (drug library), refused above it"; }
         u = std::clamp(u, last - max_step, last + max_step);
         u = std::max(u, 0.0);
         event = why != why_last && !why.empty() ? why : "";
