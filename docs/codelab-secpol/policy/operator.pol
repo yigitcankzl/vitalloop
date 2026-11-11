@@ -1,0 +1,4 @@
+# Let the operator start the codelab processes under their types: on -T codelab_srv_t ./srv, on -T codelab_cli_t ./cli
+allow user_root_t self:ability {
+    settypeid:codelab_srv_t,codelab_cli_t
+};

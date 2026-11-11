@@ -1,0 +1,25 @@
+# Step 2: one type per process, one type for the server's channel. Root-only rules (no nonroot keyword).
+type codelab_srv_t;     # the process srv
+type codelab_chan_t;    # the channel srv attaches at /dev/codelab
+type codelab_cli_t;     # the process cli
+
+# Only a codelab_srv_t process may attach /dev/codelab, and the channel it attaches gets the type codelab_chan_t.
+allow_attach codelab_srv_t /dev/codelab codelab_chan_t;
+
+allow codelab_srv_t self:ability {
+    public_channel          # dispatch_create() makes a public channel
+    pathspace               # resmgr_attach() adds a name to the path space
+    priority:40             # pthread_setschedprio(40), above procnto -P39
+    setuid:2001             # the uid it drops to, and nothing else
+    setgid:2001
+    prot_exec               # load shared libraries
+    map_fixed
+};
+
+allow codelab_cli_t self:ability {
+    channel_connect:codelab_chan_t   # open("/dev/codelab")
+    setuid:2002
+    setgid:2002
+    prot_exec
+    map_fixed
+};

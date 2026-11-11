@@ -1,0 +1,14 @@
+# Step 4, fix: a launcher outside sshd and the operator. codelab_launch_t alone may switch into codelab_cli_t and
+# holds only what it needs to start it, all root-only. No type here may switch into codelab_launch_t: something
+# outside sshd and the operator (the boot script, say) has to start it; not tried on a target.
+# The operator keeps settypeid for the server only (use with step3.pol, instead of operator.pol).
+type codelab_launch_t;
+allow codelab_launch_t self:ability {
+    spawn
+    prot_exec
+    map_fixed
+    settypeid:codelab_cli_t
+};
+allow user_root_t self:ability {
+    settypeid:codelab_srv_t
+};

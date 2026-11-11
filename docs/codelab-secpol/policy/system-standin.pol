@@ -1,0 +1,47 @@
+# A stand-in for the two system types of a mkqnximage --secpol image that matter here, cut down from the policy that
+# secpolgenerate wrote for VitalLoop's image (policy/vitalloop.pol in that repository). On a real target use the
+# policy secpolgenerate writes for your own image instead of this file (step 6).
+#   sshd_t       the network-facing ssh daemon. As a non-root process it may switch into user_root_t (a login).
+#   user_root_t  the operator's root shell. Its non-root part holds setuid:0: a non-root process of this type may
+#                become root again (and then use its root-only abilities, such as settypeid).
+# The policy secpolgenerate wrote for VitalLoop starts with these two lines ("Don't want any default abilities").
+type default_rules;
+allow default_rules self:ability {};
+
+type sshd_t;
+type sshd_t__privsep;
+type user_root_t;
+
+allow sshd_t self:ability {
+    nonroot
+    spawn
+    fork
+    prot_exec
+    pgrp
+    map_fixed
+    settypeid:sshd_t__privsep,user_root_t
+};
+allow sshd_t self:ability {
+    gain_priv:setuid,setgid     # what sshd_t may gain by switching into user_root_t
+};
+derive_type sshd_t privsep sshd_t__privsep;
+
+allow sshd_t__privsep self:ability {
+    nonroot
+    setuid:15
+    setgid:15
+};
+
+allow user_root_t self:ability {
+    nonroot
+    setuid:0
+    setgid:0
+    fork
+};
+allow user_root_t self:ability {
+    spawn
+    prot_exec
+    pgrp
+    map_fixed
+    pathspace
+};

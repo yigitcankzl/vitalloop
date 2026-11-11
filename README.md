@@ -158,7 +158,8 @@ Related work (Simplex, closed-loop PCA, other entries in this hackathon) is in
 [`docs/features.md`](docs/features.md#related-work).
 
 ## Build and run
-- Step by step: [`docs/codelab.md`](docs/codelab.md), about an hour, no Pulse needed.
+- Step by step: [`docs/codelab.md`](docs/codelab.md), about an hour, no Pulse needed. Standalone, 30 minutes, SDP only:
+  [`docs/codelab-secpol/`](docs/codelab-secpol/) (drop root under a security policy: nonroot abilities and the superset rule).
 - On QNX (QEMU, no root), ICU mode, models, and reproducing the runs: [`docs/BUILD.md`](docs/BUILD.md) and the
   [run index](docs/qnx-runs/).
 - Linux harness: [`docs/linux-harness.md`](docs/linux-harness.md).

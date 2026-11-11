@@ -1,0 +1,5 @@
+# Step 4, the fix the compiler asks for, round 1: give the operator's non-root part what cli has as non-root.
+allow user_root_t self:ability {
+    nonroot
+    channel_connect:codelab_chan_t
+};

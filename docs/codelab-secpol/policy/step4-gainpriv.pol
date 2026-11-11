@@ -1,0 +1,4 @@
+# Step 4, the compiler's escape hatch: declare that the operator type may gain channel_connect by switching type.
+allow user_root_t self:ability {
+    gain_priv:channel_connect
+};

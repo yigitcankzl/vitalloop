@@ -1,0 +1,33 @@
+# Step 4, fix attempt: derive_type. cli starts as codelab_cli_t (root-only setup abilities) and moves itself into
+# codelab_cli_t__run with secpol_transition_type(NULL, "run", 0) (cli -t run); only the run type has a nonroot block.
+type codelab_srv_t;
+type codelab_chan_t;
+type codelab_cli_t;
+type codelab_cli_t__run;
+
+allow_attach codelab_srv_t /dev/codelab codelab_chan_t;
+allow codelab_srv_t self:ability {
+    public_channel
+    pathspace
+    priority:40
+    setuid:2001
+    setgid:2001
+    prot_exec
+    map_fixed
+};
+
+derive_type codelab_cli_t run codelab_cli_t__run;
+allow codelab_cli_t self:ability {
+    channel_connect:codelab_chan_t
+    settypeid:codelab_cli_t__run     # secpol_transition_type() needs settypeid for the target type
+    prot_exec
+    map_fixed
+};
+allow codelab_cli_t__run self:ability {
+    setuid:2002
+    setgid:2002
+};
+allow codelab_cli_t__run self:ability {
+    nonroot
+    channel_connect:codelab_chan_t
+};

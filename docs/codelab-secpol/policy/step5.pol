@@ -1,0 +1,7 @@
+# Step 5: cli -s <pid of srv>, run as root under codelab_cli_t, reads srv's CPU time and sends it SIGTERM. srv runs as
+# uid 2001, so both cross a uid boundary: xprocess_query's range is a set of user IDs, signal's a set of signal numbers.
+# Root-only (no nonroot): the settypeid superset check does not cover it, so the operator and sshd need nothing new.
+allow codelab_cli_t self:ability {
+    xprocess_query:2001   # the uids it may look into: clock_gettime() on another process's CPU clock, /proc/<pid>/*
+    signal:15             # the signals it may send to another uid: SIGTERM only
+};

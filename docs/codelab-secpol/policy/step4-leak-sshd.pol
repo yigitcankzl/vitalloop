@@ -1,0 +1,6 @@
+# Step 4, the fix the compiler asks for, round 2: and the ssh daemon's non-root part too. This compiles, and it is
+# the leak: a non-root sshd_t process may now connect to /dev/codelab.
+allow sshd_t self:ability {
+    nonroot
+    channel_connect:codelab_chan_t
+};
