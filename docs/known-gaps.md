@@ -1,0 +1,95 @@
+# VitalLoop: known gaps
+
+What VitalLoop does not do yet, or does only on the host. The [README](../README.md) lists the five that matter most;
+this page has all of them. **Not a medical device**: the controllers and thresholds are illustrative and not
+clinically validated, and everything ran in QEMU.
+
+- **Security review fixes are not yet recorded on QNX.** The bench channel's token, the guardian's CPU budget on the
+  primary (`spin-busy`), the controllers' rlimits and the policy changes are compiled for QNX and the policy compiles,
+  but no recorded run has them yet. The dashboard is a bench interface (token over plain HTTP, read endpoints open to
+  any origin); a device would need authenticated TLS. Not fixed, documented in H14: the QTD trust anchor lives on
+  writable `/data`, the SLM configs are not signed, root over ssh can `mount -o trusted`, and pf is loaded by deploy,
+  not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` (0666) with the guardian, and
+  the controllers still read the guardian's full status (they need only their model name).
+- **The QNX recordings predate the clinical-review changes.** Everything under
+  [Added after the recorded runs](features.md#added-after-the-recorded-runs) is checked on the host only (unit checks,
+  the Linux harness, the simplified model, some Pulse runs); a full QNX re-record is pending.
+  [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
+  for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
+  biomedical engineer; no clinician has reviewed VitalLoop yet.
+- **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device; the only latency measured
+  frame period.
+- **The tachycardia rule changes the recorded runs.** A controller that withholds fluid while MAP is still at or above
+  65 used to keep MAP at 62-64 for up to 30% of a bleed on the simplified model (1.1-3.2% on Pulse). The guardian now
+  treats tachycardia (HR >= 100) as hidden hypovolemia: 19.9-20.6% on the simplified model (the fallback alone: 18.5%),
+  0.0% on Pulse for all 11 worst behaviours, and no bench in fault-free Pulse runs of 14 patients. It also benches v1
+  while it ramps up after a restart (on Pulse that removes about 1% hypotension, and in one patient it locks v1 out),
+  so 7 QNX recordings would change and have not been re-recorded ([`falsification.md`](falsification.md)).
+- **The mean-gap under-dosing rule is new and validated on the host only.** The falsification search around a given model
+  (`falsify --model`) found that a primary that sends 0 in a third to a half of the frames was never benched: the rule
+  needed 10 low frames in a row, and MAP fell to 47 (v2, simplified model) and 44.6 (Pulse). The guardian now also counts
+  a frame as under-dosing when the mean gap to the fallback over the last 10 frames exceeds 30 mL/min. That closes the gap
+  on the simplified model (lowest MAP 63.2) and in one Pulse run (0.0% hypotension, nadir 66.8). On Pulse it benches no
+  fault-free patient (14 patients, v1 and v2) and adds no bench after a hang or crash (5 patients) or in a late start
+  at 900 s; hypotension is unchanged in all 42 runs, and after a bench the primary rejoins 3-9 s later. Only the one
+  dropout case has been tried on Pulse (no bulk replay of the extended search), and no QNX recording has the rule yet
+  ([`falsification.md`](falsification.md#around-a-given-model)).
+- **Volume cap sized by weight, not by fluid.** The cap is about 51.8 mL/kg of the admission weight
+  (`Guardian::size_cap`): 4 L for Pulse's 77.19 kg standard patient (so the recorded runs keep 4 L), 4.35 L for Hassan,
+  2.71 L for Underweight. It does not depend on the fluid: on the FDA's crystalloid cohort the weight-sized cap (3.65 L)
+  costs a little (fault-free median 3.4% below 65, against 0.0% at 4 L). On QNX the guardian sizes it from the weight in
+  the patient frames (`kg=`) or from `new patient KG` (`qnx/vl_guardian.cpp` `size_patient`); no QNX recording has it
+  yet, and a plausible but wrong weight is not caught ([`cohort.md`](cohort.md),
+  [`fda-cohort.md`](fda-cohort.md)).
+- **Updates.** Models are evaluated in a stable phase only. The probation is not kept across a guardian restart, and
+  a failure after it only benches the model. `model confirm` still changes the model on a live patient, and nothing
+  stops a confirmation in the middle of a resuscitation (H32).
+- **MAP target.** The clinician orders it on the device console (`target default|permissive|head-injury`: 74, 60, 85;
+  [`ifu.md`](ifu.md)), and the guardian's MAP thresholds follow it, but the network was trained for 74 only: under
+  any other order it is benched and the simple proportional fallback doses, settling below the order (simplified model,
+  severe bleed: 56.7 for 60; 80.1 for 85, with MAP under 80 for 95% of the active bleed). Measured on the simplified model
+  only: no Pulse run and no QNX recording of an order yet.
+- **Infusion line.** Air in the line and an occlusion come from the pump's own sensors, set by bench faults
+  (`air-in-line`, `occlusion`): flags, not sensor models (no bubble size or cumulative air, no partial occlusion). The
+  pump stops itself on air and holds on an occlusion; the guardian alarms, holds the fluid after air until a clinician
+  releases the line (`line clear`; `ack` only silences), and does not count what was not delivered
+  (`core/pump_line.hpp`). Tested in the Linux harness only (`tests/fault_matrix.cpp`); no QNX recording yet.
+- **Platform.**
+  - The system partition itself is not QTD: the signed container rides on a loopback disk ([`BUILD.md`](BUILD.md)).
+  - aarch64 is not booted yet: it needs a board package behind a myQNX login.
+  - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`risk.md`](risk.md), SOUP).
+  - `server-monitor` watches the pump but not the guardian: a deadlocked guardian still answers unblock pulses, so it
+    never times out there; the guardian's own watchdog catches the hang ([finding](findings.md)).
+  - The guardian and the patient bench (the simulated patient, not device software) show as `root` in the process
+    table: they run as uid 0 under their own security types, whose abilities are all they hold. The other device
+    processes drop root after their setup: controllers 1001-1005, dashboard 1006, pump 1007. We dropped the guardian to
+    uid 1008 and reverted it: its non-root grants (signal 9, priority 40, a channel to the pump) had to be held by every
+    type that can switch into its type, the network-facing `sshd_t` included ([finding](findings.md)).
+  - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
+    `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
+    hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in
+    (`VL_DEATH_EVENTS=1`) and not used in the recorded runs.
+- **Clinical, from the review** ([`clinical-review.md`](clinical-review.md)):
+  - Transfusion: dosing is on MAP only (no flow or oxygen-delivery target); temperature, ionised calcium and
+    coagulation are not measured, and the massive-transfusion and low-Hb advisories are prompts only.
+  - Drug library: illustrative values in the shape of a smart-pump library, not one hospital's; no care-area
+    profiles or loading doses.
+  - Ventilator: its controller has no lockout after repeated faults; the plateau is read every cycle as if a hold were
+    done; PEEP is not lowered when MAP falls after a rise; no Pulse or QNX run of an apnea or a blocked tube.
+  - Ward bed: the bench still gives midazolam as a continuous infusion (the test script, not device advice).
+  - Alarms: the 5-minute escalation restarts after a guardian restart; the load of several alarms together is not
+    measured (H29); the dashboard's handover panel does not show a handover yet.
+- **Pulse limits.** Pulse caps the opioid effect on breathing: the PCA limits work (30 µg instead of 328 in a runaway),
+  but the harm they prevent cannot be shown; insulin was left out because Pulse shows no hypoglycemia
+  ([`bedside.md`](bedside.md)).
+- **Residual risk.** [`risk.md`](risk.md) grades a number of hazards not yet acceptable and the OPEN ones
+  (no verification yet) not acceptable, so the overall residual risk is not acceptable, even on the bench.
+
+## What's next
+- Re-record every QNX run with the clinical-review changes (clinician orders, drug library, handover, line faults,
+  ventilator alarms, the mean-gap rule), and repeat the fault-free Pulse runs with the mean-gap rule.
+- Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
+  settings) and add a lockout for the ventilator's controller.
+- Boot the aarch64 build on a board.
+- Drop root with `secpol_transition_type()` instead of setuid, and take the guardian off root through a launcher type
+  that sshd and the operator cannot reach.
