@@ -3,24 +3,29 @@
 <head>
 <meta charset="utf-8">
 <title>VitalLoop — try to break it</title>
+<link rel="stylesheet" href="brand.css">
 <style>
-  html, body { margin:0; height:100%; display:flex; flex-direction:column; background:#06090d; color:#e6edf3; font:15px system-ui, sans-serif; }
-  header { padding:14px 20px 8px; border-bottom:1px solid #1b2732; }
-  header b { letter-spacing:.06em; font-size:18px; } header p { margin:4px 0 0; color:#7d8e9e; max-width:1300px; }
-  #menu { display:flex; flex-wrap:wrap; gap:8px; padding:10px 20px; border-bottom:1px solid #1b2732; }
-  button { background:#0c1218; color:#ffb020; border:1px solid #6b4c10; padding:8px 14px; font:inherit; border-radius:4px; cursor:pointer; }
-  button.sel { color:#4cc9f0; border-color:#4cc9f0; }
-  #verdict { padding:8px 20px; color:#9aabba; min-height:22px; }
+  html, body { margin:0; height:100%; display:flex; flex-direction:column; background:var(--bg); color:var(--txt); font:15px/1.45 var(--sans); }
+  header.pg { padding:16px 24px 12px; border-bottom:1px solid var(--line); display:flex; gap:28px; align-items:flex-start; background:var(--bg2); }
+  header.pg h1 { margin:0; font-size:26px; letter-spacing:-.01em; white-space:nowrap; line-height:1.2; }
+  header.pg h1 small { display:block; font:700 11.5px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:4px; }
+  header.pg p { margin:2px 0 0; color:var(--dim); max-width:1300px; font-size:14px; }
+  #menu { display:flex; flex-wrap:wrap; gap:8px; padding:12px 24px; border-bottom:1px solid var(--line); }
+  button { background:var(--panel); color:#ffd27a; border:1px solid #4a3a16; padding:8px 14px; font:500 14px var(--sans); border-radius:6px; cursor:pointer; transition:border-color .15s, background .15s; }
+  button:hover { border-color:#8a6a20; }
+  button.sel { color:#9fe7fb; border-color:var(--brand); background:#0f2a36; }
+  #verdict { padding:10px 24px; color:#b3c1ce; min-height:22px; border-bottom:1px solid var(--line); font-size:14.5px; }
   main { display:grid; grid-template-columns:1fr 1fr; flex:1; min-height:0; }
-  .side { display:flex; flex-direction:column; overflow:hidden; border-right:1px solid #1b2732; }
+  .side { display:flex; flex-direction:column; overflow:hidden; border-right:1px solid var(--line); }
   .frame { flex:1; overflow:hidden; }
-  .side .tag { font-weight:700; padding:6px 12px; letter-spacing:.04em; border-bottom:1px solid #1b2732; }
-  .side.l .tag { color:#ff8f9b; } .side.r .tag { color:#9ff0c4; }
+  .side .tag { font:700 13px var(--sans); padding:8px 14px; letter-spacing:.04em; border-bottom:1px solid var(--line); }
+  .side.l .tag { color:#ffb3bb; background:rgba(255,77,94,.08); } .side.r .tag { color:#9ff0c4; background:rgba(61,220,132,.07); }
   iframe { width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
 </style>
 </head>
 <body>
-<header><b>VITALLOOP · TRY TO BREAK IT</b>
+<script src="brand.js" data-page="attack"></script>
+<header class="pg"><h1><small>Nine recorded attacks</small>Try to break it</h1>
 <p>Pick an attack by the untrusted AI controller. Left: the same design without QNX's protection (no security policy, or no gate). Right: VitalLoop on QNX 8.0 with the security policy, priority plan and guardian. Both sides are recordings of real runs on QNX (the frames the dashboard served), the attack at the same moment on both; playback starts a minute before it.</p></header>
 <div id="menu"></div>
 <div id="verdict">Choose an attack above.</div>

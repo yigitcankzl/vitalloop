@@ -3,19 +3,31 @@
 <head>
 <meta charset="utf-8">
 <title>VitalLoop — recorded QNX runs</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="brand.css">
 <style>
-  body { margin:0; background:#06090d; color:#e6edf3; font:16px/1.5 system-ui, sans-serif; padding:32px 48px; }
-  h1 { letter-spacing:.06em; margin:0 0 4px; } p { color:#7d8e9e; max-width:900px; }
-  a { color:#4cc9f0; } table { border-collapse:collapse; margin-top:18px; } td { padding:8px 14px; border-bottom:1px solid #1b2732; vertical-align:top; }
-  td:first-child { white-space:nowrap; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.5 var(--sans); }
+  .pg { max-width:1500px; margin:0 auto; padding:36px 56px 56px; }
+  h1 { margin:0 0 6px; font-size:34px; letter-spacing:-.02em; } h1 small { display:block; font:700 12px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:6px; }
+  p { color:#b3c1ce; max-width:980px; } code { font:14px var(--mono); color:#d7e2ec; background:#16212b; padding:1px 5px; border-radius:3px; }
+  a { color:var(--brand); } table { border-collapse:collapse; margin-top:22px; width:100%; background:var(--bg2); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  td { padding:12px 16px; border-bottom:1px solid var(--line); vertical-align:top; } tr:last-child td { border-bottom:0; } tr:hover td { background:#0d151d; }
+  td:first-child { white-space:nowrap; font:600 14px var(--mono); } td:last-child { white-space:nowrap; text-align:right; }
+  td:nth-child(2) { color:#c9d5df; font-size:15px; }
+  .btn { display:inline-block; padding:5px 11px; border:1px solid var(--line2); border-radius:5px; text-decoration:none; font-size:13px; font-weight:600; margin-left:6px; color:var(--txt); }
+  .btn.m { border-color:#1d4f63; color:#9fe7fb; background:rgba(63,208,245,.06); }
 </style>
 </head>
 <body>
-<h1>VITALLOOP · recorded QNX runs</h1>
+<script src="brand.js" data-page="replay"></script>
+<div class="pg">
+<h1><small>Every recorded run</small>Recorded QNX runs</h1>
 <p>The frames the dashboard on QNX 8.0 served during these runs, with gaps where the host stalled (QEMU x86_64, Pulse patient, one vCPU, 5× real time),
 played back in the same dashboard. No QNX target needed. (ICU runs: two vCPUs.) Serve the repository root (e.g. <code>python3 -m http.server</code>)
 and open <code>web/replay.html</code>. Add <code>&amp;x=60</code> to a link to play faster.</p>
+<p>Each run opens in the bedside monitor (waveforms synthesised from the recorded values) or in the original engineering dashboard.</p>
 <table id="runs"></table>
+</div>
 <script>
 const RUNS = [
   ['secure-1cpu-all-faults', 'Secured image, all faults: crash, hang, NaN, guardian crash, rogue, pump hang, rogue signals, guardian hang, message flood, priority escalation, stuck-high, anesthesia with the pressor, pressor runaway, CPU hog. Neural primary.'],
@@ -32,9 +44,18 @@ const RUNS = [
   ['plain-guard-off', 'Guardian off, no policy: NaN and stuck-high reach the pump.'],
   ['plain-all-faults', 'Guardian on, no security policy: the rogue switches the guardian off.'],
   ['plain-no-treatment', 'No treatment: the patient dies.'],
+  ['secure-bed-icu', 'ICU bed: a ventilated trauma patient; sedation, ARDS, the ventilator’s AI asks for 900 mL (capped at 8 mL/kg), then attacks the other therapies (refused).'],
+  ['secure-bed-ward', 'Ward bed: PCA runaway basal held at the ordered rate; the respiratory interlock holds opioid and sedative.'],
+  ['secure-bed-apnea', 'Ward bed: a sedated patient’s airway obstructs at 20:00; apnea alarm, recovery after naloxone.'],
+  ['secure-bed-leak', 'ICU bed: a ventilator circuit leak alarms.'],
+  ['secure-selftest-vitals-ack', 'Pump hangs at start (no infusion until the self-test passes), vitals loss, latched alarms acknowledged by the clinician.'],
+  ['secure-clinician', 'Clinician takeover on the device console, a guardian crash in manual mode, resume.'],
+  ['secure-rollback', 'A promoted model fails in use and is rolled back in the same frame.'],
+  ['secure-guardian-restarts', 'Five guardian crashes, each restarted by SLM with its state restored.'],
 ];
 document.getElementById('runs').innerHTML = RUNS.map(([n, d]) =>
-  `<tr><td><a href="index.html?replay=../docs/qnx-runs/${n}.json">${n}</a></td><td>${d}</td></tr>`).join('');
+  `<tr><td><a href="index.html?replay=../docs/qnx-runs/${n}.json">${n}</a></td><td>${d}</td>` +
+  `<td><a class="btn m" href="monitor.html?run=${n}">Bedside monitor</a><a class="btn" href="index.html?replay=../docs/qnx-runs/${n}.json">Dashboard</a><a class="btn" href="../docs/qnx-runs/${n}.txt">Log</a></td></tr>`).join('');
 </script>
 </body>
 </html>
