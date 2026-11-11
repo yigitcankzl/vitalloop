@@ -51,7 +51,8 @@ int main(int argc, char** argv) {
     // root-owned guardian, pump or the other controller, and cannot raise its priority above 38 (procnto -P39).
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
-        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
+        if (setgroups(0, nullptr) == -1 || setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+            { std::perror("drop privileges"); return 1; }  // fail closed
     }
 
     PrimaryController pc;

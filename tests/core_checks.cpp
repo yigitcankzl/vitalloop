@@ -714,9 +714,12 @@ int main() {
         }
         Handover off; off.required = false;                     // VL_HANDOVER=0: the bench before the rule
         assert(off.on_reset(500, false) && !off.unconfirmed && std::isnan(off.kg));
-        // the entered weight sizes the cap as the bench weight does: 77.2 kg gives the same cap as the frames' kg=77.2
-        Guardian a, b; a.size_cap(77.2); b.size_cap(Handover{}.enter(77.2, 0) ? 77.2 : NAN);
-        assert(a.volume_cap == b.volume_cap && a.volume_cap == 4001);
+        // the entered weight sizes the cap as the bench weight does: 77.19 kg gives the same cap as the frames' kg=77.19
+        // (two decimals: with one, the frames carried 77.2, which gives 4001 mL)
+        Guardian a, b; a.size_cap(77.19); b.size_cap(Handover{}.enter(77.19, 0) ? 77.19 : NAN);
+        assert(a.volume_cap == b.volume_cap && a.volume_cap == 4000);
+        Guardian c; c.size_cap(77.2);
+        assert(c.volume_cap == 4001);
     }
     {  // an unconfirmed reset (same patient assumed): what belongs to the patient or to a clinician's decision is carried
         Guardian was; was.size_cap(60); was.infused = 1234; was.order = kMapOrders[1];

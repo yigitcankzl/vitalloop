@@ -29,7 +29,8 @@ int main(int argc, char** argv) {
     int out = open_or_die(infusion(vent ? "vent" : "pca").c_str(), O_WRONLY);
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
-        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
+        if (setgroups(0, nullptr) == -1 || setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+            { std::perror("drop privileges"); return 1; }  // fail closed
     }
     VentController vc;
     PcaController pc;

@@ -210,33 +210,34 @@ belong to the patient. They are reset only when you say the patient is new, on t
 - The first patient after the device starts (or is deployed) needs no handover: there is nothing to keep.
 - A guardian restart keeps all of it, also a restart across a scenario reset.
 
-On the bench, `tests/qnx_fault_run.py` enters `new patient 77.2` (the standard patient, as the bed reports the weight)
+On the bench, `tests/qnx_fault_run.py` enters `new patient 77.19` (the standard patient, exactly as the bed reports the weight: cap 4000 mL)
 through `VL_SSH` before every reset, fails the run if the console refuses it, and after the reset checks that the new patient took (`handover=ok`, volume total from 0) before it starts the schedule. A guardian started with `VL_HANDOVER=0` (`scripts/deploy-qnx.sh`) starts a new
 patient on every reset without it, as the bench did before.
 
 ## Console commands
 Operator only, on the device console (`echo "COMMAND" > /dev/infusion/ctl`); the network dashboard cannot send them.
 The guardian parses each line in `qnx/vl_guardian.cpp` (`io_write`); this table is every command it takes. What a
-command does, and most refusals, are written to the black box (the log line is the read-back). A refusal marked
-"error" also fails the write (`echo` reports an invalid argument); "logged" means the write succeeds and the log says
-why nothing happened. Any line that is not a command below is refused with an error and not logged.
+command does, and every refusal, are written to the black box (the log line is the read-back), and a refusal also
+fails the write (`echo` reports an invalid argument). Any line that is not a command below is refused with an error
+and logged, quoted. A change made on the console is written to the guardian's persisted state at once, so a guardian
+restart right after it keeps it.
 
 | Command | Does | Refused when |
 |---|---|---|
 | `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, an air-in-line latch released once the line is clear | never |
-| `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, not logged) |
-| `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total | not taken over, or ML not a number or outside 0 to the volume cap (error, not logged) |
-| `lockout clear` | lets a locked-out learned controller rejoin after 10 valid cycles | nothing is locked out (logged) |
+| `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, logged) |
+| `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total | not taken over, or ML not a number or outside 0 to the volume cap (error, logged) |
+| `lockout clear` | lets a locked-out learned controller rejoin after 10 valid cycles | nothing is locked out (error, logged) |
 | `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
 | `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
-| `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | breathing not back (never overridable), or SpO2 or MAP not back and no reason given (logged) |
+| `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | breathing not back (never overridable), or SpO2 or MAP not back and no reason given (error, logged) |
 | `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) against the drug library; within the limits it applies at once and replaces a setting that waits | N missing, not a number or followed by more text, or beyond the hard limit (below 3 min for the lockout) (error, logged); beyond the soft limit (below 5 min for the lockout) it waits for `dose confirm pca` |
 | `dose confirm nor\|pca\|midazolam` | confirms one dose waiting beyond a soft limit, read back in the log: `nor` norepinephrine held at its soft limit (then up to the dose asked at that moment, never past the hard limit), `pca` the PCA setting waiting, `midazolam` the order held (that order only) | plain `dose confirm` (a hint names the three), another word, or nothing of that kind waiting; `nor` also while the learned controller is not dosing (error, logged) |
 | `new patient KG` | handover, pending: the patient connected keeps everything; the bench's next reset (within 120 s, else it lapses, logged) is a new patient: the volume total closed and set to 0, the cap and weight-based limits sized from KG, MAP target and pressor order back to default, the PCA program back to the library defaults, all read back. After an unconfirmed reset it applies at once (what was given since that reset stays) | KG missing, not a number, followed by more text, or outside 20-250 (error, logged) |
-| `same patient` | after a reset without a handover: totals and orders kept, the "new patient not confirmed" alarm ends | no unconfirmed reset (logged) |
-| `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (logged) |
+| `same patient` | after a reset without a handover: totals and orders kept, the "new patient not confirmed" alarm ends | no unconfirmed reset (error, logged) |
+| `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (error, logged) |
 | `model NAME` | requests a model update: `models/NAME.vlm` is loaded, its signature verified, then run in shadow | (logged when checked) a bad name, no such file, invalid signature, malformed weights, already live, or another model still under evaluation; `model !NAME` (install without shadow evaluation) is refused unless the guardian runs with `VL_UNGATED_UPDATES=1` (the update-twin bench only) |
-| `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off") | anything but `on` or `off` (error, not logged) |
+| `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off") | anything but `on` or `off` (error, logged) |
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the

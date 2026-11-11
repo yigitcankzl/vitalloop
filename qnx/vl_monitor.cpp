@@ -165,7 +165,8 @@ int main(int argc, char** argv) {
     int lsock = http::listen_on(port);  // before giving up root (see above)
     if (const char* uid = std::getenv("VL_UID")) {  // give up root (see above); fail closed
         uid_t u = uid_t(std::atoi(uid));
-        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("vl-monitor: drop privileges"); return 1; }
+        if (setgroups(0, nullptr) == -1 || setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+            { std::perror("vl-monitor: drop privileges"); return 1; }
         std::fprintf(stderr, "vl-monitor: running as uid %d\n", int(getuid()));
     }
     auto say = [](int fd, const std::string& s) { if (write(fd, s.data(), s.size()) < 0) perror("ctl"); };

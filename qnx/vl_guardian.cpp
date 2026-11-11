@@ -65,6 +65,7 @@
 #include <time.h>
 
 #include <atomic>
+#include <cctype>
 #include <deque>
 #include <condition_variable>
 #include <cmath>
@@ -243,6 +244,214 @@ static void new_patient_state(double kg, double since_ml) {
     ho.kept_ml = 0; ho.reset_t = NAN;
 }
 
+static double state_run = -1;  // the run of the last persisted state (-1: this process has not written one yet)
+static void save_state(double t, double run);
+// A console command as it may go to the black box: one line, at most 80 characters, no '|' (the box's separator).
+static std::string cmd_text(const std::string& s) {
+    std::string c = s.substr(0, std::min(s.find('\n'), size_t(80)));
+    for (char& ch : c) if (ch == '|' || !std::isprint(static_cast<unsigned char>(ch))) ch = '?';
+    return c;
+}
+// The operator channel (/dev/infusion/ctl). Every command and every refusal is written to the black box. Caller holds mu.
+static int ctl_command(const std::string& s) {
+    char what[16], val[24];
+    if (std::sscanf(s.c_str(), "%15s", what) == 1 && !std::strcmp(what, "ack")) {  // IEC 60601-1-8 acknowledgement
+        std::string was = alarms.latched, line = lineg.ack();
+        alarms.ack(last_t);
+        audio_paused = true;
+        note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")") +
+                         (line.empty() ? "" : "; " + line));
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
+        if (!g.locked) { note(last_t, "clinician: lockout clear refused: the primary is not locked out"); return EINVAL; }
+        g.ack_lockout();
+        note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles");
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "target")) {  // the clinician's MAP order
+        const MapOrder* o = find_order(val);
+        if (!o) { note(last_t, std::string("clinician: MAP target ") + val + " refused: use default, permissive or head-injury"); return EINVAL; }
+        char e[224];
+        if (o->target == g.order.target) {
+            std::snprintf(e, sizeof e, "clinician: MAP target already %.0f (%s)", o->target, o->name);
+        } else {
+            const double was = g.order.target;
+            const char* was_name = g.order.name;
+            g.order = *o;
+            // While the primary drives, the next frame's bench event says what follows; otherwise this note does.
+            std::string then = g.active == Source::Primary && !g.manual ? ""
+                : g.outside_envelope() ? "; model " + model_live + " is validated for target " + std::to_string(int(kModelTarget)) +
+                                         " only: fallback doses to the ordered " + std::to_string(int(o->target))
+                : g.locked ? "; the primary stays locked out until a clinician clears it"
+                : g.manual ? "; closed loop resumes on the fallback"
+                : "; model " + model_live + " may rejoin after " + std::to_string(g.rejoin_cycles) + " valid cycles";
+            std::snprintf(e, sizeof e, "clinician: MAP target %.0f (%s) ordered, was %.0f (%s); hypotension below %.0f%s", o->target,
+                          o->name, was, was_name, o->floor, then.c_str());
+        }
+        note(last_t, e);
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pressor")) {  // the clinician's pressor order
+        const bool early = !std::strcmp(val, "early");
+        if (!early && std::strcmp(val, "default")) { note(last_t, std::string("clinician: pressor order ") + val + " refused: use early or default"); return EINVAL; }
+        if (early == pg.early) { note(last_t, std::string("clinician: pressor order already ") + val); return EOK; }
+        pg.early = early;
+        note(last_t, early ? "clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; "
+                             "cap 30 ug/min and 2 ug/min per minute unchanged"
+                           : "clinician: pressor order default: fluid first (1 L) and none while HR >= 100");
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
+        // "pca resume" or "pca resume <reason>": with a reason the clinician may resume over low SpO2 or MAP (logged)
+        const char* r = std::strstr(s.c_str(), "resume") + 6;
+        while (*r == ' ') ++r;
+        const bool resumed = pcag.resume(last_bv, std::string(r, std::strcspn(r, "\n")));
+        note(last_t, "clinician: " + pcag.event);
+        return resumed ? EOK : EINVAL;
+    }
+    // A number after the second word, alone ("new patient 77.2", "pca bolus 30"); NaN when missing or followed by more.
+    auto value_after = [&s](const char* word) {
+        const char* a = std::strstr(s.c_str(), word) + std::strlen(word);
+        char* end;
+        double x = std::strtod(a, &end);
+        if (end == a) return double(NAN);
+        while (*end == ' ' || *end == '\n') ++end;
+        return *end ? double(NAN) : x;
+    };
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "new") && !std::strcmp(val, "patient")) {
+        // handover. Entered while the patient is connected it is pending: it applies at the bench's next scenario reset
+        // within 120 s, and this patient's volume total, PCA doses and orders stay untouched. Entered after an unconfirmed
+        // reset it applies at once: the patient connected is the new one (vl::Handover).
+        if (!ho.enter(value_after("patient"), last_t)) { note(last_t, "clinician: " + ho.event); return EINVAL; }
+        char e[480];
+        if (ho.now) {
+            const double closed = g.infused, since = std::max(0.0, g.infused - ho.kept_ml);
+            new_patient_state(ho.kg, since);
+            std::snprintf(e, sizeof e, "clinician: %s: previous patient's volume total closed at %.0f mL, this patient's since the reset %.0f mL; "
+                          "volume cap %.0f mL; %s; MAP target %.0f (%s); pressor order default; PCA %s", ho.event.c_str(), closed - since, since,
+                          g.volume_cap, nor_limits().c_str(), g.order.target, g.order.name, pca_program().c_str());
+        } else {
+            std::snprintf(e, sizeof e, "clinician: %s (now: volume total %.0f mL of a %.0f mL cap)", ho.event.c_str(), g.infused, g.volume_cap);
+        }
+        note(last_t, e);
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "same") && !std::strcmp(val, "patient")) {
+        const bool ok = ho.same();
+        note(last_t, "clinician: " + ho.event + (ok ? " (volume total " + dose_str(std::round(g.infused)) + " mL)" : ""));
+        return ok ? EOK : EINVAL;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "dose") && !std::strcmp(val, "confirm")) {
+        // one confirmation per drug, never a blanket one: "dose confirm nor|pca|midazolam"
+        char drug[24] = "", extra[8] = "";
+        const int n = std::sscanf(s.c_str(), "%*15s %*23s %23s %7s", drug, extra);
+        if (n != 1 || (std::strcmp(drug, "nor") && std::strcmp(drug, "pca") && std::strcmp(drug, "midazolam"))) {
+            note(last_t, "clinician: dose confirm refused: name the dose: dose confirm nor (norepinephrine), dose confirm pca (the PCA "
+                         "setting waiting) or dose confirm midazolam");
+            return EINVAL;
+        }
+        std::string done, why;
+        if (!std::strcmp(drug, "nor")) {
+            if (!guarded || !pg.above_soft) why = "no norepinephrine dose is held at a limit";
+            else if (g.manual || g.active != Source::Primary) why = "the primary is not dosing (benched, locked out or manual)";
+            else {
+                pg.confirm();
+                done = "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the dose asked now, " +
+                       dose_str(pg.confirmed_max) + " ug/min (hard limit " + dose_str(pg.hard) + "), while the primary doses and asks above " +
+                       dose_str(pg.cap);
+            }
+        } else if (!std::strcmp(drug, "pca")) {
+            if (!pca_pending) why = "no PCA setting is waiting";
+            else {
+                const double was = pca_value(*pca_pending);
+                pca_set(*pca_pending, pca_pending_v);
+                done = std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (was " + dose_str(was) + ")";
+                pca_pending = nullptr;
+            }
+        } else {
+            if (mida_dose != Dose::AboveSoft || !mida_held) why = "no midazolam order is held above the soft limit";
+            else {
+                mida_confirmed = true;
+                mida_confirmed_mgh = mida_mgh;
+                done = "midazolam " + dose_str(mida_mgh) + " mg/h (soft limit " + dose_str(kMidazolam.soft) + ") may run; a higher order needs a new confirmation";
+            }
+        }
+        if (done.empty()) { note(last_t, std::string("clinician: dose confirm ") + drug + " refused: " + why); return EINVAL; }
+        note(last_t, "clinician: dose confirmed: " + done);
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") &&
+        (!std::strcmp(val, "bolus") || !std::strcmp(val, "lockout") || !std::strcmp(val, "limit") || !std::strcmp(val, "basal"))) {
+        // the PCA program against the drug library: beyond the soft limit it waits for "dose confirm", beyond the hard
+        // limit it is refused; an entry within the limits replaces one that waits
+        const DrugLimit& l = !std::strcmp(val, "bolus") ? kFentanylBolus : !std::strcmp(val, "lockout") ? kFentanylLockout
+                           : !std::strcmp(val, "limit") ? kFentanylLimit4h : kFentanylBasal;
+        const double x = value_after(val);
+        const std::string what_s = std::string("PCA ") + l.param + " " + dose_str(x) + " " + l.unit;
+        const char* side = l.minimum ? "below" : "above";
+        switch (check_dose(l, x)) {
+        case Dose::AboveHard:
+            note(last_t, "clinician: " + what_s + " refused: " + side + " the hard limit " + dose_str(l.hard) + " (drug library)");
+            return EINVAL;
+        case Dose::AboveSoft:
+            if (pca_pending && pca_pending != &l) drop_pca_pending(last_t, "replaced by " + what_s + " (one PCA setting waits at a time)");
+            pca_pending = &l; pca_pending_v = x;
+            note(last_t, "clinician: " + what_s + " is " + side + " the soft limit " + dose_str(l.soft) + ": not applied until a clinician confirms (dose confirm pca)");
+            return EOK;
+        case Dose::Ok: {
+            const double was = pca_value(l);
+            if (pca_pending == &l) drop_pca_pending(last_t, "replaced by " + what_s);  // another setting that waits stays waiting
+            pca_set(l, x);
+            note(last_t, "clinician: " + what_s + " (was " + dose_str(was) + ")");
+            return EOK;
+        }
+        }
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model") && !std::strcmp(val, "confirm")) {
+        if (model_ready.empty()) { note(last_t, "clinician: model confirm refused: no model is waiting"); return EINVAL; }
+        note(last_t, "clinician: model " + model_ready + " confirmed: now live, on probation for " + std::to_string(probation.frames) + " frames");
+        probation.start(model_live, live_bytes);
+        model_live = model_ready;
+        live_bytes = ready_bytes;
+        model_ready.clear(); ready_bytes.clear();
+        return EOK;
+    }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
+    if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && (!std::strcmp(what, "manual") || !std::strcmp(what, "resume"))) {
+        char* end;
+        double x = std::strtod(val, &end);
+        if (*end || !std::isfinite(x) || x < 0 || x > (what[0] == 'm' ? kPumpMax : g.volume_cap)) {
+            char e[200];
+            std::snprintf(e, sizeof e, "clinician: %s refused: %s is not a number from 0 to %.0f (%s)", what, cmd_text(val).c_str(),
+                          what[0] == 'm' ? kPumpMax : g.volume_cap, what[0] == 'm' ? "mL/min, the pump's range" : "mL, the volume cap");
+            note(last_t, e);
+            return EINVAL;
+        }
+        char e[160];
+        if (what[0] == 'm') {
+            g.take_over(x);
+            std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (pump range only: the guardian does not overrule), closed loop suspended", x);
+        } else {
+            if (!g.manual) { note(last_t, "clinician: resume refused: closed loop was not taken over"); return EINVAL; }
+            g.resume(x);
+            std::snprintf(e, sizeof e, "clinician resumed closed loop: %.0f mL given by hand added (infused %.0f mL), fallback first", x, g.infused);
+        }
+        note(last_t, e);
+        return EOK;
+    }
+    const bool two = std::sscanf(s.c_str(), "%15s %15s", what, val) == 2;
+    const bool on = two && !std::strcmp(val, "on");
+    if (!two || (!on && std::strcmp(val, "off")) || (std::strcmp(what, "guard") && std::strcmp(what, "treat"))) {
+        note(last_t, "console: command refused (unknown or malformed): \"" + cmd_text(s) + "\"");
+        return EINVAL;
+    }
+    bool& sw = !std::strcmp(what, "guard") ? guarded : treat;
+    if (sw != on) note(last_t, std::string("operator: ") + what + (on ? " on" : " off"));
+    sw = on;
+    return EOK;
+}
+
 static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_write_verify(ctp, msg, ocb, nullptr);
     if (st != EOK) return st;
@@ -302,191 +511,11 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
             pcac = c;
         }
     } else if (ocb->attr == &a_ctl) {
-        char what[16], val[24];
-        if (std::sscanf(s.c_str(), "%15s", what) == 1 && !std::strcmp(what, "ack")) {  // IEC 60601-1-8 acknowledgement
-            std::string was = alarms.latched, line = lineg.ack();
-            alarms.ack(last_t);
-            audio_paused = true;
-            note(last_t, "clinician: alarms acknowledged, audio paused for 2 min" + (was.empty() ? std::string() : " (latched cleared: " + was + ")") +
-                             (line.empty() ? "" : "; " + line));
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
-            if (!g.locked) { note(last_t, "clinician: lockout clear refused: the primary is not locked out"); return EOK; }
-            g.ack_lockout();
-            note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles");
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "target")) {  // the clinician's MAP order
-            const MapOrder* o = find_order(val);
-            if (!o) { note(last_t, std::string("clinician: MAP target ") + val + " refused: use default, permissive or head-injury"); return EINVAL; }
-            char e[224];
-            if (o->target == g.order.target) {
-                std::snprintf(e, sizeof e, "clinician: MAP target already %.0f (%s)", o->target, o->name);
-            } else {
-                const double was = g.order.target;
-                const char* was_name = g.order.name;
-                g.order = *o;
-                // While the primary drives, the next frame's bench event says what follows; otherwise this note does.
-                std::string then = g.active == Source::Primary && !g.manual ? ""
-                    : g.outside_envelope() ? "; model " + model_live + " is validated for target " + std::to_string(int(kModelTarget)) +
-                                             " only: fallback doses to the ordered " + std::to_string(int(o->target))
-                    : g.locked ? "; the primary stays locked out until a clinician clears it"
-                    : g.manual ? "; closed loop resumes on the fallback"
-                    : "; model " + model_live + " may rejoin after " + std::to_string(g.rejoin_cycles) + " valid cycles";
-                std::snprintf(e, sizeof e, "clinician: MAP target %.0f (%s) ordered, was %.0f (%s); hypotension below %.0f%s", o->target,
-                              o->name, was, was_name, o->floor, then.c_str());
-            }
-            note(last_t, e);
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pressor")) {  // the clinician's pressor order
-            const bool early = !std::strcmp(val, "early");
-            if (!early && std::strcmp(val, "default")) { note(last_t, std::string("clinician: pressor order ") + val + " refused: use early or default"); return EINVAL; }
-            if (early == pg.early) { note(last_t, std::string("clinician: pressor order already ") + val); return EOK; }
-            pg.early = early;
-            note(last_t, early ? "clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; "
-                                 "cap 30 ug/min and 2 ug/min per minute unchanged"
-                               : "clinician: pressor order default: fluid first (1 L) and none while HR >= 100");
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") && !std::strcmp(val, "resume")) {
-            // "pca resume" or "pca resume <reason>": with a reason the clinician may resume over low SpO2 or MAP (logged)
-            const char* r = std::strstr(s.c_str(), "resume") + 6;
-            while (*r == ' ') ++r;
-            pcag.resume(last_bv, std::string(r, std::strcspn(r, "\n")));
-            note(last_t, "clinician: " + pcag.event);
-            return EOK;
-        }
-        // A number after the second word, alone ("new patient 77.2", "pca bolus 30"); NaN when missing or followed by more.
-        auto value_after = [&s](const char* word) {
-            const char* a = std::strstr(s.c_str(), word) + std::strlen(word);
-            char* end;
-            double x = std::strtod(a, &end);
-            if (end == a) return double(NAN);
-            while (*end == ' ' || *end == '\n') ++end;
-            return *end ? double(NAN) : x;
-        };
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "new") && !std::strcmp(val, "patient")) {
-            // handover. Entered while the patient is connected it is pending: it applies at the bench's next scenario reset
-            // within 120 s, and this patient's volume total, PCA doses and orders stay untouched. Entered after an unconfirmed
-            // reset it applies at once: the patient connected is the new one (vl::Handover).
-            if (!ho.enter(value_after("patient"), last_t)) { note(last_t, "clinician: " + ho.event); return EINVAL; }
-            char e[480];
-            if (ho.now) {
-                const double closed = g.infused, since = std::max(0.0, g.infused - ho.kept_ml);
-                new_patient_state(ho.kg, since);
-                std::snprintf(e, sizeof e, "clinician: %s: previous patient's volume total closed at %.0f mL, this patient's since the reset %.0f mL; "
-                              "volume cap %.0f mL; %s; MAP target %.0f (%s); pressor order default; PCA %s", ho.event.c_str(), closed - since, since,
-                              g.volume_cap, nor_limits().c_str(), g.order.target, g.order.name, pca_program().c_str());
-            } else {
-                std::snprintf(e, sizeof e, "clinician: %s (now: volume total %.0f mL of a %.0f mL cap)", ho.event.c_str(), g.infused, g.volume_cap);
-            }
-            note(last_t, e);
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "same") && !std::strcmp(val, "patient")) {
-            const bool ok = ho.same();
-            note(last_t, "clinician: " + ho.event + (ok ? " (volume total " + dose_str(std::round(g.infused)) + " mL)" : ""));
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "dose") && !std::strcmp(val, "confirm")) {
-            // one confirmation per drug, never a blanket one: "dose confirm nor|pca|midazolam"
-            char drug[24] = "", extra[8] = "";
-            const int n = std::sscanf(s.c_str(), "%*15s %*23s %23s %7s", drug, extra);
-            if (n != 1 || (std::strcmp(drug, "nor") && std::strcmp(drug, "pca") && std::strcmp(drug, "midazolam"))) {
-                note(last_t, "clinician: dose confirm refused: name the dose: dose confirm nor (norepinephrine), dose confirm pca (the PCA "
-                             "setting waiting) or dose confirm midazolam");
-                return EINVAL;
-            }
-            std::string done, why;
-            if (!std::strcmp(drug, "nor")) {
-                if (!guarded || !pg.above_soft) why = "no norepinephrine dose is held at a limit";
-                else if (g.manual || g.active != Source::Primary) why = "the primary is not dosing (benched, locked out or manual)";
-                else {
-                    pg.confirm();
-                    done = "norepinephrine above the soft limit " + dose_str(pg.cap) + " ug/min allowed up to the dose asked now, " +
-                           dose_str(pg.confirmed_max) + " ug/min (hard limit " + dose_str(pg.hard) + "), while the primary doses and asks above " +
-                           dose_str(pg.cap);
-                }
-            } else if (!std::strcmp(drug, "pca")) {
-                if (!pca_pending) why = "no PCA setting is waiting";
-                else {
-                    const double was = pca_value(*pca_pending);
-                    pca_set(*pca_pending, pca_pending_v);
-                    done = std::string("PCA ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit + " (was " + dose_str(was) + ")";
-                    pca_pending = nullptr;
-                }
-            } else {
-                if (mida_dose != Dose::AboveSoft || !mida_held) why = "no midazolam order is held above the soft limit";
-                else {
-                    mida_confirmed = true;
-                    mida_confirmed_mgh = mida_mgh;
-                    done = "midazolam " + dose_str(mida_mgh) + " mg/h (soft limit " + dose_str(kMidazolam.soft) + ") may run; a higher order needs a new confirmation";
-                }
-            }
-            if (done.empty()) { note(last_t, std::string("clinician: dose confirm ") + drug + " refused: " + why); return EINVAL; }
-            note(last_t, "clinician: dose confirmed: " + done);
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "pca") &&
-            (!std::strcmp(val, "bolus") || !std::strcmp(val, "lockout") || !std::strcmp(val, "limit") || !std::strcmp(val, "basal"))) {
-            // the PCA program against the drug library: beyond the soft limit it waits for "dose confirm", beyond the hard
-            // limit it is refused; an entry within the limits replaces one that waits
-            const DrugLimit& l = !std::strcmp(val, "bolus") ? kFentanylBolus : !std::strcmp(val, "lockout") ? kFentanylLockout
-                               : !std::strcmp(val, "limit") ? kFentanylLimit4h : kFentanylBasal;
-            const double x = value_after(val);
-            const std::string what_s = std::string("PCA ") + l.param + " " + dose_str(x) + " " + l.unit;
-            const char* side = l.minimum ? "below" : "above";
-            switch (check_dose(l, x)) {
-            case Dose::AboveHard:
-                note(last_t, "clinician: " + what_s + " refused: " + side + " the hard limit " + dose_str(l.hard) + " (drug library)");
-                return EINVAL;
-            case Dose::AboveSoft:
-                pca_pending = &l; pca_pending_v = x;
-                note(last_t, "clinician: " + what_s + " is " + side + " the soft limit " + dose_str(l.soft) + ": not applied until a clinician confirms (dose confirm pca)");
-                return EOK;
-            case Dose::Ok: {
-                const double was = pca_value(l);
-                pca_pending = nullptr;
-                pca_set(l, x);
-                note(last_t, "clinician: " + what_s + " (was " + dose_str(was) + ")");
-                return EOK;
-            }
-            }
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model") && !std::strcmp(val, "confirm")) {
-            if (model_ready.empty()) { note(last_t, "clinician: model confirm refused: no model is waiting"); return EOK; }
-            note(last_t, "clinician: model " + model_ready + " confirmed: now live, on probation for " + std::to_string(probation.frames) + " frames");
-            probation.start(model_live, live_bytes);
-            model_live = model_ready;
-            live_bytes = ready_bytes;
-            model_ready.clear(); ready_bytes.clear();
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "model")) { model_pending = val; return EOK; }
-        if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && (!std::strcmp(what, "manual") || !std::strcmp(what, "resume"))) {
-            char* end;
-            double x = std::strtod(val, &end);
-            if (*end || !std::isfinite(x) || x < 0 || x > (what[0] == 'm' ? kPumpMax : g.volume_cap)) return EINVAL;
-            char e[160];
-            if (what[0] == 'm') {
-                g.take_over(x);
-                std::snprintf(e, sizeof e, "clinician took over: pump at %.0f mL/min (pump range only: the guardian does not overrule), closed loop suspended", x);
-            } else {
-                if (!g.manual) return EINVAL;  // nothing to resume
-                g.resume(x);
-                std::snprintf(e, sizeof e, "clinician resumed closed loop: %.0f mL given by hand added (infused %.0f mL), fallback first", x, g.infused);
-            }
-            note(last_t, e);
-            return EOK;
-        }
-        if (std::sscanf(s.c_str(), "%15s %15s", what, val) != 2) return EINVAL;
-        bool on = std::strcmp(val, "on") == 0;
-        if (!on && std::strcmp(val, "off")) return EINVAL;
-        if (!std::strcmp(what, "guard")) guarded = on;
-        else if (!std::strcmp(what, "treat")) treat = on;
-        else return EINVAL;
+        const int r = ctl_command(s);
+        // a console change (handover, orders, PCA program, confirmations, lockout clear, air ack, ...) is persisted at once,
+        // not only with the next judged frame: a restart in between must not lose it
+        if (state_run >= 0) save_state(last_t, state_run);
+        return r;
     } else {
         return EBADF;
     }
@@ -657,6 +686,7 @@ static const DrugLimit* pca_limit_at(int i) {
     return i >= 0 && i < 4 ? l[i] : nullptr;
 }
 static void save_state(double t, double run) {
+    state_run = run;
     if (!persist) return;
     Persist ps;
     std::memset(&ps, 0, sizeof ps);
@@ -975,6 +1005,7 @@ static void judge_frames() {
             }
             if (!treat) {
                 pump = 0;
+                line_counted = 0;  // nothing counted this frame: the next line report has nothing to take back
             } else if (guarded) {
                 // the pump's report for the cycle of the last command: what it did not deliver is not infused
                 g.infused -= lineg.update(num(line, "pump_air") == 1, num(line, "pump_occlusion") == 1, line_counted);
@@ -1028,9 +1059,12 @@ static void judge_frames() {
                                 "): a dose above the soft limit " + dose_str(pg.cap) + " ug/min comes down to it");
                 pressor = pg.bound(g.manual || !st_ok ? 0 : g.active == Source::Primary && got ? primary.pressor : pg.last, v, g.infused);  // manual: fluid only
                 if (!pg.event.empty()) note(t, pg.event);
-            } else if (got) {  // unguarded: the pump takes whatever the primary sends
-                pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
-                pressor = std::isfinite(primary.pressor) ? std::max(primary.pressor, 0.0) : 0;
+            } else {
+                line_counted = 0;  // unguarded: no volume counted, nothing for the next line report to take back
+                if (got) {  // the pump takes whatever the primary sends
+                    pump = std::isfinite(primary.rate) ? std::clamp(primary.rate, 0.0, kPumpMax) : 0;
+                    pressor = std::isfinite(primary.pressor) ? std::max(primary.pressor, 0.0) : 0;
+                }
             }
             if (!treat) pressor = 0;
             if (guarded && field(line, "bed") == "ward") pressor = 0;  // no vasopressor infusion on a general ward
@@ -1125,7 +1159,7 @@ static void judge_frames() {
             }
             std::string latched = alarms.latched;
             for (char& c : latched) if (c == ' ') c = '_';
-            char s[2400];
+            char s[4096];  // as read_dev() and the monitor read it
             std::snprintf(s, sizeof s,
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
@@ -1253,7 +1287,8 @@ int main() {
     // is granted to it as a non-root process by the policy's nonroot block for vl_guardian_t.
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
-        if (setgid(u) == -1 || setuid(u) == -1) { std::perror("vl-guardian: drop privileges"); return 1; }  // fail closed
+        if (setgroups(0, nullptr) == -1 || setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+            { std::perror("vl-guardian: drop privileges"); return 1; }  // fail closed
         std::fprintf(stderr, "vl-guardian: running as uid %d\n", int(u));
     }
     srv.run();

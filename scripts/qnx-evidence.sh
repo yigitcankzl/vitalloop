@@ -3,7 +3,7 @@
 #   scripts/qnx-evidence.sh <ssh key>      (target from scripts/run-qemu.sh, stack started by scripts/deploy-qnx.sh)
 #   RUNS="secure-1cpu-all-faults" ...     only these runs (the kernel and OS evidence are always taken)
 # Each run: event log + reaction table + summary (.txt), every dashboard frame (.json). Takes about three hours at 5x.
-# Every run starts with the handover on the console ("new patient 77.2" through VL_SSH, tests/qnx_fault_run.py), so the
+# Every run starts with the handover on the console ("new patient 77.19" through VL_SSH, tests/qnx_fault_run.py), so the
 # guardian starts each run's patient from a zero volume total, as before the handover rule.
 set -eo pipefail
 cd "$(dirname "$0")/.."

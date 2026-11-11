@@ -184,7 +184,7 @@ static void publish() {
     std::snprintf(b, sizeof b,
         "t=%.0f run=%lu map=%.1f map_true=%.1f nibp=%.1f nibp_t=%.0f hr=%.0f spo2=%.1f hb=%.2f vol=%.0f lost=%.0f bleed=%.1f pump=%.1f pressor=%.1f alive=%d "
         "fault=%s fault_at=%.0f fault_active=%d end=%d pid=%d %s model_req=%s model_req_t=%.0f "
-        "kg=%.1f bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f pca_demand=%d fentanyl=%.2f "
+        "kg=%.2f bed=%s ventilated=%d pbw=%.1f rr=%.1f etco2=%.1f plateau=%.1f fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f pca_demand=%d fentanyl=%.2f "
         "midazolam_order=%.0f midazolam=%.0f vte=%.0f pip=%.1f event_t=%.0f event=%s\n",
         t, run_id, aline, p->map, nibp, nibp_t, p->hr, p->spo2, p->hb(), p->volume(), p->lost, p->bleeding, pump, pressor, p->alive ? 1 : 0,
         name(fault), fault_at, fault_active() ? 1 : 0, t >= sc.duration || !p->alive ? 1 : 0, int(getpid()),

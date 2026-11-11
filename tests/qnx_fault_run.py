@@ -11,9 +11,9 @@ Environment:
                                          "new patient $VL_WEIGHT", checked (the guardian otherwise keeps the previous run's volume
                                          total and orders and alarms "new patient not confirmed", unless it runs with
                                          VL_HANDOVER=0, scripts/deploy-qnx.sh)
-  VL_WEIGHT=77.2                         the weight entered at the handover (default: the bench's standard patient,
-                                         Pulse's 77.19 kg as its frames carry it, kg=77.2: the same volume cap and
-                                         norepinephrine limits as without a handover). After the reset the run
+  VL_WEIGHT=77.19                        the weight entered at the handover (default: the bench's standard patient,
+                                         Pulse's 77.19 kg exactly as its frames carry it, kg=77.19: the same 4000 mL
+                                         volume cap and norepinephrine limits as without a handover). After the reset the run
                                          checks that the new patient took (handover ok, volume total restarted), else fails
   VL_FAULTS=crash,hang                   keeps only these faults of the schedule; VL_FAULTS=none runs without faults
   VL_TREAT=off                           treatment off (no infusion at all)
@@ -61,7 +61,7 @@ for q in filter(None, os.environ.get("VL_PRE", "").split(",")): cmd(q)  # e.g. f
 def console(c, check=False): subprocess.run(os.environ["VL_SSH"].split() + [f"echo {c} > /dev/infusion/ctl"], timeout=30, check=check)
 before = latest()
 if os.environ.get("VL_SSH"):  # the handover (pending until the reset below), then the new patient
-    try: console(f"new patient {os.environ.get('VL_WEIGHT', '77.2')}", check=True)
+    try: console(f"new patient {os.environ.get('VL_WEIGHT', '77.19')}", check=True)
     except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the handover on the console was refused ({e}): see the guardian's log")
 else: print("note: VL_SSH unset: no handover on the console; a guardian without VL_HANDOVER=0 keeps the previous run's volume "
             "total and orders over this reset and alarms 'new patient not confirmed' (this run then fails below)", file=sys.stderr)
