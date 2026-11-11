@@ -230,7 +230,7 @@ Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture
 | Security policy: types, uids, `EPERM` | `policy/vitalloop.pol`, `qnx/vitalloop-secpol.slm.xml`, privilege drop in `qnx/vl_controller.cpp` `main` | `docs/qnx-runs/secure-kernel-evidence.txt`, `secpolmonitor.txt`, `secure-rogue.txt` |
 | Priority ceiling, priority plan | `procnto -P39` (`scripts/build-image.sh`), `qnx/common.hpp` `kPrio*` | `docs/qnx-runs/twin-cpu-hog.txt`, `secure-escalate.txt` |
 | SCHED_SPORADIC dashboard | `qnx/vl_monitor.cpp` `main` | `docs/qnx-runs/qnx-os-evidence.txt` (the dashboard's own scheduling line: `SCHED_SPORADIC, priority 12, low 6`), `secure-http-flood.txt` |
-| SLM restarts, server-monitor | `qnx/vitalloop-secpol.slm.xml`, `scripts/deploy-qnx.sh` | `docs/qnx-runs/secure-1cpu-all-faults.txt` (guardian-crash, pump-hang) |
+| SLM restarts, server-monitor | `qnx/vitalloop-secpol.slm.xml`, `scripts/deploy-qnx.sh` | `docs/qnx-runs/secure-1cpu-all-faults.txt` (guardian-crash, pump-hang), `docs/qnx-runs/qnx-os-evidence.txt` (server-monitor kills the hung uid-1007 pump) |
 | TimerTimeout | `qnx/vl_guardian.cpp` `judge_frames`, `pump_write` | `docs/qnx-runs/secure-selftest-vitals-ack.txt` (vitals loss) |
 | Shared memory: persisted state, read-only view | `qnx/vl_guardian.cpp` `open_persist`, `open_view`, `view_for` | `docs/qnx-runs/secure-1cpu-all-faults.txt` ("state ... restored from shared memory") |
 | slog2, dumper, pf, tracelogger | `qnx/vl_guardian.cpp` `blackbox`, `qnx/pf.conf` | `docs/qnx-runs/qnx-os-evidence.txt`, `trace-cpu-hog-plan.txt` |
