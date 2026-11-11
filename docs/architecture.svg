@@ -35,7 +35,7 @@
   <text x="466" y="278" class="t">vl-guardian</text>
   <text x="466" y="300" class="s">prio 40 FIFO · uid 1008 · vl_guardian_t</text>
   <text x="466" y="324" class="s">deadline · validity · plausibility · under-dosing</text>
-  <text x="466" y="344" class="s">envelope: step, MAP ceiling, 4 L cap · alarms</text>
+  <text x="466" y="344" class="s">envelope: step, MAP ceiling, volume cap · alarms</text>
   <text x="466" y="364" class="s">watchdog SIGKILL · signed model check (ed25519)</text>
   <text x="466" y="384" class="s">shadow evaluation → promote / reject</text>
   <text x="466" y="404" class="s">shm state · black-box hash chain, own writer</text>
@@ -62,7 +62,7 @@
 
   <rect x="880" y="520" width="200" height="110" class="box untrusted"/>
   <text x="896" y="546" class="t">candidate</text>
-  <text x="896" y="568" class="s">model under update, shadow</text>
+  <text x="896" y="568" class="s">model under update · prio 10</text>
   <text x="896" y="588" class="s">uid 1003 · vl_candidate_t</text>
   <text x="896" y="610" class="s">never drives the pump</text>
 
@@ -71,7 +71,7 @@
   <text x="896" y="116" class="t">QNX services</text>
   <text x="896" y="140" class="s">SLM: start order, restart any component</text>
   <text x="896" y="160" class="s">server-monitor: kills a pump that ignores</text>
-  <text x="896" y="176" class="s">an unblock pulse (hung firmware)</text>
+  <text x="896" y="176" class="s">an unblock pulse (hung) · dumper prio 20</text>
   <text x="896" y="198" class="s">secpol (mkqnximage --secpol=secure)</text>
   <text x="896" y="218" class="s">slog2 · procnto -P39 · priority inheritance</text>
 
@@ -92,7 +92,7 @@
   <path d="M330 640 C 400 640, 420 470, 452 440" class="deny"/><text x="250" y="745" class="dl">monitor → guardian operator channel: EPERM</text>
   <!-- bedside therapies -->
   <rect x="450" y="770" width="720" height="92" class="box untrusted"/>
-  <text x="466" y="796" class="t">bedside controllers: vl-bedctl vent · vl-bedctl pca</text>
+  <text x="466" y="796" class="t">bedside controllers: vl-bedctl vent · vl-bedctl pca · prio 10</text>
   <text x="466" y="818" class="s">uid 1004 · vl_ventctl_t → /dev/infusion/vent   ·   uid 1005 · vl_pcactl_t → /dev/infusion/pca</text>
   <text x="466" y="840" class="s">judged by the guardian (lung and PCA limits, interlock) · no route to the fluid slot, the pump or each other</text>
   <path d="M560 770 L 560 452" class="ln"/>

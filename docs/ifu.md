@@ -202,22 +202,27 @@ patient on every reset without it, as the bench did before.
 
 ## Console commands
 Operator only, on the device console (`echo "COMMAND" > /dev/infusion/ctl`); the network dashboard cannot send them.
-Every command and every refusal is written to the black box. Malformed or out-of-range values are refused.
+The guardian parses each line in `qnx/vl_guardian.cpp` (`io_write`); this table is every command it takes. What a
+command does, and most refusals, are written to the black box (the log line is the read-back). A refusal marked
+"error" also fails the write (`echo` reports an invalid argument); "logged" means the write succeeds and the log says
+why nothing happened. Any line that is not a command below is refused with an error and not logged.
 
 | Command | Does | Refused when |
 |---|---|---|
-| `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, air-in-line latch released once the line is clear | - |
-| `manual RATE` / `resume ML` | take over at RATE mL/min (0-250) / back to closed loop, ML given by hand added | out of range; `resume` when not taken over |
-| `lockout clear` | lets a locked-out learned controller rejoin | nothing is locked out |
-| `target default\|permissive\|head-injury` | the MAP order | anything else |
-| `pressor early\|default` | the pressor order | anything else |
-| `pca resume [reason]` | resumes a held PCA (with a reason: over low SpO2 or MAP) | breathing or pressure not back |
-| `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) | beyond the hard limit (beyond the soft limit it waits for `dose confirm`) |
-| `dose confirm` | confirms everything waiting beyond a soft limit (norepinephrine, a PCA setting, a midazolam order), read back in the log | nothing is waiting |
-| `new patient KG` | handover: totals and orders reset, limits sized from KG | KG missing or outside 20-250 |
-| `same patient` | after an unconfirmed reset: the totals stay, the alarm ends | no unconfirmed reset |
-| `model NAME` / `model confirm` | requests a model update / makes a model that passed shadow evaluation live | no model waiting |
-| `guard on\|off`, `treat on\|off` | bench only: guardian and treatment switches | - |
+| `ack` | acknowledges the alarms: audio paused 2 min, latched alarms cleared, an air-in-line latch released once the line is clear | never |
+| `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, not logged) |
+| `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total | not taken over, or ML not a number or outside 0 to the volume cap (error, not logged) |
+| `lockout clear` | lets a locked-out learned controller rejoin after 10 valid cycles | nothing is locked out (logged) |
+| `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
+| `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
+| `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | breathing not back (never overridable), or SpO2 or MAP not back and no reason given (logged) |
+| `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) against the drug library; within the limits it applies at once and replaces a setting that waits | N missing, not a number or followed by more text, or beyond the hard limit (below 3 min for the lockout) (error, logged); beyond the soft limit (below 5 min for the lockout) it waits for `dose confirm` |
+| `dose confirm` | confirms everything waiting beyond a soft limit: norepinephrine held at its soft limit (then up to the hard limit), a PCA setting, a midazolam order; read back in the log | nothing is waiting (logged) |
+| `new patient KG` | handover: the volume total closed and set to 0, the cap and weight-based limits sized from KG, MAP target and pressor order back to default, the PCA program back to the library defaults, all read back; the bench's next reset (within 120 s) is a new patient | KG missing, not a number, followed by more text, or outside 20-250 (error, logged) |
+| `same patient` | after a reset without a handover: totals and orders kept, the "new patient not confirmed" alarm ends | no unconfirmed reset (logged) |
+| `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (logged) |
+| `model NAME` | requests a model update: `models/NAME.vlm` is loaded, its signature verified, then run in shadow | (logged when checked) a bad name, no such file, invalid signature, malformed weights, already live, or another model still under evaluation; `model !NAME` (install without shadow evaluation) is refused unless the guardian runs with `VL_UNGATED_UPDATES=1` (the update-twin bench only) |
+| `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off") | anything but `on` or `off` (error, not logged) |
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the

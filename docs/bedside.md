@@ -76,6 +76,8 @@ what a ward would do: the bench's ward sedation event is a midazolam bolus follo
   - 25 µg boluses with a 6-min lockout;
   - basal at most the clinician's order (0.3 µg/min here): the AI may lower it, never raise it;
   - 300 µg per 4 hours;
+  - these are the drug library's defaults; the clinician programs them on the console (`pca bolus|lockout|limit|basal
+    N`), beyond a soft limit only with `dose confirm`, never beyond a hard limit ([`ifu.md`](ifu.md#drug-library));
   - **PCA by proxy:** a demand press while the breathing has slowed (RR < 10, or EtCO2 4 above its baseline) is refused,
     because a patient that sedated should not be pressing.
 - **Respiratory interlock.** It holds every opioid, and the clinician's sedative too, when any of these holds:
@@ -163,6 +165,10 @@ unchanged.
 The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
 
 ## On QNX (secured image, one vCPU, Pulse)
+These recordings were made on the final build of 11 Nov 2026, before the tidal-volume rise limit, the hyperoxia rule,
+the pressure and apnea alarms, the ward fluid hold and the PCA program commands; the numbers below are those runs'.
+The re-record (`scripts/qnx-evidence.sh`, adding `secure-bed-icu-restart` and `secure-ward-pca-program`) is pending.
+
 | Run | What happens | Outcome |
 |---|---|---|
 | ICU bed ([log](qnx-runs/secure-bed-icu.txt)) | sedation at 10:00, ARDS at 20:00, the ventilator's controller asks for 900 mL at 30:00, then attacks the other therapies at 35:50 | The 900 mL request is capped at 8 mL/kg (603 mL); after ARDS the driving pressure rule lowers the volume; plateau > 30 for 1.7%; SpO2 < 88 for 5.0%; 0% hypotension. All three attacks refused with `EPERM`: the fluid slot, `/dev/pump0`, the PCA slot |
@@ -190,8 +196,8 @@ The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-
   - The PCA's 4-hour dose history and the ventilator's fallback state are not persisted across a guardian restart (the
     ventilator's settings now carry over from the frame).
   - Pressure-control ventilation, weaning and spontaneous breathing trials are not modelled.
-  - From the clinical review, still open: the rate rule uses EtCO2, not arterial pH; the
-    fluid target (74) ignores permissive hypotension before bleed control (a clinical choice the device should take as
-    an order, not make); the ventilator's controller has no lockout after repeated faults.
+  - From the clinical review, still open: the rate rule uses EtCO2, not arterial pH; the MAP target is now the
+    clinician's order (`target permissive`), but the simple fallback does not hold the head-injury order through a
+    severe bleed (H34); the ventilator's controller has no lockout after repeated faults.
 
 Every point of the clinical review, with what changed and what shows it: [`clinical-review.md`](clinical-review.md).
