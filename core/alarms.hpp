@@ -70,6 +70,7 @@ struct AlarmInputs {
     bool mida_held = false;
     Dose mida_dose = Dose::Ok;
     double mida_mgh = 0;
+    double mida_run_mgh = NAN;  // what the pump keeps running meanwhile: the previous accepted rate (0 or NaN: none)
 
     void take(const Guardian& g) {
         guardian_alarm = g.alarm; order = g.order; locked = g.locked; manual = g.manual; fallback_active = g.active == Source::Fallback;
@@ -159,8 +160,12 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
                    dose_str(a.nor_hard) + ")", true);
     if (a.pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + a.pca_pending->param + " " + dose_str(a.pca_pending_v) + " " + a.pca_pending->unit +
                               " waits for dose confirm pca");
-    if (a.mida_held) put(2, a.mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(a.mida_mgh) + " mg/h refused"
-                                                           : "midazolam above the soft limit: " + dose_str(a.mida_mgh) + " mg/h held until dose confirm midazolam");
+    if (a.mida_held) {  // the order waits (or is refused); sedation is not stopped: the previous accepted rate keeps running
+        const std::string prev = std::isfinite(a.mida_run_mgh) && a.mida_run_mgh > 0 ? "; the previous " + dose_str(a.mida_run_mgh) + " mg/h keeps running"
+                                                                                     : "; not started (no previous rate)";
+        put(2, a.mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(a.mida_mgh) + " mg/h refused" + prev
+                                              : "midazolam above the soft limit: " + dose_str(a.mida_mgh) + " mg/h waits for dose confirm midazolam" + prev);
+    }
     return items;
 }
 

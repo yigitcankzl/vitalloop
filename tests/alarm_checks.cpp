@@ -61,6 +61,7 @@ struct State {
     Dose mida_dose = Dose::Ok;
     double mida_mgh = 0;
     bool mida_held = false;
+    double mida_run_mgh = NAN;
     // the frame (judge_frames(): line, v, bv, t)
     std::string line = "t=100 bed=icu alive=1";
     Vitals v{74, 90, 97, 12};
@@ -152,8 +153,11 @@ struct Legacy : Run {
                 if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm nor allows the dose asked, up to " + dose_str(pg.hard) + ")", true);
                 if (pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit +
                                         " waits for dose confirm pca");
-                if (mida_held) put(2, mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(mida_mgh) + " mg/h refused"
-                                                                   : "midazolam above the soft limit: " + dose_str(mida_mgh) + " mg/h held until dose confirm midazolam");
+                // (changed deliberately with the bedside branch: a library hold keeps the previous accepted rate running)
+                const std::string prev = std::isfinite(mida_run_mgh) && mida_run_mgh > 0 ? "; the previous " + dose_str(mida_run_mgh) + " mg/h keeps running"
+                                                                                       : "; not started (no previous rate)";
+                if (mida_held) put(2, mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(mida_mgh) + " mg/h refused" + prev
+                                                                   : "midazolam above the soft limit: " + dose_str(mida_mgh) + " mg/h waits for dose confirm midazolam" + prev);
             }
             {  // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
                 std::vector<std::string> names;
@@ -222,7 +226,7 @@ struct Now : Run {
                 ai.model_ready = model_ready;
                 ai.take(g); ai.take(lineg); ai.take(vg); ai.take(pcag); ai.take(selftest); ai.take(sens); ai.take(tw); ai.take(ho); ai.take(pg);
                 ai.pca_pending = pca_pending; ai.pca_pending_v = pca_pending_v;
-                ai.mida_held = mida_held; ai.mida_dose = mida_dose; ai.mida_mgh = mida_mgh;
+                ai.mida_held = mida_held; ai.mida_dose = mida_dose; ai.mida_mgh = mida_mgh; ai.mida_run_mgh = mida_run_mgh;
                 AlarmItems items = decide_alarms(ai);
                 // escalation: a medium-priority alarm unacknowledged for 5 min is shown at high priority until acknowledged
                 const std::string escalated_hi = escalate_alarms(items, alarms, t);
@@ -279,7 +283,7 @@ static AlarmInputs inputs_of(const State& s) {
     ai.map = s.v.map; ai.spo2 = s.v.spo2; ai.hb = s.v.hb; ai.rr = s.bv.rr; ai.etco2 = s.bv.etco2;
     ai.pump_ok = s.pump_ok; ai.guarded = s.guarded; ai.treat = s.treat; ai.model_ready = s.model_ready;
     ai.take(s.g); ai.take(s.lineg); ai.take(s.vg); ai.take(s.pcag); ai.take(s.selftest); ai.take(s.sens); ai.take(s.tw); ai.take(s.ho); ai.take(s.pg);
-    ai.pca_pending = s.pca_pending; ai.pca_pending_v = s.pca_pending_v; ai.mida_held = s.mida_held; ai.mida_dose = s.mida_dose; ai.mida_mgh = s.mida_mgh;
+    ai.pca_pending = s.pca_pending; ai.pca_pending_v = s.pca_pending_v; ai.mida_held = s.mida_held; ai.mida_dose = s.mida_dose; ai.mida_mgh = s.mida_mgh; ai.mida_run_mgh = s.mida_run_mgh;
     return ai;
 }
 
@@ -383,8 +387,12 @@ static void each_alarm() {
     { State x = s; x.pg.above_soft = true; x.guarded = false; expect(x, "3:guardian_switched_off", "guardian switched off"); }
     { State x = s; x.pca_pending = &kFentanylBolus; x.pca_pending_v = 45; expect(x, "2:PCA_program_beyond_the_soft_limit:_bolus_45_ug_waits_for_dose_confirm_pca"); }
     { State x = s; x.pca_pending = &kFentanylLimit4h; x.pca_pending_v = 450; expect(x, "2:PCA_program_beyond_the_soft_limit:_limit_450_ug_per_4_h_waits_for_dose_confirm_pca"); }
-    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveHard; x.mida_mgh = 18; expect(x, "2:midazolam_above_the_hard_limit:_18_mg/h_refused"); }
-    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveSoft; x.mida_mgh = 9.6; expect(x, "2:midazolam_above_the_soft_limit:_9.6_mg/h_held_until_dose_confirm_midazolam"); }
+    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveHard; x.mida_mgh = 18; x.mida_run_mgh = 3;
+      expect(x, "2:midazolam_above_the_hard_limit:_18_mg/h_refused;_the_previous_3_mg/h_keeps_running"); }
+    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveSoft; x.mida_mgh = 9.6; x.mida_run_mgh = 3;
+      expect(x, "2:midazolam_above_the_soft_limit:_9.6_mg/h_waits_for_dose_confirm_midazolam;_the_previous_3_mg/h_keeps_running"); }
+    { State x = s; x.mida_held = true; x.mida_dose = Dose::AboveSoft; x.mida_mgh = 9.6; x.mida_run_mgh = 0;  // nothing ran before
+      expect(x, "2:midazolam_above_the_soft_limit:_9.6_mg/h_waits_for_dose_confirm_midazolam;_not_started_(no_previous_rate)"); }
     // everything at once: the order of the list
     { State x = s; x.pump_ok = false; x.lineg.occluded = x.lineg.air_latched = true; x.g.alarm = "saturated"; x.v.map = 62; x.g.locked = true;
       x.pcag.hold = true; x.line = "t=100 bed=ward alive=0"; x.bv.rr = 7; x.g.active = Source::Fallback; x.sens.artifact = 1; x.tw.mt = true;
@@ -397,7 +405,7 @@ static void each_alarm() {
                 "1:massive_transfusion:_consider_activating_the_protocol_(ionised_calcium;_fibrinogen_/_viscoelastic_tests;_warming;_tranexamic_acid;_lab_Hb),"
                 "1:model_v2_passed_shadow_evaluation:_waiting_for_clinician_confirmation,"
                 "2:new_patient_not_confirmed:_volume_total_kept_(console:_new_patient_KG_or_same_patient),"
-                "2:midazolam_above_the_soft_limit:_9_mg/h_held_until_dose_confirm_midazolam",
+                "2:midazolam_above_the_soft_limit:_9_mg/h_waits_for_dose_confirm_midazolam;_not_started_(no_previous_rate)",
              "patient deceased | pump not answering | air in line | occlusion | low response to fluid | opioid held by the interlock"); }
 }
 
@@ -493,7 +501,7 @@ static void random_runs(int runs, int frames, unsigned seed) {
     const DrugLimit* pendings[] = {nullptr, nullptr, &kFentanylBolus, &kFentanylBasal, &kFentanylLockout, &kFentanylLimit4h};
     const double pending_vs[] = {45, 0.6, 4, 450, NAN};
     const Dose doses[] = {Dose::Ok, Dose::AboveSoft, Dose::AboveHard};
-    const double mghs[] = {0, 7.2, 9.6, 18, 2.4000000001};
+    const double mghs[] = {0, 7.2, 9.6, 18, 2.4000000001}, mida_runs[] = {NAN, 0, 3, 7.2};
     const double kgs[] = {NAN, 20, 60, 77.2, 120, 300};
     const double infuseds[] = {0, 0, 1500, 2999.5, 3000.5, 3900, 4200};
     std::set<std::string> seen;  // "priority:name" of every alarm the old code raised
@@ -530,7 +538,7 @@ static void random_runs(int runs, int frames, unsigned seed) {
             if (u() < p) s.pg.size(one_of(kgs));
             maybe(s.model_ready, std::string(one_of(readies)));
             maybe(s.pca_pending, one_of(pendings)); maybe(s.pca_pending_v, one_of(pending_vs));
-            coin(s.mida_held, 0.3); maybe(s.mida_dose, one_of(doses)); maybe(s.mida_mgh, one_of(mghs));
+            coin(s.mida_held, 0.3); maybe(s.mida_dose, one_of(doses)); maybe(s.mida_mgh, one_of(mghs)); maybe(s.mida_run_mgh, one_of(mida_runs));
             if (u() < p) s.g.infused = one_of(infuseds);
             if (u() < 0.003) { l.alarms.ack(t - 0.5); n.alarms.ack(t - 0.5); s.tw.ack_mt(); }  // the console's "ack" between frames
             if (u() < p) s.tw.mt_acked = false;  // a new massive-transfusion episode
