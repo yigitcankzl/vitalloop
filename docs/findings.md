@@ -62,3 +62,16 @@
   `setgid` ability, which also governs `setgroups()`, allows only each process's own gid. Granting gid 0 to clear root's
   groups would widen the policy, so the call is best effort and logged ("supplementary groups kept"); setgid and setuid
   stay fail-closed.
+- **A primary that is never silent was never killed.** A security review found that the watchdog acts only on a silent
+  primary: a primary whose extra threads spin at 38 (the most `procnto -P39` gives it) while its main thread keeps
+  sending valid commands is never benched or killed, and starves everything below 38 (sshd, the console, io-sock, the
+  disk driver, slogger). The guardian now reads the primary's process CPU clock every frame and kills it above half a
+  CPU over a trailing 2 s window. Reading another uid's CPU clock needs `xprocess_query` for that uid; granted to
+  `vl_guardian_t` as a root-only ability (`xprocess_query:1001-1005`), it compiles with no change to the types that may
+  switch into the guardian. The `spin-busy` fault and the `secure-spin-busy` run exercise it; not yet run on the target.
+- **The bench channel was open to the network and to any web page.** The same review found that `POST /cmd` (fault
+  injection, resets, speed 200, model hot updates) answered anyone who could reach port 8080, and, with
+  `Access-Control-Allow-Origin: *` and a simple POST, any page open in the clinician's browser. It now needs a bench
+  token made at deploy, sends no CORS header, refuses model updates (console only) and clamps speed to 20x; pf passes the
+  dashboard only from the QEMU host. The dashboard history was also copied whole on every frame while a reader held it,
+  by the monitor's priority-49 frame reader: it is now appended to immutable chunks.

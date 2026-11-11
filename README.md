@@ -304,6 +304,13 @@ and the rules between them, an AI update path with signature, shadow evaluation,
 patient outcomes, and the regulatory mapping around it.
 
 ## Known gaps
+- **Security review fixes are not yet recorded on QNX.** The bench channel's token, the guardian's CPU budget on the
+  primary (`spin-busy`), the controllers' rlimits and the policy changes are compiled for QNX and the policy compiles,
+  but no recorded run has them yet. The dashboard is a bench interface (token over plain HTTP, read endpoints open to
+  any origin); a device would need authenticated TLS. Not fixed, documented in H14: the QTD trust anchor lives on
+  writable `/data`, the SLM configs are not signed, root over ssh can `mount -o trusted`, and pf is loaded by deploy,
+  not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` (0666) with the guardian, and
+  the controllers still read the guardian's full status (they need only their model name).
 - **The QNX recordings predate the clinical-review changes.** Everything under "Added after the recorded runs" is
   checked on the host only (unit checks, the Linux harness, the simplified model, some Pulse runs); a full QNX
   re-record is pending. [`docs/clinical-review.md`](docs/clinical-review.md) gives the status of each point (fixed or
