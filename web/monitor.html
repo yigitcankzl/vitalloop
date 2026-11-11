@@ -300,7 +300,7 @@ function alarms() {
   if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
   if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
   else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
-  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, 'latched until acknowledged: ' + a.replace(/_/g, ' ').trim()]));
+  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, 'ended, latched until a clinician acknowledges: ' + a.replace(/_/g, ' ').trim()]));
   if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   let low = '';
   for (let j = idx; j >= 0 && H[j].t > s.t - 30 && !low; j--)
