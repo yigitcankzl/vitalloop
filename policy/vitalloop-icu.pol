@@ -644,6 +644,7 @@ allow_attach vl_guardian_t /dev/infusion/status vl_status_t;
 allow_attach vl_guardian_t /dev/infusion/ctl vl_guardian_ctl_t;
 allow vl_guardian_t self:ability {
     signal
+    xprocess_query:1001-1005
     priority:40
     pathspace
     prot_exec
@@ -652,6 +653,8 @@ allow vl_guardian_t self:ability {
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     plms/comp_heartbeat
 };
+# xprocess_query:1001-1005 (root only, so it does not reach the types that may switch into vl_guardian_t): the
+# guardian reads the controllers' CPU time for the primary's CPU budget (qnx/vl_guardian.cpp, security review).
 
 # === Rules for type vl_monitor_t ============
 allow vl_monitor_t self:ability {
@@ -782,6 +785,7 @@ allow_attach vl2_guardian_t /dev/bed2/infusion/status vl2_status_t;
 allow_attach vl2_guardian_t /dev/bed2/infusion/ctl vl2_guardian_ctl_t;
 allow vl2_guardian_t self:ability {
     signal
+    xprocess_query:1011-1013
     priority:40
     pathspace
     prot_exec

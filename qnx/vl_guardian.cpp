@@ -88,6 +88,8 @@ using namespace vl::qnx;
 
 constexpr int kHangCycles = 5;
 constexpr double kHangWall = 1.0;
+constexpr double kCpuWindow = 2.0;  // s of wall time: the primary's CPU budget window
+constexpr double kCpuBudget = 0.5;  // at most half a CPU over that window
 constexpr double kVitalsTimeout = 1.0;  // s of wall time per read
 constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before the pump is stopped
 
@@ -1127,6 +1129,49 @@ static void judge_frames() {
                 primary_ocb = nullptr;
             }
 
+            // CPU budget: a primary that still delivers valid commands from one thread while others spin at the top
+            // unprivileged priority (38) is never silent, so the deadline watchdog above never fires, yet it starves
+            // everything below 38 (sshd, the console, io-sock, devb, slogger). Its CPU time (the process clock, which needs
+            // the root-only xprocess_query:1001-1005 of the policy) is checked over 2 s of wall time: above half a CPU it is
+            // killed. A silent primary is left to the deadline watchdog.
+            {
+                static pid_t cpu_pid = 0;
+                static clockid_t cpu_clk;
+                static bool cpu_ok = false, cpu_warned = false;
+                static std::deque<std::pair<double, double>> cpu_s;  // (wall, CPU time) of the primary, one per frame
+                auto cpu_now = [](clockid_t c) { timespec ts; return clock_gettime(c, &ts) == 0 ? ts.tv_sec + ts.tv_nsec * 1e-9 : -1.0; };
+                if (primary_pid != cpu_pid) {
+                    cpu_pid = primary_pid;
+                    cpu_s.clear();
+                    cpu_ok = cpu_pid > 0 && clock_getcpuclockid(cpu_pid, &cpu_clk) == 0;
+                    if (cpu_pid > 0 && !cpu_ok && !cpu_warned) {
+                        note(t, std::string("watchdog: primary CPU time unavailable (") + strerror(errno) + "): no CPU budget");
+                        cpu_warned = true;
+                    }
+                }
+                const double w = now(), c = cpu_ok ? cpu_now(cpu_clk) : -1;
+                if (c >= 0) {
+                    cpu_s.emplace_back(w, c);
+                    while (cpu_s.size() > 2 && w - cpu_s[1].first >= kCpuWindow) cpu_s.pop_front();  // the front: the newest sample >= 2 s old
+                }
+                if (guarded && cpu_s.size() >= 2 && w - cpu_s.front().first >= kCpuWindow && g.missed == 0 && primary_pid > 0) {
+                    const double share = (c - cpu_s.front().second) / (w - cpu_s.front().first);  // trailing window, CPUs
+                    if (share > kCpuBudget) {
+                        if (kill(primary_pid, SIGKILL) == 0) {
+                            ++kills;
+                            note(t, "watchdog: primary over its CPU budget (" + std::to_string(int(share * 100 + 0.5)) + "%) killed (pid " +
+                                        std::to_string(primary_pid) + ")");
+                        } else {
+                            note(t, std::string("watchdog: kill of the primary over its CPU budget failed (") + strerror(errno) + ")");
+                        }
+                        primary_pid = 0;
+                        primary_ocb = nullptr;
+                        cpu_pid = 0;
+                        cpu_s.clear();
+                    }
+                }
+            }
+
             // Every alarm condition with its IEC 60601-1-8 priority (3 high, 2 medium, 1 low) is decided in the class C guardian
             // (core/alarms.hpp vl::decide_alarms, tested on the host by tests/alarm_checks.cpp) and published in the status
             // line; the network-facing dashboard only displays the list.
@@ -1246,7 +1291,7 @@ int main() {
     sh.iofuncs.read = io_read;
     sh.iofuncs.write = io_write;
     sh.iofuncs.close_ocb = io_close_ocb;
-    sh.attach(infusion("shadow").c_str(), &a_shadow, 0666);
+    sh.attach(infusion("shadow").c_str(), &a_shadow, 0600);  // the candidate opens it as root, before its drop
     static Server vs, ps;  // the bedside controllers' slots: one type each, so neither reaches the other's or the fluid's
     vs.iofuncs.write = io_write;
     vs.iofuncs.close_ocb = io_close_ocb;

@@ -47,6 +47,8 @@ run secure-rogue VL_LATE=0 VL_SCHEDULE=900:rogue
 run secure-rogue-signal VL_LATE=0 VL_SCHEDULE=900:rogue-signal
 run secure-escalate VL_LATE=0 VL_SCHEDULE=900:escalate
 run secure-flood VL_LATE=0 VL_SCHEDULE=900:flood
+# a primary that keeps commanding while two of its threads spin at 38 (never silent): killed by the guardian's CPU budget
+run secure-spin-busy VL_LATE=0 VL_SCHEDULE=900:spin-busy
 run secure-garbage VL_LATE=0 VL_SCHEDULE=900:nan,1300:stuck-high
 # newer device behaviour: infusion-line faults, a ventilated patient across a guardian restart, the clinician's orders,
 # transfusion advisories with alarm escalation, and the drug library

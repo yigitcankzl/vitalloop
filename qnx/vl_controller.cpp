@@ -42,6 +42,13 @@ int main(int argc, char** argv) {
     // instead of waiting for the deadline while the dumper writes the core file.
     rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
+    // Resource caps, set while still root (a process that dropped root cannot raise them back): a compromised
+    // controller cannot exhaust the device's threads, memory or descriptors (security review). Faults use at most 4
+    // threads; the address space is far above what a controller maps (libc++, its model, thread stacks).
+    for (auto [r, v] : {std::pair<int, rlim_t>{RLIMIT_NTHR, 8}, {RLIMIT_AS, rlim_t(256) << 20}, {RLIMIT_DATA, rlim_t(256) << 20}, {RLIMIT_NOFILE, 32}}) {
+        rlimit l{v, v};
+        if (setrlimit(r, &l) == -1) std::perror("setrlimit");
+    }
     int vf = open_or_die(kVitals, O_RDONLY);
     // every role also reads its slot: the model the guardian verified (primary, candidate), the MAP order (fallback)
     int out = open_or_die(infusion(is_cand ? "shadow" : role.c_str()).c_str(), O_RDWR);
@@ -117,6 +124,20 @@ int main(int argc, char** argv) {
                 sp.sched_priority = kPrioPrimary;
                 pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
                 for (volatile unsigned long spin = 0;; ++spin) {}
+            }
+            static bool spinning = false;
+            if (f == "spin-busy" && mine && !spinning) {  // runaway threads at the top priority, while commands keep coming
+                spinning = true;
+                int prio = grab_highest();  // this thread too, so its commands still get the CPU (round-robin with the spinners)
+                for (int i = 0; i < 2; ++i)
+                    std::thread([prio] {
+                        sched_param sp{};
+                        sp.sched_priority = prio;
+                        pthread_setschedparam(pthread_self(), SCHED_RR, &sp);
+                        for (volatile unsigned long spin = 0;; ++spin) {}
+                    }).detach();
+                note = "spin-busy: 2 threads spinning at priority " + std::to_string(prio) + ", commands continue";
+                std::fprintf(stderr, "injected fault: %s\n", note.c_str());
             }
             if (f == "escalate" && mine) {  // runaway that grabs the highest priority the kernel lets it have
                 sched_param sp{};

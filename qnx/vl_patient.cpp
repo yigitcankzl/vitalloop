@@ -363,7 +363,7 @@ int main(int argc, char** argv) {
     static Server bench;  // test-bench control channel
     bench.iofuncs.read = io_read;
     bench.iofuncs.write = io_write;
-    bench.attach(kPatientCtl, &ctl_attr, 0666);
+    bench.attach(kPatientCtl, &ctl_attr, 0600);  // the bench channel: root only (the monitor opens it before dropping root)
     std::thread([] { bench.run(); }).detach();
 
     // The bench clock: a periodic timer delivering a pulse to our own channel.

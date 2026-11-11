@@ -25,6 +25,13 @@ int main(int argc, char** argv) {
     set_prio(kPrioPrimary, true, SCHED_RR);
     rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
+    // Resource caps, set while still root (a process that dropped root cannot raise them back): a compromised
+    // controller cannot exhaust the device's threads, memory or descriptors (security review). Faults use at most 4
+    // threads; the address space is far above what a controller maps (libc++, its model, thread stacks).
+    for (auto [r, v] : {std::pair<int, rlim_t>{RLIMIT_NTHR, 8}, {RLIMIT_AS, rlim_t(256) << 20}, {RLIMIT_DATA, rlim_t(256) << 20}, {RLIMIT_NOFILE, 32}}) {
+        rlimit l{v, v};
+        if (setrlimit(r, &l) == -1) std::perror("setrlimit");
+    }
     int vf = open_or_die(kVitals, O_RDONLY);
     int out = open_or_die(infusion(vent ? "vent" : "pca").c_str(), O_WRONLY);
     if (const char* uid = std::getenv("VL_UID")) {

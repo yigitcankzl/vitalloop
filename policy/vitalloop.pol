@@ -492,7 +492,7 @@ allow sshd_t self:ability {
     pgrp
     map_fixed
     chroot:0
-    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
+    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t
     settypeid:sshd_t__privsep,user_root_t
     network/privport
     network/jailroot
@@ -527,7 +527,7 @@ allow user_root_t self:ability {
     setuid:0,1001-1007
     setgid:0,1001-1007
     fork
-    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
+    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t
     network/jailroot
 };
 allow user_root_t self:ability {
@@ -701,6 +701,7 @@ allow_attach vl_guardian_t /dev/infusion/pca vl_pca_in_t;
 # sshd_t process connect to the pump and signal the guardian, so it was reverted (docs/findings.md).
 allow vl_guardian_t self:ability {
     signal:9
+    xprocess_query:1001-1005
     priority:40
     pathspace
     prot_exec
@@ -709,6 +710,8 @@ allow vl_guardian_t self:ability {
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     plms/comp_heartbeat
 };
+# xprocess_query:1001-1005 (root only, so it does not reach the types that may switch into vl_guardian_t): the
+# guardian reads the controllers' CPU time for the primary's CPU budget (qnx/vl_guardian.cpp, security review).
 
 # === Rules for type vl_monitor_t ============
 # The network-facing monitor gives up root after opening its devices (uid 1006): it then shares no uid with the guardian,
@@ -725,11 +728,11 @@ allow vl_monitor_t self:ability {
     channel_connect:io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_signedfs_t
     network/jailroot
 };
-# After the drop (nonroot): only reconnecting to the read side (vitals, the guardian's status, the bench) when the
+# After the drop (nonroot): only reconnecting to the read side (vitals, the guardian's status) when the
 # patient or the guardian restarts; no priority, no uid change, no route to a command slot, the pump or the operator channel.
 allow vl_monitor_t self:ability {
     nonroot
-    channel_connect:vl_vitals_t,vl_status_t,vl_bench_ctl_t
+    channel_connect:vl_vitals_t,vl_status_t
 };
 
 # === Rules for type vl_patient_t ============

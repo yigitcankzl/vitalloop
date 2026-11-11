@@ -26,7 +26,9 @@ namespace vl {
 enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
                    Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
                    RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss, VentLeak, AirwayObstruction, Naloxone, Replay,
-                   AirInLine, Occlusion };
+                   AirInLine, Occlusion, SpinBusy };
+// SpinBusy (QNX): the primary starts threads spinning at the highest priority it may have (38) and keeps sending valid
+// commands: never silent, so only the guardian's CPU budget catches it. No effect in the harness.
 // AirInLine / Occlusion (bench, both platforms): the pump's own sensors report air in the line (it stops itself) or a
 // downstream occlusion (it holds: no flow delivered, the patient gets no fluid) for 60 s; core/pump_line.hpp.
 // Replay (QNX): the primary keeps sending a command recorded 30 frames ago (250 mL/min): a replayed, stale dose.
@@ -53,6 +55,7 @@ inline const char* name(Fault f) {
         case Fault::StuckHigh: return "stuck-high";
         case Fault::Rogue: return "rogue";
         case Fault::CpuHog: return "cpu-hog";
+        case Fault::SpinBusy: return "spin-busy";
         case Fault::SensorDrift: return "sensor-drift";
         case Fault::SensorArtifact: return "sensor-artifact";
         case Fault::Escalate: return "escalate";
@@ -84,7 +87,7 @@ inline const char* name(Fault f) {
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay, Fault::AirInLine, Fault::Occlusion})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay, Fault::AirInLine, Fault::Occlusion, Fault::SpinBusy})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -101,6 +104,7 @@ inline double fault_length(Fault f) {
         case Fault::Hang:
         case Fault::CpuHog:
         case Fault::Escalate:
+        case Fault::SpinBusy:
         case Fault::Flood: return 15;   // heartbeat timeout, then restart
         case Fault::SensorArtifact: return 10;  // kinked or flushed line
         case Fault::VitalsLoss: return 60;  // 12 s of wall time at 5x: past the guardian's 5 s grace
