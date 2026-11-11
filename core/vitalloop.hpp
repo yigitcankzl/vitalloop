@@ -264,15 +264,15 @@ struct Guardian {
     long cycle = 0;
     std::deque<long> benches;  // cycles of the recent benches
     void ack_lockout() { locked = false; benches.clear(); }
-    // A scenario reset nobody confirmed as a new patient (vl::Handover): the same patient is assumed, and this fresh
-    // Guardian takes over from `was` what belongs to the patient or to a clinician's decision: the volume total, the
-    // sized cap and its alarm, the MAP order, a takeover (closed loop must not resume by itself; the rate stays) and a
-    // lockout (the primary stays on the fallback until a clinician clears it). The rest is per run.
+    // A scenario reset nobody confirmed as a new patient (vl::Handover): the same patient is assumed for the totals, and
+    // this fresh Guardian takes over from `was` the volume total, the sized cap and its alarm, and a lockout (the primary
+    // stays on the fallback until a clinician clears it: it only restricts). It does NOT carry a clinician's orders: the
+    // MAP order (permissive, head-injury) and a takeover's manual rate go back to default and closed loop (the caller
+    // logs it), so a new patient that came with the reset is not left under the previous patient's orders (clinical
+    // review, handover carry-over: docs/risk.md H2, H26). The rest is per run.
     void carry_patient(const Guardian& was) {
         infused = was.infused; volume_cap = was.volume_cap; cap_passed = was.cap_passed;
         alarm = was.alarm.rfind("volume cap", 0) == 0 ? was.alarm : "";
-        order = was.order;
-        manual = was.manual; manual_rate = was.manual_rate;
         locked = was.locked;
         if (locked) active = Source::Fallback;
     }
@@ -427,6 +427,8 @@ struct Handover {
     bool required = true;
     double window = 120;      // s of frames between the console's handover and the bench's reset
     double kg = NAN;          // weight entered with the last handover (NaN: none: the bed's admission weight is used)
+    bool unknown_kg = false;  // "new patient" / "new patient unknown": the weight is not known: the library's reference
+                              // weight (75 kg) for the dose limits and the 4 L cap, not the bed's admission weight
     double confirmed_t = NAN; // frame time of a pending handover the bench's reset has not consumed yet
     bool unconfirmed = false; // a reset came without a handover: totals kept, alarm on
     bool now = false;         // the last enter() answered an unconfirmed reset: it applies at once, to the patient connected
@@ -434,11 +436,13 @@ struct Handover {
     double reset_t = NAN;     // and the frame time that reset's run started (what came before belongs to the previous patient)
     std::string event;
     // Console "new patient <kg>" at frame time t: a plausible weight (20-250 kg) is taken, anything else refused.
-    bool enter(double kg_in, double t) {
-        if (!plausible_kg(kg_in)) { event = "new patient refused: weight " + dose_str(kg_in) + " kg is not plausible (20-250 kg)"; return false; }
+    // unknown: "new patient" with no weight, or "new patient unknown" (a trauma patient nobody could weigh): taken, with
+    // the library's reference weight and the 4 L cap.
+    bool enter(double kg_in, double t, bool unknown = false) {
+        if (!unknown && !plausible_kg(kg_in)) { event = "new patient refused: weight " + dose_str(kg_in) + " kg is not plausible (20-250 kg)"; return false; }
         now = unconfirmed;
-        kg = kg_in; confirmed_t = now ? NAN : t; unconfirmed = false;
-        event = "handover: new patient, " + dose_str(kg) + " kg entered" +
+        kg = unknown ? NAN : kg_in; unknown_kg = unknown; confirmed_t = now ? NAN : t; unconfirmed = false;
+        event = "handover: new patient, " + weight_str() + " entered" +
                 (now ? std::string(": the patient connected since the unconfirmed reset is the new patient")
                      : ": pending until the bench's next scenario reset (within " + std::to_string(int(window)) +
                            " s); the patient connected keeps the volume total, the PCA doses and the orders");
@@ -447,17 +451,21 @@ struct Handover {
     // Per frame: a pending handover with no reset within `window` s lapses. Returns true once, when it does.
     bool lapse(double t) {
         if (!std::isfinite(confirmed_t) || !(t - confirmed_t > window)) return false;
-        event = "handover of " + dose_str(kg) + " kg lapsed: no scenario reset within " + std::to_string(int(window)) +
+        event = "handover of " + weight_str() + " lapsed: no scenario reset within " + std::to_string(int(window)) +
                 " s; the patient connected keeps everything; enter it again just before the reset";
-        confirmed_t = NAN; kg = NAN;
+        confirmed_t = NAN; kg = NAN; unknown_kg = false;
         return true;
     }
     bool pending() const { return std::isfinite(confirmed_t); }
+    // The entered weight as the log shows it.
+    std::string weight_str() const {
+        return unknown_kg ? "unknown weight (" + dose_str(kRefKg) + " kg reference weight, 4 L cap)" : dose_str(kg) + " kg";
+    }
     // Console "same patient": the clinician says a reset kept the right patient.
     bool same() {
         if (!unconfirmed) { event = "same patient refused: no unconfirmed reset"; return false; }
         unconfirmed = false;
-        event = "same patient confirmed: totals and orders kept";
+        event = "same patient confirmed: totals kept (the orders went back to default at the reset: order them again if needed)";
         return true;
     }
     // A scenario reset; t_prev is the last frame time before it. Returns true for a new patient (forget the totals).
@@ -465,7 +473,7 @@ struct Handover {
         const bool expected = std::isfinite(confirmed_t) && t_prev >= confirmed_t && t_prev - confirmed_t <= window;
         confirmed_t = NAN;
         if (expected) { unconfirmed = false; kept_ml = 0; reset_t = NAN; return true; }  // keeps the entered weight
-        if (fresh_device || !required) { unconfirmed = false; kg = NAN; kept_ml = 0; reset_t = NAN; return true; }
+        if (fresh_device || !required) { unconfirmed = false; kg = NAN; unknown_kg = false; kept_ml = 0; reset_t = NAN; return true; }
         unconfirmed = true;
         return false;
     }
@@ -651,13 +659,18 @@ struct PressorController {
 //  - the drug library's limits (core/druglib.hpp kNorepinephrine, 0.4 / 1.0 ug/kg/min with the admission weight, size()):
 //    the closed loop may titrate up to the soft limit `cap` (30 ug/min for the bench's 77.2 kg patient and for an unknown
 //    weight, as before the library); a command above it is held at the cap and raises `above_soft` (a medium alarm)
-//    until a clinician confirms (confirm(), console "dose confirm nor"). The confirmation is for the dose that was
-//    waiting: it may go up to that dose (`confirmed_max`, at most the hard limit `hard`), never past it; a command above
-//    it is held there with `above_soft` again, until a new confirmation. The confirmation lapses as soon as the command is
-//    back at or below the soft limit, with a new patient, and when the primary stops being the source (drop_confirmation():
-//    benched, locked out, manual), so a held dose above the soft limit is not kept untitrated: it comes down to it;
-//  - a titration rate limit: max_step per 1 s cycle, 2 ug/min per minute (the drug acts over minutes; one cycle's step
-//    used to be 2 ug/min);
+//    until a clinician confirms (confirm(), console "dose confirm nor"). The clinician confirms going beyond the soft
+//    limit, not a number typed in: under the primary the confirmation is for the dose that was waiting (`confirmed_max`,
+//    at most the hard limit `hard`), never past it, and a command above it is held there with `above_soft` again until a
+//    new confirmation; under the guardian's own step (below) it lets the step go on above the soft limit up to the hard
+//    limit (the step moves 2 ug/min per minute and only while MAP is below the order's floor). The confirmation lapses
+//    as soon as the command is back at or below the soft limit, with a new patient, and when the source changes
+//    (drop_confirmation(): the primary benched, locked out or taken over, or back in charge), so a held dose above the
+//    soft limit is not kept untitrated: it comes down to it unless confirmed again;
+//  - a titration rate limit, asymmetric: increases at most max_step per 1 s cycle (2 ug/min per minute: the drug acts
+//    over minutes); decreases at the same 2 ug/min per minute, but when MAP is above the ceiling map_max or a gate trips
+//    (fluid first, tachycardia) faster: 25% of the dose per minute (down_frac per cycle), at least 2 ug/min per minute,
+//    so an unwanted pressor comes off in minutes, not in a quarter of an hour;
 //  - fluid first: no pressor until at least `fluid_first` mL of fluid has been given (pressors do not replace volume
 //    in hemorrhage), and none while the patient is tachycardic (HR >= 100: the compensation of hypovolemia; under
 //    anesthetic vasodilation the heart rate falls instead);
@@ -665,9 +678,16 @@ struct PressorController {
 //    order); a non-finite or out-of-range command gives 0 and is reported.
 // The fluid-first and tachycardia gates are written for hemorrhage. In vasoplegia (anesthetic vasodilation, sepsis) a
 // patient may be tachycardic, or have had under 1 L, and still need the pressor: the clinician's order `early` (QNX
-// console "pressor early|default") lifts both gates; the cap, the titration limit and the MAP ceiling stay.
+// console "pressor early|default") lifts both gates; the limits, the titration limit and the MAP ceiling stay.
+// The pressor is never frozen: when the primary is not the source (benched, locked out, outside its validated MAP
+// target, the clinician's fluid takeover) the guardian titrates it itself with step(): up 2 ug/min per minute while MAP
+// is below the order's floor, down 2 ug/min per minute above its target + 5, held in between, every step through
+// bound() (the gates, unless `early`, the limits, the ceiling). A clinician may also set the dose ("manual nor N",
+// set_manual(): 0 up to the hard limit, no gate or step limit, like the fluid takeover); "manual nor auto" or "resume"
+// gives it back to the automatic source.
 struct PressorGuard {
     double cap = dose_limits(kNorepinephrine).soft, max_step = 2.0 / 60, fluid_first = 1000, last = 0;  // max_step: ug/min per 1 s cycle
+    double down_frac = 0.25 / 60;  // the fast decrease (MAP above the ceiling, a gate): this fraction of the dose per 1 s cycle
     double hard = dose_limits(kNorepinephrine).hard;  // ug/min, never past it
     double map_max = 85;
     bool early = false;  // the clinician's order: no fluid-first or tachycardia gate (vasoplegia)
@@ -675,35 +695,58 @@ struct PressorGuard {
     double confirmed_max = INFINITY;  // the dose waiting at the confirmation, at most `hard` (set by confirm())
     bool above_soft = false;  // this cycle the command asked for more than the soft limit (or than confirmed_max) and was held
     double asked = 0;         // this cycle's command, as asked
-    // Console "dose confirm nor" while above_soft: the dose waiting now (at most the hard limit) becomes the ceiling.
-    void confirm() { confirmed = true; confirmed_max = std::min(std::isfinite(asked) ? asked : 0.0, hard); }
-    // The primary is no longer the source (benched, locked out, manual): a confirmation was for its titration and ends.
-    // Returns true when there was one.
+    bool manual = false;      // "manual nor N": the clinician sets the dose (manual_rate, 0 up to the hard limit)
+    double manual_rate = 0;
+    // Console "dose confirm nor" while above_soft: under the primary, the dose waiting now (at most the hard limit)
+    // becomes the ceiling; under the guardian's step (by_step), the hard limit.
+    void confirm(bool by_step = false) { confirmed = true; confirmed_max = by_step ? hard : std::min(std::isfinite(asked) ? asked : 0.0, hard); }
+    // The source changed (the primary benched, locked out, taken over, or back in charge): a confirmation was for the
+    // other source's titration and ends. Returns true when there was one.
     bool drop_confirmation() { const bool was = confirmed; confirmed = false; return was; }
     // The library's limits for this patient's admission weight (unknown or implausible: the library's reference weight).
     void size(double kg) { const DoseLimits l = dose_limits(kNorepinephrine, kg); cap = l.soft; hard = l.hard; }
-    // An unconfirmed scenario reset (same patient assumed, see Guardian::carry_patient): the pressor order and the
-    // limits sized for the patient stay; a confirmation is for a running dose and is not carried.
-    void carry_patient(const PressorGuard& was) { early = was.early; cap = was.cap; hard = was.hard; }
+    // An unconfirmed scenario reset (see Guardian::carry_patient): the limits sized for the patient stay; the pressor
+    // order `early`, a manual dose and a confirmation are not carried (the caller logs the order going back to default).
+    void carry_patient(const PressorGuard& was) { cap = was.cap; hard = was.hard; }
+    // The guardian's own command when the primary is not the source (floor, target: the clinician's MAP order). It is a
+    // command like the primary's and goes through bound().
+    double step(const Vitals& v, double floor, double target) const {
+        if (v.map < floor) return last + max_step;
+        if (v.map > target + 5) return std::max(last - max_step, 0.0);
+        return last;
+    }
+    // "manual nor N": false (nothing changes) outside 0 to the hard limit.
+    bool set_manual(double rate) {
+        if (!std::isfinite(rate) || rate < 0 || rate > hard) return false;
+        manual = true; manual_rate = rate; confirmed = false;
+        return true;
+    }
+    // A cycle under the clinician's dose: it runs as set (the caller still stops it with treat off or on a ward bed).
+    double manual_dose() {
+        above_soft = false; asked = manual_rate; event.clear(); why_last.clear();
+        return last = manual_rate;
+    }
     std::string event;  // set when a command was cut, once per reason change
     std::string why_last;
     double bound(double want, const Vitals& v, double fluid_infused) {
         std::string why;
         double u = want;
+        bool fast = false;  // MAP above the ceiling or a gate: the decrease may be faster than an increase
         above_soft = false;
         asked = want;
         if (!(want > cap)) confirmed = false;  // back at or below the soft limit: the next excursion needs a new confirmation
         if (!std::isfinite(u) || u < 0) { u = 0; why = "pressor command invalid"; }
-        else if (!early && fluid_infused < fluid_first) { u = 0; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
-        else if (!early && v.hr >= 100) { u = 0; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
-        else if (v.map > map_max) { u = 0; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
+        else if (!early && fluid_infused < fluid_first) { u = 0; fast = true; if (want > 0) why = "pressor held: fluid first (< 1 L given)"; }
+        else if (!early && v.hr >= 100) { u = 0; fast = true; if (want > 0) why = "pressor held: tachycardic (hypovolemia likely)"; }
+        else if (v.map > map_max) { u = 0; fast = true; if (want > 0) why = "pressor held: MAP above " + std::to_string(int(std::lround(map_max))); }
         else if (u > cap && !confirmed) { u = cap; above_soft = true; why = "pressor capped at " + dose_str(cap) + " ug/min"; }
         else if (confirmed && u > confirmed_max && confirmed_max < hard) {
             u = std::max(confirmed_max, cap); above_soft = true;
             why = "pressor capped at the confirmed " + dose_str(confirmed_max) + " ug/min: more needs a new dose confirm nor";
         }
         else if (u > hard) { u = hard; why = "pressor capped at " + dose_str(hard) + " ug/min: hard limit (drug library), refused above it"; }
-        u = std::clamp(u, last - max_step, last + max_step);
+        const double down = fast ? std::max(max_step, down_frac * last) : max_step;
+        u = std::clamp(u, last - down, last + max_step);
         u = std::max(u, 0.0);
         event = why != why_last && !why.empty() ? why : "";
         why_last = why;
