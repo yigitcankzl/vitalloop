@@ -32,8 +32,28 @@
 - **A guardian without root that could not tell who was talking to it.** Dropping the guardian to uid 1008 after its
   setup first left closed loop off for a whole run: the pre-use self-test never saw the primary, because a non-root
   server may not look up a client of another uid (here the controllers, which open their slot as root before they drop)
-  without `xprocess_query` for that uid. With `xprocess_query:0,1001-1008` in the guardian's `nonroot` block it works.
-  Each such grant must also be held by every type that may switch into `vl_guardian_t` (the operator, sshd, SLM, PLMS):
-  the policy compiler refuses the image otherwise, one superset error at a time. Our first tests of this also ran on a
-  host loaded by Pulse simulations, where QEMU stalls produced timeouts that looked like policy failures; the change was
-  judged only on a quiet host.
+  without `xprocess_query` for that uid. With `xprocess_query:0,1001-1008` in a `nonroot` block for `vl_guardian_t` it
+  worked. Our first tests of this also ran on a host loaded by Pulse simulations, where QEMU stalls produced timeouts
+  that looked like policy failures; the change was judged only on a quiet host.
+- **The guardian's drop leaked its non-root grants into sshd, so it was reverted.** `secpolcompile` accepts a
+  non-root ability on `vl_guardian_t` only if every type whose non-root process can reach `vl_guardian_t` holds it too
+  (the superset rule of `settypeid`). The operator type `user_root_t` holds `setuid:0` as a non-root process (it can
+  become root again and then switch types), and `sshd_t`, the network-facing ssh daemon, holds `settypeid:user_root_t`
+  as a non-root process. So the compiler demanded the guardian's whole `nonroot` block in both:
+  `error: type 'sshd_t' cannot be granted ability 'settypeid:user_root_t' as it would gain abilities: priority, signal,
+  xprocess_query, channel_connect, plms/comp_heartbeat` (non-root). With them, a non-root `sshd_t` process could connect
+  to the pump, send signal 9 to the guardian (no longer root) and run at priority 40. A review caught it. We reverted:
+  the guardian runs as root under its own type again, with no `nonroot` block. The compiled policy is byte-identical to
+  the one before the drop. The `nonroot` blocks we had also added to `vl_slm_t` and `vl_plms_t` were never required:
+  those types hold nothing as non-root, and the compiler accepts the guardian's block without them. The pump keeps
+  uid 1007: `setuid:1007` and server-monitor's `signal` and `xprocess_query:1007` are root-only grants, which the check
+  does not cover (a root-only `mem_phys` added to `vl_guardian_t` compiles without any other type holding it). What a
+  non-root guardian would take, none of it run on the target yet:
+  - a launcher outside sshd and the operator: a type that alone may switch into `vl_guardian_t` and holds nothing
+    else, with `vl_guardian_t` taken out of `user_root_t`'s `settypeid` (the operator then cannot start or measure it
+    with `on -T vl_guardian_t`);
+  - `derive_type` and `secpol_transition_type()`: the guardian starts in a root setup type and moves itself into a
+    derived run type that only it can reach;
+  - or `setuid:0` taken out of `user_root_t`'s non-root part. The compiler then accepts the guardian's `nonroot` block
+    with no change to `sshd_t` or `user_root_t` (checked with `secpolcompile`), but we do not know yet what on the
+    target needs a non-root operator process to become root again.

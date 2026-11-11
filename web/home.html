@@ -351,7 +351,7 @@
           <li>Massive-transfusion and low-Hb advisories; a medium alarm unacknowledged for 5 min becomes high</li></ul></div>
       <div class="col"><h3><i style="background:#2a1d3d;color:#c79bff">3</i>Ventilator, privileges, risk</h3>
         <ul><li>High airway pressure and no-breath alarms, a hyperoxia ceiling on FiO2, tidal volume raised in small steps</li>
-          <li>Every device process runs without root: uids 1001-1008, one per role</li>
+          <li>Every device process under its own security type; all but the guardian drop root (uids 1001-1007)</li>
           <li>ISO 14971 residual risk per hazard; the overall residual risk is graded not acceptable yet</li></ul></div>
     </div>
     <div class="note">Sources: <a href="../docs/ifu.md#console-commands">console commands (IFU)</a> · <a href="../docs/clinical-review.md">clinical review, point by point</a> ·

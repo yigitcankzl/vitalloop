@@ -39,7 +39,8 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   head-injury 85), `pressor early` for vasoplegia, `model confirm` before an update goes live, `lockout clear` for an
   AI benched 3 times in 10 min, `dose confirm` above a drug-library soft limit, `new patient KG` at handover, and the
   PCA program ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
-- **Safety layers.** Every device process runs without root (uids 1001-1008). The guardian, the class C item, decides
+- **Safety layers.** Every device process runs under its own security type; all but the guardian also drop root
+  (uids 1001-1007), and the guardian's type grants it only what it does. The guardian, the class C item, decides
   every alarm and its priority; the dashboard only shows them. Since the recorded runs it also sizes the volume cap to
   the weight, applies a drug library with soft and hard limits, detects air in the line and occlusion, treats
   tachycardia as hidden hypovolemia, raises massive-transfusion and low-Hb advisories (escalated if unacknowledged),
@@ -61,7 +62,7 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 ([BUILD.md](https://github.com/yigitcankzl/vitalloop/blob/main/docs/BUILD.md)). Each QNX feature has a recorded log
 ([run index](https://github.com/yigitcankzl/vitalloop/tree/main/docs/qnx-runs)):
 - **Message passing:** every component is a process behind a resource manager with deferred replies (`qnx/common.hpp`).
-- **secpol types and uids:** controllers run as uids 1001-1005, the dashboard drops to 1006, the pump to 1007 and the guardian to 1008, and a root shell may not
+- **secpol types and uids:** controllers run as uids 1001-1005, the dashboard drops to 1006 and the pump to 1007, the guardian runs as root under its own type, and a root shell may not
   introspect the AI (`secure-kernel-evidence.txt`). secpolmonitor logs `vl_controller_t lacks ability SIGNAL(9)` and
   `CHANNEL_CONNECT(34) (vl_pump_t)` (`secpolmonitor.txt`).
 - **procnto -P39:** priority 63 refused, the runaway spins at 38, fallback in 4 frames, killed in 7
@@ -100,10 +101,13 @@ residual risk ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ri
   when the mean gap to the fallback over the last 10 frames is too large; the same search then finds nothing below
   63.2 ([falsification](https://github.com/yigitcankzl/vitalloop/blob/main/docs/falsification.md#around-a-given-model)). Pulse has one run with the fix; no QNX
   recording yet.
-- **Dropping root broke supervision twice.** With the pump at uid 1007, `server-monitor` could no longer find or signal
-  it after a hang, until its type got `xprocess_query` and `signal` for that uid. With the guardian at uid 1008, the
-  self-test could not see the controllers, until the guardian got `xprocess_query` for them; every type that may switch
-  into the guardian's type must hold the same grants, and the policy compiler said so one error at a time.
+- **Dropping root broke supervision, and once it leaked.** With the pump at uid 1007, `server-monitor` could no longer
+  find or signal it after a hang, until its type got `xprocess_query` and `signal` for that uid. With the guardian at
+  uid 1008, the self-test could not see the controllers until the guardian got `xprocess_query` for them, as a non-root
+  grant. The policy compiler then required every non-root type that can reach the guardian's type to hold the same
+  grants, and that included the network-facing `sshd_t`: signal 9, priority 40 and a channel to the pump. A review
+  caught it and we reverted; the guardian runs as root under its own type again
+  ([finding](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findings.md)).
 - **server-monitor cannot see a deadlocked guardian:** the resource-manager layer still answers its unblock pulse, so
   the guardian's own watchdog stays the hang detector ([findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findings.md)).
 - **Host stalls are not hangs:** a swapping host paused QEMU and the watchdog restarted a healthy guardian.
@@ -139,7 +143,8 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. We a
 - Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
   settings) and add a lockout for the ventilator's controller.
 - Boot the aarch64 build on a board.
-- Drop root with `secpol_transition_type()` instead of setuid.
+- Drop root with `secpol_transition_type()` instead of setuid, and take the guardian off root through a launcher type
+  that sshd and the operator cannot reach.
 
 ## Built with
 qnx, qnx-sdp-8.0, qnx-security-policy, slm, qemu, kvm, c++17, cmake, openssl, pulse-physiology-engine, python, numpy,

@@ -45,7 +45,7 @@ $T 'pidin -p 1 arg'      # ... procnto-smp-instr ... -P39
 SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh vm-key
 xdg-open http://localhost:8080
 ```
-SLM (`qnx/vitalloop-secpol.slm.xml`) starts every process as its own security type, and every device process drops root after its setup (`VL_UID`): controllers 1001-1005, dashboard 1006, pump 1007, guardian 1008. In the dashboard's process strip, the chips should read SECURITY POLICY ENFORCED and PRIORITY PLAN. Redeploying (the same command) stops the old stack first; no reboot is needed.
+SLM (`qnx/vitalloop-secpol.slm.xml`) starts every process as its own security type, and every device process except the guardian drops root after its setup (`VL_UID`): controllers 1001-1005, dashboard 1006, pump 1007. The guardian runs as root under its own type (step 6 shows why). In the dashboard's process strip, the chips should read SECURITY POLICY ENFORCED and PRIORITY PLAN. Redeploying (the same command) stops the old stack first; no reboot is needed.
 
 ## 4. Break the controller (5 min)
 Click **crash**, then **hang**, then **NaN dose**, and watch the event log:
@@ -78,31 +78,50 @@ $T 'secpolmonitor -O -a -o /tmp/s.log & p=$!; sleep 20; kill $p; sort /tmp/s.log
 The escalating primary spins at 38, the highest the kernel allows it. The fallback (39) still drives and the guardian (40) kills it. Read why in [`qnx-design.md`](qnx-design.md).
 
 ## 6. Drop root and keep only what you need (8 min)
-Check that no device process kept root:
+Check which device processes gave up root:
 ```sh
-$T 'ls -ld /proc/[0-9]* 2>/dev/null | grep -E " (user[1-6]|100[78]) "; grep "running as" /data/vitalloop/log/guardian.log | tail -1'
-#   dr-xr-xr-x  2 user1 user1 ... /proc/...   one line per device process: user1-user6 (uids 1001-1006), 1007, 1008
-#   vl-guardian: running as uid 1008
+$T 'ls -ld /proc/[0-9]* 2>/dev/null | grep -E " (user[1-6]|1007) "'
+#   dr-xr-xr-x  2 user1 user1 ... /proc/...   one line per device process but the guardian: user1-user6 (uids 1001-1006), 1007
 ```
-In a QNX policy, an `allow ... self:ability` block applies to root only. A block that starts with `nonroot` still applies after the process has dropped root. Open `policy/vitalloop.pol` at `Rules for type vl_guardian_t`:
-- the first block is the setup: attach its channels, `public_channel`, `setuid:1008`;
-- the `nonroot` block is all the guardian keeps at uid 1008: `signal:0,9` (kill a hung controller), `xprocess_query:0,1001-1008` (a non-root server may not identify a client of another uid without it), `priority:40`, its channels, the PLMS heartbeat.
+The guardian is not in the list: it runs as root under `vl_guardian_t`. In a QNX policy, an `allow ... self:ability` block applies to root only. A block that starts with `nonroot` applies to root and also after the process has dropped root. Open `policy/vitalloop.pol` at `Rules for type vl_monitor_t`:
+- the first block is the dashboard's setup: its devices, priority 49, `setuid:1006`;
+- the `nonroot` block is all it keeps at uid 1006: the read-side channels (vitals, the guardian's status, the bench), to reconnect when one of them restarts.
 
-**The superset rule.** A type that may switch into another type (`settypeid`) must already hold that type's non-root abilities. Otherwise switching would be a way to gain them. `vl_guardian_t` can be entered from the operator type `user_root_t` (`on -T`), from `vl_slm_t` and from `vl_plms_t`, and the operator type is itself entered from `sshd_t`. See what this costs:
-1. Add a line `public_channel` to the guardian's `nonroot` block, then check the policy:
+**The superset rule, and why the guardian keeps root.** A type that may switch into another type (`settypeid`) must already hold that type's non-root abilities. Otherwise switching would be a way to gain them. The compiler checks this for every type whose non-root process can reach the target type. `sshd_t` holds `settypeid:user_root_t` as a non-root process. The operator type `user_root_t` holds `setuid:0` as a non-root process, so it can become root again and then switch into any VitalLoop type. See what dropping the guardian's root costs:
+1. Add a `nonroot` block for `vl_guardian_t` after its first block. It holds what a guardian at uid 1008 still needs (we ran this for one evening):
+   ```
+   allow vl_guardian_t self:ability {
+       nonroot
+       signal:0,9
+       xprocess_query:0,1001-1008
+       priority:40
+       channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
+       plms/comp_heartbeat
+   };
+   ```
+   `xprocess_query` takes user IDs ("Allowable user IDs" in the SDP's abilities table): a non-root server may not identify a client of another uid without it. Check the policy:
    ```sh
    secpolcompile -o /tmp/p.bin policy/vitalloop.pol
    #   error: type 'user_root_t' cannot be granted ability 'settypeid:vl_guardian_t' as it would gain abilities:
-   #       public_channel:  non-root
+   #       priority:  non-root
+   #       signal:  non-root
+   #       xprocess_query:  non-root, range
+   #       channel_connect:  range
+   #       plms/comp_heartbeat:  non-root
    ```
-2. Add `public_channel` to the `nonroot` block of `user_root_t` and check again. The error moves up the chain:
+2. Add the same abilities to the `nonroot` block of `user_root_t` (`signal:0,9`, `xprocess_query:0,1001-1008`, `priority:40`, `plms/comp_heartbeat`, and `vl_pump_t,slogger_t,vl_plms_t,vl_signedfs_t` in its `channel_connect`) and check again. The error moves up the chain, to the network-facing ssh daemon:
    ```
    error: type 'sshd_t' cannot be granted ability 'settypeid:user_root_t' as it would gain abilities:
-       public_channel:  non-root
+       priority:  non-root
+       signal:  non-root
+       xprocess_query:  non-root
+       channel_connect:  range
+       plms/comp_heartbeat:  non-root
    ```
-3. Add it to the `nonroot` block of `sshd_t`: the policy compiles. `vl_slm_t` and `vl_plms_t` carry the guardian's `nonroot` block too. The compiler did not flag them in this test, so keep them in step by hand.
+3. Add them to the first `sshd_t` block: the policy compiles. Now read what you granted. A non-root `sshd_t` process may connect to the pump, send signal 9 to the guardian (no longer root) and run at priority 40. That is the leak a review found in our policy, and why we reverted: as root under its own type, the guardian holds nothing that sshd or the operator type must share. `vl_slm_t` and `vl_plms_t` also start the guardian, but they hold nothing as non-root, so the compiler does not ask them.
+4. Undo steps 2 and 3, keep step 1, and take the `0` out of `setuid:0,1001-1007` in the `nonroot` block of `user_root_t`. The policy compiles: without a non-root way back to root, a non-root operator process cannot reach `vl_guardian_t`. We have not tested yet what on the target needs that way back ([`findings.md`](findings.md)).
 
-Every non-root grant to a device process is paid for in up to four types, so keep each `nonroot` block to what the process does after setup. Revert with `git checkout policy/vitalloop.pol`. The pump's drop had a cost of its own: QNX's `server-monitor`, which kills a hung pump, needed `signal` and `xprocess_query:1007` (see `vl_srvmon_t` and [`findings.md`](findings.md)).
+Every non-root grant to a device process may be paid for in other types, so keep each `nonroot` block to what the process does after setup, and check who can reach its type. Revert with `git checkout policy/vitalloop.pol`. Root-only grants are not part of the check: the pump's drop needed `signal` and `xprocess_query:1007` for QNX's `server-monitor`, which kills a hung pump, and they sit in a root-only block of `vl_srvmon_t` that no other type has to hold (see [`findings.md`](findings.md)).
 
 ## 7. Write a policy rule yourself (10 min)
 The monitor (`vl_monitor_t`) can read the guardian's status, but it cannot switch the guardian off. Try it: the dashboard's guardian button is disabled ("guardian and clinician controls: on the device console only").
