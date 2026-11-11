@@ -18,3 +18,8 @@
   thread (12), and a crashed process is not gone until its 11 MB core is written: on a busy CPU the dump, and with it
   priority 20 (`scripts/build-image.sh`, a `post_start` line), above the controllers but below the device processes (pump 45, guardian 40, patient bench 50). The operator's root
   shell may not start dumper itself (`EPERM`), so the fix is in the image.
+- **A pump without root that nobody could restart.** We tried dropping the pump to its own uid (1007) after it attaches
+  `/dev/pump0`, as the controllers and the dashboard do (policy: `setuid:1007` for `vl_pump_t`). The pump ran, but
+  after a `pump-hang` fault `server-monitor` never reported the hung server or sent its signal 9, so the pump stayed
+  hung and every bench command waiting on it timed out. The change was reverted; the pump stays at uid 0 until
+  server-monitor's supervision of a non-root server is understood.

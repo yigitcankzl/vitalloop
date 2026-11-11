@@ -267,8 +267,9 @@ patient outcomes, and the regulatory mapping around it.
   - SDP 8.0.0 lacks two priority-inheritance fixes from 8.0.4 ([`docs/risk.md`](docs/risk.md), SOUP).
   - `server-monitor` watches the pump but not the guardian.
   - The guardian, pump and patient bench show as `root` in the process table: they run as uid 0 under their own
-    security types, whose abilities are all they hold. Moving them to their own uids with `nonroot` abilities, as the
-    controllers and the dashboard are, is not done.
+    security types, whose abilities are all they hold. Moving them to their own uids, as the controllers and the
+    dashboard are, is not done: a pump at uid 1007 was no longer restarted by server-monitor when it hung
+    ([finding](docs/findings.md)).
   - From the QNX review, not done yet: the controllers drop root with setuid rather than `derive_type` and
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in
