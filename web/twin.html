@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <title>VitalLoop — two patients, one bug</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="brand.css">
 <style>
-  :root { --bg:#06090d; --line:#1b2732; --dim:#7d8e9e; --txt:#e6edf3; --ok:#3ddc84; --warn:#ffb020; --bad:#ff4d5e; --info:#4cc9f0; }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
-  body { background:var(--bg); color:var(--txt); font:16px/1.35 system-ui, sans-serif; display:grid; grid-template-rows:60px 1fr 64px; overflow:hidden; }
+  body { background:var(--bg); color:var(--txt); font:16px/1.35 var(--sans); display:grid; grid-template-rows:52px 60px 1fr 64px; overflow:hidden; }
   .mono { font-family: ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
-  header { display:flex; align-items:center; gap:16px; padding:0 20px; border-bottom:1px solid var(--line); }
-  header h1 { font-size:22px; margin:0; letter-spacing:.05em; }
+  header { display:flex; align-items:center; gap:16px; padding:0 24px; border-bottom:1px solid var(--line); background:var(--bg2); }
+  header h1 { font-size:22px; margin:0; letter-spacing:-.01em; }
   header .sub { color:var(--dim); }
   main { display:grid; grid-template-columns:1fr 1fr; min-height:0; }
   .side { position:relative; display:grid; grid-template-rows:auto auto 1fr 150px; border-right:1px solid var(--line); min-height:0; }
@@ -38,11 +38,14 @@
   button { background:#0c1218; color:var(--txt); border:1px solid var(--line); padding:8px 14px; font:inherit; font-size:15px; cursor:pointer; border-radius:4px; }
   button.fault { border-color:#6b4c10; color:var(--warn); }
   .note { color:var(--dim); font-size:13px; margin-left:auto; }
+  .note a, .chip a, .rp a { color:var(--brand); }
+  .rp { display:none; } body.replay .rp { display:inline; } body.replay footer button { display:none; } body.replay .live { display:none; }
 </style>
 </head>
 <body>
+<script src="brand.js" data-page="twin"></script>
 <header>
-  <h1>TWO PATIENTS, ONE BUG</h1>
+  <h1>Two patients, one bug</h1>
   <span class="sub">same Pulse patient · same controller · same fault, injected into both at once · two QNX 8.0 virtual machines</span>
 </header>
 <main>
@@ -59,18 +62,22 @@
   <button class="fault" onclick="both('fault=hang')">hang</button>
   <button class="fault" onclick="both('fault=crash')">crash</button>
   <button class="fault" onclick="both('fault=sensor-drift')">a-line drift +25</button>
-  <span class="note">?left=URL&right=URL (default :8080 and :8090) · sim time shown per side</span>
+  <span class="rp">Replay of the recorded runs <a href="monitor.html?run=twin-cpu-hog-L&amp;from=840">twin-cpu-hog-L</a> (flat priorities) and <a href="monitor.html?run=twin-cpu-hog-R&amp;from=840">twin-cpu-hog-R</a> (priority plan): a runaway SCHED_FIFO loop is injected into the AI at 15:00 on both</span>
+  <span class="note"><span class="live">?left=URL&right=URL (default :8080 and :8090) · <a href="?replay=1">replay the recording</a> · </span>sim time shown per side</span>
 </footer>
 <script>
 const qs = new URLSearchParams(location.search);
 const urls = { L: qs.get('left') || 'http://localhost:8080', R: qs.get('right') || 'http://localhost:8090' };
+// twin.html?replay=1[&from=s&x=speed]: play the recorded twin runs instead of two live targets
+const REPLAY = qs.get('replay') ? { L: '../docs/qnx-runs/twin-cpu-hog-L.json', R: '../docs/qnx-runs/twin-cpu-hog-R.json' } : null;
+if (REPLAY) document.body.classList.add('replay');
 const DUR = 2400, HYPO = 65;
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const kind = e => /refused|rejected/.test(e) ? 'info' : /died|injected|bypass|switched the guardian off|drove|lost for|stopped itself/.test(e) ? 'bad'
                : /fallback|watchdog|lost|stopped|deadline|distrusted/.test(e) ? 'warn' : 'ok';
 function both(q) { Object.values(urls).forEach(u => fetch(u + '/cmd?' + q, { method:'POST', mode:'no-cors' })); }
 
-function Side(id, url) {
+function Side(id, url, rec) {
   const el = document.getElementById(id);
   el.innerHTML = `<div class="dead">PATIENT DECEASED<small class="mono"></small></div>
     <div class="head"><span class="nm">${id === 'L' ? 'LEFT' : 'RIGHT'}</span><span class="chips"></span></div>
@@ -129,13 +136,21 @@ function Side(id, url) {
     c.fillStyle = '#7d8e9e'; c.textBaseline = 'alphabetic';
     for (let mn = 0; mn <= 40; mn += 10) c.fillText(mn + 'm', x(mn * 60) - 8, H - 4);
   }
-  fetch(url + '/history').then(r => r.json()).then(h => {
+  if (rec) fetch(rec).then(r => r.json()).then(h => {
+    const from = +(qs.get('from') || 840), x = +(qs.get('x') || 10);
+    let i = 0;
+    while (i < h.length && h[i].t < from) onFrame(h[i++], true);
+    draw();
+    const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / x); } };
+    step();
+  }).catch(e => { $('.head .chips').innerHTML = `<span class="chip bad">${rec}: ${e}</span>`; console.error(e); });
+  else fetch(url + '/history').then(r => r.json()).then(h => {
     h.forEach(f => onFrame(f, true)); draw();
     new EventSource(url + '/events').onmessage = e => onFrame(JSON.parse(e.data));
-  }).catch(e => { $('.head .chips').innerHTML = `<span class="chip bad">${url}: ${e}</span>`; console.error(e); });
+  }).catch(e => { $('.head .chips').innerHTML = `<span class="chip bad">${url}: ${e}</span> <span class="chip"><a href="?replay=1">no live target? replay the recording</a></span>`; console.error(e); });
   addEventListener('resize', draw);
 }
-Side('L', urls.L); Side('R', urls.R);
+Side('L', urls.L, REPLAY && REPLAY.L); Side('R', urls.R, REPLAY && REPLAY.R);
 </script>
 </body>
 </html>
