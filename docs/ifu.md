@@ -120,7 +120,7 @@ sepsis) both are wrong: the patient may need the pressor before 1 L, and may be 
 What stays under either order: the drug library's limits (soft 30 µg/min for the bench patient), the titration limit (2 µg/min per minute), no pressor above the MAP
 target + 11 (85 for the default MAP order), none on the ward bed, none in manual mode or before the self-test. Anything
 else than `early` or `default` is refused and logged. The order belongs to the patient: a guardian restart keeps it
-(state VLS8); a confirmed new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
+(state VLS9); a confirmed new patient starts on `default`, logged. The status line shows it (`pressor_order=`).
 
 On the simplified model (the network as the primary, norepinephrine titrated by the primary's PI under the guard):
 - anesthetic vasodilation from minute 1, no bleed, fluid restricted to 10 mL/min (the lung-protective interlock's cap):
@@ -322,7 +322,8 @@ change a dose, and each is logged once per episode in the black box.
   - If the device's commander stops, the ventilator keeps its last settings; nothing adapts them until it is back
     (the pump's silence alarm sounds after 2 s if fluid or pressor was running; otherwise the dashboard's "guardian
     silent" is the alarm). The restarted guardian continues from those settings and logs how
-    long they were held. If only the ventilator's controller stops, the ARDSnet fallback takes over.
+    long they were held; in the same run it also keeps the tidal-volume hold after a pressure limit and a hyperoxia
+    FiO2 ceiling, so neither lifts because of the restart. If only the ventilator's controller stops, the ARDSnet fallback takes over.
 - **PCA.**
   - The PCA box shows the basal rate, the boluses and whether the interlock holds. The basal rate never exceeds your
     order (0.3 µg/min unless you program another, [drug library](#drug-library)); a demand press while breathing has slowed is refused ("PCA by proxy?").
@@ -330,7 +331,9 @@ change a dose, and each is logged once per episode in the black box.
     benzodiazepine is running).
   - **!!** hypoventilation (RR < 9 or EtCO2 > 45).
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
-    (MAP < 65). Assess the patient; consider naloxone.
+    (MAP < 65). Assess the patient; consider naloxone. The hold, the opioid given over the last 4 hours (counted
+    against the 4-hour limit) and the time of the last bolus (the lockout) are kept over a guardian restart (state
+    VLS9; the 4-hour history in 5-minute sums, each counted until the latest dose in it expires).
   - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console (with a reason:
     `echo "pca resume COPD baseline SpO2 89" > /dev/infusion/ctl`). It is refused until breathing and
     pressure are back. With a reason you may override a low SpO2 (85 or more) or a low MAP, not breathing that has not

@@ -121,6 +121,8 @@ static double pca_basal = 0;
 static int pca_boluses = 0;
 static bool sed_hold = false, sed_adv = false, ventilated = false;
 static bool vent_seeded = false;  // vent_out taken from what the ventilator delivers (first ventilated frame of a run or process)
+static int seed_tv_hold = 0;            // restored after a restart in the same run: the ratchet and the FiO2 ceiling it had
+static double seed_fio2_ceiling = 1.0;
 static std::string valarm, last_vent_note;
 static SelfTest selftest;  // per run: closed loop (fluid, pressor, PCA) only once the pre-use checks pass
 static AlarmLatch alarms;  // acknowledgement (console "ack") and latching of high-priority alarms
@@ -605,6 +607,46 @@ static bool pump_write(const char* out, int len) {
     return false;
 }
 
+// The persisted state (shared memory, read back once after a restart) and the readers' sealed view. Called after every
+// judged frame, and after a console command that changed it (caller holds mu). Byte-exact: padding zeroed and the whole
+// object copied with memcpy, so the checksum over its bytes holds in shared memory too (a member-wise struct copy may
+// leave padding behind, and the state was then refused).
+static int pca_index(const DrugLimit* l) {
+    return l == &kFentanylBolus ? 0 : l == &kFentanylLockout ? 1 : l == &kFentanylLimit4h ? 2 : l == &kFentanylBasal ? 3 : -1;
+}
+static const DrugLimit* pca_limit_at(int i) {
+    static const DrugLimit* const l[] = {&kFentanylBolus, &kFentanylLockout, &kFentanylLimit4h, &kFentanylBasal};
+    return i >= 0 && i < 4 ? l[i] : nullptr;
+}
+static void save_state(double t, double run) {
+    if (!persist) return;
+    Persist ps;
+    std::memset(&ps, 0, sizeof ps);
+    ps.t = t; ps.infused = g.infused; ps.last_u = g.last_u; ps.run = run; ps.pressor = pressor;
+    ps.fallback_active = g.active == Source::Fallback; ps.under_trip = g.under_trip; ps.kills = kills;
+    ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
+    ps.locked = g.locked;
+    ps.air_latched = lineg.air_latched;
+    for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
+    ps.pressor_early = pg.early;
+    ps.volume_cap = g.volume_cap; ps.weight = weight;
+    ps.handover_kg = ho.kg; ps.handover_t = ho.confirmed_t; ps.unconfirmed = ho.unconfirmed;
+    ps.nor_confirmed = pg.confirmed; ps.mida_confirmed = mida_confirmed;
+    ps.pca_bolus = pcag.bolus_max; ps.pca_lockout = pcag.lockout; ps.pca_limit = pcag.limit_4h; ps.pca_basal = pcag.basal_max;
+    ps.pca_hold = pcag.hold;
+    ps.pca_pending = pca_index(pca_pending); ps.pca_pending_v = pca_pending_v;
+    ps.pca_last_bolus = pcag.last_bolus; ps.pca_etco2_base = pcag.etco2_base;
+    const auto led = pcag.ledger(t, Persist::kPcaLedger);
+    ps.pca_ledger_n = int(led.size());
+    for (size_t i = 0; i < led.size(); ++i) { ps.pca_ledger_t[i] = led[i].first; ps.pca_ledger_ug[i] = led[i].second; }
+    ps.vent_tv_hold = vg.tv_hold; ps.vent_fio2_ceiling = vg.fio2_ceiling;
+    std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
+    ps.magic = kStateMagic;
+    ps.sum = state_sum(ps);
+    std::memcpy(persist, &ps, sizeof ps);  // a crash mid-copy leaves a bad sum, so that state is not restored
+    if (view) std::memcpy(view, persist, sizeof *persist);
+}
+
 // One arbitration per frame. Runs in its own thread, blocked on /dev/vitals between frames.
 static void judge_frames() {
     int vf = open_or_die(kVitals, O_RDONLY);
@@ -680,6 +722,14 @@ static void judge_frames() {
                 mida_confirmed = persist->mida_confirmed == 1;
                 pcag.bolus_max = persist->pca_bolus; pcag.lockout = persist->pca_lockout;
                 pcag.limit_4h = persist->pca_limit; pcag.basal_max = persist->pca_basal;
+                // the PCA interlock and the opioid given (the 4-hour limit, the lockout), on the clock of the persisted run
+                pcag.hold = persist->pca_hold == 1;
+                if (pcag.hold) pcag.alarm = "opioid and sedative held (kept over a guardian restart): resume by a clinician";
+                pcag.last_bolus = persist->pca_last_bolus;
+                pcag.given.clear();
+                for (int i = 0; i < std::min(persist->pca_ledger_n, Persist::kPcaLedger); ++i)
+                    pcag.given.push_back({persist->pca_ledger_t[i], persist->pca_ledger_ug[i]});
+                pca_pending = pca_limit_at(persist->pca_pending); pca_pending_v = persist->pca_pending_v;
                 // a clinician's takeover, a lockout and an air latch: also for a reset while down (the reset below carries
                 // them to the same patient, or drops them for a confirmed new one)
                 g.manual = persist->manual; g.manual_rate = persist->manual_rate;
@@ -701,6 +751,8 @@ static void judge_frames() {
                 g.active = persist->fallback_active ? Source::Fallback : Source::Primary;
                 g.under_trip = persist->under_trip;
                 selftest.passed = persist->selftest_passed;
+                pcag.etco2_base = persist->pca_etco2_base;  // the run's EtCO2 baseline, not one taken after the restart
+                seed_tv_hold = persist->vent_tv_hold; seed_fio2_ceiling = persist->vent_fio2_ceiling;  // for vg.resume_from below
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -745,6 +797,7 @@ static void judge_frames() {
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
                 pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear(); vent_seeded = false;
+                seed_tv_hold = 0; seed_fio2_ceiling = 1.0;
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 lineg = LineGuard{}; line_counted = 0;
                 mida_confirmed = mida_held = false; mida_dose = Dose::Ok;  // a confirmation is for a running dose, never carried over
@@ -828,7 +881,7 @@ static void judge_frames() {
                 VentSettings held{num(line, "fio2"), num(line, "peep"), num(line, "tv"), num(line, "vrr")};
                 if (std::isfinite(held.fio2) && std::isfinite(held.peep) && std::isfinite(held.rr) && held.tv > 0) {
                     vent_out = held;
-                    vg.resume_from(held);
+                    vg.resume_from(held, seed_tv_hold, seed_fio2_ceiling);
                     if (double held_s = num(line, "pump_vent_stale"); held_s >= 1) {
                         char e[200];
                         std::snprintf(e, sizeof e, "ventilator: ran %.1f s on held settings without a guardian update (FiO2 %.2f, PEEP %.0f, "
@@ -1046,28 +1099,7 @@ static void judge_frames() {
             // (pca=basal,boluses,bolus size: the bench gives each new bolus at the programmed size)
             len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d,%g sedhold=%d\n", pump, pressor,
                                 vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, pcag.bolus_max, int(sed_hold));
-            if (persist) {
-                // Byte-exact: padding zeroed and the whole object copied with memcpy, so the checksum over its bytes holds in
-                // shared memory too (a member-wise struct copy may leave padding behind, and the state was then refused).
-                Persist ps;
-                std::memset(&ps, 0, sizeof ps);
-                ps.t = t; ps.infused = g.infused; ps.last_u = g.last_u; ps.run = run; ps.pressor = pressor;
-                ps.fallback_active = g.active == Source::Fallback; ps.under_trip = g.under_trip; ps.kills = kills;
-                ps.refusals = refusals; ps.primary_starts = primary_starts; ps.manual = g.manual; ps.manual_rate = g.manual_rate; ps.selftest_passed = selftest.passed;
-                ps.locked = g.locked;
-                ps.air_latched = lineg.air_latched;
-                for (int i = 0; i < int(std::size(kMapOrders)); ++i) if (g.order.target == kMapOrders[i].target) ps.map_order = i;
-                ps.pressor_early = pg.early;
-                ps.volume_cap = g.volume_cap; ps.weight = weight;
-                ps.handover_kg = ho.kg; ps.handover_t = ho.confirmed_t; ps.unconfirmed = ho.unconfirmed;
-                ps.nor_confirmed = pg.confirmed; ps.mida_confirmed = mida_confirmed;
-                ps.pca_bolus = pcag.bolus_max; ps.pca_lockout = pcag.lockout; ps.pca_limit = pcag.limit_4h; ps.pca_basal = pcag.basal_max;
-                std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
-                ps.magic = kStateMagic;
-                ps.sum = state_sum(ps);
-                std::memcpy(persist, &ps, sizeof ps);  // a crash mid-copy leaves a bad sum, so that state is not restored
-            }
-            if (view && persist) std::memcpy(view, persist, sizeof *persist);
+            save_state(t, run);
         }
         bool ok = pump_write(out, len);  // outside the lock: a slow pump must not stall controllers
         if (ok != pump_ok) {

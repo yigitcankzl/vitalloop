@@ -271,6 +271,30 @@ int main() {
         s = back.bound({0.4, 5, 420, 14}, {80, 80, 93, 14, 38, 20, 420});
         assert(std::fabs(s.fio2 - 0.8) < 1e-9 && s.peep == 12 && s.rr == 14);  // FiO2 -0.1, PEEP -2: the step limits hold
         assert(!back.a_leak);                                               // exhaled 420 of the held 420: no leak alarm
+        // a restart in the same run also keeps the tidal-volume ratchet and the hyperoxia ceiling (persisted)
+        VentGuard seeded; seeded.kg = 70;
+        seeded.resume_from({0.7, 10, 380, 18}, 12, 0.7);
+        s = seeded.bound({1.0, 10, 420, 18}, {80, 80, 95, 14, 38, 20, 380});
+        assert(seeded.tv_hold == 11 && s.tv == 380 && s.fio2 <= 0.7 + 1e-9);  // no rise yet, FiO2 still at the ceiling
+        VentGuard plain; plain.resume_from({0.7, 10, 380, 18});
+        assert(plain.tv_hold == 0 && plain.fio2_ceiling == 1.0);            // defaults: nothing seeded
+    }
+    {  // the PCA ledger persisted in 48 buckets (qnx/common.hpp GuardianState): never less opioid counted, never expiring earlier
+        PcaGuard p;
+        for (double t = 0; t < 13000; t += 1) p.given.push_back({t, 0.005});  // a basal, then two boluses
+        p.given.push_back({13500, 25}); p.given.push_back({14000, 25});
+        const double now = 14390;
+        const auto led = p.ledger(now, 48);
+        assert(led.size() <= 48);
+        PcaGuard r; r.given.assign(led.begin(), led.end());
+        for (double t = now; t < now + 4 * 3600 + 400; t += 37) {
+            PcaGuard a = p, b = r;
+            assert(b.dose_4h(t) >= a.dose_4h(t) - 1e-9);                    // what still counts: at least as much
+        }
+        PcaGuard c = p, d = r;
+        assert(std::fabs(c.dose_4h(now) - d.dose_4h(now)) < 1e-6);          // now: exactly the same total
+        for (size_t i = 1; i < led.size(); ++i) assert(led[i].first >= led[i - 1].first && led[i].first <= now);
+        assert(PcaGuard{}.ledger(100, 48).empty());
     }
     {  // hyperoxia (H28): SpO2 > 97 at FiO2 > 0.6 for 1 min lowers FiO2 one table step, PEEP unchanged, never below 0.6
         VentGuard vg; vg.kg = 70; vg.last = {0.85, 14, 420, 14};

@@ -173,9 +173,22 @@ struct GuardianState {
     int nor_confirmed;    // vl::PressorGuard::confirmed: norepinephrine above the soft limit, confirmed by a clinician
     int mida_confirmed;   // the midazolam order above its soft limit, confirmed by a clinician
     double pca_bolus, pca_lockout, pca_limit, pca_basal;  // the PCA program (vl::PcaGuard): ug, s, ug per 4 h, ug/min
+    // The PCA interlock and its ledger (vl::PcaGuard): a restart must neither release a hold nor forget the opioid given
+    // (the 4-hour limit and the lockout would start again from nothing). The ledger as vl::PcaGuard::ledger(t, kPcaLedger).
+    int pca_hold;
+    int pca_pending;      // a PCA setting beyond its soft limit waiting for "dose confirm pca": 0-3 (bolus, lockout, limit, basal), -1 none
+    double pca_pending_v;
+    double pca_last_bolus, pca_etco2_base;
+    static constexpr int kPcaLedger = 48;  // 5-min buckets over 4 h
+    int pca_ledger_n;
+    double pca_ledger_t[kPcaLedger], pca_ledger_ug[kPcaLedger];
+    // The ventilator's tidal-volume ratchet (cycles left) and hyperoxia FiO2 ceiling (vl::VentGuard): kept by a restart in the same run
+    int vent_tv_hold;
+    double vent_fio2_ceiling;
     uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
-constexpr uint32_t kStateMagic = 0x564c5338;  // "VLS8": bump when the layout changes
+static_assert(sizeof(GuardianState) <= 4096, "the sealed state view is one 4096-byte page (vl_guardian.cpp open_view)");
+constexpr uint32_t kStateMagic = 0x564c5339;  // "VLS9": bump when the layout changes
 // FNV-1a over every byte before `sum`.
 inline uint32_t state_sum(const GuardianState& g) {
     const auto* b = reinterpret_cast<const unsigned char*>(&g);

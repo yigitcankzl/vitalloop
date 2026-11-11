@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <deque>
 #include <string>
+#include <vector>
 #include "druglib.hpp"
 
 namespace vl {
@@ -131,7 +132,13 @@ struct VentGuard {
 
     // A guardian (re)starting on a ventilated patient continues from what the ventilator delivers (the pump held it while
     // no guardian ran), so its step limits count from there and not from the defaults.
-    void resume_from(const VentSettings& held) { last = held; prev_tv = held.tv; }
+    // A restart in the same run also passes the tidal-volume ratchet's remaining cycles and the hyperoxia FiO2 ceiling it
+    // had (persisted), so neither lifts by itself: the ratchet only lengthens and the ceiling only lowers.
+    void resume_from(const VentSettings& held, int hold = 0, double ceiling = 1.0) {
+        last = held; prev_tv = held.tv;
+        tv_hold = std::max(tv_hold, hold);
+        if (std::isfinite(ceiling)) fio2_ceiling = std::min(fio2_ceiling, std::clamp(ceiling, 0.6, 1.0));
+    }
 
     // Lung-protective envelope on whatever drives the ventilator.
     VentSettings bound(VentSettings s, const BedVitals& v) {
@@ -261,6 +268,25 @@ struct PcaGuard {
         last_bolus = was.last_bolus + shift;
         hold = was.hold;
         if (hold) alarm = was.alarm;
+    }
+    // The 4-hour ledger in at most n entries, to persist it in a fixed-size state: the doses summed per (4 h / n) bucket,
+    // each sum dated at the bucket's latest dose. A restored ledger therefore never lets a dose expire earlier than the
+    // real one did (it may count one up to 4 h / n longer), and stays in time order.
+    std::vector<std::pair<double, double>> ledger(double t, int n) const {
+        std::vector<std::pair<double, double>> out;
+        if (n <= 0) return out;
+        const double w = 4 * 3600.0 / n, from = t - 4 * 3600;
+        int at = -1;
+        for (const auto& d : given) {
+            const int b = std::clamp(int(std::floor((d.first - from) / w)), 0, n - 1);
+            if (b != at || out.empty()) { out.push_back(d); at = b; }
+            else { out.back().first = std::max(out.back().first, d.first); out.back().second += d.second; }
+        }
+        while (int(out.size()) > n) {  // only if the deque was out of time order: merge the oldest into the next
+            out[1].second += out[0].second;
+            out.erase(out.begin());
+        }
+        return out;
     }
     double dose_4h(double t) {
         while (!given.empty() && given.front().first < t - 4 * 3600) given.pop_front();
