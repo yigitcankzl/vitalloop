@@ -57,3 +57,8 @@
   - or `setuid:0` taken out of `user_root_t`'s non-root part. The compiler then accepts the guardian's `nonroot` block
     with no change to `sshd_t` or `user_root_t` (checked with `secpolcompile`), but we do not know yet what on the
     target needs a non-root operator process to become root again.
+- **setgroups() belongs to the setgid ability.** Clearing the supplementary groups before dropping root
+  (`setgroups(0, NULL)`, then setgid/setuid) made every device process refuse to start on the secured image: the secpol
+  `setgid` ability, which also governs `setgroups()`, allows only each process's own gid. Granting gid 0 to clear root's
+  groups would widen the policy, so the call is best effort and logged ("supplementary groups kept"); setgid and setuid
+  stay fail-closed.

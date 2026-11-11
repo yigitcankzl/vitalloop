@@ -51,7 +51,9 @@ int main(int argc, char** argv) {
     // root-owned guardian, pump or the other controller, and cannot raise its priority above 38 (procnto -P39).
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
-        if (setgroups(0, nullptr) == -1 || setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+        { gid_t g = gid_t(u); if (setgroups(1, &g) == -1) std::perror("setgroups (refused by the policy; supplementary groups kept)"); }
+        // best effort: the secpol setgid ability governs setgroups() too, and granting gid 0 to clear root's groups would widen it
+        if (setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
             { std::perror("drop privileges"); return 1; }  // fail closed
     }
 

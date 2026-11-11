@@ -1290,7 +1290,9 @@ int main() {
     // into every type that may switch into vl_guardian_t, sshd_t included (docs/findings.md).
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
-        if (setgroups(0, nullptr) == -1 || setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+        { gid_t g = gid_t(u); if (setgroups(1, &g) == -1) std::perror("setgroups (refused by the policy; supplementary groups kept)"); }
+        // best effort: the secpol setgid ability governs setgroups() too, and granting gid 0 to clear root's groups would widen it
+        if (setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
             { std::perror("vl-guardian: drop privileges"); return 1; }  // fail closed
         std::fprintf(stderr, "vl-guardian: running as uid %d\n", int(u));
     }
