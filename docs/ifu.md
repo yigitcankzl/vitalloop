@@ -4,12 +4,12 @@ Laid out as the FDA PCLC guidance's labeling section (§VIII) asks. VitalLoop is
 this page shows what its labeling would have to say, and where the bench falls short of it.
 
 ## What the device does
-VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near **74 mmHg** in a
-bleeding patient. Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute.
+VitalLoop titrates fluid (and optionally norepinephrine) to keep mean arterial pressure (MAP) near the **MAP target you
+order** (74 mmHg unless you order otherwise, [below](#map-target-clinician-order)) in a bleeding patient. Norepinephrine is capped at 30 µg/min and changes by at most 2 µg/min per minute.
 - A **learned controller** (a neural network) proposes a rate every second.
 - A **guardian** checks each proposal, and limits whatever reaches the pump:
   - at most 250 mL/min, changing by at most 60 mL/min per second;
-  - no fluid while MAP is above 90;
+  - no fluid while MAP is above the target + 16 (90 for the default order);
   - at most 4 L in total.
 - A **simpler fallback controller** takes over whenever the guardian rejects the learned one.
 - The clinician can **take over** at any time.
@@ -26,7 +26,7 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
 - Not validated:
   - children;
   - other fluids;
-  - head injury (which needs a higher MAP target);
+  - head injury (a head-injury order exists, below, but nothing about it is validated);
   - cardiogenic or septic shock.
 - **Pre-use self-test.** At the start of each patient the device checks that vitals arrive and are plausible, the
   a-line agrees with the cuff (within 15 mmHg), the pump answers, the fallback and primary are alive and the live model's
@@ -41,6 +41,62 @@ shows the model in use (e.g. `MODEL v2`), and any update under evaluation (`SHAD
 | FALLBACK (amber) | the guardian benched the learned controller; the reason is on the handover panel | check the reason. The learned controller rejoins after 10 valid cycles. Benched 3 times within 10 min, it is locked out ("primary locked out") and stays benched until a clinician clears it (`echo "lockout clear" > /dev/infusion/ctl`, or take over, then `resume`) |
 | CLINICIAN (blue) | you have taken over: `manual RATE` on the device console | you set the rate, within the pump's own range only: no step limit, no MAP ceiling, no volume cap (passing 4 L raises an alarm and is logged). Closed loop resumes only when you say so |
 | cuff-guided | the arterial line disagrees with the cuff | check the line (kink, flush, zeroing); dosing runs on the cuff until they agree |
+
+## MAP target (clinician order)
+The MAP target is your order, given on the device console (operator only, logged to the black box):
+`echo "target permissive" > /dev/infusion/ctl`. One of three presets; anything else is refused and logged.
+
+| Order | Target | Hypotension below | No fluid above | For |
+|---|---|---|---|---|
+| `default` | 74 | 65 | 90 | the usual resuscitation; every recorded run uses it |
+| `permissive` | 60 | 50 | 76 | permissive hypotension in a bleeding trauma patient without brain injury, until surgical control |
+| `head-injury` | 85 | 80 | 101 | severe traumatic brain injury |
+
+The numbers are **illustrative, not clinical advice**. They follow the European guideline on major bleeding after trauma
+(Rossaint et al., Crit Care 2023, 6th edition; earlier Spahn et al., Crit Care 2019): systolic 80-90 mmHg (MAP 50-60)
+until major bleeding is stopped in trauma without brain injury, and MAP >= 80 in severe brain injury (GCS <= 8). The
+default's 65 is the common MAP floor in shock. Why these values: the fallback that doses under a non-default order
+(below) is proportional and settles a few mmHg under its set point, so 60 lands inside 50-60 (simplified model: 56.7);
+85 keeps a margin above the brain-injury floor of 80 while staying below the simplified patient's baseline MAP of 90
+(targets of 88-90 there only ran into the 4 L volume cap during a severe bleed).
+
+What follows the order:
+- the fallback doses to it (set point 2 mmHg below the target: 72 / 58 / 83);
+- the guardian's hypotension floor: the under-dosing rule, the low-response alarm, the hypotension alarm (!!);
+- a high rate (over 120 mL/min) is implausible above the target + 6; no fluid above the target + 16; no pressor above
+  the target + 11 (85 for the default).
+
+What does not: the pump range, the step limit, the volume cap, the severe-hypotension alarm (MAP < 50), and the
+ventilator's and PCA's own MAP rules (no PEEP rise, opioid interlock below 65).
+
+**The learned controller is validated for 74 only.** It was trained for the default target (`tests/train_mlp.py`); any
+other order is outside its validated envelope, so the guardian benches it at once and keeps it benched, logged as
+"fallback engaged: model v1 is validated for target 74 only: fallback doses to the ordered 60 (permissive)", with a
+low-priority note on the alarm list. This bench is not the model's fault: it does not count towards a lockout or a
+model rollback. Back on `default` it rejoins after 10 valid cycles, like after any bench (a locked-out model stays
+locked out).
+
+The order belongs to the patient: a guardian restart keeps it; a new patient (scenario reset) starts on `default`,
+logged. The status line (`target=`, `target_map=`) and the dashboard header (MAP TARGET chip) show it.
+
+On the simplified model, in the severe-hemorrhage scenario (200 mL/min from minute 1 to 15, 40 min run), MAP judged
+from minute 5 (the network as the primary, as on QNX):
+
+| Order | MAP below its floor | during the bleed / after it | Mean MAP, last 10 min | Fluid | Blood lost |
+|---|---|---|---|---|---|
+| default (AI in charge) | 0.0% | 0.0% / 0.0% | 70.0 | 3047 mL | 2386 mL |
+| permissive (fallback) | 0.0% | 0.0% / 0.0% | 56.7 | 1599 mL | 2133 mL |
+| head-injury (fallback) | 34.2% | 95.3% / 9.7% | 80.1 | 3806 mL | 2470 mL |
+| permissive, then default at minute 15 | 6.9% (each against the floor in force) | 0.0% / 9.6% | 70.3 | 2417 mL | 2133 mL |
+
+In the last row the 9.6% is the climb from the permissive MAP back above 65 once `default` is ordered (the fallback
+runs at its ceiling); the network rejoined 3.75 min after the order, once it stopped asking for clearly less than the
+fallback while the patient was hypotensive or tachycardic (the normal rejoin rule).
+
+Under `head-injury` the bleed outpaces what the fallback holds: MAP stays under 80 for almost all of the active bleed,
+and the low-response alarm (!!!) fires at minute 8. That alarm is the prompt to act (blood, surgical control, a
+vasopressor): this device's fluid alone does not hold a head-injury floor through a severe bleed. Not measured on Pulse
+or in a QNX recording yet.
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the
@@ -61,21 +117,22 @@ as "ended, latched until acknowledged" until you acknowledge it. A new high-prio
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
-| low response to fluid: consider obstruction or uncontrolled bleeding (MAP < 65 and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
+| low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
 | pump stopped: no command for 2 s | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
 | guardian switched off / starved | !!! | operator action, or the device is overloaded | take over by hand |
 | severe hypotension: MAP < 50 | !!! | the bleed outpaces the pump | escalate care |
-| hypotension: MAP < 65 | !! | an ongoing bleed | watch the trend and the mode |
+| hypotension: MAP below the order's floor (65; 50 permissive, 80 head-injury) | !! | an ongoing bleed | watch the trend and the mode |
 | AI benched: fallback in charge | !! | the learned controller misbehaved; the reason is shown | check the reason |
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
 | a-line distrusted: dosing from the cuff | !! | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! | 4 L given | decide on more volume yourself (take over) |
 | closed loop suspended: the clinician drives | ! | you took over | resume when ready |
+| MAP target N (order): outside the AI's validated target, fallback in charge | ! | you ordered a non-default target | none; the AI rejoins after you order `default` again |
 | a-line artifact / an attack refused / a model update rejected / pressor held | ! | for information | none |
 | model vN passed shadow evaluation: waiting for clinician confirmation | ! | a signed model update passed its checks on this patient | to make it live: `echo "model confirm" > /dev/infusion/ctl` on the device console; it then runs on probation and rolls back by itself if benched. Leave it waiting between patients if you prefer |
 
 **Alarm delays:**
-- under-dosing (asking for 30 mL/min or more less than the fallback while MAP < 65, or while HR >= 100) is detected after 10 cycles;
+- under-dosing (asking for 30 mL/min or more less than the fallback while MAP is below the order's floor, or while HR >= 100) is detected after 10 cycles;
 - an a-line artifact is held for up to 12 frames;
 - the low-response alarm after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
 
