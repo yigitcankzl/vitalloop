@@ -119,6 +119,10 @@ static Dose mida_dose = Dose::Ok;  // the bench's midazolam order against the li
 static double mida_mgh = 0;
 static bool mida_confirmed = false, mida_held = false;
 static double mida_confirmed_mgh = 0;  // the order a clinician confirmed: a higher one needs a new confirmation
+// The midazolam rate the pump runs (mg/h; sedrate= to the pump, in ug/min): the last accepted order, kept while a new order
+// waits beyond a library limit (vl::program_infusion). NaN: not known yet (a restarted guardian): taken from the rate
+// the bench delivers (midazolam= in the frame) if that is within the soft limit.
+static double mida_run_mgh = NAN;
 static VentSettings vent_out;
 static BedVitals last_bv{NAN, NAN, NAN, NAN, NAN, NAN};
 static double pca_basal = 0;
@@ -871,6 +875,7 @@ static void judge_frames() {
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
                 lineg = LineGuard{}; line_counted = 0;
                 mida_confirmed = mida_held = false; mida_dose = Dose::Ok;  // a confirmation is for a running dose, never carried over
+                mida_run_mgh = NAN;
                 if (new_patient) {
                     size_patient(std::isfinite(ho.kg) ? ho.kg : num(line, "kg"));  // the entered weight, else the admission weight (unknown: 4 L)
                     drop_pca_pending(t, "new patient");
@@ -947,6 +952,11 @@ static void judge_frames() {
             last_bv = bv;
             ventilated = num(line, "ventilated") == 1;
             if (double kg = num(line, "pbw"); std::isfinite(kg)) { vg.kg = kg; vfb.kg = kg; }
+            // the bedside rules' hypotension is the clinician's MAP order floor (65 under the default order): PEEP rise,
+            // the PCA interlock's pressure criterion and the ventilated advisory, the lung-protective fluid cap, the
+            // sedation-hypotension advisory
+            vg.map_floor = g.order.floor;
+            pcag.map_min = g.order.floor;
             auto fresh_s = [t](double seq) { return seq >= t - 10 && seq <= t; };
             // Start from the settings the ventilator delivers (the pump held them while no guardian ran: fail-operational),
             // not from defaults: a restarted guardian would otherwise send FiO2 0.4 / PEEP 5 until its next cycle, and its
@@ -985,7 +995,7 @@ static void judge_frames() {
                 for (size_t at = 0; (at = ventc.note.find("refused", at)) != std::string::npos; ++at) ++refusals;
             }
             last_vent_note = ventc.note;
-            const double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated) : HUGE_VAL;
+            const double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated, g.order.floor) : HUGE_VAL;
 
             // Pre-use self-test: no closed-loop infusion (fluid, pressor, PCA) until the device has checked itself. The
             // ventilator is exempt (life support), and so is the clinician's manual rate.
@@ -1093,19 +1103,29 @@ static void judge_frames() {
                     if (pgot && pcac.c.give_bolus) ++pca_boluses;
                     sed_hold = false;
                 }
-                // the drug library on the clinician's midazolam order (ug/min on the bench, mg/h in the library): beyond the soft
-                // limit the sedative is not started until a clinician confirms, beyond the hard limit it is refused (held)
+                // the drug library on the clinician's midazolam order (ug/min on the bench, mg/h in the library), as a smart
+                // pump takes a new order: beyond the soft limit it waits for a clinician's confirmation, beyond the hard limit
+                // it is refused, and meanwhile the pump keeps running the previous (accepted) rate. A library hold never
+                // stops the sedative (sed_hold is the respiratory interlock's alone, never on a ventilated patient).
                 const double mgh = std::isfinite(num(line, "midazolam_order")) ? num(line, "midazolam_order") * 0.06 : 0;
-                const Dose md = guarded && mgh > 0 ? check_dose(kMidazolam, mgh) : Dose::Ok;
+                if (!std::isfinite(mida_run_mgh)) {  // a restarted guardian: continue from what the bench delivers
+                    const double was = num(line, "midazolam") * 0.06;
+                    mida_run_mgh = std::isfinite(was) && was > 0 && check_dose(kMidazolam, was) == Dose::Ok ? was : 0;
+                }
+                const InfusionStep ms = guarded ? program_infusion(kMidazolam, mgh, mida_confirmed, mida_confirmed_mgh, mida_run_mgh)
+                                                : InfusionStep{Dose::Ok, false, mgh};
+                const Dose md = ms.dose;
                 if (md == Dose::Ok) mida_confirmed = false;  // back within the limits (or stopped): a new excursion needs a new one
-                const bool mheld = md == Dose::AboveHard || (md == Dose::AboveSoft && !(mida_confirmed && mgh <= mida_confirmed_mgh + 1e-9));
+                const bool mheld = ms.held;
                 if (mheld && (!mida_held || md != mida_dose || mgh != mida_mgh))
-                    note(t, md == Dose::AboveHard ? "midazolam order " + dose_str(mgh) + " mg/h refused: above the hard limit " + dose_str(kMidazolam.hard) + " mg/h (drug library): held"
-                                                  : "alarm: midazolam order " + dose_str(mgh) + " mg/h above the soft limit " + dose_str(kMidazolam.soft) +
-                                                        " mg/h: held until a clinician confirms (dose confirm midazolam)");
+                    note(t, (md == Dose::AboveHard ? "midazolam order " + dose_str(mgh) + " mg/h refused: above the hard limit " + dose_str(kMidazolam.hard) + " mg/h (drug library)"
+                                                   : "alarm: midazolam order " + dose_str(mgh) + " mg/h above the soft limit " + dose_str(kMidazolam.soft) +
+                                                         " mg/h: waits until a clinician confirms (dose confirm midazolam)") +
+                                (ms.run > 0 ? "; the pump keeps running the previous " + dose_str(ms.run) + " mg/h (sedation not stopped)"
+                                            : "; not started (no previous rate)"));
                 mida_held = mheld; mida_dose = md; mida_mgh = mgh;
-                if (mheld) sed_hold = true;
-                bool sh_now = guarded && sedation_hypotension(bv, num(line, "midazolam_order") > 0);
+                mida_run_mgh = ms.run;
+                bool sh_now = guarded && sedation_hypotension(bv, num(line, "midazolam_order") > 0, g.order.floor);
                 if (sh_now && !sed_adv) note(t, "advisory: hypotension during sedation: the drug may contribute, hypovolemia not excluded");
                 sed_adv = sh_now;
             }
@@ -1180,8 +1200,10 @@ static void judge_frames() {
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
             // whether the sedative is held
             // (pca=basal,boluses,bolus size: the bench gives each new bolus at the programmed size)
-            len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d,%g sedhold=%d\n", pump, pressor,
-                                vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, pcag.bolus_max, int(sed_hold));
+            // sedrate: the midazolam rate the pump may run (ug/min), the last accepted order while a new one waits
+            len = std::snprintf(out, sizeof out, "%.3f %.3f vent=%.3f,%.1f,%.0f,%.1f pca=%.3f,%d,%g sedhold=%d sedrate=%.1f\n", pump, pressor,
+                                vent_out.fio2, vent_out.peep, vent_out.tv, vent_out.rr, pca_basal, pca_boluses, pcag.bolus_max, int(sed_hold),
+                                std::isfinite(mida_run_mgh) ? mida_run_mgh / 0.06 : 0.0);
             save_state(t, run);
         }
         bool ok = pump_write(out, len);  // outside the lock: a slow pump must not stall controllers

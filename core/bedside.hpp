@@ -98,6 +98,10 @@ struct VentGuard {
     // tv_hold_cycles cycles (10 s each: 5 min), so it cannot climb straight back into the injurious pressure.
     int tv_hold_cycles = 30, tv_hold = 0;
     double tv_up = 50;  // mL: the most the tidal volume may rise in one cycle (10 s)
+    // The clinician's MAP order floor (vl::MapOrder::floor, set by the caller each cycle; 65 under the default order):
+    // PEEP is not raised while MAP is below it. Under permissive hypotension (floor 50) a patient held at 55-60 by design
+    // is not "hypotensive" for this rule.
+    double map_floor = 65;
     // Hyperoxia (H28): SpO2 above 97% at FiO2 above 0.6 for hyperoxia_cycles cycles (1 min) lowers a ceiling on FiO2 by
     // one step of the ARDSnet table's FiO2 scale (0.1; PEEP is left alone), never below 0.6. The ceiling holds against
     // whatever drives until SpO2 falls below 92 (the controller's target), and steps again after each further minute.
@@ -166,9 +170,9 @@ struct VentGuard {
             if (s.tv > last.tv) { s.tv = std::max(lo, last.tv); note = "tidal volume held after a pressure limit (5 min)"; }
         }
         // PEEP raises intrathoracic pressure (less venous return): not while hypotensive; and not into a leak
-        if (s.peep > last.peep && (v.map < 65 || a_leak)) {
+        if (s.peep > last.peep && (v.map < map_floor || a_leak)) {
             s.peep = last.peep;
-            if (note.empty()) note = v.map < 65 ? "PEEP not raised: MAP below 65" : "PEEP not raised: leak alarm";
+            if (note.empty()) note = v.map < map_floor ? "PEEP not raised: MAP below " + dose_str(map_floor) : "PEEP not raised: leak alarm";
         }
         // ventilation: lower volumes need a higher rate (ARDSnet raises it to keep pH up); EtCO2 stands in for PaCO2
         if (std::isfinite(v.etco2) && v.etco2 > 50) s.rr = std::max(s.rr, std::min(35.0, last.rr + 2));
@@ -246,6 +250,8 @@ struct PcaGuard {
     // basal_max is the clinician's order: the AI may give less, never more (opioid-naive patients get little or none).
     // The PCA program; defaults and limits from the drug library (core/druglib.hpp kFentanyl*).
     double bolus_max = kFentanylBolus.dflt, basal_max = kFentanylBasal.dflt, lockout = kFentanylLockout.dflt * 60, limit_4h = kFentanylLimit4h.dflt;  // ug, ug/min, s, ug
+    // map_min: the clinician's MAP order floor (vl::MapOrder::floor), set by the caller each frame; 65 under the default
+    // order. Under permissive hypotension (floor 50) a trauma patient held at 55-60 by design keeps the analgesia.
     double rr_min = 9, etco2_max = 45, etco2_rise = 6, spo2_min = 92, map_min = 65;
     double etco2_base = NAN, last_bolus = -1e9, base_sum = 0, persist = 15, bad_since = -1;  // persist: s a finding must last
     int base_n = 0;
@@ -366,13 +372,15 @@ struct PcaGuard {
 // ---------------------------------------------------------------- between therapies
 // Restrictive fluid while the lungs fail, once the circulation is not asking for volume (inspired by the conservative
 // strategy in ARDS, FACTT, which applied after shock had resolved): capped at 10 mL/min while FiO2 >= 0.8, SpO2 < 90,
-// MAP >= 65 and no tachycardia (HR < 100; a bleeding patient is tachycardic). Returns the capped rate.
-inline double lung_protective_fluid(double u, const VentSettings& vent, const BedVitals& v, bool ventilated) {
-    if (ventilated && vent.fio2 >= 0.8 && v.spo2 < 90 && v.map >= 65 && v.hr < 100) return std::min(u, 10.0);
+// MAP at or above the clinician's order floor (map_floor: vl::MapOrder::floor, 65 by default) and no tachycardia
+// (HR < 100; a bleeding patient is tachycardic). Returns the capped rate.
+inline double lung_protective_fluid(double u, const VentSettings& vent, const BedVitals& v, bool ventilated, double map_floor = 65) {
+    if (ventilated && vent.fio2 >= 0.8 && v.spo2 < 90 && v.map >= map_floor && v.hr < 100) return std::min(u, 10.0);
     return u;
 }
 // Hypotension while a sedative runs: the drug may contribute, but hypovolemia is not excluded (relative bradycardia is
-// common in bleeding trauma patients, and sedation can unmask hypovolemia). Advisory only.
-inline bool sedation_hypotension(const BedVitals& v, bool sedative_running) { return sedative_running && v.map < 65; }
+// common in bleeding trauma patients, and sedation can unmask hypovolemia). Advisory only. Hypotension: MAP below the
+// clinician's order floor (vl::MapOrder::floor, 65 by default).
+inline bool sedation_hypotension(const BedVitals& v, bool sedative_running, double map_floor = 65) { return sedative_running && v.map < map_floor; }
 
 }  // namespace vl

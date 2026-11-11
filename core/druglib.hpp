@@ -77,6 +77,20 @@ inline Dose check_dose(const DrugLimit& d, double v, double kg = NAN) {
     return v > l.hard ? Dose::AboveHard : v > l.soft ? Dose::AboveSoft : Dose::Ok;
 }
 
+// A new order for a continuous infusion against the library, the way a smart pump takes it (clinical review: a sedative
+// beyond its soft limit must not stop the sedation): an order within the soft limit runs at once; above it the order
+// waits for a clinician's confirmation (for that order: a higher one waits again) and above the hard limit it is refused,
+// and meanwhile the pump keeps running the rate it ran before (the last accepted order, `running`), never stops it.
+// A library hold therefore never stops a sedative; only the respiratory interlock (PcaGuard) may, and never on a
+// ventilated patient. Rates in the library's unit; order <= 0 or non-finite: stopped.
+struct InfusionStep { Dose dose; bool held; double run; };
+inline InfusionStep program_infusion(const DrugLimit& d, double order, bool confirmed, double confirmed_v, double running, double kg = NAN) {
+    if (!std::isfinite(order) || order <= 0) return {Dose::Ok, false, 0};
+    const Dose dose = check_dose(d, order, kg);
+    const bool held = dose == Dose::AboveHard || (dose == Dose::AboveSoft && !(confirmed && order <= confirmed_v + 1e-9));
+    return {dose, held, held ? (std::isfinite(running) && running > 0 ? running : 0) : order};
+}
+
 // "12.5" / "30": a limit or dose as the log shows it.
 inline std::string dose_str(double v) {
     char b[32];
