@@ -1229,6 +1229,9 @@ int main() {
     // With VL_UID set, give up root once every slot is attached, the persisted state and the black box are open and the
     // threads run: what the guardian still does (judge, reconnect to the pump and the vitals, signal a hung controller)
     // is granted to it as a non-root process by the policy's nonroot block for vl_guardian_t.
+    // Off in the shipped SLM files: no VL_UID for vl-guardian, and policy/vitalloop.pol has no setuid or nonroot block
+    // for vl_guardian_t, so with VL_UID set this fails closed. A nonroot block leaks, through the settypeid superset rule,
+    // into every type that may switch into vl_guardian_t, sshd_t included (docs/findings.md).
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
         if (setgid(u) == -1 || setuid(u) == -1) { std::perror("vl-guardian: drop privileges"); return 1; }  // fail closed

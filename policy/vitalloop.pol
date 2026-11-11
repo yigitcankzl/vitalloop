@@ -12,7 +12,8 @@
 #                    (/dev/infusion/vent); vl_pcactl_t, the PCA's (uid 1005): vl_vitals_t and vl_pca_in_t (/dev/infusion/pca).
 #                    Neither reaches the fluid slot, the pump, the other therapy's slot or the operator channel.
 #   vl_srvmon_t      QNX's server-monitor: the kernel tells it when a server ignores an unblock (the pump hung); it may
-#                    only do that (ability server_monitor) and log to slog2; it kills the hung pump (same uid)
+#                    only do that (ability server_monitor) and log to slog2; it kills the hung pump, which runs as
+#                    uid 1007, so it holds signal and xprocess_query:1007 (a uid range) in a root-only block
 #   vl_guardian_t    may connect to vl_pump_t (/dev/pump0), vl_vitals_t, devb_t (model files, black box) and slogger_t
 #   vl_pump_t        is the only type allowed to attach /dev/pump0
 #   vl_guardian_ctl_t  the guardian's operator channel (/dev/infusion/ctl: guard on|off): only user_root_t,
@@ -101,7 +102,7 @@ ability vfs/pregrow allow { root };
 ability vfs/relearn allow { root };
 # PLMS custom abilities (created by plms at start-up): a supervised process needs plms/comp_heartbeat to heartbeat
 # (the name secpolmonitor reports; the PLMS documentation calls it plms/heartbeat)
-ability plms/comp_heartbeat allow { root nonroot };
+ability plms/comp_heartbeat;
 ability vfs/stats-clear allow { root };
 ability vfs/fs-control allow { root };
 ability network/privport allow { root };
@@ -491,11 +492,7 @@ allow sshd_t self:ability {
     pgrp
     map_fixed
     chroot:0
-    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_pump_t,vl_plms_t,vl_signedfs_t
-    signal:0,9
-    xprocess_query:0,1001-1008
-    priority:40
-    plms/comp_heartbeat
+    channel_connect:slogger_t,devb_t,random_t,pipe_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
     settypeid:sshd_t__privsep,user_root_t
     network/privport
     network/jailroot
@@ -527,18 +524,14 @@ allow_attach user_root_t {
 # this type runs on the target.
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1008
-    setgid:0,1001-1008
+    setuid:0,1001-1007
+    setgid:0,1001-1007
     fork
-    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t,vl_pump_t,slogger_t,vl_plms_t,vl_signedfs_t
-    signal:0,9
-    xprocess_query:0,1001-1008
-    priority:40
-    plms/comp_heartbeat
+    channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t,vl_bench_ctl_t
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1008
+    setgid:0,1001-1007
     pathspace
     spawn
     prot_exec
@@ -546,7 +539,7 @@ allow user_root_t self:ability {
     map_fixed
     child_newapp
     public_channel
-    xprocess_query:0,20-22,24-25,29-30,33-34,37-38,43-44,47-48,1001-1008
+    xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
     channel_connect:slogger_t,devb_t,random_t,pipe_t,fsevmgr_t,user_root_t,vl_signedfs_t,vl_slm_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t
     settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl_slm_t,vl_ventctl_t,vl_pcactl_t
     server_monitor
@@ -613,6 +606,11 @@ allow vl_pcactl_t self:ability {
 # The operator (a root shell on the device) may signal processes of other uids: stopping the stack before a redeploy
 # needs it now that the dashboard runs as uid 1006. The untrusted controllers' types have no signal ability.
 # === Rules for type vl_srvmon_t ============
+# server-monitor (root) matches the hung server by executable name and sends it SIGKILL. The pump runs as uid 1007: reading
+# /proc/<pid>/* of a process of another uid needs xprocess_query, whose range is a set of user IDs ("Allowable user IDs" in
+# the SDP's abilities table), and kill() of another uid needs signal, whose range is a set of signal numbers. Both are in
+# a root-only block (no nonroot), so they do not have to be held by the types that may switch into vl_srvmon_t: the
+# compiler's settypeid check covers only the abilities a non-root process would gain.
 allow vl_srvmon_t self:ability {
     server_monitor
     signal
@@ -630,7 +628,6 @@ allow vl_srvmon_t self:ability {
 # of vl_pump_t, vl_patient_t, vl_guardian_t, vl_controller_t, vl_fallback_t, vl_candidate_t, vl_monitor_t, vl_srvmon_t, vl_plms_t.
 allow_attach vl_slm_t /dev/slm vl_slm_t;
 allow vl_slm_t self:ability {
-    xprocess_query:0,1001-1008
     able_create
     child_newapp
     map_fixed
@@ -643,18 +640,10 @@ allow vl_slm_t self:ability {
     signal
     spawn
     priority:50
-    setuid:1001-1008
-    setgid:1001-1008
+    setuid:1001-1007
+    setgid:1001-1007
     channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t
     settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t
-};
-allow vl_slm_t self:ability {
-    nonroot
-    signal:0,9
-    xprocess_query:0,1001-1008
-    priority:40
-    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
-    plms/comp_heartbeat
 };
 
 # === Rules for type vl_signedfs_t ============
@@ -683,7 +672,6 @@ allow vl_signedfs_t self:ability {
 allow_attach vl_plms_t /dev/plms vl_plms_t;
 allow_attach vl_plms_t /dev/name/local/plms vl_plms_t;
 allow vl_plms_t self:ability {
-    xprocess_query:0,1001-1008
     signal
     priority:40
     pathspace
@@ -697,14 +685,6 @@ allow vl_plms_t self:ability {
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     settypeid:vl_guardian_t
 };
-allow vl_plms_t self:ability {
-    nonroot
-    signal:0,9
-    xprocess_query:0,1001-1008
-    priority:40
-    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
-    plms/comp_heartbeat
-};
 
 # === Rules for type vl_guardian_t ============
 allow_attach vl_guardian_t /dev/infusion/shadow vl_shadow_t;
@@ -714,26 +694,18 @@ allow_attach vl_guardian_t /dev/infusion/status vl_status_t;
 allow_attach vl_guardian_t /dev/infusion/ctl vl_guardian_ctl_t;
 allow_attach vl_guardian_t /dev/infusion/vent vl_vent_in_t;
 allow_attach vl_guardian_t /dev/infusion/pca vl_pca_in_t;
+# The guardian runs as root under its own type, with no nonroot block. Dropping it to its own uid (VL_UID, opt-in in
+# qnx/vl_guardian.cpp) would need its non-root abilities (signal:0,9, xprocess_query for the device uids, priority:40,
+# channel_connect to the pump, the PLMS heartbeat) and, by the settypeid superset rule, the same abilities for every
+# non-root type that may switch into vl_guardian_t: user_root_t, sshd_t, vl_slm_t, vl_plms_t. That would let a non-root
+# sshd_t process connect to the pump and signal the guardian, so it was reverted (docs/findings.md).
 allow vl_guardian_t self:ability {
-    xprocess_query:0,1001-1008
     signal:9
-    setuid:1008
-    setgid:1008
     priority:40
     pathspace
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
-    plms/comp_heartbeat
-};
-# After the drop to uid 1008 (nonroot): judging, reconnecting to the pump and the vitals, reading model files, logging,
-# the PLMS heartbeat and signalling a hung controller (uids 1001-1005).
-allow vl_guardian_t self:ability {
-    nonroot
-    signal:0,9
-    xprocess_query:0,1001-1008
-    priority:40
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t
     plms/comp_heartbeat
 };
