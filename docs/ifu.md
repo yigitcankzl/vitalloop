@@ -59,7 +59,7 @@ The MAP target is your order, given on the device console (operator only, logged
 
 | Order | Target | Hypotension below | No fluid above | For |
 |---|---|---|---|---|
-| `default` | 74 | 65 | 90 | the usual resuscitation; every recorded run uses it |
+| `default` | 74 | 65 | 90 | the usual resuscitation; every recorded run uses it except `secure-orders` |
 | `permissive` | 60 | 50 | 76 | permissive hypotension in a bleeding trauma patient without brain injury, until surgical control |
 | `head-injury` | 85 | 80 | 101 | severe traumatic brain injury |
 
@@ -109,8 +109,9 @@ fallback while the patient was hypotensive or tachycardic (the normal rejoin rul
 
 Under `head-injury` the bleed outpaces what the fallback holds: MAP stays under 80 for almost all of the active bleed,
 and the low-response alarm (!!!) fires at minute 8. That alarm is the prompt to act (blood, surgical control, a
-vasopressor): this device's fluid alone does not hold a head-injury floor through a severe bleed. Not measured on Pulse
-or in a QNX recording yet.
+vasopressor): this device's fluid alone does not hold a head-injury floor through a severe bleed. Not measured on host Pulse;
+on QNX, `secure-orders` orders `head-injury` only for the last 5 min of the bleed (1200-1500 s), and MAP stays under
+80 throughout (72.9-77.3 in its frames).
 
 ## Pressor order (clinician order)
 The norepinephrine gates are written for hemorrhage: no pressor until 1 L of fluid has been given (pressors do not
@@ -156,7 +157,8 @@ On the simplified model (the network as the primary, norepinephrine titrated by 
   instead of 0.2), with 220 mL less fluid (2827 instead of 3047 mL) and the same blood loss within 10 mL.
 
 The simplified model's heart rate falls under vasodilation, so the tachycardia gate is shown by a unit check only.
-Not run on Pulse or recorded on QNX yet. Not tested in septic or cardiogenic shock (see Before use).
+Not run on host Pulse; on QNX `secure-orders` records `pressor early` (norepinephrine running 4 cycles after the
+anesthesia fault at 1711 s) and `secure-druglib` uses it. Not tested in septic or cardiogenic shock (see Before use).
 
 ## Drug library
 One table in the guardian (`core/druglib.hpp`) holds, per drug, the dose unit, the stated concentration and a soft and
@@ -185,7 +187,7 @@ so the concentration is stated, not used. The limits are round values within the
 commonly give: fentanyl PCA demand doses of 10-50 µg and lockouts of 5-10 min; midazolam maintenance of 0.02-0.1 mg/kg/h
 (about 1-7 mg/h) on its label. The norepinephrine soft limit is the closed loop's own ceiling: 0.4 µg/kg/min gives
 30 µg/min for the bench's 77.2 kg patient (30.9, rounded down) and for an unknown weight (75 kg), the flat cap every
-recorded run had. 0.3 µg/kg/min would have lowered it to 23 µg/min and changed the recorded behaviour.
+recording before the drug library had (`secure-druglib` shows 30, then 77 after `dose confirm nor`). 0.3 µg/kg/min would have lowered it to 23 µg/min and changed the recorded behaviour.
 
 What each limit does:
 - **Norepinephrine.** The closed loop titrates up to the soft limit by itself. If the controller asks for more, the dose

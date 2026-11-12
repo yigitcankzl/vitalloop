@@ -2,7 +2,7 @@
 
 **Untrusted AI runs a virtual patient's bedside: fluid, vasopressor, ventilator, opioid pump. A guardian bounds every dose; QNX 8.0 keeps each AI in its own sandbox, away from the guardian; a signed model update runs in shadow in its own sandbox before a clinician makes it live.**
 
-[![Same signal, two patients: two recorded QNX 8.0 runs replayed together. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, MAP falls to a nadir of 33 and the patient is hypotensive 62% of the run. Right, QNX 8.0 with the policy: all four calls are refused with EPERM and the patient is hypotensive 0% of the run, ending at MAP 80](docs/media/two-patients.gif)](web/attack.html#1)
+[![Same signal, two patients: two recorded QNX 8.0 runs replayed together. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, MAP falls to a nadir of 33 and the patient is hypotensive 62% of the run. Right, QNX 8.0 with the policy: all four calls are refused with EPERM and the patient is hypotensive 0% of the run](docs/media/two-patients.gif)](web/attack.html#1)
 
 *Same patient, same AI, same attack, recorded on QNX 8.0: left without the security policy
 ([log](docs/qnx-runs/open-rogue-signal.txt)), right with it ([log](docs/qnx-runs/secure-rogue-signal.txt)).
@@ -148,7 +148,7 @@ All of them, with numbers: [`docs/known-gaps.md`](docs/known-gaps.md).
 ## Regulatory view
 - [`docs/pclc-mapping.md`](docs/pclc-mapping.md): the evidence mapped to items of the FDA's PCLC guidance.
 - [`docs/pccp.md`](docs/pccp.md): the change control plan.
-- [`docs/risk.md`](docs/risk.md): 35 hazards with their controls and evidence, ISO 14971 policy, IEC 62304 classes
+- [`docs/risk.md`](docs/risk.md): 51 hazards with their controls and evidence, ISO 14971 policy, IEC 62304 classes
   and the segregation argument.
 - [`docs/clinical-review.md`](docs/clinical-review.md): the AI-assisted clinical review's 34 points, each with its
   status and evidence.

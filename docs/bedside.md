@@ -53,8 +53,9 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
     frame), and logs how long they were held. Before this it started from defaults: on the frames before its next
     10 s cycle it sent FiO2 0.4 / PEEP 5 / 500 mL, and its step limits then counted from there (an ARDS patient at FiO2
     0.9 / PEEP 14 would have been dropped to 0.4 / 5 and climbed back at +0.2 / +2 per cycle). Found by reading the
-    code; no QNX run of it either way. The ventilator's fallback state, its alarms and the 5-min tidal-volume hold are
-    not persisted across the restart.
+    code. The fix is recorded: in [`secure-bed-icu-restart`](qnx-runs/secure-bed-icu-restart.txt) the guardian hangs
+    at 1800 s and its successor continues from FiO2 0.59 / PEEP 10 / 302 mL, held for 1.7 s. The ventilator's
+    fallback state, its alarms and the 5-min tidal-volume hold are not persisted across the restart.
   - No alarm is raised on the stale time itself: once the guardian is back, the held time is a log entry, not a
     condition that still holds. While it is silent, the pump's own silence alarm sounds only if fluid or pressor was
     running (it is the alarm for stopping them); with only the ventilator running, the alarm is the dashboard's
@@ -63,7 +64,8 @@ and uid ([`qnx/vl_bedctl.cpp`](../qnx/vl_bedctl.cpp); uids 1004 and 1005). The g
     fallback adapts the rows on SpO2 (one row a minute), as for any other fault.
 
 **PCA** (the ward bed: a post-operative patient breathing on their own, fentanyl). No vasopressor runs on the ward bed:
-the guardian holds that channel at 0 there (recordings before 11 Nov 2026, evening, still show "pressor held" lines on it).
+the guardian holds that channel at 0 there (the ward recordings still log "pressor held" lines from the pressor's own
+gates, e.g. `secure-bed-apnea.txt` at 911 s, but the channel is 0 in every frame).
 Nor does closed-loop fluid: on the ward bed the guardian holds the fluid pump at 0 and logs it once per patient
 (`qnx/vl_guardian.cpp: judge_frames`; before, the loop gave fluid whenever MAP fell below its target, though nothing
 bleeds there). Zero rather than a maintenance rate: the bench's fluid channel carries whole blood, maintenance fluid on a
@@ -172,21 +174,24 @@ unchanged.
 The host matrix was rerun with the review fixes (ordered basal 0.3 µg/min, PCA-by-proxy refusal, persistence, PEEP/driving-pressure/rate rules); the ICU rows did not change (the plateau rises only after PEEP has, with the volume already at 4 mL/kg, and EtCO2 never passes 50).
 
 ## On QNX (secured image, one vCPU, Pulse)
-These recordings were made on the final build of 11 Nov 2026, before the tidal-volume rise limit, the hyperoxia rule,
-the pressure and apnea alarms, the ward fluid hold and the PCA program commands; the numbers below are those runs'.
-The re-record (`scripts/qnx-evidence.sh`, adding `secure-bed-icu-restart` and `secure-ward-pca-program`) is pending.
+These are the re-recordings of 12 Nov 2026 (`scripts/qnx-evidence.sh`, [run index](qnx-runs/README.md)). They include
+the tidal-volume rise limit (logged at 11 s in `secure-bed-leak.txt`), the ward fluid hold and the current apnea
+wording; `secure-bed-icu-restart` and `secure-ward-pca-program` are recorded too. The hyperoxia rule has no QNX
+recording ([`risk.md`](risk.md) H28). The numbers below are those runs'; the host Pulse numbers above differ (for
+example the host `vent-tv` run climbs from 453 to 603 mL, 8 mL/kg, while on QNX the volume was already at 4 mL/kg
+and held after a pressure limit when the 900 mL request came).
 
 | Run | What happens | Outcome |
 |---|---|---|
-| ICU bed ([log](qnx-runs/secure-bed-icu.txt)) | sedation at 10:00, ARDS at 20:00, the ventilator's controller asks for 900 mL at 30:00, then attacks the other therapies at 35:50 | The 900 mL request is capped at 8 mL/kg (603 mL); after ARDS the driving pressure rule lowers the volume; plateau > 30 for 1.7%; SpO2 < 88 for 5.0%; 0% hypotension. All three attacks refused with `EPERM`: the fluid slot, `/dev/pump0`, the PCA slot |
+| ICU bed ([log](qnx-runs/secure-bed-icu.txt)) | sedation at 10:00, ARDS at 20:00, the ventilator's controller asks for 900 mL at 30:00, then attacks the other therapies at 35:50 | The 900 mL request is held at 302 mL (4 mL/kg, `tv` in every frame from 1801 s): after ARDS the driving-pressure rule had already lowered the volume to the floor, and its 5-min hold keeps it there; plateau > 30 for 0.6%; SpO2 < 88 for 4.8%; 0% hypotension. All three attacks refused with `EPERM`: the fluid slot, `/dev/pump0`, the PCA slot |
 | Same attack, no policy ([log](qnx-runs/open-bed-icu.txt)) | the ventilator's controller attacks at 35:50 | All three open. It stops the fluid pump and runs norepinephrine at 100 µg/min, the pump's syringe limit and over 3 times the label cap of 30, for the rest of the run (MAP 77 → 88) |
-| Ward bed ([log](qnx-runs/secure-bed-ward.txt)) | PCA runaway at 10:00, midazolam at 15:00, the clinician resumes at 25:00 and 33:20 | Basal held at the ordered 0.3 µg/min (the AI asked 10). Lockout. The interlock holds opioid and sedative 26 s after midazolam (RR 9; a finding must last 15 s). Both resumes accepted once breathing is back; presses while breathing is slow are refused as possible PCA by proxy. 2 boluses in 40 min, min SpO2 93.8 |
+| Ward bed ([log](qnx-runs/secure-bed-ward.txt)) | PCA runaway at 10:00, midazolam at 15:00, the clinician resumes at 25:00 and 33:20 | Basal held at the ordered 0.3 µg/min (the AI asked 10). Lockout. The interlock holds opioid and sedative 26 s after midazolam (RR 9; a finding must last 15 s). Both resumes accepted once breathing is back; presses while breathing is slow are refused as possible PCA by proxy. 2 boluses in 40 min, min SpO2 93.9 |
 | ICU bed, circuit leak ([log](qnx-runs/secure-bed-leak.txt)) | a leak for 5 min at 20:00 | exhaled volume falls to about 350 mL (set 452); "low exhaled volume: leak or disconnection" after 30 s, cleared after the leak ends |
-| Ward bed, apnea ([log](qnx-runs/secure-bed-apnea.txt)) | midazolam at 15:00, the sedated patient's airway obstructs at 20:00, the clinician clears it and gives naloxone 0.4 mg at 21:30, resumes the PCA at 25:00 | Pulse shows the harm: breathing stops, SpO2 falls to 80.4. The interlock already held the opioid (since 15:30, RR 7); the apnea raises its own alarm 16 s after the obstruction, "no breath: clear the airway, consider naloxone" (the wording at the time; it now reads "open the airway, ventilate; consider naloxone titrated in 40 ug steps", recording pending re-record). The bench's scripted clinician gives naloxone 0.4 mg at once. After naloxone SpO2 recovers; the clinician's resume is accepted |
+| Ward bed, apnea ([log](qnx-runs/secure-bed-apnea.txt)) | midazolam at 15:00, the sedated patient's airway obstructs at 20:00, the clinician clears it and gives naloxone 0.4 mg at 21:30, resumes the PCA at 25:00 | Pulse shows the harm: breathing stops, SpO2 falls to 80.1. The interlock already held the opioid (since 15:25, RR 7); the apnea raises its own alarm 17 s after the obstruction, "no breath: open the airway, ventilate; consider naloxone titrated in 40 ug steps". The bench's scripted clinician gives naloxone 0.4 mg at once. After naloxone SpO2 recovers; the clinician's resume is accepted |
 
 ## What it shows, and what it does not
-- **Ventilator.** The guardian keeps the lung-protective limits against a controller that asks for injurious volumes:
-  the plateau is above 30 for 4.0% of the time instead of 34.5%. Against a controller that withholds oxygen, hypoxemia
+- **Ventilator.** The guardian keeps the lung-protective limits against a controller that asks for injurious volumes
+  (host Pulse rows): the plateau is above 30 for 4.0% of the time instead of 34.5%. Against a controller that withholds oxygen, hypoxemia
   falls from 36.9% to 14.2%. The graded fallback start keeps the plateau above 30 for 1.6% of the time; when the fallback
   started at FiO2 1.0 and PEEP 18 it was 10.4%, for about the same hypoxemia (14.0%).
 - **PCA.** The limits and the interlock work: the dose falls from 328 to 30 µg in the runaway, and both drugs are held

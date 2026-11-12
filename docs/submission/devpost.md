@@ -33,8 +33,9 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   ([attack page](https://yigitcankzl.github.io/vitalloop/web/attack.html)). The AI sends SIGKILL to the pump and
   SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the run; with it every signal is
   refused, 0%.
-- **The whole bedside.** A 900 mL ventilator request is capped at 8 mL/kg (603 mL); a runaway PCA basal is held at the
-  ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
+- **The whole bedside.** On QNX a 900 mL ventilator request is held at 302 mL (4 mL/kg)
+  ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-bed-icu.txt)); a runaway PCA basal is
+  held at the ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
 - **The clinician is in charge.** Orders go in on the device console, a channel neither the AI nor the network
   dashboard can open, each logged in the black box: MAP target, model confirmation, dose confirmation, handover
   and more
@@ -69,7 +70,7 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
 - **TimerTimeout, PLMS, QTD, fsencrypt, tracelogger, dumper, pf, SCHED_SPORADIC**, each with its own log.
 - **slog2** carries the hash-chained black box (`118 events, chain intact`, `qnx-os-evidence.txt`).
 
-Off target: host unit checks, a port of the FDA's virtual cohort, a falsification search in CI, and a 35-hazard risk
+Off target: host unit checks, a port of the FDA's virtual cohort, a falsification search in CI, and a 51-hazard risk
 file that grades the overall residual risk as not acceptable yet
 ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/risk.md)).
 
@@ -99,7 +100,7 @@ Containing a learned controller is an operating-system job: IEC 62304 lets the A
 it cannot interfere with the guardian, and QNX enforces that in the kernel. What did not work is published
 ([known gaps](https://github.com/yigitcankzl/vitalloop/blob/main/docs/known-gaps.md)):
 - **QEMU only, no hardware:** no real-time latency is claimed for a device. Inside QEMU, a timer at the guardian's
-- **Pulse caps the opioid effect on breathing:** the PCA limits work (30 µg instead of 328 in a runaway), but the harm
+- **Pulse caps the opioid effect on breathing:** the PCA limits work (30 µg instead of 328 in a host Pulse runaway), but the harm
   they prevent cannot be shown.
 - On the FDA model the volume cap binds and the guardian does not reduce hypotension.
 - The clinical review's 34 points are each answered, fixed or partly; none was argued away.

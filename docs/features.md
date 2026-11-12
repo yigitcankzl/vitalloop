@@ -51,7 +51,7 @@ VitalLoop on QNX 8.0.
 | switch the guardian off, drive the pump | guardian off, pump at 250 mL/min for 5 min: nothing counts the volume any more (no clinical harm within 5 min on Pulse) | both refused by the kernel in 2 frames |
 | SIGKILL the pump, SIGSTOP the guardian | no fluid for the rest of the run: MAP 33, 62% hypotensive | every signal refused, 0% |
 | take priority 63 | the target stops answering right after the attack | capped at 38: fallback in 4 frames, runaway killed in 7 |
-| flood the guardian with messages | the target stops answering right after the attack | served at the attacker's priority: fallback in 4, killed in 7, 1% |
+| flood the guardian with messages | the target stops answering right after the attack | served at the attacker's priority: fallback in 4, killed in 7, 0% |
 | hog the CPU (flat priorities vs the plan) | 62% hypotensive, ends at MAP 38 | killed in 6 frames, 1% |
 | garbage doses | MAP 33, 25% hypotensive | NaN rejected in 2 frames, 0% |
 | push a signed but broken model | 18 takeovers, 430 mL extra | rejected in shadow, never touches the pump |
@@ -179,7 +179,8 @@ now refused with a hint); above a hard limit refused.
 
 Confirmations and the PCA program survive a guardian restart (state VLSA). The bench's defaults are unchanged. Not
 done: care-area profiles, loading doses, the ward's midazolam bolus, a bench way to order midazolam above the soft
-limit; no QNX recording.
+limit; no QNX recording of the midazolam limits (norepinephrine: `secure-druglib`; PCA program:
+`secure-ward-pca-program`).
 
 **Evidence.** `tests/core_checks.cpp` (the table's consistency; limits at 50, 77.19, 77.2, 120 kg and unknown; the
 guardians' defaults equal the numbers before the library; norepinephrine held at 30, confirmed up to 77, never past
@@ -214,7 +215,7 @@ needs none. `VL_HANDOVER=0` on the guardian restores the silent reset (`scripts/
 `tests/qnx_fault_run.py` enters `new patient 77.19` (the frames' `kg=77.19`) through `VL_SSH` before every reset (a
 refusal fails the run) and checks after it that the new patient took (`handover` ok, volume total restarted, from the
 dashboard frame's `run`/`handover`), and `scripts/qnx-evidence.sh` gives every run `VL_SSH`. Not done: the dashboard's
-handover panel (`web/index.html: renderHandover`) does not show the handover; no QNX recording. See also
+handover panel (`web/index.html: renderHandover`) does not show the handover. See also
 [`ifu.md`, New patient](ifu.md#new-patient-handover).
 
 **Evidence.** `tests/core_checks.cpp` (an unconfirmed reset carries the volume total, lockout, air latch and interlock
@@ -223,7 +224,8 @@ answering an unconfirmed reset, lapsing; handover rules: refused weights, a pend
 answering an unconfirmed reset at once, the PCA doses before it forgotten, a fresh device, an unconfirmed reset,
 `same patient`, the announced reset, one handover per reset, an expired handover, `VL_HANDOVER=0`; the entered
 77.19 kg gives the bed weight's 4000 mL cap; the frames carry the weight with two decimals, so 77.19 is no longer
-rounded to 77.2, which gave 4001). QNX: every run starts with the handover (`handover ok` in each run's log).
+rounded to 77.2, which gave 4001). QNX: every run of `scripts/qnx-evidence.sh` starts with it (the line `new patient (handover confirmed on the console,
+77.19 kg)`, e.g. in `secure-shock-v1.txt`; the bed runs' event logs do not show it).
 
 ## The whole bedside
 One QNX target also runs a **ventilator** and an **opioid PCA pump**. Each has its own untrusted controller process,
@@ -239,7 +241,7 @@ with its own security type and uid, and the guardian judges all of them ([`bedsi
   ventilator it raises an alert instead (stopping a ventilated patient's sedation is itself a hazard).
 - **Isolation.** The ventilator's AI cannot reach the fluid pump or the PCA. On QNX the kernel refuses all three
   attempts; without the policy, the same AI stops the fluid and runs the vasopressor at more than 3 times its label cap.
-- **Limits of the evidence.** On Pulse the guardians cut injurious ventilator volumes (plateau above 30 for 4% of the
+- **Limits of the evidence.** On host Pulse the guardians cut injurious ventilator volumes (plateau above 30 for 4% of the
   time instead of 35%) and the opioid dose in a runaway (30 µg instead of 328). Pulse caps the opioid effect on
   breathing, so it cannot show the overdose harm; insulin was left out because Pulse shows no hypoglycemia.
 

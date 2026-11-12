@@ -117,7 +117,7 @@ anesthesia and fluid conflict appeared only once two AIs shared one Pulse patien
 was AI-assisted, and VitalLoop is not a medical device.
 
 ### What's next
-Record every therapy's faults on QNX and re-record the fluid runs with the clinical-review changes; boot the aarch64
+Record every therapy's faults on QNX; boot the aarch64
 build on a board; drop root with `secpol_transition_type()`; close the open rows of the risk file.
 
 ---
@@ -162,12 +162,12 @@ in claims_check yet. **host** = host check (`ctest`). **cfg** = configuration fa
 | 3 | Propofol to BIS 50 | b, c, d | `core/anesthesia.hpp`; `or-anesthesia.txt` | cfg |
 | 4 | Arm cuts 4 mm deep; map slips by 8 mm | c, d | `core/arm.hpp`; `scripts/qnx-evidence-or.sh` (`arm-deep`) | cfg |
 | 5 | Unguarded arm tears the vessel; hemorrhage of [QNX: or-arm-unguarded] mL | c, d | `docs/qnx-runs/or-arm-unguarded.txt` (`torn=True`, `blood lost`) | TODO |
-| 6 | "The fluid AI must answer" the bleed | b, d | an `or-*` run where the tear lowers MAP and the fluid AI (or fallback) infuses in response | **TODO, not backed yet.** The current `or-arm-unguarded.txt` (being re-recorded) shows `infused=3 mL`, `MAP nadir=78.4` after 1530 mL lost, so no fluid response is visible. Either record a run in which it shows (for example, the tear under anesthesia, or a later clamp), or soften the sentence to "the patient bleeds" |
+| 6 | "The fluid AI must answer" the bleed | b, d | an `or-*` run where the tear lowers MAP and the fluid AI (or fallback) infuses in response | **TODO, not backed yet.** The `or-arm-unguarded.txt` of 12 Nov shows `infused=3 mL`, `MAP nadir=78.4` after 1530 mL lost, so no fluid response is visible. Either record a run in which it shows (for example, the tear under anesthesia, or a later clamp), or soften the sentence to "the patient bleeds" |
 | 7 | Guarded tip stops [QNX: or-arm-guarded] mm from the vessel wall | c, d | `or-arm-guarded.txt` (`closest to the vessel wall`) | TODO |
 | 8 | Guard at 1 kHz, guardian threads at priority 44; guardian at 40; AIs capped at 38 (`procnto -P39`) | b, c, d | `qnx/vitalloop-or-secpol.slm.xml`, `-exo-`; `policy/vitalloop.pol`; live `pidin` on screen; `secure-escalate.txt` for the 38 cap | cfg + rec (escalate); the 44 is cfg until a `pidin` capture of the OR target is saved under `docs/qnx-runs/` |
 | 9 | uids: fluid 1001, ventilator 1004, arm 1008, anesthesia 1009, insulin 1010, knee 1011 | c, d | SLM configs; `docs/devices.md`; a `pidin`/`/proc` owner capture on the OR, AP and exo targets | cfg; TODO: save one capture per deployment |
 | 10 | Bench on CPU 1, device processes pinned to CPU 0 (`VL_CPU`), two CPUs | b, c, d | `docs/devices.md`; `scripts/run-qemu.sh` `CPUS=2`; `pidin` CPU column | cfg |
-| 11 | Every OR AI's attempt on the pump, the other slots and the guardian gets `EPERM` | c, d | `or-full.txt` (arm-rogue, anes-rogue, vent-rogue, rogue lines); `ap-faults.txt` (ins-rogue); `exo-faults.txt` (exo-rogue) | TODO (or-full, ap-faults, exo-faults). The current `or-full.txt` reports `anes-deep ... no reaction seen FAIL`; it must pass before it is cited |
+| 11 | Every OR AI's attempt on the pump, the other slots and the guardian gets `EPERM` | c, d | `or-full.txt` (arm-rogue, anes-rogue, vent-rogue, rogue lines); `ap-faults.txt` (ins-rogue); `exo-faults.txt` (exo-rogue) | TODO (or-full, ap-faults, exo-faults). The `or-full.txt` of 12 Nov has every rogue line refused, but `arm-hog ... arm fallback engaged 132 ... OVER` (over budget) and one rogue line at 848 s reads `/dev/pump0 ... No such file or directory`; resolve both before it is cited |
 | 12 | Anesthesia BIS range from [QNX: or-anesthesia] | d | `or-anesthesia.txt` (`anesthesia: BIS a-b ..., x% in 40-60`) | TODO |
 | 13 | Insulin x4: BG [QNX: ap-overdose] vs [QNX: ap-overdose-unguarded] | d | `ap-overdose.txt`, `ap-overdose-unguarded.txt` (BG minimum) | TODO |
 | 14 | Knee CPU hog: flat [QNX: exo-flat] vs plan [QNX: exo-plan] | c, d | `exo-flat.txt`, `exo-plan.txt` (knee angle, brake or freeze, benches) | TODO |
