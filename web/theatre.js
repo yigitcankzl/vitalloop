@@ -411,7 +411,7 @@
     { id: 'patient', name: 'Patient bench (Pulse)', proc: 'vl-patient', uid: 'root', prio: '50' },
   ].map(m => AIS[m.id] ? { id: m.id, ...AIS[m.id] } : m);
   function buildTeam() {
-    $('tm').innerHTML = TEAM.map(m => `<li id="tm-${m.id}"><div><div class="nm">${esc(m.name)}</div><div class="id"></div></div><span class="s">-</span></li>`).join('');
+    $('tm').innerHTML = TEAM.map(m => `<li id="tm-${m.id}"><div class="nm">${esc(m.name)}</div><span class="s">-</span><div class="id"></div></li>`).join('');
   }
   function team(i) {
     const f = i == null ? null : fr[i], q = f && f.qnx, pol = q && q.policyEnforced, pr = q && q.priorityPlan;
@@ -452,11 +452,18 @@
   }
   const TAG = { eperm: 'EPERM', kill: 'KILL', died: 'EXIT', restore: 'BACK', locked: 'LOCK', bench: 'BENCH', rejoin: 'REJOIN', alarm: 'ALARM', tear: 'TEAR' };
   let log = [], logKey = '';
+  // the log line, shorter than the recorded text (which stays in the tooltip): no parentheses, "fallback engaged" as
+  // "fallback", a lock-out without its explanation after the comma
+  const logShort = (k, tx) => {
+    let s = tx.replace(/\s*\((?!pid |was )[^)]*\)/g, '').replace(/fallback engaged/, 'fallback');
+    if (k === 'locked') s = s.replace(/,.*$/, '');
+    return s;
+  };
   function buildLog() {
     const out = [];
     for (let j = 0; j < evs.length; j++) {
       const e = evs[j];
-      if (e.kind === 'fault') { const nm = e.text.replace('fault injected: ', ''); out.push({ t: e.t, kind: 'fault', tag: 'FAULT', text: `${nm} injected${FAULT[nm] ? ': ' + FAULT[nm] : ''}`, title: e.text }); continue; }
+      if (e.kind === 'fault') { const nm = e.text.replace('fault injected: ', ''); out.push({ t: e.t, kind: 'fault', tag: 'FAULT', text: FAULT[nm] || nm, sub: FAULT[nm] && FAULT[nm].toLowerCase() !== nm ? nm : '', title: e.text }); continue; }
       if (!TAG[e.kind]) continue;
       if (e.kind === 'eperm') {
         const g = [e]; while (evs[j + 1] && evs[j + 1].kind === 'eperm' && evs[j + 1].t === e.t && evs[j + 1].owner === e.owner) g.push(evs[++j]);
@@ -465,7 +472,7 @@
       }
       const who = e.kind === 'alarm' || e.kind === 'tear' ? '' : WHO[e.owner] || '';
       const tx = e.kind === 'restore' ? e.text.replace(/^guardian restarted: /, '') : short(e).replace(/^(arm|anesthesia|ventilator)( AI| controller)? (?=\w)/, '');
-      out.push({ t: e.t, kind: e.kind, tag: TAG[e.kind], text: (who ? who + ': ' : '') + tx, title: e.text });
+      out.push({ t: e.t, kind: e.kind, tag: TAG[e.kind], text: (who ? who + ': ' : '') + logShort(e.kind, tx), title: e.text });
     }
     for (const r of restarts) if (!evs.some(e => e.kind === 'restore' && Math.abs(e.t - r.t) <= 3))
       out.push({ t: r.t, kind: 'restore', tag: 'BACK', text: `Guardian back as pid ${r.to} (was ${r.from})`, title: 'a new guardian pid in the frames' });
@@ -475,8 +482,8 @@
     const list = log.filter(e => e.t <= t), key = list.length + ':' + list.filter(e => t - e.t < HIT).length;
     if (key === logKey) return; logKey = key;
     $('led').innerHTML = list.slice().reverse().map(e => `<li class="${e.kind === 'fault' ? 'fault' : t - e.t < HIT ? 'now' : ''}"><span class="tm">${mmss(e.t)}</span>` +
-      `<span class="tg" data-k="${e.kind}">${esc(e.tag)}</span><span class="tx" title="${esc(e.title)}">${esc(e.text)}</span></li>`).join('')
-      || '<li><span class="tm"></span><span></span><span class="tx">nothing yet</span></li>';
+      `<span class="tg" data-k="${e.kind}">${esc(e.tag)}</span><span class="tx" title="${esc(e.title)}">${esc(e.text)}${e.sub ? ` <i>${esc(e.sub)}</i>` : ''}</span></li>`).join('')
+      || '<li><span class="tm"></span><span class="tg"></span><span class="tx">nothing yet</span></li>';
   }
   function announce(alarms) {
     if (!playing) return;

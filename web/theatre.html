@@ -135,12 +135,15 @@
   #ms .m .k { font-size:11.5px; }
   #board { display:grid; grid-template-columns:minmax(0, 1.08fr) minmax(0, 1fr); min-height:0; }
   #team { border-right:1px solid var(--rule); min-height:0; overflow:hidden; display:flex; flex-direction:column; }
-  #team h3, #logw h3 { margin:0; padding:4px 12px 2px; font:600 12.5px/1.2 var(--f); color:var(--dim); display:flex; justify-content:space-between; gap:8px; white-space:nowrap; }
+  #team h3, #logw h3 { margin:0; padding:4px 12px 2px; font:600 12.5px/1.2 var(--f); color:var(--dim); display:flex; justify-content:space-between; gap:0 8px; white-space:nowrap; }
+  /* the policy line drops under "Recorded events" when the column is narrow, instead of running off the edge */
+  #logw h3 { flex-wrap:wrap; } #q-pol { font-weight:500; font-size:11.5px; }
   #team h3 a, #logw h3 a { color:var(--dim); font-weight:500; }
   #team ol { list-style:none; margin:0; padding:0; flex:1; min-height:0; display:grid; grid-auto-rows:minmax(0, 1fr); }
-  #team li { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:0 8px; padding:0 12px; border-top:1px solid #121212; min-height:0; position:relative; --sc:var(--dim); }
+  /* name and status on the first line, the process line under both (full width, so it is not cut by a long status) */
+  #team li { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-content:center; align-items:baseline; gap:0 8px; padding:0 12px; border-top:1px solid #121212; min-height:0; position:relative; --sc:var(--dim); }
   #team li .nm { font:600 13.5px/1.15 var(--f); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #team li .id { font-size:11px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #team li .id { grid-column:1 / -1; font-size:11px; line-height:1.2; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #team li .s { font:600 12.5px/1.1 var(--f); color:var(--sc); text-align:right; white-space:nowrap; }
   #team li[data-s="ai"], #team li[data-s="up"] { --sc:var(--ok); }
   #team li[data-s="fb"] { --sc:var(--a2); }
@@ -148,10 +151,13 @@
   #team li[data-s="back"] { --sc:var(--a1); }
   #logw { min-height:0; display:flex; flex-direction:column; }
   #led { list-style:none; margin:0; padding:0 10px 4px 12px; overflow-y:auto; flex:1; min-height:0; scrollbar-width:thin; scrollbar-color:#333 transparent; }
-  #led li { display:grid; grid-template-columns:34px 46px minmax(0, 1fr); gap:6px; padding:2px 0; font-size:12px; line-height:1.25; color:var(--dim); }
-  #led li .tx { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #led li .tm { text-align:right; font-variant-numeric:tabular-nums; color:var(--mute); }
-  #led li .tg { font:600 10.5px/1.25 var(--f); color:var(--tc, var(--dim)); }
+  /* one entry: time over tag in a narrow column, the text wraps beside them (two lines for most entries) */
+  #led li { display:grid; grid-template-columns:44px minmax(0, 1fr); grid-template-rows:auto 1fr; align-content:start; gap:0 6px; padding:3px 0; font-size:12px; line-height:1.25; color:var(--dim); border-top:1px solid #121212; }
+  #led li:first-child { border-top:0; }
+  #led li .tx { grid-column:2; grid-row:1 / span 2; overflow-wrap:anywhere; }
+  #led li .tx i { font-style:normal; color:var(--mute); }
+  #led li .tm { grid-column:1; font-variant-numeric:tabular-nums; color:var(--mute); }
+  #led li .tg { grid-column:1; font:600 10.5px/1.25 var(--f); color:var(--tc, var(--dim)); white-space:nowrap; }
   #led li.now { color:var(--txt); }
   #led li.fault { color:#E6C46A; }
   [data-k="eperm"] { --tc:var(--a1); } [data-k="kill"], [data-k="died"], [data-k="locked"], [data-k="tear"] { --tc:#FF5C5C; } [data-k="bench"], [data-k="alarm"] { --tc:var(--a2); }
@@ -194,7 +200,7 @@
     .ws { padding:4px 12px; } .ws h2 { font-size:14px; margin-bottom:1px; } .ws .foot { margin-top:2px; } .sets { margin-top:3px; }
     #tlcv { height:78px; } #fnote { font-size:11px; }
     #keys { display:none; } #pt .who { font-size:12px; } #clock { font-size:26px; }
-    #led li { padding:1px 0; font-size:11.5px; } #team li .nm { font-size:12.5px; } #team li .id { font-size:10.5px; }
+    #led li { padding:2px 0; font-size:11.5px; line-height:1.2; } #team li .nm { font-size:12.5px; } #team li .id { font-size:10.5px; }
     .set .k, .m .k { font-size:11px; }
     #main { grid-template-rows:minmax(0, 1.5fr) minmax(0, 1fr); }
     #ms { padding:3px 12px; } #ms .m { display:flex; align-items:baseline; gap:6px; } #ms .m .v { font-size:17px; }
@@ -206,6 +212,7 @@
   @media (max-width:1399px) {
     #ms { flex-wrap:wrap; row-gap:2px; } #ms .m:last-child { flex:1 0 100%; order:-1; }
     #board { grid-template-columns:minmax(0, .88fr) minmax(0, 1.12fr); } #team h3 > span:last-child { display:none; } #team li .id { display:none; }
+    #team li { grid-template-columns:minmax(0, 1fr); padding:0 12px; } #team li .nm { font-size:12px; line-height:1; overflow:visible; } #team li .s { text-align:left; font-size:11.5px; line-height:1.15; }   /* status under the name */
   }
   @media (prefers-reduced-motion:reduce) {
     .al[data-p], [data-hit]::after { animation:none !important; }
