@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Re-renders the README and Devpost images in docs/media/ (and docs/twin-cpu-hog.png) from the committed recordings in
+# docs/qnx-runs/, by screenshotting the web pages in a headless Chromium. Run it again after re-recording a run.
+#
+#   scripts/render-media.sh            # all images
+#   CHROME=/path/to/chrome-headless-shell JOBS=4 scripts/render-media.sh
+#
+# Needs python3 (serves the repository on a free localhost port for the duration of the run), ffmpeg (GIF) and a
+# headless Chromium (default: the Playwright chrome-headless-shell). Nothing is drawn here: every number in an image is
+# what the page computes from the recording, at a fixed patient time given in the URL (paused).
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+RUNS=$ROOT/docs/qnx-runs
+OUT=$ROOT/docs/media
+CHROME=${CHROME:-$HOME/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell}
+JOBS=${JOBS:-$(( $(nproc) > 8 ? 8 : $(nproc) ))}
+GIF_MAX=$((6 * 1024 * 1024))
+
+for t in python3 ffmpeg; do command -v "$t" >/dev/null || { echo "render-media: $t not found" >&2; exit 1; }; done
+[ -x "$CHROME" ] || { echo "render-media: no headless Chromium at $CHROME (set CHROME=...)" >&2; exit 1; }
+
+TMP=$(mktemp -d)
+PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT" >"$TMP/server.log" 2>&1 &
+SERVER=$!
+trap 'kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+BASE=http://127.0.0.1:$PORT/web
+for _ in $(seq 50); do python3 -c "import urllib.request as u; u.urlopen('$BASE/home.html')" 2>/dev/null && break; sleep .1; done
+
+# shot <out.png> <width> <height> <url> [virtual-time budget, ms]; a headless run that hangs is killed and retried
+shot() {
+  local prof try
+  rm -f "$1"
+  for try in 1 2 3; do
+    prof=$(mktemp -d "$TMP/prof.XXXX")
+    timeout -k 5 60 "$CHROME" --no-sandbox --hide-scrollbars --mute-audio --user-data-dir="$prof" --window-size="$2,$3" \
+      --virtual-time-budget="${5:-6000}" --screenshot="$1" "$4" >/dev/null 2>&1 || true
+    rm -rf "$prof"
+    [ -s "$1" ] && return 0
+  done
+  echo "render-media: no screenshot of $4" >&2; return 1
+}
+export -f shot; export CHROME TMP
+note() { printf '  %-28s %8s  %s\n' "${1#"$ROOT"/}" "$(du -h "$1" | cut -f1)" "$2"; }
+json() { python3 -I -c "import json, sys; h = json.load(open(sys.argv[1])); print($2)" "$RUNS/$1.json"; }
+
+echo "render-media: serving $ROOT on port $PORT, $JOBS parallel renders"
+
+# 1. The README hero: the two-patients panel of home.html (open-rogue-signal vs secure-rogue-signal, the same pair as
+#    attack.html#1), one frame per step of the page's own playback (1 s of patient time per frame until FAST_AFTER, 8 s
+#    after it), played at the page's 20 frames/s, so the GIF runs at the speed its caption states.
+HOME=$ROOT/web/home.html
+START=$(grep -oP 'START = \K[0-9]+' "$HOME"); FAST=$(grep -oP 'FAST_AFTER = \K[0-9]+' "$HOME"); T1=$(grep -oP 'T1 = \K[0-9]+' "$HOME")
+mkdir -p "$TMP/gif"
+n=0; t=$START
+while :; do
+  printf '%s %s/gif/%04d.png\n' "$t" "$TMP" "$n"; n=$((n + 1))
+  [ "$t" -ge "$T1" ] && break
+  t=$(( t + (t < FAST ? 1 : 8) )); [ "$t" -gt "$T1" ] && t=$T1
+done > "$TMP/gif.list"
+echo "render-media: $n GIF frames, patient time $START..$T1 s"
+xargs -P "$JOBS" -L 1 bash -c 'shot "$1" 960 660 "'"$BASE"'/home.html?still=$0&solo=1" 3000' < "$TMP/gif.list"
+last=$(printf '%s/gif/%04d.png' "$TMP" $((n - 1)))
+for i in $(seq 0 59); do cp "$last" "$(printf '%s/gif/%04d.png' "$TMP" $((n + i)))"; done   # hold the end for 3 s
+ffmpeg -v error -y -framerate 20 -i "$TMP/gif/%04d.png" \
+  -vf 'split[a][b];[a]palettegen=max_colors=256:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' \
+  -loop 0 "$OUT/two-patients.gif"
+size=$(stat -c %s "$OUT/two-patients.gif")
+[ "$size" -le "$GIF_MAX" ] || echo "render-media: WARNING two-patients.gif is $size bytes (> 6 MB)" >&2
+
+# 2. Stills, each paused at a patient time taken from the recordings.
+TEAR=$(json or-arm-unguarded 'next(f["t"] for f in h if (f.get("arm") or {}).get("torn"))')
+OR_T=$(json or-arm-unguarded '[f["t"] for f in h if (f.get("tear") or 0) > 0][-1]')   # the last bleeding frame: the full loss, still bleeding
+STILLS=(
+  "$OUT/home.png|1920|1080|$BASE/home.html?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
+  "$OUT/attack.png|1920|1080|$BASE/attack.html?t=$T1#1|open-rogue-signal + secure-rogue-signal, t=$T1"
+  "$OUT/or-arm.png|1920|820|$BASE/or.html?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)"
+  "$OUT/monitor-icu.png|1920|1080|$BASE/monitor.html?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
+  "$OUT/monitor-apnea.png|1920|1080|$BASE/monitor.html?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
+  "$OUT/dashboard-qnx.png|1920|1080|$BASE/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
+  "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE/twin.html?replay=1&from=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
+)
+# devices.html: one image per panel whose recording is committed
+for p in "anes:or-anesthesia" "ins:ap-overdose ap-overdose-unguarded" "knee:exo-plan exo-flat"; do
+  id=${p%%:*}; have=()
+  for r in ${p#*:}; do [ -s "$RUNS/$r.json" ] && have+=("$r"); done
+  if [ ${#have[@]} -eq 0 ]; then echo "render-media: devices panel '$id' skipped (no recording: ${p#*:})"; continue; fi
+  STILLS+=("$OUT/devices-$id.png|1920|840|$BASE/devices.html?panel=$id&t=2400&solo=1|${have[*]}, t=2400")
+done
+for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
+  | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 8000'
+
+echo "render-media: done (image, size, source recordings in docs/qnx-runs/)"
+note "$OUT/two-patients.gif" "open-rogue-signal + secure-rogue-signal, t=$START..$T1 ($n frames + 3 s hold)"
+for s in "${STILLS[@]}"; do IFS='|' read -r out _ _ _ src <<<"$s"; note "$out" "$src"; done

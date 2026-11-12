@@ -87,15 +87,18 @@ function play(i, btn) {
   document.getElementById('ol').textContent = a.lo;
   document.getElementById('tr').textContent = a.tr || 'QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN';
   document.getElementById('or').textContent = a.ro;
-  document.getElementById('L').src = `index.html?replay=${RUNS}${a.l[0]}.json&from=${AT || a.l[1]}&x=${X}`;
-  document.getElementById('R').src = `index.html?replay=${RUNS}${a.r[0]}.json&from=${AT || a.r[1]}&x=${X}`;
+  const q = PAUSED ? '&pause=1' : '';
+  document.getElementById('L').src = `index.html?replay=${RUNS}${a.l[0]}.json&from=${AT || a.l[1]}&x=${X}${q}`;
+  document.getElementById('R').src = `index.html?replay=${RUNS}${a.r[0]}.json&from=${AT || a.r[1]}&x=${X}${q}`;
   history.replaceState(null, '', '#' + i);
   hungCheck(a, ++gen);
 }
 // A left recording that stops early (the open target hung and never answered again): once the replay has played its
 // last frame, say so, with the time of that last frame taken from the recording itself.
-// attack.html?at=<s>#N starts both replays at patient time s instead (links, screenshots)
-const AT = +new URLSearchParams(location.search).get('at') || 0;
+// attack.html?at=<s>#N starts both replays at patient time s instead (links, screenshots);
+// attack.html?t=<s>#N shows both runs as they stood at patient time s, paused (screenshots, scripts/render-media.sh)
+const QA = new URLSearchParams(location.search), PAUSED = QA.get('t') !== null && isFinite(+QA.get('t'));
+const AT = PAUSED ? +QA.get('t') : +QA.get('at') || 0;
 const X = 10, DUR = 2400, fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 let gen = 0, hungTimer = 0;
 function hungCheck(a, g) {
@@ -104,7 +107,8 @@ function hungCheck(a, g) {
     if (g !== gen || !h.length) return;
     const last = h[h.length - 1].t;
     if (last >= DUR - 5) return;
-    const n = h.filter(f => f.t >= (AT || a.l[1])).length;   // frames the replay plays, at X frames/s
+    if (PAUSED && last >= AT) return;   // paused before the recording ends: nothing to say yet
+    const n = PAUSED ? 0 : h.filter(f => f.t >= (AT || a.l[1])).length;   // frames the replay plays, at X frames/s
     side.style.setProperty('--top', side.querySelector('.tag').offsetHeight + 'px');
     hungTimer = setTimeout(() => {
       document.getElementById('hung-t').textContent = 'TARGET HUNG: no frames after ' + fmt2(last);

@@ -255,7 +255,9 @@ const RUN = /^[A-Za-z0-9-]+$/.test(Q.get('run') || '') ? Q.get('run') : 'secure-
 const EMBED = Q.get('embed') === '1';
 let speed = [1, 5, 20, 60].includes(+Q.get('x')) ? +Q.get('x') : (EMBED ? 5 : 5);
 // with no run in the URL, open a few seconds before the signal attack (rogue-signal injected at 1261 s, refused at 1263 s; no recording gaps after it)
-const FROM = Math.max(0, +(Q.get('from') ?? (Q.get('run') ? 0 : 1255)) || 0);
+// &t=<s>: open at patient time s, paused (screenshots, scripts/render-media.sh)
+const PAUSE_T = Q.get('t') !== null && isFinite(+Q.get('t')) ? +Q.get('t') : null;
+const FROM = PAUSE_T ?? Math.max(0, +(Q.get('from') ?? (Q.get('run') ? 0 : 1255)) || 0);
 if (EMBED) document.body.classList.add('embed');
 const $ = id => document.getElementById(id);
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -606,7 +608,7 @@ fetch(`../docs/qnx-runs/${RUN}.json`).then(r => { if (!r.ok) throw new Error(r.s
   simT = Math.max(H[0].t, Math.min(FROM, H[H.length - 1].t));
   const f0 = H[seekIndex(simT)]; W.hr = f0.hr || 70; W.map = f0.map || 70; W.rr = f0.rr || 0; W.etco2 = f0.etco2 || 0;
   $('loading').remove();
-  sizeWaves(); renderSpeeds(); setIdx(seekIndex(simT));
+  sizeWaves(); renderSpeeds(); setIdx(seekIndex(simT)); if (PAUSE_T !== null) setPlaying(false);
   // pre-fill the sweep so the screen is not blank at start
   while (waves[0].W && waves[0].x < waves[0].W - 60) drawWaves(.05);
   requestAnimationFrame(t => { lastWall = t; tick(t); });

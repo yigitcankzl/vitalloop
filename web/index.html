@@ -460,16 +460,17 @@ if (RP.get('replay')) {
   document.body.classList.add('replay');
   fetch(RP.get('replay')).then(r => r.json()).then(h => {
     // &from=<s>: frames before s are loaded at once (the trends show them), playback starts there
-    const from = +(RP.get('from') || 0);
-    let i = 0; speedNow = +(RP.get('x') || 20);
-    while (i < h.length && h[i].t < from) onFrame(h[i++], true);
+    // &pause=1: show the run as it stood at from (that frame included) and do not play (attack.html?t=, screenshots)
+    const from = +(RP.get('from') || 0), paused = RP.get('pause') === '1';
+    let i = 0; speedNow = paused ? 0 : +(RP.get('x') || 20);
+    while (i < h.length && (h[i].t < from || paused && h[i].t === from)) onFrame(h[i++], true);
     if (i) { renderProcs(); renderSpeeds(); draw(); renderPatient(); }
     // the banner shows the last event before the start point (or that a replay is starting), never "waiting"
     const le = h.slice(0, i).reverse().find(f => f.event);
     $('b-t').textContent = fmt2(le ? le.t : (h[i] || {}).t || 0);
     $('b-txt').textContent = le ? le.event : 'replaying the recorded run from ' + fmt2(from);
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / speedNow); } };
-    step();
+    if (!paused) step();
   });
 } else if (!/^\/(index\.html)?$/.test(location.pathname)) {
   // a live target serves this page at / ; anywhere else (a static copy of the repo) there is nothing to connect to

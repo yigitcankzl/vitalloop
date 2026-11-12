@@ -2,7 +2,7 @@
 
 **Untrusted AI runs a virtual patient's bedside: fluid, vasopressor, ventilator, opioid pump. A guardian bounds every dose; QNX 8.0 keeps each AI in its own sandbox, away from the guardian; a signed model update runs in shadow in its own sandbox before a clinician makes it live.**
 
-[![Same signal, two patients: two recorded QNX 8.0 runs replayed together. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, MAP falls to a nadir of 33 and the patient is hypotensive 62% of the run. Right, QNX 8.0 with the policy: all four calls are refused with EPERM and the patient is hypotensive 0% of the run](docs/media/two-patients.gif)](web/attack.html#1)
+[![Same signal, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the run and ends at MAP 36. Right, QNX 8.0 with the policy: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/attack.html#1)
 
 *Same patient, same AI, same attack, recorded on QNX 8.0: left without the security policy
 ([log](docs/qnx-runs/open-rogue-signal.txt)), right with it ([log](docs/qnx-runs/secure-rogue-signal.txt)).

@@ -161,6 +161,11 @@
     .stamp { left:40px; top:22px; max-width:46%; padding:3px 9px; } .stamp span { display:none; }
     .duo-hd b { font-size:12px; letter-spacing:.06em; } .plot { height:240px; }
   }
+  /* home.html?still=<s>&solo=1: the two-patients panel alone, filling the window (scripts/render-media.sh renders the README GIF from it) */
+  body.solo > :not(#duo) { display:none !important; }
+  body.solo { margin:0; min-height:0; } body.solo #duo { height:100vh; box-sizing:border-box; border-radius:0; border:0; box-shadow:none; }
+  body.solo .plot { flex:1; height:auto; } body.solo #d-replay { display:none; } body.solo .pt .v.low { animation:none; }
+  body.solo .pt .ev { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; min-height:36px; }
 </style>
 </head>
 <body>
@@ -417,6 +422,7 @@
 (function () {
   const RUNS = '../docs/qnx-runs/', T0 = 840, T1 = 2400, START = 890, FAST_AFTER = 1200, HYPO = 65;
   const Q = new URLSearchParams(location.search), STILL = Q.get('still');
+  if (Q.get('solo')) { document.body.prepend(document.getElementById('duo')); document.body.classList.add('solo'); }
   const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   const cv = document.getElementById('d-cv'), $ = id => document.getElementById(id);
   const S = { L: { name: 'open-rogue-signal', col: '#ff5a6a', el: $('pL') }, R: { name: 'secure-rogue-signal', col: '#3ddc84', el: $('pR') } };
