@@ -45,20 +45,30 @@
 
   main { flex:1; min-height:0; display:grid; grid-template-columns:1fr clamp(400px, 29vw, 560px); }
   #left { display:grid; grid-template-rows:repeat(4, 1fr) clamp(62px, 8.5vh, 88px); min-height:0; border-right:1px solid var(--line); }
-  .row { display:grid; grid-template-columns:1fr clamp(210px, 14.5vw, 280px); min-height:0; border-bottom:1px solid #111b24; }
-  .wave { position:relative; min-height:0; }
+  /* parameter colours as on the OR display (theatre.html): one colour per parameter for label, number and trend */
+  :root { --hr:#00E676; --spo2:#00E5FF; --map:#FF4040; --nibp:#F2F2F2; --resp:#FFE14D; }
+  .row { display:grid; grid-template-columns:minmax(0, 1fr) clamp(230px, 16vw, 300px); min-height:0; border-bottom:1px solid #111b24; }
+  .wave { position:relative; min-height:0; min-width:0; overflow:hidden; }
   .wave canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
-  .wave .lab { position:absolute; left:12px; top:8px; font:700 14px var(--sans); letter-spacing:.06em; z-index:1; }
-  .wave .lab small { font-weight:500; font-size:11px; color:var(--faint); letter-spacing:.02em; margin-left:8px; }
-  .wave .scale { position:absolute; left:12px; bottom:6px; font:11px var(--mono); color:var(--faint); }
+  /* strip label: parameter, "trend · 1 Hz recorded", line key; right: what a real monitor would draw here and this run does not record */
+  .wave .lab { position:absolute; left:40px; right:10px; top:5px; display:flex; align-items:baseline; gap:10px; font:500 11.5px/1.2 var(--sans); color:var(--faint); z-index:1; white-space:nowrap; min-width:0; }
+  .wave .lab b { font:700 13px var(--sans); letter-spacing:.05em; }
+  .wave .lab .key { display:flex; gap:10px; align-items:center; overflow:hidden; min-width:0; }
+  .wave .lab .key span { display:inline-flex; align-items:center; gap:4px; } .wave .lab .key span[hidden] { display:none; }
+  .wave .lab i { font-style:normal; margin-left:auto; color:#5d6b78; flex:0 0 auto; }
+  .sw { text-decoration:none; display:inline-block; width:16px; height:0; border-top:2px solid currentColor; }
+  .sw.thin { border-top-width:1px; } .sw.dash { border-top-style:dashed; } .sw.dt { border-top-style:dotted; border-top-width:2px; }
   .wave .flag { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font:900 34px var(--sans); letter-spacing:.2em; color:var(--resp);
-                animation:blinkp 1s steps(2) infinite; display:none; }
-  .tile { padding:10px 18px 10px 16px; display:flex; flex-direction:column; min-height:0; position:relative; }
-  .tile .hd { display:flex; justify-content:space-between; align-items:baseline; font-weight:700; font-size:15px; letter-spacing:.05em; }
-  .tile .hd span:last-child { font:500 12px var(--mono); color:var(--dim); letter-spacing:0; }
-  .tile .unit { font:500 12px var(--sans); color:var(--dim); }
-  .tile .v { flex:1; display:flex; align-items:center; justify-content:flex-end; font:700 clamp(44px, 8.6vh, 92px)/1 var(--mono); letter-spacing:-.02em; }
-  .tile .s { font:500 14px var(--mono); color:var(--dim); text-align:right; white-space:nowrap; }
+                animation:blinkp 1s steps(2) infinite; display:none; z-index:1; }
+  .tile { padding:8px 16px 8px 14px; display:grid; grid-template-rows:auto minmax(0, 1fr) auto; min-height:0; min-width:0; overflow:hidden; position:relative; border-left:1px solid #111b24; }
+  /* header: label and unit stacked on the left, limits (only those the recording or its configuration has) stacked on the right */
+  .tile .hd { display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:8px; align-items:start; }
+  .tile .hd b { font-weight:700; font-size:15px; letter-spacing:.05em; white-space:nowrap; }
+  .tile .hd .lim { grid-row:1 / span 2; grid-column:2; display:flex; flex-direction:column; align-items:flex-end; font:500 11.5px/1.3 var(--mono); color:var(--dim); white-space:nowrap; overflow:hidden; }
+  .tile .hd .tag { font:700 10px/1 var(--sans); letter-spacing:.05em; border:1px solid currentColor; padding:2px 4px; margin-left:6px; vertical-align:2px; }
+  .tile .unit { font:500 12px var(--sans); color:var(--dim); white-space:nowrap; }
+  .tile .v { min-height:0; display:flex; align-items:center; justify-content:flex-end; font:700 clamp(40px, 8.2vh, 92px)/1 var(--mono); letter-spacing:-.02em; overflow:hidden; }
+  .tile .s { font:500 13px var(--mono); color:var(--dim); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tile .s b { color:var(--txt); font-weight:600; }
   .c-hr { color:var(--hr); } .c-spo2 { color:var(--spo2); } .c-map { color:var(--map); } .c-resp { color:var(--resp); } .c-pump { color:var(--pump); }
   .tile.alarm3 { background:rgba(255,77,94,.14); } .tile.alarm3 .v { animation:blinkp .5s steps(2) infinite; }
@@ -68,13 +78,13 @@
   #second > div { padding:10px 16px; border-right:1px solid #111b24; display:flex; flex-direction:column; justify-content:center; min-width:0; }
   #second .k { font:600 11px var(--sans); overflow:hidden; text-overflow:ellipsis; color:var(--dim); letter-spacing:.07em; white-space:nowrap; }
   #second .n { font:700 clamp(20px, 2.8vh, 30px)/1.1 var(--mono); white-space:nowrap; } #second .n small { font:500 12px var(--sans); color:var(--dim); margin-left:4px; }
-  #synth { position:absolute; left:12px; bottom:6px; font-size:11px; color:var(--faint); z-index:1; }
 
   /* right column */
   #right { display:flex; flex-direction:column; min-height:0; background:#070b10; overflow:hidden; }
   .sec { border-bottom:1px solid var(--line); padding:12px 18px; }
   .sec h2 { margin:0 0 8px; font:700 12px var(--sans); letter-spacing:.12em; color:var(--dim); display:flex; justify-content:space-between; align-items:center; }
-  .sec h2 .who { font:700 11.5px var(--sans); letter-spacing:.06em; padding:4px 8px; border-radius:3px; }
+  .sec h2 .who { font:700 11.5px var(--sans); letter-spacing:.06em; padding:4px 8px; border-radius:3px; white-space:nowrap; flex:0 0 auto; }
+  .sec h2 { gap:8px; }
   .who.primary { color:#062612; background:var(--ok); } .who.fallback { color:#140c00; background:var(--warn); }
   .who.clinician { color:#04222c; background:var(--info); } .who.off { color:#fff; background:var(--bad); } .who.idle { color:var(--dim); border:1px solid var(--line2); }
   .pumpv { display:flex; align-items:baseline; gap:10px; }
@@ -97,10 +107,11 @@
   #procs .st { text-align:right; font-weight:700; font-size:12px; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--ok); vertical-align:middle; }
   .dot.w { background:var(--warn); } .dot.b { background:var(--bad); } .dot.g { background:var(--faint); }
-  .stats { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:10px; }
-  .stats div { background:var(--panel); border:1px solid #16222d; border-radius:4px; padding:6px 9px; }
-  .stats .k { font:600 10.5px/1.2 var(--sans); color:var(--dim); letter-spacing:.05em; display:block; }
-  .stats .n { font:700 24px/1.15 var(--mono); }
+  /* the kernel/watchdog counters: two plain rows in the process table's style */
+  #qstats { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:6px; table-layout:fixed; }
+  #qstats td { padding:3px 3px; border-bottom:1px solid #111b24; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #qstats td:first-child { padding-left:0; } #qstats .r { color:var(--dim); font-size:12px; }
+  #qstats .q { font:700 13px var(--mono); } #qstats .q small { font:500 11px var(--sans); color:var(--dim); margin-left:3px; }
   #log { flex:1; min-height:0; overflow:hidden; padding:10px 18px; font-size:13px; }
   #log h2 { margin:0 0 6px; font:700 12px var(--sans); letter-spacing:.12em; color:var(--dim); }
   #log .e { display:flex; gap:10px; padding:3px 0; border-bottom:1px solid #0f1820; }
@@ -120,9 +131,12 @@
   #play select { max-width:460px; flex:0 0 auto; }
   #play .kb { color:var(--faint); font-size:11.5px; white-space:nowrap; }
   @media (max-width:2100px) { #procs td:nth-child(2) { display:none; } }  /* the role column fits only on very wide screens */
-  @media (max-width:1500px) { #play .kb { display:none; } #alarmbar .std { display:none; } }
+  @media (max-width:1500px) { #play .kb { display:none; } #alarmbar .std { display:none; } .sec h2 { letter-spacing:.07em; }
+    #second > div { padding:8px 11px; } #second .k { letter-spacing:.03em; } }
   @media (max-height:820px) { .sec { padding:8px 14px; } .pumpv .big { font-size:40px; } .grid .n { font-size:17px; } .grid div { padding:4px 8px; }
-    .tile .unit { display:none; } .tile .s { font-size:11.5px; } .tile { padding:6px 12px; } #ptbar .chip { padding:5px 7px; } .stats .n { font-size:19px; } }
+    .tile .s { font-size:11.5px; } .tile { padding:5px 12px; } .tile .hd b { font-size:14px; } .tile .unit { font-size:11px; } .tile .hd .lim { font-size:10.5px; line-height:1.25; }
+    #ptbar .chip { padding:5px 7px; } #procs td { padding:3px 3px; } }
+  @media (max-width:1300px) { .wave .lab .key { display:none; } }
   /* phone: one scrolling column, no horizontal overflow */
   @media (max-width:700px) {
     html, body { height:auto; } body { display:block; overflow-x:hidden; overflow-y:auto; font-size:14px; }
@@ -134,18 +148,17 @@
     main { display:block; }
     #left { display:block; border-right:0; }
     .row { grid-template-columns:minmax(0, 1fr) 128px; height:128px; }
-    .wave .lab { left:8px; top:6px; font-size:12px; } .wave .scale, #synth { display:none; }
-    .wave .lab small { font-size:0; margin-left:6px; } .wave .lab small::after { content:'synthesised'; font-size:10px; }
+    .wave .lab { left:34px; top:4px; font-size:10px; gap:6px; } .wave .lab b { font-size:11px; } .wave .lab .key, .wave .lab .tr { display:none; }
     .wave .flag { font-size:22px; }
     .tile { padding:6px 10px; } .tile .hd { font-size:12px; } .tile .hd span:last-child { font-size:10px; } .tile .unit { display:none; }
-    .tile .v { font-size:44px; } .tile .s { font-size:10.5px; white-space:normal; line-height:1.25; }
+    .tile .v { font-size:44px; } .tile .s { font-size:10.5px; white-space:normal; line-height:1.25; } .tile .hd .tag { display:none; } .tile .hd .lim { font-size:9.5px; }
     #second { grid-auto-flow:row; grid-template-columns:repeat(3, minmax(0, 1fr)); }
     #second > div { padding:7px 9px; border-bottom:1px solid #111b24; } #second .k { font-size:9.5px; letter-spacing:.03em; white-space:normal; line-height:1.2; }
     #second .n { font-size:17px; } #second .n small { font-size:10px; margin-left:2px; }
     #right { overflow:visible; border-top:1px solid var(--line); }
     .sec { padding:10px 12px; } .sec h2 { font-size:11px; gap:6px; } .sec h2 .who { font-size:10px; }
     .pumpv .big { font-size:42px; } .grid { gap:6px; } .grid .n { font-size:17px; } .grid div { padding:4px 7px; }
-    #procs { font-size:12px; } .stats { grid-template-columns:repeat(2, minmax(0, 1fr)); } .stats .n { font-size:19px; }
+    #procs, #qstats { font-size:12px; } #qstats .r { font-size:10.5px; white-space:normal; }
     #log { padding:10px 12px; font-size:12.5px; }
     #play { height:auto; flex-wrap:wrap; gap:8px; padding:8px 10px; position:sticky; bottom:0; z-index:4; }
     #play button { height:34px; padding:0 10px; } #scrub { flex:1 1 100%; order:5; min-width:0; height:38px; }
@@ -165,15 +178,18 @@
 <div id="alarmbar"><div class="al none"><i></i>No active alarms</div></div>
 <main>
   <div id="left">
-    <div class="row"><div class="wave" id="w-ecg"><span class="lab c-hr">II<small>ECG synthesised at the recorded heart rate</small></span>
-        <span id="synth">Waveforms are synthesised from the recorded values. Every number is a recorded QNX frame.</span><canvas></canvas></div>
-      <div class="tile" id="t-hr"><div class="hd c-hr"><span>HR</span><span></span></div><div class="unit">bpm</div><div class="v c-hr num" id="v-hr">--</div><div class="s" id="s-hr">&nbsp;</div></div></div>
-    <div class="row"><div class="wave" id="w-pleth"><span class="lab c-spo2">PLETH<small>synthesised at the recorded heart rate</small></span><canvas></canvas></div>
-      <div class="tile" id="t-spo2"><div class="hd c-spo2"><span>SpO<sub>2</sub></span><span id="l-spo2"></span></div><div class="unit">%</div><div class="v c-spo2 num" id="v-spo2">--</div><div class="s" id="s-spo2">&nbsp;</div></div></div>
-    <div class="row"><div class="wave" id="w-art"><span class="lab c-map">ART<small>shape synthesised around the recorded mean pressure</small></span><span class="scale" id="art-scale">scale 30-150 mmHg · dotted line 65</span><canvas></canvas></div>
-      <div class="tile" id="t-map"><div class="hd c-map"><span>MAP</span><span id="l-map">alarm &lt; 65</span></div><div class="unit">mmHg · mean arterial pressure</div><div class="v c-map num" id="v-map">--</div><div class="s" id="s-map">&nbsp;</div></div></div>
-    <div class="row"><div class="wave" id="w-co2"><span class="lab c-resp">CO<sub>2</sub><small>capnogram synthesised at the recorded RR and EtCO2</small></span><span class="scale">0 · 50 mmHg</span><span class="flag" id="apnea">APNEA</span><canvas></canvas></div>
-      <div class="tile" id="t-co2"><div class="hd c-resp"><span>EtCO<sub>2</sub></span><span id="l-rr"></span></div><div class="unit">mmHg</div><div class="v c-resp num" id="v-etco2">--</div><div class="s" id="s-rr">&nbsp;</div></div></div>
+    <div class="row"><div class="wave" id="w-ecg"><span class="lab"><b class="c-hr">HR</b><span class="tr">trend · 1 Hz recorded</span><i>ECG waveform not recorded</i></span><canvas role="img" aria-label="Heart rate trend"></canvas></div>
+      <div class="tile" id="t-hr"><div class="hd c-hr"><b>HR</b><span class="lim" id="l-hr"></span><span class="unit">bpm</span></div><div class="v c-hr num" id="v-hr">--</div><div class="s" id="s-hr">&nbsp;</div></div></div>
+    <div class="row"><div class="wave" id="w-pleth"><span class="lab"><b class="c-spo2">SpO<sub>2</sub></b><span class="tr">trend · 1 Hz recorded</span><i>pleth waveform not recorded</i></span><canvas role="img" aria-label="SpO2 trend"></canvas></div>
+      <div class="tile" id="t-spo2"><div class="hd c-spo2"><b>SpO<sub>2</sub></b><span class="lim" id="l-spo2"></span><span class="unit">%</span></div><div class="v c-spo2 num" id="v-spo2">--</div><div class="s" id="s-spo2">&nbsp;</div></div></div>
+    <div class="row"><div class="wave" id="w-art"><span class="lab"><b class="c-map">MAP</b><span class="tr">trend · 1 Hz recorded</span>
+        <span class="key"><span class="c-map"><s class="sw"></s>MAP</span><span class="c-map"><s class="sw thin"></s>a-line</span><span style="color:var(--nibp)"><s class="sw thin dash"></s>cuff</span><span class="c-map"><s class="sw dt"></s>floor <span id="k-floor">65</span></span><span id="k-tgt" style="color:#9fe7fb" hidden><s class="sw thin dash"></s>target <span id="k-tmap"></span></span></span>
+        <i>arterial waveform not recorded</i></span><canvas role="img" aria-label="Mean arterial pressure trend"></canvas></div>
+      <div class="tile" id="t-map"><div class="hd c-map"><b>MAP<span class="tag" id="map-src" hidden></span></b><span class="lim" id="l-map"><span>alarm &lt; 65</span></span><span class="unit">mmHg · mean</span></div><div class="v c-map num" id="v-map">--</div><div class="s" id="s-map">&nbsp;</div></div></div>
+    <div class="row"><div class="wave" id="w-co2"><span class="lab"><b class="c-resp">EtCO<sub>2</sub> · RR</b><span class="tr">trend · 1 Hz recorded</span>
+        <span class="key c-resp"><span><s class="sw"></s>EtCO₂ mmHg</span><span><s class="sw thin dash"></s>RR /min</span><span style="color:var(--faint)">one scale for both</span></span>
+        <i>capnogram not recorded</i></span><span class="flag" id="apnea">APNEA</span><canvas role="img" aria-label="EtCO2 and respiratory rate trend"></canvas></div>
+      <div class="tile" id="t-co2"><div class="hd c-resp"><b>EtCO<sub>2</sub></b><span class="lim" id="l-rr"></span><span class="unit">mmHg</span></div><div class="v c-resp num" id="v-etco2">--</div><div class="s" id="s-rr">&nbsp;</div></div></div>
     <div id="second">
       <div><span class="k">A-LINE · CUFF</span><span class="n" id="x-sens">--</span></div>
       <div><span class="k">BLOOD IN THE BODY</span><span class="n" id="x-vol">--</span></div>
@@ -208,12 +224,8 @@
       <div class="note" id="p-note">Respiratory interlock: RR, EtCO2, SpO2 and MAP hold the opioid and the sedative.</div></div>
     <div class="sec"><h2><span>QNX 8.0 · PROCESSES</span><span id="q-sum" class="chip"></span></h2>
       <table id="procs"></table>
-      <div class="stats">
-        <div><span class="k">KERNEL REFUSALS</span><span class="n" id="q-ref">0</span></div>
-        <div><span class="k">WATCHDOG KILLS</span><span class="n" id="q-kill">0</span></div>
-        <div><span class="k">AI RESTARTS</span><span class="n" id="q-rst">0</span></div>
-        <div><span class="k">GUARDIAN LAG</span><span class="n" id="q-lag">0</span></div>
-      </div></div>
+      <table id="qstats"><tr><td class="r">kernel refusals</td><td class="r">watchdog kills</td><td class="r">AI restarts</td><td class="r">guardian lag</td></tr>
+        <tr><td class="q" id="q-ref">0</td><td class="q" id="q-kill">0</td><td class="q" id="q-rst">0</td><td class="q" id="q-lag">0</td></tr></table></div>
     <div id="log"><h2>EVENT LOG · GUARDIAN BLACK BOX</h2><div id="ev"></div></div>
   </div>
 </main>
@@ -228,7 +240,9 @@
 <div id="loading">Loading the recorded run…</div>
 <script>
 // Bedside-monitor replay of a recorded QNX run (docs/qnx-runs/<run>.json: one frame per simulated second, as served by
-// the dashboard on QNX 8.0). Numbers are the recorded frames; waveforms are synthesised from them (rate and level only).
+// the dashboard on QNX 8.0). Numbers are the recorded frames. No waveform is synthesised: as on the OR display
+// (theatre.html), each recorded 1 Hz series is drawn as a monitor-style sweep trend; ECG, pleth, arterial and capnogram
+// waveforms are not recorded and the strips say so.
 const RUNS = [
   ['secure-1cpu-all-faults', '14 faults and attacks, secured image'],
   ['secure-bed-icu', 'ICU bed: ventilated patient, ARDS, ventilator AI attacks'],
@@ -365,16 +379,20 @@ function renderFrame() {
   $('v-spo2').textContent = fin(s.spo2) ? s.spo2.toFixed(0) : '--';
   const fl = floorOf(s);
   $('v-map').textContent = fin(s.map) ? mapTxt(s.map, fl) : '--';
-  if (s.target) {  // order-aware labels; recordings without an order keep the static ones
-    $('l-map').textContent = `target ${s.targetMap} · alarm < ${fl}`;
-    $('art-scale').textContent = `scale 30-150 mmHg · dotted line ${fl} floor · dashed ${s.targetMap} target`;
-  }
-  $('s-map').innerHTML = fin(s.aline) ? `a-line <b>${s.aline.toFixed(0)}</b> · cuff <b>${s.nibp.toFixed(0)}</b>` + (s.sensor === 'cuff' ? ' · on cuff' : s.sensor === 'artifact' ? ' · artifact' : '') : '&nbsp;';
+  // order-aware limits; recordings without an order show the default floor only
+  const tgt = s.target && fin(s.targetMap);
+  $('l-map').innerHTML = `<span>alarm &lt; ${fl}</span>` + (tgt ? `<span>target ${s.targetMap}</span>` : '');
+  $('k-floor').textContent = fl; $('k-tgt').hidden = !tgt; if (tgt) $('k-tmap').textContent = s.targetMap;
+  // which pressure the guardian doses on (recorded sensor field)
+  const SRC = { aline: 'A-LINE', cuff: 'CUFF', artifact: 'ARTIFACT' };
+  $('map-src').hidden = !SRC[s.sensor]; $('map-src').textContent = SRC[s.sensor] || '';
+  $('map-src').title = s.sensor === 'cuff' ? 'a-line distrusted: dosing from the cuff' : s.sensor === 'artifact' ? 'a-line artifact: last good value held' : 'dosing from the arterial line';
+  $('s-map').innerHTML = fin(s.aline) ? `a-line <b>${s.aline.toFixed(0)}</b> · cuff <b>${fin(s.nibp) ? s.nibp.toFixed(0) : '--'}</b>` : '&nbsp;';
   $('s-hr').textContent = dead ? 'patient deceased' : '';
   const hasResp = fin(s.rr);
   $('v-etco2').textContent = hasResp ? s.etco2.toFixed(0) : '--';
   $('s-rr').innerHTML = hasResp ? `awRR <b>${s.rr.toFixed(0)}</b> /min` : 'not recorded in this run';
-  $('l-rr').textContent = bed === 'ward' ? 'apnea: RR < 4' : '';
+  $('l-rr').innerHTML = bed === 'ward' ? '<span>apnea</span><span>RR &lt; 4</span>' : '';
   $('l-spo2').textContent = bed === 'icu' ? 'alarm < 88' : '';
   $('s-spo2').innerHTML = bed === 'icu' ? `FiO2 <b>${(+s.fio2).toFixed(2)}</b>` : '&nbsp;';
   $('t-map').className = 'tile' + (s.map < 50 ? ' alarm3' : s.map < fl && s.t >= 60 ? ' alarm2' : '');
@@ -441,11 +459,11 @@ function renderProcs(q, bed) {
   $('procs').innerHTML = '<tr><td class="r">process</td><td class="r">role</td><td class="r pr">prio</td><td class="r pr">uid</td><td class="r pid">pid</td><td class="r st">state</td></tr>' +
     rows.map(r => `<tr><td class="nm"><span class="dot ${r[5][0]}"></span>${r[0]}</td><td class="r">${r[1]}</td><td class="pr">${r[2]}</td><td class="pr">${r[3]}</td><td class="pid">${r[4] || '—'}</td><td class="st ${r[5][0] === 'b' ? 'k-bad' : r[5][0] === 'w' ? 'k-warn' : 'k-ok'}">${r[5][1]}</td></tr>`).join('');
   chip('q-sum', pol ? 'secpol: secure · procnto -P39' : 'no security policy', pol ? 'ok' : 'bad');
-  $('q-ref').textContent = q.refusals || 0; $('q-ref').className = 'n' + (q.refusals ? ' k-info' : '');
+  $('q-ref').textContent = q.refusals || 0; $('q-ref').className = 'q' + (q.refusals ? ' k-info' : '');
   $('q-kill').textContent = q.kills || 0;
   $('q-rst').textContent = Math.max(0, (q.primaryStarts || 1) - 1);
-  $('q-lag').innerHTML = `${lag}<small style="font:500 11px var(--sans);color:var(--dim)"> frame${lag === 1 ? '' : 's'}</small>`;
-  $('q-lag').className = 'n' + (lag > 5 ? ' k-bad' : '');
+  $('q-lag').innerHTML = `${lag}<small>frame${lag === 1 ? '' : 's'}</small>`;
+  $('q-lag').className = 'q' + (lag > 5 ? ' k-bad' : '');
 }
 const dead = () => s.alive === false;
 
@@ -457,80 +475,76 @@ function renderLog() {
   $('ev').querySelectorAll('.e span:last-child').forEach((el, i) => el.textContent = out[i][1]);
 }
 
-// ---------- waveforms (synthesised: rate and level from the recorded frame, shape generic) ----------
-const PX_PER_S = 150, GAP = 16;
-const g = (x, m, w) => Math.exp(-((x - m) * (x - m)) / (2 * w * w));
-const W = {
-  hr: 70, spo2: 97, map: 70, rr: 12, etco2: 38,         // smoothed values driving the waves
-  beat: 0, breath: 0,                                     // phases
-};
-function ecg(ph, len) {   // one beat, ph in seconds since the beat started
-  const k = Math.min(1, len / .8);
-  const t = ph / Math.sqrt(k);
-  return .11 * g(t, .10, .022) - .10 * g(t, .215, .008) + 1.0 * g(t, .235, .009) - .25 * g(t, .255, .010) + .26 * g(t, .45, .05);
-}
-function pulse(q) {        // arterial / pleth shape over one beat, q in 0..1
-  return Math.min(1, 1.05 * g(q, .17, .075) + .42 * g(q, .43, .085) + (q < .17 ? 0 : .12 * Math.exp(-(q - .17) * 3)));
-}
-function capno(b) {        // one breath, b in 0..1: inspiration, upstroke, alveolar plateau, downstroke
-  if (b < .30) return 0;
-  if (b < .40) return (b - .30) / .10 * .85;
-  if (b < .95) return .85 + .15 * (b - .40) / .55;
-  return Math.max(0, 1 - (b - .95) / .05);
-}
-const waves = ['ecg', 'pleth', 'art', 'co2'].map(id => {
-  const cv = $('w-' + id).querySelector('canvas');
-  return { id, cv, c: cv.getContext('2d'), x: 0, y: null };
-});
-function sizeWaves() {
-  const dpr = devicePixelRatio || 1;
-  waves.forEach(w => { w.cv.width = w.cv.clientWidth * dpr; w.cv.height = w.cv.clientHeight * dpr; w.c.setTransform(dpr, 0, 0, dpr, 0, 0); w.x = 0; w.y = null; w.W = w.cv.clientWidth; w.H = w.cv.clientHeight; });
-}
-const COL = { ecg: '#3ddc84', pleth: '#3fd0f5', art: '#ff5a6a', co2: '#ffd23f' };
-function sampleAll(dt) {   // advance the phases by dt seconds; return a normalised y (0 top..1 bottom) per wave
-  const alive = s.alive !== false, hr = alive ? Math.max(W.hr, 1) : 0, len = hr ? 60 / hr : 1;
-  if (hr) W.beat += dt; if (W.beat > len) W.beat -= len;
-  const resp = fin(s.rr) && W.rr >= 1 && W.etco2 >= 1;
-  if (resp) { W.breath += dt * W.rr / 60; if (W.breath >= 1) W.breath -= 1; }
-  const q = hr ? W.beat / len : 0, qd = hr ? ((W.beat - .12 + len) % len) / len : 0, qp = hr ? ((W.beat - .2 + len) % len) / len : 0;
-  const pp = Math.max(14, Math.min(45, .5 * W.map)), sys = W.map + pp * 2 / 3, dia = W.map - pp / 3;
-  const amp = alive ? Math.max(.25, Math.min(1, (W.map - 25) / 50)) : 0;
-  return {
-    ecg: hr ? .62 - .5 * ecg(W.beat, len) : .62,
-    pleth: .85 - .62 * amp * pulse(qp),
-    art: 1 - ((alive ? dia + (sys - dia) * pulse(qd) : W.map) - 30) / 120,
-    co2: resp ? .9 - .78 * Math.min(1.2, W.etco2 / 50) * capno(W.breath) : .9,
-  };
-}
-let lastWall = performance.now();
-function drawWaves(dtWall) {
-  // smooth the drivers towards the current frame
-  const a = Math.min(1, dtWall * 1.5);
-  if (fin(s.hr)) W.hr += (s.hr - W.hr) * a; if (fin(s.map)) W.map += (s.map - W.map) * a;
-  if (fin(s.rr)) W.rr += (s.rr - W.rr) * Math.min(1, dtWall * 3); if (fin(s.etco2)) W.etco2 += (s.etco2 - W.etco2) * Math.min(1, dtWall * 3);
-  const steps = Math.max(1, Math.round(dtWall * PX_PER_S)), dt = dtWall / steps;
-  for (let k = 0; k < steps; k++) {
-    const v = sampleAll(dt);
-    waves.forEach(w => {
-      if (!w.W) return;
-      const top = 30, h = w.H - top - 10, y = top + v[w.id] * h, x = w.x + 1;
-      const c = w.c;
-      c.clearRect(x, 0, GAP, w.H);
-      if (x + GAP > w.W) c.clearRect(0, 0, x + GAP - w.W, w.H);
-      if (w.id === 'art') { c.fillStyle = 'rgba(255,90,106,.28)'; for (const mm of [floorOf(s)]) c.fillRect(x, top + (1 - (mm - 30) / 120) * h, 1, 1);
-        if (s.target && fin(s.targetMap) && x % 8 < 4) { c.fillStyle = 'rgba(159,231,251,.4)'; c.fillRect(x, top + (1 - (s.targetMap - 30) / 120) * h, 1, 1); } }
-      if (w.y !== null && x <= w.W) {
-        c.strokeStyle = COL[w.id]; c.lineWidth = 2.2; c.lineJoin = 'round'; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(w.x, w.y); c.lineTo(x, y); c.stroke();
-      }
-      w.x = x >= w.W ? 0 : x; w.y = x >= w.W ? null : y;
-    });
+// ---------- trend strips: the recorded 1 Hz series drawn as a monitor sweep (nothing synthesised) ----------
+// As drawStrip in theatre.js: a 10 min sweep that overwrites itself left to right with a small erase gap ahead of the
+// write point, a fixed scale on the left (values outside it are drawn at its edge). Redrawn from the frames on every
+// frame change, so seeking shows the last 10 min of the recording at once.
+const SPAN = 600, GAPS = 7;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const STRIPS = [
+  { id: 'ecg', v: '--hr', lo: 30, hi: 180, ticks: () => [60, 120], what: 'Heart rate', lines: [{ get: f => f.hr }] },
+  { id: 'pleth', v: '--spo2', lo: 80, hi: 100, ticks: () => [bedMode() === 'icu' ? 88 : 90, 95], what: 'SpO2', lines: [{ get: f => f.spo2 }] },
+  // MAP the guardian doses on (bold), the a-line (thin) and the cuff (thin dashed, NIBP colour); dotted floor, dashed target
+  { id: 'art', v: '--map', lo: 20, hi: 120, ticks: () => [floorOf(s)], what: 'Mean arterial pressure',
+    lines: [{ get: f => f.nibp, v: '--nibp', w: 1.2, dash: [4, 3], a: .8 }, { get: f => f.aline, w: 1.2, a: .8 }, { get: f => f.map, w: 2.2 }] },
+  // EtCO2 (mmHg, bold) and RR (/min, thin dashed) share one 0-60 scale
+  { id: 'co2', v: '--resp', lo: 0, hi: 60, ticks: () => [20, 40], what: 'EtCO2 and respiratory rate',
+    lines: [{ get: f => f.rr, w: 1.3, dash: [5, 3] }, { get: f => f.etco2 }] },
+];
+STRIPS.forEach(S => { S.cv = $('w-' + S.id).querySelector('canvas'); });
+function drawStrip(S) {
+  const cv = S.cv, dpr = devicePixelRatio || 1, W = cv.clientWidth, Ht = cv.clientHeight;
+  if (!W || !Ht) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(Ht * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Ht * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, Ht);
+  const col = S.col || (S.col = css(S.v)), G = 34, top = 26, bot = Ht - 8, PW = W - G - 10;
+  const Y = y => bot - (Math.max(S.lo, Math.min(S.hi, y)) - S.lo) / (S.hi - S.lo) * (bot - top);
+  const ticks = S.ticks();
+  c.font = '500 11px ' + css('--mono'); c.textBaseline = 'middle';
+  // the scale: range and ticks, small, on the left; dotted grid lines at the ticks
+  c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 1; c.textAlign = 'right';
+  c.globalAlpha = .22; c.setLineDash(S.id === 'art' ? [2, 3] : [2, 5]);
+  for (const k of ticks) { c.beginPath(); c.moveTo(G, Y(k)); c.lineTo(G + PW, Y(k)); c.stroke(); }
+  if (S.id === 'art' && s.target && fin(s.targetMap)) {   // the clinician's MAP target (recorded order)
+    c.strokeStyle = '#9fe7fb'; c.globalAlpha = .4; c.setLineDash([6, 5]);
+    c.beginPath(); c.moveTo(G, Y(s.targetMap)); c.lineTo(G + PW, Y(s.targetMap)); c.stroke(); c.strokeStyle = col;
   }
+  c.setLineDash([]); c.globalAlpha = .6;
+  c.fillText(String(S.hi), G - 6, top); c.fillText(String(S.lo), G - 6, bot);
+  for (const k of ticks) c.fillText(String(k), G - 6, Y(k));
+  c.globalAlpha = .3; c.fillRect(G - 2, top, 1, bot - top); c.globalAlpha = 1;
+  if (!H.length || idx < 0) return;
+  if (!S.any) {   // this run never recorded the series
+    c.fillStyle = '#5d6b78'; c.textAlign = 'center'; c.font = '500 12px ' + css('--sans');
+    c.fillText(`${S.what}: not recorded in this run`, G + PW / 2, (top + bot) / 2);
+    cv.setAttribute('aria-label', `${S.what}: not recorded in this run`); return;
+  }
+  const now = H[idx].t, t0 = H[0].t, X = tt => G + (((tt - t0) % SPAN) + SPAN) % SPAN / SPAN * PW;
+  const from = now - SPAN + GAPS * SPAN / PW;
+  let j0 = idx; while (j0 > 0 && H[j0 - 1].t > from && H[j0 - 1].t <= now) j0--;
+  for (const L of S.lines) {
+    c.strokeStyle = c.fillStyle = L.v ? (L.col || (L.col = css(L.v))) : col;
+    c.lineWidth = L.w || 2; c.globalAlpha = L.a || 1; c.setLineDash(L.dash || []); c.lineJoin = 'round';
+    c.beginPath();
+    let pen = false, px = -1, pt = -1, last;
+    for (let j = j0; j <= idx; j++) {
+      const f = H[j], y = L.get(f), x = X(f.t);
+      if (!fin(y)) { pen = false; continue; }
+      if (pen && x >= px && f.t - pt <= 3) c.lineTo(x, Y(y)); else c.moveTo(x, Y(y));
+      pen = true; px = x; pt = f.t; last = y;
+    }
+    c.stroke();
+    if (L === S.lines[S.lines.length - 1] && fin(last)) { c.globalAlpha = 1; c.fillRect(X(now) - 2, Y(last) - 2, 4, 4); }   // the write point
+  }
+  c.globalAlpha = 1; c.setLineDash([]);
+  const v = S.lines[S.lines.length - 1].get(H[idx]);
+  cv.setAttribute('aria-label', `${S.what} at ${fmt2(now)}: ${fin(v) ? v.toFixed(0) : 'not in this frame'}; recorded 1 Hz trend over the last 10 minutes (waveform not recorded)`);
 }
+const drawStrips = () => STRIPS.forEach(drawStrip);
 
 // ---------- playback ----------
 function seekIndex(t) { let lo = 0, hi = H.length - 1; if (t < H[0].t) return 0; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (H[m].t <= t) lo = m; else hi = m - 1; } return lo; }
-function setIdx(i) { if (i === idx) return; idx = i; renderFrame(); renderLog(); drawScrub(); $('tcur').textContent = fmt2(H[idx].t); }
+function setIdx(i) { if (i === idx) return; idx = i; renderFrame(); renderLog(); drawScrub(); drawStrips(); $('tcur').textContent = fmt2(H[idx].t); }
 function tick(now) {
   const dt = Math.min(.1, (now - lastWall) / 1000); lastWall = now;
   if (H.length) {
@@ -538,7 +552,6 @@ function tick(now) {
       simT += dt * speed;
       if (simT >= H[H.length - 1].t) { if (EMBED) simT = FROM; else { simT = H[H.length - 1].t; setPlaying(false); } }
       setIdx(seekIndex(simT));
-      drawWaves(dt);
     }
   }
   requestAnimationFrame(tick);
@@ -579,7 +592,7 @@ function drawScrub() {
     H.forEach((f, i) => { if (i && floorOf(f) !== floorOf(H[i - 1])) { c.lineTo(X(f.t), yF(H[i - 1])); c.lineTo(X(f.t), yF(f)); } });
     c.lineTo(w, yF(H[H.length - 1])); c.lineTo(w, h - 5); c.closePath(); c.fill();
   }
-  c.strokeStyle = 'rgba(255,90,106,.85)'; c.lineWidth = 1.3; c.beginPath();
+  c.strokeStyle = 'rgba(255,64,64,.85)'; c.lineWidth = 1.3; c.beginPath();
   H.forEach((f, i) => { const y = 6 + (h - 14) * (1 - (Math.max(20, Math.min(120, f.map)) - 20) / 100); i ? c.lineTo(X(f.t), y) : c.moveTo(X(f.t), y); }); c.stroke();
   c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(X(H[idx].t), 0, w - X(H[idx].t), h - 5);
   faults.forEach(m => { const x = X(m.t); c.fillStyle = '#ffb020'; c.fillRect(x - .5, 0, 1.5, h - 5);
@@ -597,7 +610,7 @@ SC.addEventListener('pointermove', e => {
   $('scrub').title = (near ? `${fmt2(near.t)} fault injected: ${near.label}` : fmt2(t)) + ' · click or drag to seek';
 });
 SC.addEventListener('pointerup', () => { drag = false; syncURL(); });
-addEventListener('resize', () => { sizeWaves(); drawScrub(); });
+addEventListener('resize', () => { drawStrips(); drawScrub(); });
 
 fetch(`../docs/qnx-runs/${RUN}.json`).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); }).then(h => {
   H = h.filter(f => f && fin(f.t));
@@ -608,11 +621,10 @@ fetch(`../docs/qnx-runs/${RUN}.json`).then(r => { if (!r.ok) throw new Error(r.s
   H.forEach(f => (f.event || '').split(' · ').forEach(p => { const m = p.match(/fault injected: (\S+)/); if (m) faults.push({ t: f.t, label: m[1] }); }));
   $('tend').textContent = fmt2(H[H.length - 1].t);
   simT = Math.max(H[0].t, Math.min(FROM, H[H.length - 1].t));
-  const f0 = H[seekIndex(simT)]; W.hr = f0.hr || 70; W.map = f0.map || 70; W.rr = f0.rr || 0; W.etco2 = f0.etco2 || 0;
+  STRIPS.forEach(S => { S.any = H.some(f => S.lines.some(L => fin(L.get(f))));
+    const k = $('w-' + S.id).querySelector('.key'); if (k && !S.any) k.style.display = 'none'; });   // no line key for a series this run never recorded
   $('loading').remove();
-  sizeWaves(); renderSpeeds(); setIdx(seekIndex(simT)); if (PAUSE_T !== null) setPlaying(false);
-  // pre-fill the sweep so the screen is not blank at start
-  while (waves[0].W && waves[0].x < waves[0].W - 60) drawWaves(.05);
+  renderSpeeds(); setIdx(seekIndex(simT)); if (PAUSE_T !== null) setPlaying(false);
   requestAnimationFrame(t => { lastWall = t; tick(t); });
 }).catch(e => { $('loading').textContent = `Could not load ../docs/qnx-runs/${RUN}.json (${e.message}). Serve the repository root, e.g. python3 -m http.server.`; });
 </script>
