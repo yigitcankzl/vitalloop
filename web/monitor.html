@@ -626,7 +626,7 @@ fetch(`../docs/qnx-runs/${RUN}.json`).then(r => { if (!r.ok) throw new Error(r.s
   $('loading').remove();
   renderSpeeds(); setIdx(seekIndex(simT)); if (PAUSE_T !== null) setPlaying(false);
   requestAnimationFrame(t => { lastWall = t; tick(t); });
-}).catch(e => { $('loading').textContent = `Could not load ../docs/qnx-runs/${RUN}.json (${e.message}). Serve the repository root, e.g. python3 -m http.server.`; });
+}).catch(e => { console.error(e); const el = $('loading'); if (el) el.textContent = `Could not load ../docs/qnx-runs/${RUN}.json (${e.message}). Serve the repository root, e.g. python3 -m http.server.`; });
 </script>
 </body>
 </html>
