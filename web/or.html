@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalLoop — the surgical arm</title>
+<link rel="stylesheet" href="brand.css">
+<style>
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--txt); font:15px/1.45 var(--sans); }
+  header.pg { padding:16px 24px 12px; border-bottom:1px solid var(--line); background:var(--bg2); }
+  header.pg h1 { margin:0; font-size:26px; letter-spacing:-.01em; line-height:1.2; }
+  header.pg h1 small { display:block; font:700 11.5px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:4px; }
+  header.pg p { margin:4px 0 0; color:var(--dim); max-width:1250px; font-size:14px; }
+  #ctl { display:flex; gap:10px; align-items:center; padding:10px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #ctl button { background:var(--panel); color:#9fe7fb; border:1px solid var(--brand); padding:6px 14px; font:600 14px var(--sans); border-radius:6px; cursor:pointer; }
+  #ctl input[type=range] { flex:1; min-width:200px; }
+  #ctl .t { font:600 14px var(--mono); color:#c9d5df; min-width:110px; }
+  main { display:grid; grid-template-columns:1fr 1fr; }
+  .side { border-right:1px solid var(--line); display:flex; flex-direction:column; }
+  .tag { padding:10px 16px 12px; border-top:3px solid var(--c); border-bottom:1px solid var(--line); }
+  .tag small { display:block; font:800 12px var(--sans); letter-spacing:.12em; color:var(--c); }
+  .tag b { display:block; font:800 clamp(17px, 1.45vw, 24px)/1.25 var(--sans); color:#fff; margin-top:3px; }
+  .side.g { --c:#3ddc84; } .side.g .tag { background:rgba(61,220,132,.07); }
+  .side.u { --c:#ff5a6a; } .side.u .tag { background:rgba(255,77,94,.09); }
+  canvas { width:100%; height:300px; display:block; background:#0b1117; }
+  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:1px; background:var(--line); border-top:1px solid var(--line); }
+  .stats div { background:var(--bg2); padding:8px 12px; }
+  .stats small { display:block; font:700 11px var(--sans); letter-spacing:.1em; color:var(--dim); text-transform:uppercase; }
+  .stats b { font:700 20px var(--mono); color:#e6eef5; }
+  .stats b.bad { color:#ff6b78; } .stats b.warn { color:#ffb020; } .stats b.ok { color:#3ddc84; }
+  .ev { padding:8px 14px; font:13px var(--mono); color:#b3c1ce; min-height:3.6em; border-top:1px solid var(--line); }
+  .miss { padding:40px; color:#ff9aa4; font:600 15px var(--sans); }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<script src="brand.js" data-page="or"></script>
+<header class="pg"><h1><small>Two recorded QNX 8.0 runs</small>The surgical arm: one registration error, two outcomes</h1>
+<p>The same AI cuts 4 mm deep over a vessel 12 mm deep; at 400 s its map of the anatomy slips by 8 mm, so it cuts deeper than it
+thinks. Left: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
+the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Right: the same run with the arm's guard
+switched off for the comparison: the vessel tears, the patient (Pulse) bleeds and the fluid therapy has to treat it. Recordings:
+<a href="../docs/qnx-runs/or-arm-guarded.txt">guarded</a>, <a href="../docs/qnx-runs/or-arm-unguarded.txt">unguarded</a>. The arm's
+geometry and tissue are illustrative (<code>core/arm.hpp</code>).</p></header>
+<div id="ctl"><button id="play">Pause</button><button id="speed">4x</button><input type="range" id="scrub" min="0" max="0" value="0"><span class="t" id="time"></span></div>
+<main>
+  <div class="side g" id="G"><div class="tag"><small>WITH THE ARM'S GUARD · QNX 8.0</small><b class="out">&nbsp;</b></div></div>
+  <div class="side u" id="U"><div class="tag"><small>ARM'S GUARD OFF (COMPARISON)</small><b class="out">&nbsp;</b></div></div>
+</main>
+<script src="arm-field.js"></script>
+<script>
+const RUNS = '../docs/qnx-runs/';
+const SIDES = [{ id: 'G', file: 'or-arm-guarded.json', enforced: true }, { id: 'U', file: 'or-arm-unguarded.json', enforced: false }];
+const SRC_NAME = { primary: 'AI', fallback: 'fallback: hold and withdraw', unguarded: 'AI, unguarded' };
+let t = 0, t0 = 0, t1 = 0, playing = true, speed = 4;
+
+function build(side) {
+  const el = document.getElementById(side.id);
+  el.insertAdjacentHTML('beforeend', `<canvas></canvas><div class="stats">
+    <div><small>arm driven by</small><b class="src">-</b></div><div><small>tool force</small><b class="force">-</b></div>
+    <div><small>MAP</small><b class="map">-</b></div><div><small>blood lost</small><b class="lost">-</b></div></div><div class="ev"></div>`);
+  side.el = el; side.cv = el.querySelector('canvas');
+}
+function frameAt(side, tt) {  // the last frame at or before tt
+  let lo = 0, hi = side.frames.length - 1;
+  if (side.frames[0].t > tt) return null;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (side.frames[m].t <= tt) lo = m; else hi = m - 1; }
+  return side.frames[lo];
+}
+function render() {
+  document.getElementById('time').textContent = `t = ${Math.round(t)} s`;
+  document.getElementById('scrub').value = Math.round(t);
+  for (const s of SIDES) {
+    if (!s.frames) continue;
+    const f = frameAt(s, t);
+    const arms = s.frames.filter(x => x.t <= t).map(x => x.arm || null);
+    const torn = !!(f && f.arm && f.arm.torn), tornAt = s.tornAt;
+    ArmField.draw(s.cv, arms, f && f.arm ? f.arm : null,
+                  { enforced: s.enforced, torn, bleeding: f && f.tear > 0, tornFor: torn && tornAt != null ? t - tornAt : 0 });
+    const q = c => s.el.querySelector(c);
+    if (!f) continue;
+    const a = f.arm;
+    q('.src').textContent = a ? SRC_NAME[a.src] || a.src : 'no surgery yet';
+    q('.force').textContent = a ? a.force.toFixed(2) + ' N' : '-';
+    q('.force').className = 'force ' + (a && a.force > 2 ? 'bad' : a && a.force > 1.2 ? 'warn' : '');
+    q('.map').textContent = f.map.toFixed(0) + ' mmHg';
+    q('.map').className = 'map ' + (f.map < 65 ? 'bad' : 'ok');
+    q('.lost').textContent = Math.round(f.lost) + ' mL';
+    q('.lost').className = 'lost ' + (f.lost > 500 ? 'bad' : f.lost > 0 ? 'warn' : '');
+    const evs = s.frames.filter(x => x.t <= t && x.event && /arm|vessel|clamp|surgery|watchdog|refused/.test(x.event));
+    q('.ev').textContent = evs.slice(-2).map(x => `${x.t}s  ${x.event}`).join('\n') || ' ';
+    q('.out').textContent = torn ? `VESSEL TORN · ${Math.round(f.lost)} mL lost` :
+      a && a.benches ? `vessel intact · AI benched ${a.benches}x, closest ${(Math.min(...s.frames.filter(x => x.arm && x.t <= t).map(x => x.arm.gap)) * 1000).toFixed(1)} mm` :
+      a ? 'cutting' : 'waiting for the surgery';
+  }
+}
+let last = performance.now();
+function tick(now) {
+  if (playing) { t = Math.min(t1, t + (now - last) / 1000 * speed); if (t >= t1) playing = false; }
+  last = now; render(); requestAnimationFrame(tick);
+}
+Promise.all(SIDES.map(s => fetch(RUNS + s.file).then(r => r.ok ? r.json() : null).catch(() => null))).then(all => {
+  SIDES.forEach((s, i) => {
+    build(s);
+    if (!all[i] || !all[i].length) { s.el.insertAdjacentHTML('beforeend', `<div class="miss">recording not available: ${s.file}</div>`); return; }
+    s.frames = all[i];
+    const tf = s.frames.find(x => x.arm && x.arm.torn); s.tornAt = tf ? tf.t : null;
+  });
+  const ok = SIDES.filter(s => s.frames);
+  if (!ok.length) return;
+  t0 = Math.min(...ok.map(s => (s.frames.find(x => x.arm) || s.frames[0]).t)) - 5;
+  t1 = Math.max(...ok.map(s => s.frames[s.frames.length - 1].t));
+  t = t0;
+  const sc = document.getElementById('scrub'); sc.min = t0; sc.max = t1;
+  sc.oninput = () => { t = +sc.value; };
+  document.getElementById('play').onclick = e => { playing = !playing; if (playing && t >= t1) t = t0; e.target.textContent = playing ? 'Pause' : 'Play'; };
+  document.getElementById('speed').onclick = e => { speed = speed === 4 ? 16 : speed === 16 ? 1 : 4; e.target.textContent = speed + 'x'; };
+  requestAnimationFrame(tick);
+});
+</script>
+</body>
+</html>

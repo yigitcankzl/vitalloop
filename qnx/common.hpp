@@ -57,8 +57,8 @@ constexpr int kPrioHttp = 12;      // bench: dashboard HTTP serving (round-robin
                                    // controller cannot blind the observer, below fallback, guardian and pump
 constexpr int kPrioHttpLow = 6;   // bench: dashboard HTTP once its sporadic CPU budget is spent: below every device process
 constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
-constexpr int kPrioArmAI = 30;     // device: the surgical arm's untrusted AI (round-robin, 1 kHz): above the 1 Hz controllers
-constexpr int kPrioArmGuard = 44;  // device: the surgical arm's guard at 1 kHz (a thread of the guardian)
+constexpr int kPrioFastAI = 30;    // device: the 1 kHz untrusted AIs (surgical arm, knee exoskeleton; round-robin): above the 1 Hz controllers
+constexpr int kPrioArmGuard = 44;  // device: the 1 kHz guards (surgical arm, knee exoskeleton; threads of the guardian)
 constexpr int kPrioGuardian = 40;  // device: safety layer
 constexpr int kPrioFallback = 39;  // device: simple backup controller (round-robin): above 38, the most an unprivileged
                                    // (escalating) primary can take on the secured image (procnto -P39), below the guardian

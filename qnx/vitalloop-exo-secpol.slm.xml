@@ -1,0 +1,112 @@
+<!-- The knee exoskeleton (core/exo.hpp): vitalloop-secpol.slm.xml plus the bench knee (vl-knee, type vl_knee_t, root,
+     priority 48, 1 kHz), its AI (vl-kneectl, type vl_kneectl_t, uid 1011, 1 kHz) and the guardian with VL_EXO=1 (its
+     slot /dev/infusion/knee and its 1 kHz guard thread, priority 44). Two CPUs as the operating room: the patient bench
+     alone on CPU 1, every other VitalLoop process on CPU 0 (VL_CPU).
+     Run on the target with:  slm /data/vitalloop/vitalloop-exo-secpol.slm.xml -->
+<SLM:system>
+    <SLM:component name="vl-pump">
+        <SLM:type>vl_pump_t</SLM:type>
+        <SLM:envvar>VL_UID=1007</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-pump</SLM:command>
+        <SLM:waitfor wait="pathname">/dev/pump0</SLM:waitfor>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="server-monitor">
+        <SLM:type>vl_srvmon_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/server-monitor</SLM:command>
+        <SLM:args>-f -v 100 vl-pump SIGKILL</SLM:args>
+        <SLM:depend>vl-pump</SLM:depend>
+        <SLM:stderr iomode="a">/data/vitalloop/log/server-monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-patient">
+        <SLM:type>vl_patient_t</SLM:type>
+        <SLM:envvar>VL_CPU=1</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-patient-pulse</SLM:command>
+        <SLM:args>10</SLM:args>
+        <SLM:cd>/data/vitalloop/pulse</SLM:cd>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/vitals</SLM:waitfor>
+        <SLM:stderr iomode="a">/data/vitalloop/log/patient.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-guardian">
+        <SLM:type>vl_guardian_t</SLM:type>
+        <SLM:envvar>VL_EXO=1</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
+        <SLM:depend>vl-patient</SLM:depend>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>
+        <SLM:stderr iomode="a">/data/vitalloop/log/guardian.log</SLM:stderr>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-fallback">
+        <SLM:type>vl_fallback_t</SLM:type>
+        <SLM:envvar>VL_UID=1002</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>fallback</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/fallback.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-controller">
+        <SLM:type>vl_controller_t</SLM:type>
+        <SLM:envvar>VL_UID=1001</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>primary</SLM:args>
+        <SLM:repair backoff="1">restart</SLM:repair>
+        <SLM:stderr iomode="a">/data/vitalloop/log/controller.log</SLM:stderr>
+    </SLM:component>
+    <SLM:component name="vl-candidate">
+        <SLM:type>vl_candidate_t</SLM:type>
+        <SLM:envvar>VL_UID=1003</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>candidate</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/candidate.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-ventctl">
+        <SLM:type>vl_ventctl_t</SLM:type>
+        <SLM:envvar>VL_UID=1004</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>vent</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/ventctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-pcactl">
+        <SLM:type>vl_pcactl_t</SLM:type>
+        <SLM:envvar>VL_UID=1005</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>pca</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/pcactl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-knee">
+        <SLM:type>vl_knee_t</SLM:type>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-knee</SLM:command>
+        <SLM:stderr iomode="a">/data/vitalloop/log/knee.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-kneectl">
+        <SLM:type>vl_kneectl_t</SLM:type>
+        <SLM:envvar>VL_UID=1011</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-kneectl</SLM:command>
+        <SLM:stderr iomode="a">/data/vitalloop/log/kneectl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-monitor">
+        <SLM:type>vl_monitor_t</SLM:type>
+        <SLM:envvar>VL_UID=1006</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-monitor</SLM:command>
+        <SLM:args>/data/vitalloop/web 8080</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

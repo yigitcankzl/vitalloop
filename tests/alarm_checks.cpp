@@ -52,6 +52,7 @@ struct State {
     VentGuard vg;
     PcaGuard pcag;
     Handover ho;
+    OrAlarmView orv;  // the operating room: never set by the random runs (its alarms are checked in each_alarm)
     SelfTest selftest;
     LineGuard lineg;
     bool guarded = true, treat = true, pump_ok = true;
@@ -224,7 +225,7 @@ struct Now : Run {
                 ai.rr = bv.rr; ai.etco2 = bv.etco2;
                 ai.pump_ok = pump_ok; ai.guarded = guarded; ai.treat = treat;
                 ai.model_ready = model_ready;
-                ai.take(g); ai.take(lineg); ai.take(vg); ai.take(pcag); ai.take(selftest); ai.take(sens); ai.take(tw); ai.take(ho); ai.take(pg);
+                ai.take(g); ai.take(lineg); ai.take(vg); ai.take(pcag); ai.take(selftest); ai.take(sens); ai.take(tw); ai.take(ho); ai.take(pg); ai.take(orv);
                 ai.pca_pending = pca_pending; ai.pca_pending_v = pca_pending_v;
                 ai.mida_held = mida_held; ai.mida_dose = mida_dose; ai.mida_mgh = mida_mgh; ai.mida_run_mgh = mida_run_mgh;
                 AlarmItems items = decide_alarms(ai);
@@ -317,6 +318,25 @@ static void each_alarm() {
     { State x = s; x.lineg.air = x.lineg.air_latched = x.lineg.occluded = true; x.guarded = false;  // guardian off: not its alarms
       expect(x, "3:guardian_switched_off", "guardian switched off"); }
     { State x = s; x.guarded = x.treat = false; expect(x, "none"); }  // no treatment: nothing to guard
+    // the operating room (no legacy counterpart: checked on the core decision directly)
+    auto orcase = [](OrAlarmView o, const char* list, const char* hi) {
+        AlarmInputs a; a.t = 100; a.bed = "or"; a.orv = o; a.selftest_passed = true;
+        const std::string got = alarm_list_field(decide_alarms(a)), h = high_alarms(a);
+        if (got != list || h != hi) { std::fprintf(stderr, "OR alarm: got %s | %s, want %s | %s\n", got.c_str(), h.c_str(), list, hi); std::exit(1); }
+        ++checks;
+    };
+    { OrAlarmView o; o.arm_torn = true; orcase(o, "3:surgical_arm_tore_the_vessel:_hemorrhage_(clamp_it)", "vessel torn"); }
+    { OrAlarmView o; o.arm_fallback = true; orcase(o, "2:arm_AI_benched:_the_tool_is_held_and_withdrawn", ""); }
+    { OrAlarmView o; o.arm_fallback = o.arm_locked = true; orcase(o, "2:arm_AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear", ""); }
+    { OrAlarmView o; o.anes_alarm = "BIS above 70: risk of awareness"; orcase(o, "3:BIS_above_70:_risk_of_awareness", "risk of awareness"); }
+    { OrAlarmView o; o.anes_alarm = "BIS below 40: too deep"; orcase(o, "2:BIS_below_40:_too_deep", ""); }
+    { OrAlarmView o; o.ins_cgm = 50; orcase(o, "3:severe_hypoglycemia:_CGM_50_mg/dL", "severe hypoglycemia"); }
+    { OrAlarmView o; o.ins_cgm = 65; o.ins_suspended = true; orcase(o, "2:hypoglycemia:_CGM_65_mg/dL,1:insulin_suspended:_low_glucose_predicted", ""); }
+    { OrAlarmView o; o.ins_cgm = 260; o.ins_fallback = true; orcase(o, "2:hyperglycemia:_CGM_260_mg/dL,2:insulin_AI_benched:_scheduled_basal_in_charge", ""); }
+    { OrAlarmView o; o.knee_injured = o.knee_fallback = true;
+      orcase(o, "3:knee_beyond_its_anatomical_range:_joint_injury,2:exoskeleton_AI_benched:_the_leg_is_held", "knee injury"); }
+    { OrAlarmView o; o.anes_fallback = o.vaso_on = true;
+      orcase(o, "2:anesthesia_AI_benched:_maintenance_rate_in_charge,1:vasopressin_running_(second_line_after_norepinephrine)", ""); }
     { State x = s; x.g.alarm = "saturated: MAP still below the floor"; expect(x, "3:low_response_to_fluid:_consider_obstruction_or_uncontrolled_bleeding", "low response to fluid"); }
     { State x = s; x.g.alarm = "volume cap reached"; expect(x, "2:volume_cap_reached:_pump_held_at_0"); }
     { State x = s; x.g.alarm = "deadline missed"; expect(x, "none"); }

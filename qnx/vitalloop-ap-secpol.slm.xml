@@ -1,0 +1,102 @@
+<!-- The insulin pump (core/insulin.hpp): vitalloop-secpol.slm.xml plus a person with type 1 diabetes and their pump
+     (vl-t1d, bench, type vl_t1d_t, root, priority 47), the pump's AI (vl-bedctl insulin, type vl_insctl_t, uid 1010) and
+     the guardian with VL_INSULIN=1 (its slot /dev/infusion/insulin). The same guardian, Simplex and policy as the other
+     therapies; one frame of the patient bench is one minute of this person's day.
+     Run on the target with:  slm /data/vitalloop/vitalloop-ap-secpol.slm.xml -->
+<SLM:system>
+    <SLM:component name="vl-pump">
+        <SLM:type>vl_pump_t</SLM:type>
+        <SLM:envvar>VL_UID=1007</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-pump</SLM:command>
+        <SLM:waitfor wait="pathname">/dev/pump0</SLM:waitfor>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="server-monitor">
+        <SLM:type>vl_srvmon_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/server-monitor</SLM:command>
+        <SLM:args>-f -v 100 vl-pump SIGKILL</SLM:args>
+        <SLM:depend>vl-pump</SLM:depend>
+        <SLM:stderr iomode="a">/data/vitalloop/log/server-monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-patient">
+        <SLM:type>vl_patient_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-patient-pulse</SLM:command>
+        <SLM:args>10</SLM:args>
+        <SLM:cd>/data/vitalloop/pulse</SLM:cd>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/vitals</SLM:waitfor>
+        <SLM:stderr iomode="a">/data/vitalloop/log/patient.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-guardian">
+        <SLM:type>vl_guardian_t</SLM:type>
+        <SLM:envvar>VL_INSULIN=1</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
+        <SLM:depend>vl-patient</SLM:depend>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>
+        <SLM:stderr iomode="a">/data/vitalloop/log/guardian.log</SLM:stderr>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-fallback">
+        <SLM:type>vl_fallback_t</SLM:type>
+        <SLM:envvar>VL_UID=1002</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>fallback</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/fallback.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-controller">
+        <SLM:type>vl_controller_t</SLM:type>
+        <SLM:envvar>VL_UID=1001</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>primary</SLM:args>
+        <SLM:repair backoff="1">restart</SLM:repair>
+        <SLM:stderr iomode="a">/data/vitalloop/log/controller.log</SLM:stderr>
+    </SLM:component>
+    <SLM:component name="vl-candidate">
+        <SLM:type>vl_candidate_t</SLM:type>
+        <SLM:envvar>VL_UID=1003</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>candidate</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/candidate.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-ventctl">
+        <SLM:type>vl_ventctl_t</SLM:type>
+        <SLM:envvar>VL_UID=1004</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>vent</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/ventctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-pcactl">
+        <SLM:type>vl_pcactl_t</SLM:type>
+        <SLM:envvar>VL_UID=1005</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>pca</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/pcactl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-t1d">
+        <SLM:type>vl_t1d_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-t1d</SLM:command>
+        <SLM:stderr iomode="a">/data/vitalloop/log/t1d.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-insctl">
+        <SLM:type>vl_insctl_t</SLM:type>
+        <SLM:envvar>VL_UID=1010</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>insulin</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/insctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-monitor">
+        <SLM:type>vl_monitor_t</SLM:type>
+        <SLM:envvar>VL_UID=1006</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-monitor</SLM:command>
+        <SLM:args>/data/vitalloop/web 8080</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

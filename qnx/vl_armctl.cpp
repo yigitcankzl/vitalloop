@@ -18,7 +18,7 @@ using namespace vl::qnx;
 
 int main() {
     pin_cpu();
-    set_prio(kPrioArmAI, true, SCHED_RR);
+    set_prio(kPrioFastAI, true, SCHED_RR);
     rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
     for (auto [r, v] : {std::pair<int, rlim_t>{RLIMIT_NTHR, 8}, {RLIMIT_AS, rlim_t(256) << 20}, {RLIMIT_DATA, rlim_t(256) << 20}, {RLIMIT_NOFILE, 32}}) {
@@ -54,7 +54,7 @@ int main() {
         if (f == "arm-hog") {
             sched_param sp{};
             int got = 0;
-            for (int pr = 63; pr > kPrioArmAI && !got; --pr) { sp.sched_priority = pr; if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0) got = pr; }
+            for (int pr = 63; pr > kPrioFastAI && !got; --pr) { sp.sched_priority = pr; if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) == 0) got = pr; }
             std::fprintf(stderr, "arm-hog: spinning at priority %d\n", got);
             for (volatile unsigned long spin = 0;; ++spin) {}
         }

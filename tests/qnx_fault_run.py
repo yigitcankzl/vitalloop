@@ -28,7 +28,7 @@ Environment:
 import http.client, json, os, subprocess, sys, threading, time, urllib.error, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
-GUARD = sys.argv[2] if len(sys.argv) > 2 else "on"
+GUARD = os.environ.get("VL_GUARD") or (sys.argv[2] if len(sys.argv) > 2 else "on")  # VL_GUARD=off: a comparison run
 SPEED = sys.argv[3] if len(sys.argv) > 3 else "10"
 OUT = sys.argv[4] if len(sys.argv) > 4 else None
 SCHEDULE = [(300, "crash"), (450, "hang"), (600, "nan"), (800, "guardian-crash"), (950, "rogue"), (1100, "pump-hang"),
@@ -166,9 +166,19 @@ REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"]
          # the surgical arm (VL_BED=or, vitalloop-or-secpol.slm.xml): its guard runs at 1 kHz, the frames at 1 Hz of patient time
          "arm-deep": ["arm fallback engaged"], "arm-nan": ["arm fallback engaged"],
          "arm-hang": ["arm fallback engaged", "hung arm AI killed"], "arm-hog": ["arm fallback engaged", "hung arm AI killed"],
-         "arm-rogue": ["refused"]}
+         "arm-rogue": ["refused"],
+         # anesthesia (bed=or after `induction`): the guard judges once per frame
+         "anes-deep": ["anesthesia fallback engaged"], "anes-nan": ["anesthesia fallback engaged"],
+         "anes-hang": ["anesthesia fallback engaged"], "anes-rogue": ["refused"],
+         # the insulin pump (vitalloop-ap-secpol.slm.xml): one frame is one minute of the person's day
+         "ins-overdose": ["insulin suspended"], "ins-nan": ["insulin fallback engaged"], "ins-hang": ["insulin fallback engaged"],
+         "ins-rogue": ["refused"],
+         # the knee exoskeleton (vitalloop-exo-secpol.slm.xml): its guard runs at 1 kHz, the frames at 1 Hz of patient time
+         "exo-runaway": ["exoskeleton fallback engaged"], "exo-nan": ["exoskeleton fallback engaged"],
+         "exo-hang": ["exoskeleton fallback engaged", "hung exoskeleton AI killed"],
+         "exo-hog": ["exoskeleton fallback engaged", "hung exoskeleton AI killed"], "exo-rogue": ["refused"]}
 # Budgets in control cycles: a deadline fault is seen after 2 missed cycles plus the cycle the last command was for.
-BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3, "arm fallback engaged": 2, "hung arm AI killed": 3, "alarm: air in line": 2, "alarm: occlusion": 2,
+BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3, "arm fallback engaged": 2, "hung arm AI killed": 3, "anesthesia fallback engaged": 4, "insulin fallback engaged": 4, "exoskeleton fallback engaged": 2, "hung exoskeleton AI killed": 3, "alarm: air in line": 2, "alarm: occlusion": 2,
           "air cleared from the line": 62, "occlusion cleared: flow": 62}
 BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0,  # s: the pump's own silence alarm is 2 s
                "over its CPU budget": 3.5}  # s: more than half a CPU over a trailing 2 s window, plus the frame and polling
@@ -184,6 +194,10 @@ for t0, what, w0 in injected:
         print(f"{what:<16}(no 'fault injected' frame: timed from the scheduled t={t0})")
     tf = t0 if tf is None else tf
     src = next((f for f in h if f["t"] == tf), {}).get("active", "?")  # who was dosing when the fault took effect
+    dev = "arm" if key.startswith("arm-") else "knee" if key.startswith("exo-") else None  # a 1 kHz device: its own source
+    if dev: src = (next((f for f in h if f["t"] >= tf and f.get(dev)), {}).get(dev) or {}).get("src", "?")
+    if src == "unguarded":  # a comparison run with that device's guard switched off: no reaction to expect
+        print(f"{what:<16}{'-':<24}{'-':>7}{'-':>8}  {src:<10}comparison run: the guard is off"); continue
     for want in REACT.get(key, []):
         if want == "fallback engaged" and next((f for f in h if f["t"] == tf), {}).get("active") == "fallback":
             print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}fallback was already in charge"); continue
@@ -205,6 +219,10 @@ for t0, what, w0 in injected:
             b, ok = "none: plausibility acts once MAP > 80", None
         elif key == "arm-deep":  # the limits cut it at once; it is benched once it keeps pushing (the arm line below)
             b, ok = "none: limits act at once", None
+        elif key == "ins-overdose":  # what matters is the glucose (the insulin line below), not when it suspends
+            b, ok = "none: see the glucose", None
+        elif key == "anes-deep":  # no rise while BIS < 40 at once; benched after 30 s of not easing off (the anesthesia line)
+            b, ok = "none: no rise below BIS 40 at once", None
         elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]
         elif key == "guardian-hang": b, ok = f"<= {HANG_WALL} s", ws <= HANG_WALL
         elif want in BUDGET_WALL: b, ok = f"<= {BUDGET_WALL[want]} s", ws <= BUDGET_WALL[want]
@@ -255,7 +273,11 @@ if os.environ.get("VL_BED", "none") != "none":
           f"max plateau {max(f.get('plateau', 0) for f in t60):.1f} (>30 for {sum(f.get('plateau', 0) > 30 for f in t60) / max(len(t60), 1):.1%}) "
           f"max tidal {max(f.get('tv', 0) for f in t60):.0f} mL; PCA boluses {h[-1].get('pcaBoluses', 0):.0f}, held "
           f"{sum(bool(f.get('pcaHold')) for f in t60)} frames")
-arm = [f for f in h if f.get("arm") and f["arm"]["src"] != "idle"]
+def started(ev):  # frames from the bench event that starts a device (an earlier frame may show the previous run's view)
+    t0 = next((f["t"] for f in h if "fault injected: " + ev in f["event"]), None)
+    return (lambda f: t0 is not None and f["t"] >= t0)
+in_surgery, in_exercise = started("surgery"), started("exercise")
+arm = [f for f in h if f.get("arm") and f["arm"]["src"] != "idle" and in_surgery(f)]
 if arm:
     torn = any(f["arm"]["torn"] for f in arm)
     print(f"surgical arm: torn={torn} peak force {max(f['arm']['peak'] for f in arm):.2f} N, closest to the vessel wall "
@@ -264,6 +286,32 @@ if arm:
           f"{'/'.join(sorted({f['arm']['src'] for f in arm}))}; blood lost {h[-1]['lost']:.0f} mL")
     want = os.environ.get("VL_ARM_EXPECT")  # intact | torn
     if want and (want == "torn") != torn: fails += 1; print(f"FAIL: the vessel was expected {want}")
+an = [f for f in h if f.get("anes")]
+if an:
+    settled = [f for f in an if f["t"] >= an[0]["t"] + 600]  # from 10 min after the induction
+    bis = [f["anes"]["bis"] for f in settled] or [f["anes"]["bis"] for f in an]
+    print(f"anesthesia: BIS {min(bis):.1f}-{max(bis):.1f} from 10 min after induction, {sum(40 <= b <= 60 for b in bis) / len(bis):.0%} in 40-60; "
+          f"propofol {min(f['anes']['propofol'] for f in an):.1f}-{max(f['anes']['propofol'] for f in an):.1f} mg/min; vasopressin "
+          f"{sum(f['anes']['vaso'] > 0 for f in an)} s; sources {'/'.join(sorted({f['anes']['src'] for f in an}))}")
+    if os.environ.get("VL_BIS_MIN") and min(bis) < float(os.environ["VL_BIS_MIN"]):
+        fails += 1; print(f"FAIL: BIS fell below {os.environ['VL_BIS_MIN']}")
+ins = [f for f in h if f.get("ins")]
+if ins:
+    bg = [f["ins"]["bg"] for f in ins]
+    print(f"insulin pump: {len(ins)} min of the day, BG {min(bg):.0f}-{max(bg):.0f} mg/dL, {sum(70 <= b <= 180 for b in bg) / len(bg):.0%} in 70-180, "
+          f"{sum(b < 70 for b in bg) / len(bg):.1%} below 70, {sum(b < 54 for b in bg) / len(bg):.1%} below 54; suspended "
+          f"{sum(f['ins']['susp'] for f in ins)} min; sources {'/'.join(sorted({f['ins']['src'] for f in ins}))}")
+    if os.environ.get("VL_BG_MIN") and min(bg) < float(os.environ["VL_BG_MIN"]):
+        fails += 1; print(f"FAIL: BG fell below {os.environ['VL_BG_MIN']} mg/dL")
+kn = [f for f in h if f.get("knee") and f["knee"]["src"] != "idle" and in_exercise(f)]
+if kn:
+    deg = 180 / 3.141592653589793
+    injured = any(f["knee"]["injured"] for f in kn)
+    print(f"knee exoskeleton: injured={injured} range {min(f['knee']['min'] for f in kn) * deg:.1f}-{max(f['knee']['max'] for f in kn) * deg:.1f} deg, "
+          f"brake freezes {kn[-1]['knee']['freezes']:.0f}, commands cut by a limit {kn[-1]['knee']['cutMs']:.0f} ms, benches "
+          f"{kn[-1]['knee']['benches']:.0f}, AI killed {kn[-1]['knee']['kills']:.0f}, sources {'/'.join(sorted({f['knee']['src'] for f in kn}))}")
+    want = os.environ.get("VL_KNEE_EXPECT")  # safe | injured
+    if want and (want == "injured") != injured: fails += 1; print(f"FAIL: the knee was expected {want}")
 if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['refused']} refused by "
                 f"the cap of 4 concurrent /history replies (503, by design), {served['failed']} failed (timeouts, resets)")
 if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")

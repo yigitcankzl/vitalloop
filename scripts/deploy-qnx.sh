@@ -28,7 +28,7 @@ cd "$(dirname "$0")/.."
 BQ=build-qnx$([ "${ARCH:-x86_64}" = x86_64 ] || echo "-$ARCH"); TA=${ARCH:-x86_64}
 S="-i $KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 R="ssh -p $PORT $S root@127.0.0.1"
-BINS="vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl  vl-arm vl-armctl"
+BINS="vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl  vl-arm vl-armctl vl-t1d vl-knee vl-kneectl"
 if [ "$PULSE" != - ]; then
   [ -f "$PULSE/states/StandardMale@0s.json" ] || { echo "no Pulse data in $PULSE (states/StandardMale@0s.json missing)"; exit 1; }
   [ -x $BQ/vl-patient-pulse ] || { echo "build-qnx/vl-patient-pulse missing: scripts/build-qnx.sh <pulse qnx install>"; exit 1; }
@@ -36,19 +36,19 @@ if [ "$PULSE" != - ]; then
 fi
 for b in $BINS; do [ -x $BQ/$b ] || { echo "$BQ/$b missing: run scripts/build-qnx.sh"; exit 1; }; done
 
-$R 'slay -f slm server-monitor vl-monitor vl-bedctl vl-armctl vl-arm vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -f /dev/shmem/vl-guardian*; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
+$R 'slay -f slm server-monitor vl-monitor vl-bedctl vl-armctl vl-arm vl-t1d vl-knee vl-kneectl vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -f /dev/shmem/vl-guardian*; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
 tar -cf - -C $BQ $BINS | $R 'tar -xf - -C /data/vitalloop/bin'
 tar -cf - -C "${QNX_TARGET:?source qnxsdp-env.sh}/$TA/sbin" server-monitor | $R 'tar -xf - -C /data/vitalloop/bin'  # kernel-assisted pump watchdog
 tar -cf - -C "$QNX_TARGET/$TA" usr/sbin/plms usr/lib/libplms.so.1 | $R 'mkdir -p /data/vitalloop/lib && tar -xf - -C /data/vitalloop && mv /data/vitalloop/usr/sbin/plms /data/vitalloop/bin/ && mv /data/vitalloop/usr/lib/libplms.so.1 /data/vitalloop/lib/ && rm -rf /data/vitalloop/usr'  # PLMS (optional supervisor of the guardian)
 tar -cf - -C qnx guardian.plms guardian-secpol.plms | $R 'tar -xf - -C /data/vitalloop'
 tar -cf - models | $R 'tar -xf - -C /data/vitalloop'   # model files for hot updates (with their signatures)
 if [ "$PULSE" != - ]; then
-  tar -cf - web -C qnx vitalloop.slm.xml vitalloop-secpol.slm.xml vitalloop-icu-secpol.slm.xml vitalloop-or-secpol.slm.xml vitalloop-plms.slm.xml vitalloop-plms-secpol.slm.xml | $R 'tar -xf - -C /data/vitalloop'
+  tar -cf - web -C qnx vitalloop.slm.xml vitalloop-secpol.slm.xml vitalloop-icu-secpol.slm.xml vitalloop-or-secpol.slm.xml vitalloop-ap-secpol.slm.xml vitalloop-exo-secpol.slm.xml vitalloop-plms.slm.xml vitalloop-plms-secpol.slm.xml | $R 'tar -xf - -C /data/vitalloop'
   tar -cf - -C "$PULSE" substances environments patients config ecg nutrition PulseConfiguration.json states/StandardMale@0s.json states/VitalLoopShock@900s.json \
     | $R 'tar -xf - -C /data/vitalloop/pulse'
 else  # same configs, launching the simplified patient
   tar -cf - web | $R 'tar -xf - -C /data/vitalloop'
-  for c in vitalloop.slm.xml vitalloop-secpol.slm.xml vitalloop-icu-secpol.slm.xml vitalloop-or-secpol.slm.xml vitalloop-plms.slm.xml vitalloop-plms-secpol.slm.xml; do
+  for c in vitalloop.slm.xml vitalloop-secpol.slm.xml vitalloop-icu-secpol.slm.xml vitalloop-or-secpol.slm.xml vitalloop-ap-secpol.slm.xml vitalloop-exo-secpol.slm.xml vitalloop-plms.slm.xml vitalloop-plms-secpol.slm.xml; do
     sed 's|bin/vl-patient-pulse|bin/vl-patient|' qnx/$c | $R "cat > /data/vitalloop/$c"
   done
 fi

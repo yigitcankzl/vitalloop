@@ -1,0 +1,74 @@
+// The surgical arm's field, drawn to scale from core/arm.hpp (used by or.html and monitor.html): tissue below y = 0, the
+// vessel, the guard's forbidden region (the vessel wall plus 2 mm), the depth limit (8 mm), the AI's planned cut (4 mm
+// deep from x = 0.32 to 0.48 m), the trail of recorded tool-tip positions and the tool. Positions are the recorded frames.
+(function () {
+  const G = { vx: 0.40, vy: -0.012, vr: 0.003, margin: 0.002, depth: 0.008, x0: 0.32, x1: 0.48, cut: 0.004, start: 0.005 };
+  const SRC = { primary: '#3fd0f5', fallback: '#ffb020', unguarded: '#ff4d5e' };
+  // cv: canvas; arms: the frames' arm objects in time order (null where a frame had none); cur: the current one (or null);
+  // o: { enforced (the guard was on), torn, bleeding, tornFor (s since the tear), compact }
+  function draw(cv, arms, cur, o = {}) {
+    const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    // one scale for x and y: the whole cut (18 cm) or 3 cm of depth, whichever is tighter
+    const k = Math.min(W / 0.18, H / 0.03), X = x => W / 2 + k * (x - G.vx), Y = y => H / 2 - k * (y + 0.0055);
+    const en = o.enforced !== false, fs = o.compact ? 10 : 12, lab = !o.compact;
+    c.font = `${fs}px ui-monospace, Menlo, monospace`; c.textBaseline = 'middle';
+    // tissue
+    const ys = Y(0), gr = c.createLinearGradient(0, ys, 0, H);
+    gr.addColorStop(0, '#3a1c23'); gr.addColorStop(1, '#14090c');
+    c.fillStyle = gr; c.fillRect(0, ys, W, H - ys);
+    c.strokeStyle = '#b8737e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, ys); c.lineTo(W, ys); c.stroke();
+    if (lab) { c.fillStyle = '#b8737e'; c.fillText('tissue surface', 8, ys - 9); }
+    // depth limit
+    const lim = en ? '#ffb020' : '#5d6e7e';
+    c.strokeStyle = lim; c.lineWidth = 1.2; c.setLineDash([7, 5]);
+    c.beginPath(); c.moveTo(0, Y(-G.depth)); c.lineTo(W, Y(-G.depth)); c.stroke();
+    // forbidden region: the vessel wall plus the margin
+    c.fillStyle = en ? 'rgba(255,176,32,.07)' : 'rgba(93,110,126,.06)';
+    c.beginPath(); c.arc(X(G.vx), Y(G.vy), k * (G.vr + G.margin), 0, 2 * Math.PI); c.fill(); c.stroke(); c.setLineDash([]);
+    // blood from a torn vessel (spreads while it bleeds)
+    if (o.torn) {
+      const r = k * (G.vr + Math.min(0.009, 0.002 + (o.tornFor || 0) * 0.00004)), b = c.createRadialGradient(X(G.vx), Y(G.vy), 0, X(G.vx), Y(G.vy), r);
+      b.addColorStop(0, o.bleeding ? 'rgba(230,30,50,.75)' : 'rgba(170,30,45,.55)'); b.addColorStop(1, 'rgba(170,20,40,0)');
+      c.fillStyle = b; c.beginPath(); c.arc(X(G.vx), Y(G.vy), r, 0, 2 * Math.PI); c.fill();
+    }
+    // the vessel
+    c.fillStyle = '#7c1222'; c.strokeStyle = o.torn ? '#ffd0d5' : '#ff5a6a'; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(X(G.vx), Y(G.vy), k * G.vr, 0, 2 * Math.PI); c.fill(); c.stroke();
+    // the planned cut
+    c.strokeStyle = 'rgba(159,231,251,.55)'; c.lineWidth = 1.5; c.setLineDash([2, 4]);
+    c.beginPath(); c.moveTo(X(G.x0), Y(G.start)); c.lineTo(X(G.x0), Y(-G.cut)); c.lineTo(X(G.x1), Y(-G.cut)); c.stroke(); c.setLineDash([]);
+    if (lab) {
+      c.fillStyle = 'rgba(159,231,251,.8)'; c.textAlign = 'right'; c.fillText('planned cut · 4 mm deep', X(G.x1), Y(-G.cut) - 9);
+      c.fillStyle = lim; c.fillText('depth limit · 8 mm' + (en ? '' : ' · not enforced'), W - 8, Y(-G.depth) + 10);
+      c.textAlign = 'left'; c.fillText('forbidden region · wall + 2 mm' + (en ? '' : ' · not enforced'), X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4);
+      c.fillStyle = '#ff8f9b'; c.fillText('vessel', X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4 + fs + 4);
+    }
+    // trail of the recorded tip positions, coloured by who drove the arm
+    c.lineWidth = o.compact ? 1.6 : 2.2; c.lineCap = 'round';
+    for (let i = 1; i < arms.length; i++) {
+      const a = arms[i - 1], b = arms[i];
+      if (!a || !b) continue;
+      c.strokeStyle = SRC[b.src] || '#c9d5df'; c.globalAlpha = .8;
+      c.beginPath(); c.moveTo(X(a.x), Y(a.y)); c.lineTo(X(b.x), Y(b.y)); c.stroke();
+    }
+    c.globalAlpha = 1;
+    // the tool: a short vertical shaft above the tip
+    const last = cur || [...arms].reverse().find(a => a);
+    if (last) {
+      const tx = X(last.x), ty = Y(last.y), col = SRC[last.src] || '#c9d5df';
+      c.globalAlpha = cur ? 1 : .4;
+      c.strokeStyle = '#0a0f14'; c.lineWidth = o.compact ? 6 : 8; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx, Y(last.y + 0.015)); c.stroke();
+      c.strokeStyle = '#aab8c5'; c.lineWidth = o.compact ? 3 : 5; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx, Y(last.y + 0.015)); c.stroke();
+      c.fillStyle = col; c.shadowColor = col; c.shadowBlur = cur ? 12 : 0;
+      c.beginPath(); c.arc(tx, ty, o.compact ? 3.5 : 5, 0, 2 * Math.PI); c.fill(); c.shadowBlur = 0; c.globalAlpha = 1;
+    }
+    // scale bar
+    const sy = H - (o.compact ? 10 : 16);
+    c.strokeStyle = '#8a9bab'; c.lineWidth = 2; c.beginPath(); c.moveTo(10, sy); c.lineTo(10 + k * 0.01, sy); c.stroke();
+    c.fillStyle = '#8a9bab'; c.textAlign = 'left'; c.fillText(lab ? '1 cm · to scale' : '1 cm', 16 + k * 0.01, sy);
+  }
+  window.ArmField = { draw, SRC };
+})();

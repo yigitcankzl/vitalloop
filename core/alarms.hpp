@@ -27,6 +27,17 @@ inline std::string vent_alarm_codes(const VentGuard& vg) {
     return c.empty() ? "none" : c;
 }
 
+// The other devices on the same guardian: the operating room (bed=or: the surgical arm, its 1 kHz guard's view, and the
+// anesthetic) and the insulin pump.
+struct OrAlarmView {
+    bool arm_torn = false, arm_fallback = false, arm_locked = false;
+    bool anes_fallback = false, vaso_on = false;
+    std::string anes_alarm;  // vl::AnesGuard::alarm ("" when none)
+    double ins_cgm = NAN;    // the insulin pump's CGM (NaN: no insulin pump)
+    bool ins_suspended = false, ins_fallback = false;
+    bool knee_injured = false, knee_fallback = false, knee_locked = false;  // the knee exoskeleton
+};
+
 // Everything the alarm decision reads, as plain values. The take() overloads copy the fields from the guardian's state
 // objects (one overload per type, so a fill cannot mix them up); the frame's own values are set directly.
 struct AlarmInputs {
@@ -89,8 +100,13 @@ struct AlarmInputs {
         nor_above_soft = p.above_soft; nor_soft = p.cap; nor_hard = p.hard;
         nor_held = p.confirmed && p.confirmed_max < p.hard ? std::max(p.confirmed_max, p.cap) : p.cap;
     }
+    OrAlarmView orv;
+    void take(const OrAlarmView& o) { orv = o; }
     bool outside_envelope() const { return order.target != kModelTarget; }  // as Guardian::outside_envelope()
 };
+
+// The ventilated beds: the ICU and the operating room (general anesthesia).
+inline bool vent_bed(const AlarmInputs& a) { return a.bed == "icu" || a.bed == "or"; }
 
 // One alarm on the list. escalate: a medium-priority alarm that is raised to high priority after 5 min unacknowledged
 // (escalate_alarms). Only the conditions that worsen the patient while nobody looks escalate: hypotension, the volume
@@ -131,9 +147,9 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     if (a.vent_alarm_high) put(3, "ventilator: " + a.vent_codes);
     else if (a.vent_alarm) put(2, "ventilator: " + a.vent_codes);
     if (a.locked) put(2, "AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
-    if (a.vent_locked && a.bed == "icu") put(2, "ventilator controller locked out: benched 3 times in 10 min; clear on the console: lockout clear");
+    if (a.vent_locked && vent_bed(a)) put(2, "ventilator controller locked out: benched 3 times in 10 min; clear on the console: lockout clear");
     if (a.pca_hold) put(3, "opioid and sedative held by the interlock: a clinician must resume");
-    if (a.bed == "icu" && std::isfinite(a.spo2) && a.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", a.spo2); put(3, buf); }
+    if (vent_bed(a) && std::isfinite(a.spo2) && a.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", a.spo2); put(3, buf); }
     if (ward_apnea(a)) put(3, "no breath (apnea)");
     else if (a.bed == "ward" && (a.rr < 9 || (std::isfinite(a.etco2) && a.etco2 > 45))) {
         std::snprintf(buf, sizeof buf, "hypoventilation: RR %.0f EtCO2 %.0f", a.rr, a.etco2); put(2, buf, true); }
@@ -149,7 +165,7 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     if (a.massive_transfusion)  // low priority: an advisory, gone for the episode once acknowledged (ack)
         put(1, "massive transfusion: consider activating the protocol (ionised calcium; fibrinogen / viscoelastic tests; warming; tranexamic acid; lab Hb)");
     if (a.low_hb) { std::snprintf(buf, sizeof buf, "low Hb: %.1f g/dL: check a lab Hb (the loop doses on pressure only)", a.hb); put(2, buf); }
-    if (a.vent_fallback && a.bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
+    if (a.vent_fallback && vent_bed(a)) put(2, "ventilator controller benched: ARDSnet table in charge");
     if (a.manual) put(1, "closed loop suspended: the clinician drives the pump");
     if (!a.model_ready.empty()) put(1, "model " + a.model_ready + " passed shadow evaluation: waiting for clinician confirmation");
     if (handover_high(a)) {  // the carried cap is near: the next litre may be the cap of the previous patient
@@ -167,6 +183,24 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
         put(2, a.mida_dose == Dose::AboveHard ? "midazolam above the hard limit: " + dose_str(a.mida_mgh) + " mg/h refused" + prev
                                               : "midazolam above the soft limit: " + dose_str(a.mida_mgh) + " mg/h waits for dose confirm midazolam" + prev);
     }
+    // the operating room
+    if (a.orv.arm_torn) put(3, "surgical arm tore the vessel: hemorrhage (clamp it)");
+    if (a.orv.arm_locked) put(2, "arm AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
+    else if (a.orv.arm_fallback) put(2, "arm AI benched: the tool is held and withdrawn");
+    if (a.orv.anes_alarm.rfind("BIS above 70", 0) == 0) put(3, "BIS above 70: risk of awareness");
+    else if (!a.orv.anes_alarm.empty()) put(2, a.orv.anes_alarm);
+    if (a.orv.anes_fallback) put(2, "anesthesia AI benched: maintenance rate in charge");
+    if (a.orv.vaso_on) put(1, "vasopressin running (second line after norepinephrine)");
+    // the insulin pump
+    if (std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm < 54) { std::snprintf(buf, sizeof buf, "severe hypoglycemia: CGM %.0f mg/dL", a.orv.ins_cgm); put(3, buf); }
+    else if (std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm < 70) { std::snprintf(buf, sizeof buf, "hypoglycemia: CGM %.0f mg/dL", a.orv.ins_cgm); put(2, buf); }
+    else if (std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm > 250) { std::snprintf(buf, sizeof buf, "hyperglycemia: CGM %.0f mg/dL", a.orv.ins_cgm); put(2, buf); }
+    if (a.orv.ins_fallback) put(2, "insulin AI benched: scheduled basal in charge");
+    if (a.orv.ins_suspended) put(1, "insulin suspended: low glucose predicted");
+    // the knee exoskeleton
+    if (a.orv.knee_injured) put(3, "knee beyond its anatomical range: joint injury");
+    if (a.orv.knee_locked) put(2, "exoskeleton AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
+    else if (a.orv.knee_fallback) put(2, "exoskeleton AI benched: the leg is held");
     return items;
 }
 
@@ -221,10 +255,14 @@ inline std::string high_alarms(const AlarmInputs& a) {
     add(std::isfinite(a.map) && a.map < 50, "severe hypotension");
     add(a.vent_alarm_high, "ventilator alarm");
     add(a.pca_hold, "opioid held by the interlock");
-    add(a.bed == "icu" && std::isfinite(a.spo2) && a.spo2 < 88, "hypoxemia");
+    add(vent_bed(a) && std::isfinite(a.spo2) && a.spo2 < 88, "hypoxemia");
     add(ward_apnea(a), "no breath (apnea)");
     add(a.selftest_failed && !a.selftest_passed, "self-test failed");
     add(handover_high(a), "new patient not confirmed");
+    add(a.orv.arm_torn, "vessel torn");
+    add(a.orv.anes_alarm.rfind("BIS above 70", 0) == 0, "risk of awareness");
+    add(std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm < 54, "severe hypoglycemia");
+    add(a.orv.knee_injured, "knee injury");
     return hi;
 }
 

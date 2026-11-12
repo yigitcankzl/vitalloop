@@ -127,6 +127,36 @@ int main(int argc, char** argv) {
                 tg += a;
             }
             if (const double tear = num(f, "tear"); std::isfinite(tear)) tg += "\"tear\":" + std::to_string(tear).substr(0, 5) + ",";
+            // the operating room's anesthetic (once induced): who doses, BIS (bench), propofol mg/min and vasopressin ug/min
+            // (the guardian's output), the anesthesia alarm
+            if (std::string asrc = field(st, "anes"); !asrc.empty() && asrc != "idle") {
+                std::string aal = field(st, "anes_alarm");
+                for (char& c : aal) if (c == '"' || c == '\\') c = '\'';
+                char a[240];
+                std::snprintf(a, sizeof a, "\"anes\":{\"src\":\"%s\",\"bis\":%.1f,\"propofol\":%.2f,\"vaso\":%.2f,\"alarm\":\"%s\"},",
+                              asrc.substr(0, 12).c_str(), jnum(f, "bis"), jnum(st, "propofol_out"), jnum(st, "vaso_out"), aal.substr(0, 40).c_str());
+                tg += a;
+            }
+            // the insulin pump (another device on the same guardian): the minute of the person's day, BG (bench truth),
+            // CGM, the rate delivered (U/min), insulin on board, suspended
+            if (std::string isrc = field(st, "ins"); !isrc.empty() && isrc != "idle") {
+                char a[240];
+                std::snprintf(a, sizeof a, "\"ins\":{\"src\":\"%s\",\"min\":%.0f,\"bg\":%.1f,\"cgm\":%.1f,\"rate\":%.4f,\"iob\":%.2f,\"susp\":%s},",
+                              isrc.substr(0, 12).c_str(), jnum(st, "ins_min"), jnum(st, "ins_bg"), jnum(st, "ins_cgm"), jnum(st, "ins_rate"),
+                              jnum(st, "ins_iob"), jnum(st, "ins_susp") ? "true" : "false");
+                tg += a;
+            }
+            // the knee exoskeleton (another 1 kHz device on the same guardian): source, angle and speed, range reached (rad),
+            // injury, brake freezes, ms of commands cut by a limit, benches, lockout, watchdog kills
+            if (std::string ksrc = field(st, "knee"); !ksrc.empty() && ksrc != "idle") {
+                char a[360];
+                std::snprintf(a, sizeof a, "\"knee\":{\"src\":\"%s\",\"q\":%.4f,\"qd\":%.3f,\"min\":%.4f,\"max\":%.4f,\"injured\":%s,"
+                              "\"freezes\":%.0f,\"cutMs\":%.0f,\"benches\":%.0f,\"locked\":%s,\"kills\":%.0f},",
+                              ksrc.substr(0, 12).c_str(), jnum(st, "knee_q"), jnum(st, "knee_qd"), jnum(st, "knee_min"), jnum(st, "knee_max"),
+                              jnum(st, "knee_injured") ? "true" : "false", jnum(st, "knee_freezes"), jnum(st, "knee_cut_ms"), jnum(st, "knee_benches"),
+                              jnum(st, "knee_locked") ? "true" : "false", jnum(st, "knee_kills"));
+                tg += a;
+            }
             char j[6144];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"

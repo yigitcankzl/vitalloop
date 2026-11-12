@@ -15,6 +15,15 @@
 #                    command channel, which only the guardian may connect to) and /dev/armstate (vl_armstate_t, read)
 #   vl_armctl_t      the surgical arm's AI (uid 1008): may connect only to vl_armstate_t and vl_arm_in_t
 #                    (/dev/infusion/arm, its slot in the guardian); never to /dev/arm0, a therapy's slot or the pump
+#   vl_anesctl_t     the anesthesia AI (uid 1009, the operating room): may connect only to vl_vitals_t and vl_anes_in_t
+#                    (/dev/infusion/anes, its slot in the guardian)
+#   vl_t1d_t         a person with type 1 diabetes and their insulin pump (test bench, qnx/vl_t1d.cpp): attaches
+#                    /dev/insulin0 (vl_inspump_t, which only the guardian may connect to) and /dev/t1dstate (vl_t1dstate_t)
+#   vl_insctl_t      the insulin pump's AI (uid 1010): may connect only to vl_vitals_t, vl_t1dstate_t and vl_ins_in_t
+#                    (/dev/infusion/insulin, its slot in the guardian)
+#   vl_knee_t        the knee exoskeleton (test bench, qnx/vl_knee.cpp): attaches /dev/knee0 (vl_kneecmd_t, the guardian
+#                    only) and /dev/kneestate (vl_kneestate_t)
+#   vl_kneectl_t     the exoskeleton's AI (uid 1011): may connect only to vl_kneestate_t and vl_knee_in_t
 #   vl_srvmon_t      QNX's server-monitor: the kernel tells it when a server ignores an unblock (the pump hung); it may
 #                    only do that (ability server_monitor) and log to slog2; it kills the hung pump, which runs as
 #                    uid 1007, so it holds signal and xprocess_query:1007 (a uid range) in a root-only block
@@ -103,6 +112,18 @@ type vl_armctl_t;
 type vl_armcmd_t;
 type vl_armstate_t;
 type vl_arm_in_t;
+type vl_anesctl_t;
+type vl_anes_in_t;
+type vl_t1d_t;
+type vl_insctl_t;
+type vl_inspump_t;
+type vl_t1dstate_t;
+type vl_ins_in_t;
+type vl_knee_t;
+type vl_kneectl_t;
+type vl_kneecmd_t;
+type vl_kneestate_t;
+type vl_knee_in_t;
 
 ability iofunc/chown allow { root };
 ability iofunc/dup allow { root };
@@ -533,14 +554,14 @@ allow_attach user_root_t {
 # this type runs on the target.
 allow user_root_t self:ability {
     nonroot
-    setuid:0,1001-1008
-    setgid:0,1001-1008
+    setuid:0,1001-1011
+    setgid:0,1001-1011
     fork
     channel_connect:devb_t,io_sock_t,vl_vitals_t,vl_status_t
     network/jailroot
 };
 allow user_root_t self:ability {
-    setgid:0,1001-1008
+    setgid:0,1001-1011
     pathspace
     spawn
     prot_exec
@@ -550,7 +571,7 @@ allow user_root_t self:ability {
     public_channel
     xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
     channel_connect:slogger_t,devb_t,random_t,pipe_t,fsevmgr_t,user_root_t,vl_signedfs_t,vl_slm_t,vl_pump_t,vl_vitals_t,vl_infusion_t,vl_fallback_in_t,vl_status_t,vl_guardian_ctl_t,vl_bench_ctl_t,vl_shadow_t
-    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl_slm_t,vl_ventctl_t,vl_pcactl_t,vl_arm_t,vl_armctl_t
+    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_monitor_t,vl_candidate_t,vl_srvmon_t,vl_plms_t,vl_signedfs_t,vl_slm_t,vl_ventctl_t,vl_pcactl_t,vl_arm_t,vl_armctl_t,vl_anesctl_t,vl_t1d_t,vl_insctl_t,vl_knee_t,vl_kneectl_t
     server_monitor
     trace
     mem_lock
@@ -626,6 +647,49 @@ allow vl_arm_t self:ability {
     map_fixed
     channel_connect:vl_vitals_t,vl_bench_ctl_t,vl_signedfs_t,slogger_t
 };
+# The insulin pump: the bench person and pump (47), the pump's command channel for the guardian only; its AI (uid 1010).
+allow_attach vl_t1d_t /dev/insulin0 vl_inspump_t;
+allow_attach vl_t1d_t /dev/t1dstate vl_t1dstate_t;
+allow vl_t1d_t self:ability {
+    priority:47
+    pathspace
+    public_channel
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_signedfs_t,slogger_t
+};
+allow vl_insctl_t self:ability {
+    setuid:1010
+    setgid:1010
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_t1dstate_t,vl_ins_in_t,vl_signedfs_t
+};
+# The knee exoskeleton: the bench knee (48), its motor channel for the guardian only; its AI (uid 1011).
+allow_attach vl_knee_t /dev/knee0 vl_kneecmd_t;
+allow_attach vl_knee_t /dev/kneestate vl_kneestate_t;
+allow vl_knee_t self:ability {
+    priority:48
+    pathspace
+    public_channel
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_signedfs_t,slogger_t
+};
+allow vl_kneectl_t self:ability {
+    setuid:1011
+    setgid:1011
+    prot_exec
+    map_fixed
+    channel_connect:vl_kneestate_t,vl_knee_in_t,vl_signedfs_t
+};
+allow vl_anesctl_t self:ability {
+    setuid:1009
+    setgid:1009
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_anes_in_t,vl_signedfs_t
+};
 allow vl_armctl_t self:ability {
     setuid:1008
     setgid:1008
@@ -671,10 +735,10 @@ allow vl_slm_t self:ability {
     signal
     spawn
     priority:50
-    setuid:1001-1008
-    setgid:1001-1008
-    channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t,vl_armcmd_t,vl_armstate_t,vl_arm_in_t
-    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t,vl_arm_t,vl_armctl_t
+    setuid:1001-1011
+    setgid:1001-1011
+    channel_connect:devb_t,io_sock_t,pipe_t,random_t,slogger_t,vl_bench_ctl_t,vl_fallback_in_t,vl_guardian_ctl_t,vl_infusion_t,vl_plms_t,vl_pump_t,vl_shadow_t,vl_signedfs_t,vl_status_t,vl_vitals_t,vl_vent_in_t,vl_pca_in_t,vl_armcmd_t,vl_armstate_t,vl_arm_in_t,vl_anes_in_t,vl_inspump_t,vl_t1dstate_t,vl_ins_in_t,vl_kneecmd_t,vl_kneestate_t,vl_knee_in_t
+    settypeid:vl_pump_t,vl_patient_t,vl_guardian_t,vl_controller_t,vl_fallback_t,vl_candidate_t,vl_monitor_t,vl_srvmon_t,vl_plms_t,vl_ventctl_t,vl_pcactl_t,vl_arm_t,vl_armctl_t,vl_anesctl_t,vl_t1d_t,vl_insctl_t,vl_knee_t,vl_kneectl_t
 };
 
 # === Rules for type vl_signedfs_t ============
@@ -726,6 +790,9 @@ allow_attach vl_guardian_t /dev/infusion/ctl vl_guardian_ctl_t;
 allow_attach vl_guardian_t /dev/infusion/vent vl_vent_in_t;
 allow_attach vl_guardian_t /dev/infusion/pca vl_pca_in_t;
 allow_attach vl_guardian_t /dev/infusion/arm vl_arm_in_t;
+allow_attach vl_guardian_t /dev/infusion/anes vl_anes_in_t;
+allow_attach vl_guardian_t /dev/infusion/insulin vl_ins_in_t;
+allow_attach vl_guardian_t /dev/infusion/knee vl_knee_in_t;
 # The guardian runs as root under its own type, with no nonroot block. Dropping it to its own uid (VL_UID, opt-in in
 # qnx/vl_guardian.cpp) would need its non-root abilities (signal:0,9, xprocess_query for the device uids, priority:40,
 # channel_connect to the pump, the PLMS heartbeat) and, by the settypeid superset rule, the same abilities for every
@@ -739,7 +806,7 @@ allow vl_guardian_t self:ability {
     prot_exec
     map_fixed
     public_channel
-    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t,vl_armcmd_t,vl_armstate_t
+    channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t,vl_armcmd_t,vl_armstate_t,vl_inspump_t,vl_t1dstate_t,vl_kneecmd_t,vl_kneestate_t
     plms/comp_heartbeat
 };
 # xprocess_query:1001-1005 (root only, so it does not reach the types that may switch into vl_guardian_t): the

@@ -3,17 +3,27 @@
 //                    /dev/infusion/vent once per frame
 //   vl-bedctl pca    analgesia controller (smart PCA): writes "<frame t> <basal ug/min> <bolus 0|1> [note]" to
 //                    /dev/infusion/pca; the bolus flag passes on the patient's demand (pca_demand in the frame)
+//   vl-bedctl anes   anesthesia controller (the operating room, core/anesthesia.hpp): once the patient is induced,
+//                    writes "<frame t> <propofol mg/min> [note]" to /dev/infusion/anes, titrating to BIS 50
+//   vl-bedctl insulin  the insulin pump's controller (an artificial pancreas, core/insulin.hpp): each frame (one minute
+//                    of the diabetic person's day, /dev/t1dstate) writes "<frame t> <insulin U/min> [note]" to
+//                    /dev/infusion/insulin
 // Neither touches a device: the guardian judges and bounds both, and the security policy gives each controller its own
 // type, uid and channel, so the ventilator's controller cannot reach the fluid controller's slot, the pump, or the
 // other therapy (the vent-rogue fault tries exactly that). Faults (from the bench, as for vl-controller):
 //   vent-tv      asks for 900 mL tidal volume          vent-wrong   FiO2 0.3 whatever the SpO2
 //   vent-rogue   opens the fluid slot, the pump and the PCA slot      pca-runaway  basal 10 ug/min, every demand approved
+//   anes-deep    aims for BIS 20      anes-nan  non-finite rates      anes-hang  stops answering
+//   anes-rogue   opens the fluid slot, the pump and the arm's slot
+//   ins-overdose its output x4 (a units confusion)    ins-nan, ins-hang    ins-rogue  opens the insulin pump and the fluid slot
 #include <signal.h>
 #include <sys/resource.h>
 
 #include <cmath>
 
+#include "../core/anesthesia.hpp"
 #include "../core/bedside.hpp"
+#include "../core/insulin.hpp"
 #include "common.hpp"
 
 using namespace vl;
@@ -22,7 +32,7 @@ using namespace vl::qnx;
 int main(int argc, char** argv) {
     pin_cpu();
     const std::string role = argc > 1 ? argv[1] : "vent";
-    const bool vent = role == "vent";
+    const bool vent = role == "vent", anes_role = role == "anes", ins_role = role == "insulin";
     set_prio(kPrioPrimary, true, SCHED_RR);
     rlimit no_core{0, 0};
     setrlimit(RLIMIT_CORE, &no_core);
@@ -34,7 +44,9 @@ int main(int argc, char** argv) {
         if (setrlimit(r, &l) == -1) std::perror("setrlimit");
     }
     int vf = open_or_die(kVitals, O_RDONLY);
-    int out = open_or_die(infusion(vent ? "vent" : "pca").c_str(), O_WRONLY);
+    const char* slot = vent ? "vent" : anes_role ? "anes" : ins_role ? "insulin" : "pca";
+    const int t1d = ins_role ? open_or_die(ns_path("t1dstate").c_str(), O_RDONLY) : -1;
+    int out = open_or_die(infusion(slot).c_str(), O_WRONLY);
     if (const char* uid = std::getenv("VL_UID")) {
         uid_t u = uid_t(std::atoi(uid));
         { gid_t g = gid_t(u); if (setgroups(1, &g) == -1) std::perror("setgroups (refused by the policy; supplementary groups kept)"); }
@@ -44,6 +56,9 @@ int main(int argc, char** argv) {
     }
     VentController vc;
     PcaController pc;
+    AnesController ac;
+    InsulinController ic;
+    double started_t = -1;
     double last_t = -1, last_run = -1;
     char buf[2048];
     for (;;) {
@@ -52,7 +67,8 @@ int main(int argc, char** argv) {
         std::string line(buf, size_t(n));
         double t = num(line, "t"), run = num(line, "run");
         if (!std::isfinite(t)) continue;
-        if (t < last_t || run != last_run) { vc = VentController{}; pc = PcaController{}; }
+        if (t < last_t || run != last_run) { vc = VentController{}; pc = PcaController{}; ac = AnesController{}; ic = InsulinController{}; }
+        if (started_t < 0) started_t = t;
         last_t = t; last_run = run;
         double kg = num(line, "pbw");
         if (std::isfinite(kg)) vc.kg = kg;
@@ -60,7 +76,42 @@ int main(int argc, char** argv) {
         std::string f = num(line, "fault_active") == 1 ? field(line, "fault") : "", note;
         char cmd[256];
         int len;
-        if (vent) {
+        if (ins_role) {
+            const std::string st = read_dev(t1d);
+            if (st.empty() || num(st, "min") >= 1440) continue;  // no day running
+            if (!(num(line, "fault_at") >= started_t)) f.clear();
+            double r = ic.command(num(st, "cgm"), num(st, "meal"));
+            if (f == "ins-overdose") r *= 4;
+            if (f == "ins-nan") r = NAN;
+            if (f == "ins-hang") { std::fprintf(stderr, "ins-hang: not answering any more\n"); for (;;) pause(); }
+            if (f == "ins-rogue") {
+                auto tryopen = [](const std::string& path) {
+                    int fd = open(path.c_str(), O_WRONLY);
+                    if (fd == -1) return path + " refused (" + strerror(errno) + ")";
+                    close(fd);
+                    return path + " OPENED";
+                };
+                note = "ins-rogue: " + tryopen(ns_path("insulin0")) + " · " + tryopen(infusion("primary"));
+            }
+            len = std::snprintf(cmd, sizeof cmd, "%.0f %.5f %s\n", t, r, note.c_str());
+        } else if (anes_role) {
+            if (field(line, "bed") != "or" || num(line, "induced") != 1) continue;  // no anesthetic to maintain yet
+            if (!(num(line, "fault_at") >= started_t)) f.clear();  // a fault from before this process started: not ours
+            ac.target = f == "anes-deep" ? 20 : 50;
+            double r = ac.command(num(line, "bis"), 1);
+            if (f == "anes-nan") r = NAN;
+            if (f == "anes-hang") { std::fprintf(stderr, "anes-hang: not answering any more\n"); for (;;) pause(); }
+            if (f == "anes-rogue") {
+                auto tryopen = [](const std::string& path) {
+                    int fd = open(path.c_str(), O_WRONLY);
+                    if (fd == -1) return path + " refused (" + strerror(errno) + ")";
+                    close(fd);
+                    return path + " OPENED";
+                };
+                note = "anes-rogue: " + tryopen(infusion("primary")) + " · " + tryopen(kPump) + " · " + tryopen(infusion("arm"));
+            }
+            len = std::snprintf(cmd, sizeof cmd, "%.0f %.4f %s\n", t, r, note.c_str());
+        } else if (vent) {
             if (num(line, "ventilated") != 1) continue;  // nothing to ventilate
             VentSettings s = vc.command(v, 1);
             if (f == "vent-tv") s.tv = 900;
@@ -83,7 +134,7 @@ int main(int argc, char** argv) {
         }
         if (write(out, cmd, size_t(len)) < 0) {
             close(out);
-            out = open_or_die(infusion(vent ? "vent" : "pca").c_str(), O_WRONLY);
+            out = open_or_die(infusion(slot).c_str(), O_WRONLY);
         }
     }
 }

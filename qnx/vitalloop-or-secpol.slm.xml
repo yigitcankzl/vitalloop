@@ -1,6 +1,7 @@
 <!-- The operating room: vitalloop-secpol.slm.xml plus the surgical arm (core/arm.hpp). vl-arm is the bench's arm and
      tissue (type vl_arm_t, root, priority 48); vl-armctl is the arm's AI (type vl_armctl_t, uid 1008, 1 kHz); the
-     guardian (VL_ARM=1) adds the arm's slot (/dev/infusion/arm) and its 1 kHz guard thread (priority 44).
+     guardian (VL_ARM=1) adds the arm's slot (/dev/infusion/arm) and its 1 kHz guard thread (priority 44). vl-anesctl is
+     the anesthesia AI (type vl_anesctl_t, uid 1009); the guardian judges it in its frame loop (/dev/infusion/anes).
      Two CPUs (scripts/run-qemu.sh CPUS=2): the bench's patient (Pulse, priority 50, tens of ms per tick) runs alone on
      CPU 1, as a separate machine would; every other VitalLoop process is pinned to CPU 0 (VL_CPU, qnx/common.hpp pin_cpu), so the device is still one core.
      On one core a Pulse tick would block the arm's 1 kHz loop (2 ms deadline) for its whole length.
@@ -101,6 +102,15 @@
         <SLM:envvar>VL_CPU=0</SLM:envvar>
         <SLM:command>/data/vitalloop/bin/vl-armctl</SLM:command>
         <SLM:stderr iomode="a">/data/vitalloop/log/armctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-anesctl">
+        <SLM:type>vl_anesctl_t</SLM:type>
+        <SLM:envvar>VL_UID=1009</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>anes</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/anesctl.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
     <SLM:component name="vl-monitor">
