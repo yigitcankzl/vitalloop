@@ -26,8 +26,10 @@
 
   /* alarm bar (IEC 60601-1-8: high !!! red, flashes fast; medium !! yellow, flashes slow; low ! cyan, steady) */
   #alarmbar { height:54px; flex:0 0 54px; display:flex; align-items:stretch; gap:8px; padding:6px 10px; background:#05080c; border-bottom:1px solid var(--line); }
-  .al { display:flex; align-items:center; gap:10px; padding:0 14px; border-radius:4px; font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-  .al .p { font:900 18px var(--mono); }
+  .al { display:flex; align-items:center; gap:10px; padding:0 14px; border-radius:4px; font-weight:700; font-size:16px; line-height:1.15; overflow:hidden; min-width:0; }
+  /* long alarm texts wrap to two lines inside the fixed-height bar (the waveform canvases are sized once, so the bar must not grow); the full text is in the tooltip */
+  .al span:last-child { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+  .al .p { font:900 18px var(--mono); flex:0 0 auto; white-space:nowrap; }
   .al.top { flex:0 1 auto; font-size:18px; }
   .al.a3.top { background:var(--bad); color:#fff; animation:hi .5s steps(2) infinite; }
   .al.a2.top { background:var(--warn); color:#140c00; animation:mid 1.4s steps(2) infinite; }
@@ -36,8 +38,8 @@
   .al.a2:not(.top) { color:#ffd27a; border:1px solid #6b4c10; background:rgba(255,176,32,.08); }
   .al.a1:not(.top) { color:#a8e6fa; border:1px solid #1d4f63; }
   .al.a3:not(.top) .p { animation:blinkp .5s steps(2) infinite; } .al.a2:not(.top) .p { animation:blinkp 1.4s steps(2) infinite; }
-  .al.more { color:var(--dim); border:1px solid var(--line2); font-weight:600; }
-  .al.none { color:var(--dim); font-weight:500; font-size:15px; } .al.none i { width:9px; height:9px; border-radius:50%; background:var(--ok); display:inline-block; }
+  .al.more { color:var(--dim); border:1px solid var(--line2); font-weight:600; flex:0 0 auto; white-space:nowrap; }
+  .al.none { color:var(--dim); font-weight:500; font-size:15px; white-space:nowrap; } .al.none i { width:9px; height:9px; border-radius:50%; background:var(--ok); display:inline-block; }
   @keyframes hi { 50% { background:#7a1620; } } @keyframes mid { 50% { background:#6b4c10; color:#ffd27a; } } @keyframes blinkp { 50% { opacity:.25; } }
   #alarmbar .std { margin-left:auto; align-self:center; color:var(--faint); font-size:11px; white-space:nowrap; text-align:right; line-height:1.35; }
 
@@ -128,7 +130,7 @@
     #ptbar .scn { flex:1 1 100%; order:9; white-space:normal; font-size:12.5px; line-height:1.35; }
     #ptbar .bed { font-size:13px; padding:5px 8px; } .chip { font-size:10px; padding:4px 6px; } #clock { font-size:18px; margin-left:auto; }
     #alarmbar { height:auto; flex-wrap:wrap; gap:6px; padding:6px 8px; }
-    .al, .al.top { white-space:normal; font-size:13px; padding:6px 10px; flex:1 1 100%; } .al .p { font-size:14px; } #alarmbar .std { display:none; }
+    .al, .al.top { white-space:normal; font-size:13px; padding:6px 10px; flex:1 1 100%; } .al span:last-child { display:block; -webkit-line-clamp:none; } .al .p { font-size:14px; } #alarmbar .std { display:none; }
     main { display:block; }
     #left { display:block; border-right:0; }
     .row { grid-template-columns:minmax(0, 1fr) 128px; height:128px; }
@@ -333,7 +335,7 @@ function renderAlarms() {
   const shown = A.slice(0, 3);
   bar.innerHTML = shown.map(([p], i) => `<div class="al a${p}${i ? '' : ' top'}"><span class="p">${'!'.repeat(p)}</span><span></span></div>`).join('') +
     (A.length > 3 ? `<div class="al more">+${A.length - 3}</div>` : '') + std;
-  bar.querySelectorAll('.al span:last-child').forEach((e, i) => e.textContent = shown[i][1] + (s.audioPaused && shown[i][0] === 3 ? ' (audio paused)' : ''));
+  bar.querySelectorAll('.al span:last-child').forEach((e, i) => e.textContent = e.title = shown[i][1] + (s.audioPaused && shown[i][0] === 3 ? ' (audio paused)' : ''));
 }
 
 function chip(id, text, cls) { const c = $(id); c.textContent = text; c.className = 'chip ' + cls; }
