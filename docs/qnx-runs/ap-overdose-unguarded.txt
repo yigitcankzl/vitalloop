@@ -3,11 +3,11 @@
   601s  fault injected: ins-overdose
 
 fault           reaction                 cycles  wall s  in charge budget
-ins-overdose    insulin suspended             -       -  primary   no reaction seen FAIL
+ins-overdose    -                             -       -  unguarded comparison run: the guard is off
 
-recording: 0 of 1500 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.1x (asked 5x)
-host during the run: load 3.0 at the end; PSI stall totals: memory full +0.9 s, cpu some +1.8 s, io full +1.4 s
+recording: 0 of 1500 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 2.1 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.1 s, io full +5.7 s
 
 guard=off treat=on alive=True t=1500 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=95.3 peak while infusing=95.3 infused=0 mL blood lost=0 mL
 bedside or: SpO2<88 0.0% min SpO2 96.6 min RR 13.6 max EtCO2 41.9 max plateau 14.8 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
-insulin pump: 1437 min of the day (ended at 1440), BG 0-170 mg/dL, 58% in 70-180, 41.8% below 70, 36.5% below 54; suspended 0 min; sources unguarded
+insulin pump: 1436 min of the day, BG 0-170 mg/dL, 58% in 70-180, 41.7% below 70, 36.5% below 54; suspended 0 min; sources unguarded

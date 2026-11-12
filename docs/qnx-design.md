@@ -95,7 +95,7 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
   corruption, not a root attacker.
 
-## High-resolution 1 kHz guards and the kernel flight recorder
+## The high-resolution timer and the kernel flight recorder
 - **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) used to sleep
   with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
   - Now each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
@@ -104,8 +104,14 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - This needs the `high_resolution_timer` ability, granted to `vl_guardian_t` in its root-only block (`policy/vitalloop.pol`).
   - A loop that overran takes one pulse and drops the pulses already queued. So it runs once and goes back to the
     timer's grid without a catch-up burst, the same rule as `next_tick()`.
-  - If the timer cannot be set up (no ability, or `VL_HRT=0`), the guard says so once on stderr and sleeps to the clock
-    tick as before.
+  - If the timer cannot be set up (no ability), the guard says so once on stderr and sleeps to the clock tick as before.
+  - **Off by default since 13 Nov (`VL_HRT=1` turns it on).** The AIs the guards judge still wake on the clock tick.
+    With the guard on the timer, the re-recorded `or-arm-faults` schedule showed the arm AI never rejoining in the 94 s
+    after an arm-nan bench; the exo-faults run showed the knee AI the same. With `VL_HRT=0` the arm AI rejoined 3 s after
+    the fault ended (scratch run, the same schedule). The likely cause is not measured: on its own grid the guard's
+    cycle can sit at the AI's wakeup, so its skipped cycles come close together and reset the rejoin count
+    (`core/simplex.hpp`). So the guards stay in phase with their AIs on the tick. Putting the AIs on the timer too would
+    stands as a measurement of the timer, not of the guards as deployed.
 - **Kernel flight recorder.** Each guardian event also goes into the kernel trace as a user event (`trace_logf`). It
   sits between the scheduling, message and interrupt events around it.
   - Codes are `_NTO_TRACE_USERFIRST` plus: 0 for other events, 1 fallback engaged, 2 rejoined, 3 lockout, 4 AI

@@ -252,7 +252,11 @@ inline void next_tick(timespec& next, long period_ns = 1000000) {
 // programmed into the timer hardware instead (QNX 8.0 "Timer tolerance"; needs the high_resolution_timer ability, granted
 // to vl_guardian_t in policy/vitalloop.pol). A periodic timer pulses a private channel every period; wait() takes one
 // pulse and drops any others already queued, so a loop that overran runs once and resumes on the timer's grid, never a
-// catch-up burst (next_tick()'s rule). When the timer cannot be set up (or VL_HRT=0), wait() is next_tick(), said once.
+// catch-up burst (next_tick()'s rule). When the timer cannot be set up, wait() is next_tick(), said once.
+// The guards take it only with VL_HRT=1 (opt_in): their AIs wake on the clock tick (next_tick). Recorded on QNX (13 Nov,
+// the or-arm-faults schedule): with the guard on the timer the arm AI did not rejoin in the 94 s after an arm-nan bench,
+// on the clock tick it rejoined 3 s after the fault ended; the knee AI the same. Likely cause, not measured: on its own grid
+// the guard's cycle can sit at the AI's wakeup, its skipped cycles then come close together and reset the rejoin count.
 struct Ticker {
     long period_ns;
     int chid = -1, coid = -1;
@@ -262,10 +266,10 @@ struct Ticker {
     int64_t first_ns = 0;  // CLOCK_MONOTONIC time of its first expiry in ns (the k-th: first_ns + k * period_ns)
     timespec next{};       // the fallback's deadline
 
-    explicit Ticker(const char* who, long period = 1000000, long tolerance_ns = 10000) : period_ns(period) {
+    explicit Ticker(const char* who, bool opt_in = false, long period = 1000000, long tolerance_ns = 10000) : period_ns(period) {
         clock_gettime(CLOCK_MONOTONIC, &next);
-        const char* off = std::getenv("VL_HRT");
-        if (off && !std::strcmp(off, "0")) { std::fprintf(stderr, "%s: VL_HRT=0: sleeping to the clock tick\n", who); return; }
+        const char* on = std::getenv("VL_HRT");
+        if (opt_in && !(on && !std::strcmp(on, "1"))) { std::fprintf(stderr, "%s: sleeping to the clock tick (VL_HRT=1: the timer)\n", who); return; }
         const char* failed = nullptr;
         if ((chid = ChannelCreate(_NTO_CHF_PRIVATE)) == -1) failed = "ChannelCreate";
         else if ((coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0)) == -1) failed = "ConnectAttach";

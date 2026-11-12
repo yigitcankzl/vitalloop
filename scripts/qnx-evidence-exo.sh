@@ -14,11 +14,12 @@ deploy() { env "$@" VL_PF=1 SLM_CONFIG=vitalloop-exo-secpol.slm.xml scripts/depl
 run() { local name=$1; shift; want $name || { echo "== $name (skipped: not in RUNS)"; return; }; echo "== $name"; env VL_SSH="$R" VL_BED=or VL_LATE=0 "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -4 $D/$name.txt; }
 # Priority plan: the exercise; the runaway (hyperextension) at 400 s; then every other fault of the AI. The runaway lasts
 # 300 frames (to 700 s): the AI keeps pushing into the wall after each rejoin and is locked out (3 benches in 10 min),
-# so the clinician clears the lockout once it has ended (705 s); each later fault then starts with the AI in charge.
+# so the clinician clears the lockout once it has ended (705 s); the next fault comes 55 s later, each starting with the
+# AI in charge.
 if want exo-plan || want exo-faults || want exo-runaway-unguarded; then
   deploy
   run exo-plan VL_SCHEDULE=1:@arm\ guard\ on,300:exercise,400:exo-hog VL_KNEE_EXPECT=safe
-  run exo-faults VL_SCHEDULE=1:@arm\ guard\ on,300:exercise,400:exo-runaway,705:@lockout\ clear,720:exo-nan,780:exo-rogue,840:exo-hang VL_KNEE_EXPECT=safe VL_END=1000
+  run exo-faults VL_SCHEDULE=1:@arm\ guard\ on,300:exercise,400:exo-runaway,705:@lockout\ clear,760:exo-nan,800:exo-rogue,860:exo-hang VL_KNEE_EXPECT=safe VL_END=1000
   run exo-runaway-unguarded VL_SCHEDULE=1:@arm\ guard\ off,300:exercise,400:exo-runaway VL_KNEE_EXPECT=injured
 fi
 # The twin: the same exo-hog with flat priorities. The guard (a guardian thread) then runs at the default priority, below

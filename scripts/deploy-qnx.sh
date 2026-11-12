@@ -7,6 +7,7 @@
 # Expects the QEMU port forwarding from run-qemu.sh (ssh on localhost:2222).
 # SLM_CONFIG=vitalloop-secpol.slm.xml starts every process as its own security type.
 # VL_FLAT_PRIO=1 leaves the device processes at the default priority (to show what the priority plan prevents).
+# VL_HRT=1 runs the 1 kHz guards on the high-resolution timer instead of the clock tick (off: see docs/qnx-design.md).
 # ARCH=aarch64le deploys the 64-bit Arm binaries (build-qnx-aarch64le/).
 # VL_QTD=1 runs the VitalLoop binaries from a QTD container signed with ed448 (key ../qtd-signing-key.pem, made if
 #   missing, outside the repository): verified by fs-qtd at mount, served by a loopback disk of type vl_signedfs_t,
@@ -114,7 +115,7 @@ $R 'chown -R 0:0 /data/vitalloop && chmod -R go-w /data/vitalloop && { [ ! -d /d
 # then only start binaries from the trusted container.
 LIBP=$([ -n "${VL_QTD:-}" ] && echo "LD_LIBRARY_PATH=/data/vlsigned/lib:/proc/boot" || true)
 SLMB=$([ -n "${VL_QTD:-}" ] && echo "on -T vl_slm_t /data/vlsigned/bin/slm" || echo slm)
-$R "cd /data/vitalloop && $LIBP ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} $SLMB -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
+$R "cd /data/vitalloop && $LIBP ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} ${VL_HRT:+VL_HRT=$VL_HRT} $SLMB -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
 echo "started ($([ "$PULSE" != - ] && echo Pulse || echo simplified) patient); dashboard on the target's port 8080"
 echo "bench channel token in $BT (dashboard: http://localhost:8080/#bench=<token>)"
 $R '[ -e /dev/ser2 ] && echo "host link: /dev/ser2 present (log/hostlink.log: forwarding, or idle when refused)" || echo "host link: no /dev/ser2: vl-hostlink idles"' || true

@@ -1085,8 +1085,8 @@ static void save_state(double t, double run) {
     if (view) std::memcpy(view, persist, sizeof *persist);
 }
 
-// The surgical arm's guard at 1 kHz (core/arm.hpp ArmGuard on the shared vl::Simplex): each millisecond (a high-resolution
-// timer's pulse, Ticker in qnx/common.hpp; a loop that overran skips the missed ticks) it reads the
+// The surgical arm's guard at 1 kHz (core/arm.hpp ArmGuard on the shared vl::Simplex): each millisecond (Ticker in qnx/common.hpp:
+// the clock tick, as the AI; VL_HRT=1, a high-resolution timer; a loop that overran skips the missed ticks) it reads the
 // arm's state, judges the AI's latest command (10 ms deadline, range, pushing into a limit), bounds whatever drives (the
 // AI, or the fallback's hold-and-withdraw) by the speed, depth and the vessel's forbidden region, and writes it to the
 // arm, which brakes on its own after 20 ms without a command. An AI silent for 200 ms is killed (SLM restarts it).
@@ -1105,7 +1105,7 @@ static void arm_loop() {
     bool was_torn = false;
     std::string last_note;
     EventBudget budget;
-    Ticker tick("vl-guardian: arm guard");  // 1 ms, high-resolution timer (qnx/common.hpp)
+    Ticker tick("vl-guardian: arm guard", true);  // 1 ms on the clock tick, in phase with the AI (VL_HRT=1: the timer)
     for (;;) {
         tick.wait();
         const std::string st = read_dev(sf);
@@ -1202,7 +1202,7 @@ static void knee_loop() {
     bool was_injured = false;
     std::string last_note;
     EventBudget budget;
-    Ticker tick("vl-guardian: knee guard");  // 1 ms, high-resolution timer (qnx/common.hpp)
+    Ticker tick("vl-guardian: knee guard", true);  // 1 ms on the clock tick, in phase with the AI (VL_HRT=1: the timer)
     for (;;) {
         tick.wait();
         const std::string st = read_dev(sf);
