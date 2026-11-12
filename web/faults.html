@@ -93,6 +93,13 @@
   .gauge .tick { position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--txt); }
   .rx .note { color:var(--dim); }
   .rx .note.bad { color:#ffc6cc; }
+  /* a note recorded with a row (scripts/fault-wall.py NOTES): why it reads as it does, which runner fix applies */
+  .rn { color:var(--warn); font-size:12.5px; line-height:1.45; }
+  .rn a { color:var(--warn); }
+  .rn .id { font-size:12px; }
+  tr.rnr td { padding-top:0; border-top:0; }
+  tr.has-rn td { border-bottom:0; }
+  tr.has-rn { border-bottom:0; padding-bottom:2px; } tr.rnr { padding-top:0; }   /* the mobile one-card-per-row layout */
   .foot { padding:9px 16px; border-top:1px solid var(--line); font-size:13px; color:var(--dim); }
 
   /* reds, gaps, what is not timed, sources */
@@ -170,6 +177,16 @@ const RANK = { fail: 4, over: 3, ok: 2, unbudgeted: 1 };  // the lamp: the worst
 const WORD = { ok: 'within budget', over: 'over budget', fail: 'failed', unbudgeted: 'no budget', skipped: 'not exercised', comparison: 'protection off' };
 const label = f => f.startsWith('model=') ? `model ${f.slice(6)}` : f;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// a row's recorded note: text, the runner fixes that apply, the document (a link only where links are allowed)
+const noteHtml = (n, run, linked) => `<span class="id">${esc(run)}</span>: ${esc(n.text)}` +
+  (n.fixedIn?.length ? `; runner fix ${n.fixedIn.map(c => `<code>${esc(c)}</code>`).join(', ')}` : '') +
+  (n.link ? ` (${linked ? `<a href="../${esc(n.link)}">${esc(n.link)}</a>` : esc(n.link)})` : '');
+// why a run's target stopped answering, from its own rows' note, else from the run name (open-*: the image without the policy)
+const lostWhy = (run, d) => {
+  const n = d.rows.find(r => r.run === run && r.note)?.note;
+  if (n) return n.text.split(':')[0];
+  return run.startsWith('open-') ? 'image without the security policy' : '';
+};
 
 // "<= 4 cycles ok" -> { v: 4, unit: 'cycles' };  "<= 2.0 s ok" -> { v: 2, unit: 's' }
 function budgetOf(b) { const m = /^<= ([\d.]+) (cycles|s)\b/.exec(b); return m ? { v: +m[1], unit: m[2] } : null; }
@@ -251,9 +268,12 @@ function tile(f, rs, d) {
   const runs = new Set(rs.map(r => r.run)).size;
   const gap = (d.faultGaps[f] ? `<div class="note bad">Open gap: ${esc(d.faultGaps[f].replace(/\.$/, ''))}</div>` : '') +
     d.excluded.filter(e => e.over && e.faults.includes(f)).map(e => `<div class="note bad">Plus ${e.over} of ${e.rows} over budget in ${esc(e.run)}.txt, an earlier hand-collected series not on this wall (see Reds and gaps)</div>`).join('');
+  const seen = new Set();
+  const notes = rs.filter(r => r.note && !seen.has(r.run + r.note.text) && seen.add(r.run + r.note.text))
+    .map(r => `<div class="rn">${noteHtml(r.note, r.run, false)}</div>`).join('');
   return `<button class="tile ${lamp}" data-f="${esc(f)}" aria-label="${esc(label(f))}: ${WORD[lamp]}, ${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}. Open the runs.">
     <span class="lens"><span class="top"><span class="id">${esc(label(f))}</span><span class="vd">${WORD[lamp]}</span></span><span class="th">${esc(therapies)}</span></span>
-    <span class="rx">${lines}${cmp.length ? `<div class="note">Without the protection (${esc([...new Set(cmp.map(r => r.run))].join(', '))}): no reaction.</div>` : ''}${gap}</span>
+    <span class="rx">${lines}${cmp.length ? `<div class="note">Without the protection (${esc([...new Set(cmp.map(r => r.run))].join(', '))}): no reaction.</div>` : ''}${gap}${notes}</span>
     <span class="foot">${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}</span></button>`;
 }
 
@@ -284,8 +304,8 @@ function gauge(name, rs) {
 
 function tail(d) {
   const reds = d.rows.filter(r => r.verdict === 'fail' || r.verdict === 'over').map(r =>
-    `<li class="r"><span class="id">${esc(label(r.fault))}</span> in <a href="../${esc(r.links.log)}">${esc(r.run)}</a>: ${esc(r.reaction)}, ${esc(r.budget)}${d.faultGaps[r.fault] ? ` (open gap in <a href="../docs/known-gaps.md">known gaps</a>: ${esc(d.faultGaps[r.fault])})` : ''}</li>`);
-  const lost = d.lost.map(l => `<li class="r"><a href="../docs/qnx-runs/${esc(l.run)}.txt">${esc(l.run)}</a> (no security policy): ${esc(l.note)}; no reaction table</li>`);
+    `<li class="r"><span class="id">${esc(label(r.fault))}</span> in <a href="../${esc(r.links.log)}">${esc(r.run)}</a>: ${esc(r.reaction)}, ${esc(r.budget)}${d.faultGaps[r.fault] ? ` (open gap in <a href="../docs/known-gaps.md">known gaps</a>: ${esc(d.faultGaps[r.fault])})` : ''}${r.note ? `<div class="rn">${noteHtml(r.note, r.run, true)}</div>` : ''}</li>`);
+  const lost = d.lost.map(l => `<li class="r"><a href="../docs/qnx-runs/${esc(l.run)}.txt">${esc(l.run)}</a>${lostWhy(l.run, d) ? ` (${esc(lostWhy(l.run, d))})` : ''}: ${esc(l.note)}; no reaction table</li>`);
   const s2 = v => v.toFixed(2);
   // the hand-collected series that are not on the wall, one line per series with a red in it
   const off = d.excluded.filter(e => e.over || e.fail).map(e => {
@@ -318,10 +338,11 @@ function open_(f, d) {
   dlg.innerHTML = `<div class="dh"><div><h3 id="dlg-h">${esc(label(f))}</h3><p>${esc([...new Set(rs.map(r => r.therapy))].join(', '))} · ${esc(d.classes.find(c => c.id === rs[0].class)?.title || '')}</p></div>
     <button type="button" id="dlg-x">Close</button></div>
     <div class="tbl"><table><thead><tr><th>Run</th><th>Injected</th><th>Reaction</th><th style="text-align:right">Cycles</th><th style="text-align:right">Wall s</th><th>Budget</th><th>Verdict</th><th>Open</th></tr></thead><tbody>
-    ${rs.map(r => `<tr><td class="run">${esc(r.run)}</td><td class="n" data-l="injected">${mmss(r.injectedAt)}</td><td>${esc(r.reaction)}</td>
+    ${rs.map(r => `<tr${r.note ? ' class="has-rn"' : ''}><td class="run">${esc(r.run)}</td><td class="n" data-l="injected">${mmss(r.injectedAt)}</td><td>${esc(r.reaction)}</td>
       <td class="n" data-l="cycles">${r.measured.cycles ?? '-'}</td><td class="n" data-l="wall s">${r.measured.wall_s == null ? '-' : r.measured.wall_s.toFixed(2)}</td>
       <td>${esc(r.budget)}</td><td><span class="v ${r.verdict}">${WORD[r.verdict]}</span></td>
-      <td class="go">${link(r.links.log, 'Log')}${link(r.links.dashboard, 'Replay')}${link(r.links.monitor, 'Monitor')}${link(r.links.sideBySide, 'Side by side')}</td></tr>`).join('')}
+      <td class="go">${link(r.links.log, 'Log')}${link(r.links.dashboard, 'Replay')}${link(r.links.monitor, 'Monitor')}${link(r.links.sideBySide, 'Side by side')}</td></tr>${r.note
+      ? `<tr class="rnr"><td colspan="8"><div class="rn">${noteHtml(r.note, r.run, true)}</div></td></tr>` : ''}`).join('')}
     </tbody></table></div>`;
   dlg.querySelector('#dlg-x').onclick = () => dlg.close();
   dlg.showModal();
