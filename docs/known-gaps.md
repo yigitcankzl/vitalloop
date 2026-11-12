@@ -9,7 +9,7 @@ clinically validated, and everything ran in QEMU.
   frames, not by its CPU budget (the commander stops once the spinners start; cause open, run index). The dashboard is a bench interface (token over plain HTTP, read endpoints open to
   any origin); a device would need authenticated TLS. Not fixed, documented in H14: the QTD trust anchor lives on
   writable `/data`, the SLM configs are not signed, root over ssh can `mount -o trusted`, and pf is loaded by deploy,
-  not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` (0666) with the guardian, and
+  not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` with the guardian (root-only 0600 in the source since the hardening pass; the recorded runs had 0666), and
   the controllers still read the guardian's full status (they need only their model name).
 - **The QNX recordings predate the clinical-review changes.** Everything under
   [Added after the recorded runs](features.md#added-after-the-recorded-runs) is checked on the host only (unit checks,

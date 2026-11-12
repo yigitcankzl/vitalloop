@@ -131,7 +131,9 @@ int main() {
     Server srv;
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;
-    srv.attach(kPump, &attr, 0666);
+    // 0600, owner root (attached before the uid drop): its clients are root (the guardian, the bench's patient), and
+    // DAC now backs the policy. Under the policy a non-root opener is still refused by secpol first (EPERM, at connect).
+    srv.attach(kPump, &attr, 0600);
 
     // Silence watchdog: a 250 ms periodic timer pulse on the pump's own channel.
     int code = pulse_attach(srv.dpp, MSG_FLAG_ALLOC_PULSE, 0, on_check, nullptr);

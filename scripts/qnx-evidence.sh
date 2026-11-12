@@ -14,7 +14,7 @@ D=docs/qnx-runs
 $R 'echo "# procnto arguments (-P39: unprivileged threads get at most priority 38)"; pidin -p 1 arg
   echo; echo "# guardian status (pids)"; cat /dev/infusion/status
   echo; echo "# owners of the unprivileged processes (1001 primary, 1002 fallback, 1003 candidate, 1004 ventilator, 1005 PCA, 1006 dashboard, 1007 pump; the guardian runs as root under vl_guardian_t)"
-  for d in /proc/[0-9]*; do o=$(ls -ld $d 2>/dev/null | awk "{print \$3}"); case "$o" in user1|user2|user3|1004|1005|1006|1007|user4|user5|user6) ls -ld $d;; esac; done
+  for d in /proc/[0-9]*; do o=$(ls -ld $d 2>/dev/null | awk "{print \$3}"); case "$o" in user1|user2|user3|1001|1002|1003|1004|1005|1006|1007|user4|user5|user6) ls -ld $d;; esac; done
   echo; echo "# a root shell introspecting the primary: refused by the policy"
   p=$(sed -n "s/.*primary_pid=\([0-9]*\).*/\1/p" /dev/infusion/status); pidin -p $p 2>&1 | tail -2
   echo; echo "# device and bench threads: priority and policy (f FIFO, r round-robin, s sporadic). A thread that is receiving"

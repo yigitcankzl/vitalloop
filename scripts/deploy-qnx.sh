@@ -87,6 +87,10 @@ if [ -n "${VL_QTD:-}" ]; then
     sleep 3; mount -t qtd -o key=/data/qtd/pub.pem,trusted /dev/vls0 /dev/vls0-fs && mount -t qnx6 -o ro,trusted /dev/vls0-fs /data/vlsigned && echo "QTD: signed binaries verified and mounted trusted on /data/vlsigned"
     for c in /data/vitalloop/*.slm.xml /data/vitalloop/*.plms; do sed -i "s|/data/vitalloop/bin/|/data/vlsigned/bin/|g; s|/data/vitalloop/lib|/data/vlsigned/lib|g" $c; done'
 fi
+# Root owns what root runs or reads: tar keeps the host's uid (1000, the image's qnxuser), which could otherwise replace
+# the root-run guardian or edit the SLM configs. No group or other write: binaries 0755, data 0644, SLM configs stay 0600.
+$R 'chown -R 0:0 /data/vitalloop && chmod -R go-w /data/vitalloop && { [ ! -d /data/qtd ] || { chown -R 0:0 /data/qtd && chmod -R go-w /data/qtd; }; }' ||
+  echo "deploy: could not give /data/vitalloop to root:root (continuing)"
 # With VL_QTD, SLM itself runs from the signed container as vl_slm_t (no untrusted_exec): on a pathtrust image it can
 # then only start binaries from the trusted container.
 LIBP=$([ -n "${VL_QTD:-}" ] && echo "LD_LIBRARY_PATH=/data/vlsigned/lib:/proc/boot" || true)
