@@ -14,8 +14,9 @@
 //             interlock: while
 //             MAP is below the order's floor the propofol rate may not rise and is cut by 25 % per minute.
 //   fallback  AnesFallback: the maintenance rate the model gives for Ce50 at steady state (CL x Ce50), halved while BIS
-//             < 40 and raised by half while BIS > 60, never above the AI's last accepted rate + 20 %: verifiable, and it
-//             neither wakes the patient nor deepens fast.
+//             < 40 and raised by half while BIS > 60, and not above the AI's last accepted rate + 20 % unless BIS > 60
+//             (found on QNX: capped low after a restart it let the patient lighten to BIS 87): verifiable, and it neither
+//             wakes the patient nor deepens fast.
 //   pressor   VasopressinStep: second line after norepinephrine (Surviving Sepsis Campaign 2021; anesthesia
 //             hypotension refractory to norepinephrine): with norepinephrine at its soft limit and MAP below the floor
 //             for 5 min, the guardian adds vasopressin at a fixed rate, and stops it once MAP is 10 above the floor for
@@ -81,7 +82,7 @@ struct AnesFallback {
         double r = model.maintenance(model.ce50());
         if (std::isfinite(bis) && bis < 40) r *= 0.5;
         else if (std::isfinite(bis) && bis > 60) r *= 1.5;
-        return std::min(r, std::max(last_ok, 1.0) * 1.2);
+        return std::isfinite(bis) && bis > 60 ? r : std::min(r, std::max(last_ok, 1.0) * 1.2);  // never capped while too light
     }
 };
 

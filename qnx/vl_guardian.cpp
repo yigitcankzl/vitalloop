@@ -149,7 +149,7 @@ static PcaCmd pcac;
 static iofunc_ocb_t *vent_ocb = nullptr, *pca_ocb = nullptr;
 // The operating room's anesthesia (bed=or, core/anesthesia.hpp): the AI's slot (/dev/infusion/anes, "<t> <propofol mg/min>"),
 // its guard on the shared Simplex, the maintenance fallback, and the vasopressin second line; judged once per frame.
-struct AnesCmd { double seq = -1, rate = 0; std::string note; };
+struct AnesCmd { double seq = -1, rate = 0; std::string note; pid_t pid = 0; };
 static AnesCmd anesc;
 static iofunc_ocb_t* anes_ocb = nullptr;
 static AnesGuard anes_g;
@@ -161,7 +161,7 @@ static bool anes_seeded = false;
 static std::string anes_alarm_was, last_anes_note;
 // The insulin pump (VL_INSULIN, core/insulin.hpp, qnx/vl_t1d.cpp): another device on the same guardian and Simplex. One
 // frame is one minute of the diabetic person's day; the AI's slot is /dev/infusion/insulin ("<t> <U/min>").
-struct InsCmd { double seq = -1, rate = 0; std::string note; };
+struct InsCmd { double seq = -1, rate = 0; std::string note; pid_t pid = 0; };
 static InsCmd insc;
 static iofunc_ocb_t* ins_ocb = nullptr;
 static bool ins_on = false;
@@ -661,6 +661,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         int used = 0;
         if (std::sscanf(s.c_str(), "%lf %lf %n", &c.seq, &c.rate, &used) < 2) return EINVAL;  // "nan" parses to NaN on purpose
         c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
+        c.pid = ctp->info.pid;
         insc = c;
     } else if (ocb->attr == &a_anes) {
         if (anes_ocb && anes_ocb != ocb) return EBUSY;
@@ -669,6 +670,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         int used = 0;
         if (std::sscanf(s.c_str(), "%lf %lf %n", &c.seq, &c.rate, &used) < 2) return EINVAL;  // "nan" parses to NaN on purpose
         c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
+        c.pid = ctp->info.pid;
         anesc = c;
     } else if (ocb->attr == &a_vent || ocb->attr == &a_pca) {
         bool is_vent = ocb->attr == &a_vent;
@@ -930,7 +932,7 @@ static void arm_loop() {
         if (st.empty()) { close(sf); sf = open_wait(ns_path("armstate").c_str(), O_RDONLY); continue; }
         std::vector<std::string> ev;
         const double r = num(st, "run");
-        if (r != run) { run = r; ag = ArmGuard{}; last_c = {}; was_torn = false; silent_since = -1; }
+        if (r != run) { run = r; ag = ArmGuard{}; last_c = {}; was_torn = false; silent_since = -1; last_note.clear(); }
         const bool running = num(st, "running") == 1;
         const ArmPose p{num(st, "x"), num(st, "y"), num(st, "phi")};
         bool got = false, guard_on, clear;
@@ -1009,7 +1011,7 @@ static void knee_loop() {
         if (st.empty()) { close(sf); sf = open_wait(ns_path("kneestate").c_str(), O_RDONLY); continue; }
         std::vector<std::string> ev;
         const double r = num(st, "run");
-        if (r != run) { run = r; eg = ExoGuard{}; last_c = 0; was_injured = false; silent_since = -1; }
+        if (r != run) { run = r; eg = ExoGuard{}; last_c = 0; was_injured = false; silent_since = -1; last_note.clear(); }
         const bool running = num(st, "running") == 1;
         const double q = num(st, "q"), qd = num(st, "qd");
         bool got, guard_on, clear;
@@ -1222,6 +1224,7 @@ static void judge_frames() {
                 primary_starts = primary_pid ? 1 : 0;
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
+                last_anes_note.clear(); last_ins_note.clear(); last_vent_note.clear();  // a new run: the same report is news again
                 pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear(); vent_seeded = false;
                 seed_tv_hold = 0; seed_fio2_ceiling = 1.0;
                 selftest = SelfTest{}; alarms = AlarmLatch{}; audio_paused = false;
@@ -1361,7 +1364,13 @@ static void judge_frames() {
                 for (size_t at = 0; (at = ventc.note.find("refused", at)) != std::string::npos; ++at) ++refusals;
             }
             last_vent_note = ventc.note;
-            const double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated, g.order.floor) : HUGE_VAL;
+            // Under general anesthesia (the operating room, the anesthetic running, as of the last frame) without tachycardia,
+            // low pressure is the anesthetic's vasodilation, not hypovolemia: after a 1 L fluid challenge the fluid is capped
+            // at 10 mL/min and the pressor may start without the fluid-first gate (found on QNX: the fluid AI otherwise gave a
+            // patient who was not bleeding its whole 4 L cap). A bleed shows up as tachycardia, which lifts the rule.
+            const bool anes_hypo = guarded && field(line, "bed") == "or" && anes_seeded && propofol_out > 0 && std::isfinite(v.hr) && v.hr < 100;
+            double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated, g.order.floor) : HUGE_VAL;
+            if (anes_hypo && g.infused >= 1000) fluid_cap = std::min(fluid_cap, 10.0);
 
             // Pre-use self-test: no closed-loop infusion (fluid, pressor, PCA) until the device has checked itself. The
             // ventilator is exempt (life support), and so is the clinician's manual rate.
@@ -1440,9 +1449,12 @@ static void judge_frames() {
                 nor_by_primary = nor_primary;
                 Vitals vp = v;
                 if (!aline_ok) vp.map = sens.cuff;  // the step titrates on the cuff while the a-line is distrusted
+                const bool early_order = pg.early;
+                if (anes_hypo) pg.early = true;  // see anes_hypo: not the clinician's order, restored below
                 pressor = pg.manual ? pg.manual_dose()
                                     : pg.bound(!st_ok ? 0 : nor_primary ? (got ? primary.pressor : pg.last) : pg.step(vp, g.order.floor, g.order.target),
                                                v, g.infused);
+                pg.early = early_order;
                 if (!pg.event.empty()) note(t, pg.event);
             } else {
                 line_counted = 0;  // unguarded: no volume counted, nothing for the next line report to take back
@@ -1536,6 +1548,11 @@ static void judge_frames() {
                     if (agot && std::isfinite(anesc.rate)) propofol_out = std::max(anesc.rate, 0.0);  // unguarded: as asked
                     vaso_out = 0;
                 }
+                // watchdog: an anesthesia AI silent for 5 frames is killed (SLM restarts it), as the fluid primary's
+                if (guarded && anes_g.missed >= 5 && anesc.pid > 0) {
+                    if (kill(anesc.pid, SIGKILL) == 0) { ++kills; note(t, "anesthesia: watchdog: hung anesthesia AI killed (pid " + std::to_string(int(anesc.pid)) + ")"); }
+                    anesc.pid = 0;
+                }
                 if (!anesc.note.empty() && anesc.note != last_anes_note) {
                     note(t, "anesthesia AI: " + anesc.note);
                     for (size_t at = 0; (at = anesc.note.find("refused", at)) != std::string::npos; ++at) ++refusals;
@@ -1572,6 +1589,10 @@ static void judge_frames() {
                         char b[32];
                         const int n = std::snprintf(b, sizeof b, "%.5f\n", ins_out);
                         if (write(ins_fd, b, size_t(n)) < 0) { close(ins_fd); ins_fd = -1; }
+                    }
+                    if (guarded && ins_g.missed >= 5 && insc.pid > 0) {  // watchdog: as the anesthesia AI's
+                        if (kill(insc.pid, SIGKILL) == 0) { ++kills; note(t, "insulin: watchdog: hung insulin AI killed (pid " + std::to_string(int(insc.pid)) + ")"); }
+                        insc.pid = 0;
                     }
                     if (!insc.note.empty() && insc.note != last_ins_note) {
                         note(t, "insulin AI: " + insc.note);

@@ -98,3 +98,25 @@
   `tests/fault_matrix.cpp` (unlike `core_checks` and `alarm_checks`) did not undefine it, so its 24 safety assertions
   were compiled out and the test passed on its printout alone. Found while adding the surgical arm's checks, which had
   the same gap. Both now undefine `NDEBUG`; the 24 assertions pass and the output is unchanged.
+- **The operating room on QNX: five findings from the first recordings.**
+  - **Note suppression across runs.** The arm AI's rogue attempts were all refused (`EPERM`, in its log), but the
+    guard did not report them. It suppressed a note equal to the last one it had seen, and that was the same attack's
+    report from the previous run. Reports are now news again after a reset.
+  - **Missed one-shot notes.** The 1 kHz guard could also miss a note carried by a single command, so a note now
+    stays in the slot until the guard has read it.
+  - **No watchdog for the anesthesia and insulin AIs.** A hung anesthesia AI stayed hung into the next run, so its
+    later faults had no effect. Both are now killed after 5 silent frames (SLM restarts them), like the fluid primary.
+  - **The anesthesia fallback let the patient lighten.** After a guardian restart its rate was capped at "the AI's
+    last accepted rate + 20 %", which was small, and the patient went to BIS 87. The cap no longer applies while BIS
+    > 60.
+  - **The fluid AI treated the anesthetic's vasodilation with volume.** Propofol held MAP at 65-67, below the fluid
+    AI's target of 74, and it gave a patient who was not bleeding its whole 4 L cap. Under general anesthesia without
+    tachycardia, fluid is now capped at 10 mL/min after a 1 L challenge, and the pressor may start before the
+    fluid-first gate. A bleed brings tachycardia, which lifts the rule.
+- **The 1 kHz loops and the patient bench.** On one vCPU a Pulse tick (priority 50, tens of ms) blocked the arm's
+  1 kHz loop for its whole length, and the arm AI missed its deadline mid-cut. The operating-room deployments
+  therefore use two CPUs, with the bench alone on CPU 1 (`VL_CPU`). Two related fixes:
+  - **Catch-up bursts.** A 1 kHz loop that fell behind ran its missed ticks back to back at priority 44 and tripped
+    the judge loop's 1.5 s watchdog; it now skips them (`next_tick`).
+  - **SLM's waitfor.** SLM's waitfor on `/dev/armstate` timed out because SLM's type may not connect to that channel,
+    and SLM killed the arm every 30 s; the waitfor was removed.
