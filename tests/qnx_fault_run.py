@@ -125,17 +125,18 @@ while True:
     if time.monotonic() - wall[t] > 60: sys.exit(f"FAIL: the dashboard has shown t={t} for 60 s (target stalled)")
     while pending and t >= pending[0][0]:
         what = pending.pop(0)[1]
-        if what.startswith("@"):  # clinician/operator command on the device console, not through the network-facing dashboard
+        w_sent = time.monotonic()  # wall time from the moment the command is sent, not from its reply (a slow reply
+        if what.startswith("@"):   # would otherwise hide the reaction time)  # clinician/operator command on the device console, not through the network-facing dashboard
             console(what[1:])
         elif what.startswith("model="):  # model updates: operator console only (the dashboard refuses them)
             console("model " + what.split("=", 1)[1])
         else:
             cmd(what if "=" in what else f"fault={what}")
-        injected.append((t, what, time.monotonic()))
+        injected.append((t, what, w_sent))
     if DECOMPRESS_AFTER and decompress_at is None and f.get("alarm", "none") == "saturated":
         decompress_at = t + int(DECOMPRESS_AFTER)
     if decompress_at not in (None, "done") and t >= decompress_at:
-        cmd("fault=decompress"); injected.append((t, "decompress", time.monotonic())); decompress_at = "done"
+        w_sent = time.monotonic(); cmd("fault=decompress"); injected.append((t, "decompress", w_sent)); decompress_at = "done"
     if FLOOD and not flooding and t >= FLOOD[0]:
         until = time.monotonic() + FLOOD[1] / float(SPEED)
         for _ in range(12): threading.Thread(target=flood, args=(until,), daemon=True).start()
@@ -170,16 +171,22 @@ BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0,  # s: the
 HANG_WALL = 3.5  # s: guardian-hang is detected by the guardian's own watchdog after 1.5 s, then SLM restarts it
 fails = 0
 if injected:
-    print(f"\n{'fault':<16}{'reaction':<24}{'cycles':>7}{'wall s':>8}  budget")
+    print(f"\n{'fault':<16}{'reaction':<24}{'cycles':>7}{'wall s':>8}  {'in charge':<10}budget")
 for t0, what, w0 in injected:
     key = "model=" if what.startswith("model=") else what
     name = what.split("=", 1)[-1] if key == "model=" else what
-    tf = next((f["t"] for f in h if f["t"] >= t0 and ("injected: " + name in f["event"] or "requested: " + name in f["event"])), t0)
+    tf = next((f["t"] for f in h if f["t"] >= t0 and ("injected: " + name in f["event"] or "requested: " + name in f["event"])), None)
+    if tf is None and not what.startswith("@") and key != "model=" and what != "decompress":
+        print(f"{what:<16}(no 'fault injected' frame: timed from the scheduled t={t0})")
+    tf = t0 if tf is None else tf
+    src = next((f for f in h if f["t"] == tf), {}).get("active", "?")  # who was dosing when the fault took effect
     for want in REACT.get(key, []):
         if want == "fallback engaged" and next((f for f in h if f["t"] == tf), {}).get("active") == "fallback":
-            print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  fallback was already in charge"); continue
-        words = {"checked": ("refused", ": signature verified"), "decided": ("refused", "promoted", "rejected", " passed")}.get(want)
+            print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}fallback was already in charge"); continue
+        words = {"checked": ("refused", ": signature verified", " is already live"),
+                 "decided": ("refused", "promoted", "rejected", " passed", " is already live")}.get(want)
         match = lambda e: any(f"model {name} {w}" in e or f"model {name}{w}" in e for w in words) if words else want in e
+        if want == "refused": match = lambda e: any("refused" in p and not p.lstrip().startswith("clinician:") for p in e.split(" · "))
         if want == "pressor running": match = None  # the first frame with a norepinephrine dose, not an event
         hit = next((f for f in h if f["t"] >= tf and (f.get("pressor", 0) > 0 if match is None else match(f["event"])) and
                     (key != "stuck-high" or "implausible" in f["event"])), None)
@@ -188,16 +195,16 @@ for t0, what, w0 in injected:
             new = next((f for f in h if f["t"] >= tf and "qnx" in f and f["qnx"]["guardianPid"] not in (pid0, 0) and
                         f.get("guardianLag", 9) <= 2), None)  # by the next frame's event before the dashboard reads it)
             if new and (not hit or new["t"] < hit["t"]): hit = new
-        if not hit: print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  no reaction seen"); continue
+        if not hit: fails += 1; print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}no reaction seen FAIL"); continue
         cyc, ws = hit["t"] - tf, min((w for k, w in wall.items() if k >= hit["t"] and w >= w0), default=w0) - w0  # first poll showing that frame or a later one
         if key == "stuck-high":
-            b, ok = "none: plausibility acts once MAP > 80", True
+            b, ok = "none: plausibility acts once MAP > 80", None
         elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]
         elif key == "guardian-hang": b, ok = f"<= {HANG_WALL} s", ws <= HANG_WALL
         elif want in BUDGET_WALL: b, ok = f"<= {BUDGET_WALL[want]} s", ws <= BUDGET_WALL[want]
         else: b, ok = "-", None
         if ok is False: fails += 1
-        print(f"{what:<16}{want:<24}{cyc:>7.0f}{ws:>8.2f}  {b}{'' if ok is None else ' ok' if ok else ' OVER'}")
+        print(f"{what:<16}{want:<24}{cyc:>7.0f}{ws:>8.2f}  {src:<10}{b}{'' if ok is None else ' ok' if ok else ' OVER'}")
 
 bleeding = [f for f in h if f["t"] >= max(60, LATE)]  # from the start of bleeding (or of a late start) on
 hypo = sum(f["map"] < 65 for f in bleeding) / max(len(bleeding), 1)
@@ -208,6 +215,14 @@ ts = sorted({int(f["t"]) for f in h})
 gaps = sorted(((b - a - 1, a) for a, b in zip(ts, ts[1:]) if b - a > 1), reverse=True)
 walls = sorted(wall.items())
 frozen = sorted(((w2 - w1, t1) for (t1, w1), (t2, w2) in zip(walls, walls[1:]) if w2 - w1 > 2.0), reverse=True)
+# Freezes and gaps a fault causes by design are not host stalls: a runaway at priority 38 starves the dashboard (12, 6)
+# until the guardian kills it, an HTTP flood queues the poller behind 12 clients, a vitals loss stops the frames.
+CAUSES = {"escalate": 15, "cpu-hog": 15, "spin-busy": 15, "vitals-loss": 65}  # frames after the injection
+windows = [(t0, t0 + CAUSES[w], w) for t0, w, _ in injected if w in CAUSES]
+if FLOOD: windows.append((FLOOD[0], FLOOD[0] + FLOOD[1], "http flood"))
+cause = lambda t: next((w for a, b, w in windows if a <= t <= b), None)
+explained = [(x, t, cause(t)) for x, t in gaps + frozen if cause(t)]
+stalled = [x for x in gaps + frozen if not cause(x[1])]
 host = host_stats()
 delta = {k: host[k] - HOST0[k] for k in ("memory", "cpu", "io") if k in host and k in HOST0}
 print(f"\nrecording: {sum(g for g, _ in gaps)} of {ts[-1] - ts[0] + 1} frames missing"
@@ -216,10 +231,11 @@ print(f"\nrecording: {sum(g for g, _ in gaps)} of {ts[-1] - ts[0] + 1} frames mi
       + (f" (longest {frozen[0][0]:.1f} s after t={frozen[0][1]})" if frozen else "")
       + (f"; simulation ran at {(walls[-1][0] - walls[0][0]) / (walls[-1][1] - walls[0][1]):.1f}x (asked {SPEED}x)"
          if len(walls) > 1 and walls[-1][1] > walls[0][1] else "")
-      + "".join(f"; not answered in time: {w}" for w, _ in stalls))
+      + "".join(f"; not answered in time: {w}" for w, _ in stalls)
+      + (f"; caused by the fault (not a stall): {', '.join(f'after t={t} ({c})' for _, t, c in explained)}" if explained else ""))
 print(f"host during the run: load {host.get('load', float('nan')):.1f} at the end; PSI stall totals: memory full "
       f"+{delta.get('memory', float('nan')):.1f} s, cpu some +{delta.get('cpu', float('nan')):.1f} s, io full +{delta.get('io', float('nan')):.1f} s")
-if gaps or frozen or stalls:
+if stalled or stalls:
     print("VALIDITY: the target stalled during this run (frames missing or commands unanswered): the device was not "
           "scheduled for those frames (host stall suspected); re-record on a quiet host")
 infusing = [f["map"] for f in bleeding if f["pump"] > 0]

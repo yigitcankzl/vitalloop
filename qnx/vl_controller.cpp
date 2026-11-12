@@ -128,15 +128,18 @@ int main(int argc, char** argv) {
             static bool spinning = false;
             if (f == "spin-busy" && mine && !spinning) {  // runaway threads at the top priority, while commands keep coming
                 spinning = true;
-                int prio = grab_highest();  // this thread too, so its commands still get the CPU (round-robin with the spinners)
+                // this thread at the top, the spinners one below it: the commands keep their deadline (at the same priority
+                // a commander that blocks several times a cycle queues behind both spinners' timeslices on each wakeup and
+                // misses it on one CPU), and the spinners take every cycle left, so only the CPU budget can catch it
+                int prio = grab_highest();
                 for (int i = 0; i < 2; ++i)
                     std::thread([prio] {
                         sched_param sp{};
-                        sp.sched_priority = prio;
+                        sp.sched_priority = prio - 1;
                         pthread_setschedparam(pthread_self(), SCHED_RR, &sp);
                         for (volatile unsigned long spin = 0;; ++spin) {}
                     }).detach();
-                note = "spin-busy: 2 threads spinning at priority " + std::to_string(prio) + ", commands continue";
+                note = "spin-busy: 2 threads spinning at priority " + std::to_string(prio - 1) + ", commands continue";
                 std::fprintf(stderr, "injected fault: %s\n", note.c_str());
             }
             if (f == "escalate" && mine) {  // runaway that grabs the highest priority the kernel lets it have

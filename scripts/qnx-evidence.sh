@@ -56,7 +56,7 @@ run secure-line-faults VL_LATE=0 VL_SCHEDULE=500:air-in-line,530:@line\ clear,62
 run secure-bed-icu-restart VL_LATE=0 VL_BED=icu VL_SCHEDULE=600:sedation,1200:ards,1500:guardian-crash,1800:guardian-hang
 run secure-orders VL_LATE=0 VL_SCHEDULE=300:@target\ permissive,330:@target\ bogus,600:guardian-crash,900:@target\ default,1200:@target\ head-injury,1500:@target\ default,1700:@pressor\ early,1710:anesthesia,1900:@pressor\ default
 run secure-transfusion VL_LATE=0 VL_SCHEDULE=1500:@ack
-run secure-druglib VL_LATE=0 VL_SCHEDULE=1950:pressor-runaway,1980:@dose\ confirm\ nor
+run secure-druglib VL_LATE=0 VL_SCHEDULE=1900:@pressor\ early,1950:pressor-runaway,1980:@dose\ confirm\ nor
 run secure-ward-pca-program VL_LATE=0 VL_BED=ward VL_SCHEDULE=300:@pca\ bolus\ 45,330:@dose\ confirm\ pca,400:@pca\ bolus\ 60,450:@pca\ lockout\ 2,900:sedation,1500:@pca\ resume
 # OS-side evidence of the same session: black box chain, system log lines, the dashboard server's scheduling policy
 $R 'cat /data/vitalloop/log/blackbox.log' > $D/blackbox.log
