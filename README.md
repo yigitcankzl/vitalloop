@@ -105,8 +105,10 @@ python3 tests/claims_check.py       # the headline numbers against the recording
 the frames the QNX dashboard served during the recorded runs (open them through that server; on GitHub the `.html`
 links show source): the [landing page](web/home.html), the
 [bedside monitor](web/monitor.html?run=secure-bed-icu&from=1840), [Try to break it](web/attack.html) (nine attacks by
-the AI, each recorded with and without the protection), the [operating room](web/or.html) and the
-[other devices](web/devices.html) (these two replay the operating-room, insulin and knee recordings).
+the AI, each recorded with and without the protection), the [operating room](web/theatre.html) (an OR wall display:
+four AIs on one ventilated patient, the kernel's refusals and the guardian's restart as alarms), the
+[surgical arm twin](web/or.html) and the [other devices](web/devices.html) (these replay the operating-room, insulin and
+knee recordings), the [kernel trace](web/sched.html) and the [fault wall](web/faults.html).
 [`docs/for-judges.md`](docs/for-judges.md) maps each judging criterion to code lines and evidence.
 
 ## The fluid AI's life, in four QNX runs
