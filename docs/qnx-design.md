@@ -96,7 +96,6 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   corruption, not a root attacker.
 
 ## High-resolution 1 kHz guards and the kernel flight recorder
-Both run on the secured image (12 Nov). The flight recorder is recorded: [`qnx-runs/flightrec-arm-hang.txt`](qnx-runs/flightrec-arm-hang.txt) (an arm-hang; the guardian's "hung arm AI killed" user events, codes 4 and 5, are in the frozen kernel trace, and tracelogger stopped at the trip). Under SLM a secured component needs a type, so `scripts/deploy-qnx.sh` starts the recorder from the operator's shell (`user_root_t`, which holds `trace`) rather than as an SLM component. The timer comparison is pending a run on a quiet host (a first pair on a loaded host was not kept).
 - **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) used to sleep
   with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
   - Now each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
