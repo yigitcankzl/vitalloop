@@ -34,6 +34,35 @@
     #menu { padding:10px 14px; } #menu button { font-size:13px; padding:6px 10px; } #verdict { padding:10px 14px; }
     main { grid-template-columns:1fr; } .side { height:78vh; border-right:0; border-bottom:1px solid var(--line); }
   }
+  /* EPERM ledger: the kernel's refusals from the right run's log, stamped onto the right panel at the replay time they
+     were logged (laid over the dashboard's trend chart, which the log below it repeats) */
+  #ledger { position:absolute; z-index:4; display:none; box-sizing:border-box; width:var(--lw, 460px); max-height:var(--lh, 380px); overflow:auto;
+            background:rgba(5,14,12,.93); border:1px solid #1f5a3c; border-radius:4px; box-shadow:0 10px 30px rgba(0,0,0,.45);
+            padding:12px 14px 10px; font:13px/1.4 var(--sans); color:var(--txt); }
+  #ledger.on { display:block; }
+  #ledger header { display:flex; align-items:baseline; gap:10px; margin-bottom:8px; }
+  #ledger h2 { margin:0; font:700 15px/1.2 var(--sans); color:#b9f5d2; }
+  #ledger header .n { font:700 15px/1 var(--mono); color:var(--ok); margin-left:auto; }
+  #ledger header button { all:unset; cursor:pointer; color:var(--dim); font:12px var(--sans); padding:2px 4px; border-radius:3px; }
+  #ledger header button:hover { color:var(--txt); }
+  #ledger header button:focus-visible { outline:2px solid var(--brand); }
+  #ledger .wait { color:var(--dim); margin:0; }
+  #ledger .who { color:var(--dim); font:12px var(--mono); margin:2px 0 6px; }
+  #ledger ol { list-style:none; margin:0; padding:0; display:grid; gap:7px; }
+  #ledger li { display:grid; grid-template-columns:auto 1fr; gap:10px; align-items:center; }
+  #ledger li .st { font:900 12.5px/1 var(--mono); letter-spacing:.06em; color:#ff6b78; border:2px solid #ff4d5e; border-radius:3px;
+                   padding:4px 5px 3px; transform:rotate(-4deg); background:rgba(255,77,94,.07); }
+  #ledger li .msg { font:12.5px/1.35 var(--mono); color:#e9fff3; }
+  #ledger li .msg i { font-style:normal; color:var(--dim); }
+  #ledger li.stamp { animation:stamp .32s cubic-bezier(.2,1.6,.4,1) both; }
+  @keyframes stamp { 0% { opacity:0; transform:scale(1.6); } 60% { opacity:1; } 100% { transform:scale(1); } }
+  @media (prefers-reduced-motion: reduce) { #ledger li.stamp { animation:none; } }
+  #ledger .react { margin:9px 0 0; color:#b3c1ce; font-size:12.5px; }
+  #ledger .audit { margin-top:10px; padding-top:8px; border-top:1px dashed #23493a; color:var(--dim); font-size:12px; }
+  #ledger .audit p { margin:0 0 4px; }
+  #ledger .audit code { display:block; font:11px/1.35 var(--mono); color:#c4d3df; white-space:pre-wrap; word-break:break-word; }
+  #ledger a { color:#9fe7fb; }
+  #ledger.min { width:auto; } #ledger.min > :not(header) { display:none; } #ledger.min header { margin:0; }
   /* each side renders the dashboard at a ~1280 px layout and scales it to the panel (0.75 at 1920; never below 0.5) */
   iframe { width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
 </style>
@@ -47,7 +76,8 @@
 <main>
   <div class="side l" id="sl"><div class="tag"><small id="tl">WITHOUT PROTECTION</small><b id="ol">&nbsp;</b></div><div class="frame"><iframe id="L" title="Left: recorded run without the protection"></iframe></div>
     <div class="hung"><b id="hung-t"></b><span id="hung-s"></span></div></div>
-  <div class="side r"><div class="tag"><small id="tr">QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN</small><b id="or">&nbsp;</b></div><div class="frame"><iframe id="R" title="Right: recorded run on QNX 8.0 with the protection"></iframe></div></div>
+  <div class="side r"><div class="tag"><small id="tr">QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN</small><b id="or">&nbsp;</b></div><div class="frame"><iframe id="R" title="Right: recorded run on QNX 8.0 with the protection"></iframe></div>
+    <section id="ledger" aria-live="polite" aria-label="Kernel refusals in the right run"></section></div>
 </main>
 <script>
 // Each attack: left and right recording (docs/qnx-runs/*.json), the time to start from, and what to look for.
@@ -92,7 +122,111 @@ function play(i, btn) {
   document.getElementById('R').src = `index.html?replay=${RUNS}${a.r[0]}.json&from=${AT || a.r[1]}&x=${X}${q}`;
   history.replaceState(null, '', '#' + i);
   hungCheck(a, ++gen);
+  ledger(a, gen);
 }
+// EPERM ledger: the right run's event log (docs/qnx-runs/<run>.txt) names every operation the kernel refused, with the
+// time it was logged. Each one is stamped onto the right panel when the right replay's own clock reaches that time.
+// The kernel's own audit (secpolmonitor.txt) is from a separate session, so it is shown under its own label.
+const AUDIT = {   // which secpolmonitor lines belong to which fault (that file's header: rogue, rogue-signal and escalate)
+  'rogue-signal': /vl-controller .*(SIGNAL\(|CHANNEL_CONNECT\(37\))/,
+  'rogue': /vl-controller .*CHANNEL_CONNECT\((34|39)\)/,
+  'escalate': /vl-controller .*PRIORITY\(/,
+};
+const SIGNO = { 9: 'SIGKILL', 23: 'SIGSTOP' };   // QNX 8.0 <signal.h>
+let ledgerTimer = 0;
+async function ledger(a, g) {
+  const box = document.getElementById('ledger'), R = document.getElementById('R');
+  box.className = ''; box.innerHTML = ''; clearInterval(ledgerTimer);
+  if (!a.r[0].startsWith('secure-')) return;   // only the secured runs keep an event log (.txt) next to the frames
+  let log;
+  try { const r = await fetch(`${RUNS}${a.r[0]}.txt`); if (!r.ok) return; log = await r.text(); } catch (e) { return; }
+  if (g !== gen) return;
+  const lines = log.split('\n').map(l => l.match(/^\s*(\d+)s  (.*)$/)).filter(Boolean).map(m => ({ t: +m[1], text: m[2] }));
+  const refusals = lines.filter(l => /refused/.test(l.text) && /not permitted/.test(l.text));
+  if (!refusals.length) return;
+  const inj = lines.filter(l => l.t <= refusals[0].t && l.text.startsWith('fault injected: ')).pop();
+  const fault = inj ? inj.text.slice('fault injected: '.length) : '';
+  // its row of the reaction table ("fault  reaction  cycles  wall s  budget")
+  const rm = fault && log.split('\n').map(l => l.match(/^(\S+)\s+refused\s+(\d+)\s+([\d.]+)\s+(.+)$/)).find(m => m && m[1] === fault);
+  const react = rm ? `refused in ${rm[2]} control cycles, ${rm[3]} s wall clock (budget ${rm[4].trim()})` : '';
+  // one row per refused operation, in log order; the first part carries "<who>: <fault>: ", shown once above them
+  const rows = [];
+  refusals.forEach(l => l.text.split(' · ').filter(p => /refused/.test(p)).forEach(p => {
+    const m = p.match(/^([^:]+: [^:]+: )(.*)$/);
+    rows.push({ t: l.t, who: m ? m[1].slice(0, -2) : '', text: m ? m[2] : p });
+  }));
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const who = rows.find(r => r.who);
+  box.innerHTML = `<header><h2>Kernel refusals</h2><span class="n" id="lg-n">0 / ${rows.length}</span>
+      <button type="button" id="lg-min" aria-expanded="true">Hide</button></header>
+    <p class="wait" id="lg-wait">Attack at ${fmt2(inj ? inj.t : refusals[0].t)}. The right run logged ${rows.length} refusals at ${fmt2(refusals[0].t)}; each is stamped here when the replay reaches it.</p>
+    ${who ? `<div class="who" id="lg-who" hidden>${esc(who.who)}</div>` : ''}<ol id="lg-ol"></ol>
+    <p class="react" id="lg-react" hidden>${react ? `Reaction table of the run: ${esc(react)}.` : ''}
+      From <a href="${RUNS}${a.r[0]}.txt">${a.r[0]}.txt</a>, wording as logged; ${rows.length === 1 ? `logged at ${fmt2(refusals[0].t)}` : refusals.length === 1 ? `all ${rows.length} are one log line at ${fmt2(refusals[0].t)}, shown one by one in its order` : 'shown in log order'}.</p>
+    <div class="audit" id="lg-audit" hidden></div>`;
+  document.getElementById('lg-min').onclick = e => {
+    const min = box.classList.toggle('min'); e.target.textContent = min ? 'Show' : 'Hide'; e.target.setAttribute('aria-expanded', String(!min));
+  };
+  if (AUDIT[fault]) fetch(`${RUNS}secpolmonitor.txt`).then(r => r.ok ? r.text() : '').then(t => {
+    const hits = t.split('\n').filter(l => AUDIT[fault].test(l)).map(l => l.trim());
+    if (!hits.length || g !== gen) return;
+    const shown = hits.slice(0, 4), more = hits.length - shown.length;
+    const sig = [...new Set(hits.map(l => (l.match(/SIGNAL\((\d+)\)/) || [])[1]).filter(n => SIGNO[n]))].map(n => `${n} is ${SIGNO[n]}`).join(', ');
+    document.getElementById('lg-audit').innerHTML = `<p>The kernel's side of the same attack, from a different session: <a href="${RUNS}secpolmonitor.txt">secpolmonitor.txt</a>
+      (QNX's secpolmonitor on the secured image, 8 Nov, while the primary ran rogue, rogue-signal and escalate; counts are for that whole session${sig ? `; in QNX's signal.h ${sig}` : ''}):</p>
+      <code>${shown.map(esc).join('\n')}${more ? `\n… and ${more} more lines like these` : ''}</code>`;
+  });
+  placeLedger();
+  box.classList.add('on');
+  // follow the right replay's clock (its "sim mm:ss"), only once the new run is loaded in the frame
+  let shown = 0;
+  const show = (n, animate) => {
+    const ol = document.getElementById('lg-ol');
+    for (; shown < n; shown++) {
+      const r = rows[shown], li = document.createElement('li');
+      if (animate && !reducedMotion()) li.className = 'stamp';
+      li.innerHTML = `<span class="st">EPERM</span><span class="msg">${esc(r.text)}</span>`;
+      ol.append(li);
+    }
+    document.getElementById('lg-n').textContent = `${shown} / ${rows.length}`;
+    document.getElementById('lg-wait').hidden = shown > 0;
+    if (who) document.getElementById('lg-who').hidden = !shown;
+    document.getElementById('lg-react').hidden = document.getElementById('lg-audit').hidden = shown < rows.length;
+  };
+  let next = 0;
+  ledgerTimer = setInterval(() => {
+    if (g !== gen) return clearInterval(ledgerTimer);
+    let d, c;
+    try { d = R.contentDocument; c = d && d.getElementById('clock'); } catch (e) { return; }
+    if (!c || !R.contentWindow.location.search.includes(a.r[0] + '.json')) return;
+    const [mm, ss] = c.textContent.split(':').map(Number), t = mm * 60 + ss;
+    if (!isFinite(t)) return;
+    const due = rows.filter(r => r.t <= t).length;
+    if (due < shown) { document.getElementById('lg-ol').innerHTML = ''; shown = 0; }   // the replay started over
+    if (due > shown && Date.now() >= next) {
+      // a paused view shows the ledger as it stood; a playing replay stamps them one by one, 0.45 s apart
+      if (PAUSED) show(due, false); else { show(shown + 1, true); next = Date.now() + 450; }
+    }
+  }, 100);
+}
+const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+// lay the ledger over the right dashboard's trend chart (scaled with the frame); without it, below the side's label
+function placeLedger() {
+  const box = document.getElementById('ledger'), side = box.parentElement, fr = side.querySelector('.frame'), R = document.getElementById('R');
+  const k = parseFloat((R.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]) || .5;
+  let cv = null;
+  try { cv = R.contentDocument && R.contentDocument.getElementById('trends'); } catch (e) {}
+  const r = cv && cv.getBoundingClientRect();
+  if (r && r.width > 50 && innerWidth > 900) {
+    box.style.left = fr.offsetLeft + r.left * k + 'px'; box.style.top = fr.offsetTop + r.top * k + 'px'; box.style.right = '';
+    box.style.setProperty('--lw', Math.max(320, r.width * k) + 'px'); box.style.setProperty('--lh', Math.max(220, r.height * k) + 'px');
+  } else {
+    box.style.left = ''; box.style.right = '12px'; box.style.top = fr.offsetTop + 12 + 'px';
+    box.style.setProperty('--lw', 'min(460px, calc(100% - 24px))'); box.style.setProperty('--lh', '60%');
+  }
+}
+document.getElementById('R').addEventListener('load', () => setTimeout(placeLedger, 300));
+addEventListener('resize', () => setTimeout(placeLedger, 50));
 // A left recording that stops early (the open target hung and never answered again): once the replay has played its
 // last frame, say so, with the time of that last frame taken from the recording itself.
 // attack.html?at=<s>#N starts both replays at patient time s instead (links, screenshots);

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalLoop — the runaway in the kernel trace</title>
+<link rel="stylesheet" href="brand.css">
+<style>
+  /* One recorded QNX kernel trace (docs/qnx-runs/trace-cpu-hog-plan.kev), as per-thread RUNNING intervals extracted by
+     scripts/kev-timeline.py into docs/media/trace-cpu-hog-plan.json. Every number on this page is read from that file. */
+  :root { --run:#ff4d5e; --pat:var(--hr); --grd:var(--brand); --pmp:var(--pump); --fb:var(--resp); --mon:#8a9bab; --oth:#5d6e7e; }
+  html, body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.5 var(--sans); }
+  main { max-width:1440px; margin:0 auto; padding:26px 28px 48px; }
+  h1 { margin:0; font:800 clamp(26px, 3.1vw, 44px)/1.08 var(--sans); letter-spacing:-.02em; max-width:26ch; }
+  .lede { margin:12px 0 0; color:#b3c1ce; max-width:72ch; font-size:16px; }
+  .lede b { color:var(--txt); font-weight:600; }
+  .num { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+
+  figure { margin:26px 0 0; }
+  .plot { background:var(--bg2); border:1px solid var(--line); border-radius:6px; padding:14px 10px 8px; position:relative; }
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  svg text { font:12px var(--sans); fill:var(--dim); }
+  svg .lab { font:600 13px var(--sans); fill:var(--txt); }
+  svg .sub { font:11.5px var(--mono); fill:var(--faint); }
+  svg .tick { font:11px var(--mono); fill:var(--faint); }
+  svg .grid { stroke:#132029; stroke-width:1; }
+  svg .lane { fill:#0b131b; }
+  svg .kill { stroke:var(--txt); stroke-width:1.5; }
+  svg .killt { font:700 12.5px var(--sans); fill:var(--txt); }
+  svg .note { font:12px var(--sans); fill:#b3c1ce; }
+  svg .hit { fill:transparent; cursor:crosshair; }
+  svg .zoomwin { fill:rgba(63,208,245,.07); stroke:var(--brand); stroke-width:1; stroke-dasharray:3 3; }
+  figcaption { color:var(--dim); font-size:13.5px; margin-top:8px; max-width:110ch; }
+
+  .row { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:22px; margin-top:22px; align-items:start; }
+  .row h2, section h2 { margin:0 0 4px; font:700 17px/1.3 var(--sans); }
+  .row p.h { margin:0 0 10px; color:var(--dim); font-size:13.5px; }
+  .ctl { display:flex; align-items:center; gap:10px; margin:8px 2px 0; color:var(--dim); font-size:13px; }
+  .ctl input[type=range] { flex:1; accent-color:var(--brand); }
+  .ctl button { background:var(--panel); color:var(--txt); border:1px solid var(--line2); border-radius:4px; padding:4px 10px; font:13px var(--sans); cursor:pointer; }
+  .ctl button:hover { border-color:var(--brand); }
+  .ctl button:focus-visible, .ctl input:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { padding:5px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  thead th { color:var(--dim); font-weight:600; font-size:12.5px; }
+  tbody td { font-family:var(--mono); font-variant-numeric:tabular-nums; color:#c9d5df; }
+  tbody td:first-child { font-family:var(--sans); color:var(--txt); }
+  td.spin { background:rgba(255,77,94,.12); color:#ffd0d5; }
+  th.spin { color:#ff9aa4; }
+  .key { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:7px; vertical-align:-1px; }
+
+  section.how { margin-top:30px; display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:22px; }
+  dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:7px 16px; font-size:14px; }
+  dt { color:var(--dim); }
+  dd { margin:0; color:#d3dde6; }
+  code { font:12.5px var(--mono); color:#c4d3df; background:#0d151d; padding:1px 5px; border-radius:3px; word-break:break-word; }
+  .missing { color:#b3c1ce; font-size:14px; }
+  .missing ul { margin:6px 0 0; padding-left:18px; } .missing li { margin:4px 0; }
+  a { color:#9fe7fb; }
+  #fail { display:none; margin-top:20px; padding:16px; border:1px solid #5a4210; color:#ffd27a; border-radius:6px; }
+  #tip { position:absolute; pointer-events:none; background:#0d151d; border:1px solid var(--line2); border-radius:4px; padding:6px 9px;
+         font:12px/1.4 var(--mono); color:var(--txt); display:none; z-index:3; white-space:nowrap; }
+  @media (max-width:980px) { .row, section.how { grid-template-columns:minmax(0, 1fr); } .plot { overflow-x:auto; } #main { min-width:900px; } #zoom { min-width:560px; } main { padding:18px 14px 36px; } dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } }
+</style>
+</head>
+<body>
+<script src="brand.js" data-page="sched"></script>
+<main>
+  <h1>The runaway AI only gets the CPU nobody above it wants</h1>
+  <p class="lede" id="lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p>
+
+  <figure>
+    <div class="plot"><svg id="main" role="img" aria-labelledby="main-t"><title id="main-t">Running threads, one lane per process</title></svg><div id="tip"></div></div>
+    <figcaption id="cap-main"></figcaption>
+  </figure>
+
+  <div class="row">
+    <div>
+      <h2 id="zoom-h">20 ms under the microscope</h2>
+      <p class="h" id="zoom-p">Click the trace above, or use the slider, to move the window.</p>
+      <div class="plot"><svg id="zoom" role="img" aria-labelledby="zoom-t"><title id="zoom-t">A 20 ms window of the trace</title></svg></div>
+      <div class="ctl"><label for="zr">Window start</label><input id="zr" type="range" step="0.001"><span class="num" id="zv"></span>
+        <button type="button" id="zk">The kill</button></div>
+    </div>
+    <div>
+      <h2>Every second of the trace</h2>
+      <p class="h">CPU share from RUNNING time, and how many times the kernel dispatched each VitalLoop process (THRUNNING events).</p>
+      <div style="overflow-x:auto"><table id="sec"></table></div>
+    </div>
+  </div>
+
+  <section class="how">
+    <div>
+      <h2>How this was recorded</h2>
+      <dl id="cond"></dl>
+    </div>
+    <div class="missing">
+      <h2>What this trace does not show</h2>
+      <ul id="miss"></ul>
+    </div>
+  </section>
+  <div id="fail" role="alert"></div>
+</main>
+<script>
+const SRC = '../docs/media/trace-cpu-hog-plan.json', RUNS = '../docs/qnx-runs/';
+const NS = 'http://www.w3.org/2000/svg';
+const COL = { patient:'var(--pat)', pump:'var(--pmp)', guardian:'var(--grd)', monitor:'var(--mon)', fallback:'var(--fb)',
+              primary:'var(--run)', 'primary-restarted':'var(--run)', idle:'#26384a', other:'var(--oth)' };
+const f3 = x => x.toFixed(3), pct = x => Math.round(x * 100) + '%', nf = n => n.toLocaleString('en-US');
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.append(e); return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+
+fetch(SRC).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(render).catch(e => {
+  const f = document.getElementById('fail'); f.style.display = 'block';
+  f.textContent = `The trace data (${SRC}) could not be loaded: ${e.message}. Make it with scripts/kev-timeline.py docs/qnx-runs/trace-cpu-hog-plan.kev -o docs/media/trace-cpu-hog-plan.json. Nothing is drawn in its place.`;
+});
+
+function render(D) {
+  const P = D.processes, byRole = r => P.filter(p => p.role === r);
+  const one = r => byRole(r)[0];
+  const prim = one('primary'), grd = one('guardian'), pat = one('patient'), sig = D.signals.find(s => s.signo === 9);
+  const death = D.deaths[0], restart = D.created.find(c => c.pid === (one('primary-restarted') || {}).pid);
+  const S = D.spin, hz = +D.header.TRACE_CYCLES_PER_SEC;
+  // lanes: processes grouped by role (kernel's idle thread is its own lane)
+  const IV = D.intervals.map(([i, tid, cpu, a, b]) => ({ p: P[i], tid, a: a / 1e6, b: b / 1e6 }));
+  const laneOf = v => v.p.role === 'kernel' && v.tid === 1 ? 'idle' : ['patient', 'pump', 'guardian', 'monitor', 'fallback', 'primary', 'primary-restarted'].includes(v.p.role) ? (v.p.role === 'primary-restarted' ? 'primary' : v.p.role) : 'other';
+  IV.forEach(v => v.lane = laneOf(v));
+  const prio = r => (one(r) || {}).prio_plan;
+  const LANES = [
+    { k:'patient', name:'patient model', sub:'vl-patient-pulse, prio ' + prio('patient'), h:24 },
+    { k:'pump', name:'pump', sub:'vl-pump, prio ' + prio('pump'), h:18 },
+    { k:'guardian', name:'guardian', sub:'vl-guardian, prio ' + prio('guardian'), h:24 },
+    { k:'monitor', name:'dashboard', sub:'vl-monitor', h:12 },
+    { k:'fallback', name:'fallback', sub:'vl-controller fallback', h:12 },
+    { k:'primary', name:'primary AI', sub:'vl-controller, FIFO ' + prio('primary'), h:92 },
+    { k:'idle', name:'idle', sub:'procnto idle thread', h:16 },
+    { k:'other', name:'everything else', sub:'kernel, drivers, sshd, slm', h:12 },
+  ];
+  const colOf = k => COL[k] || COL.other;
+
+  // --- lede, from the data
+  const gSec = D.dispatches_per_second.guardian, pSec = D.dispatches_per_second.patient, uSec = D.dispatches_per_second.pump;
+  const rng = a => Math.min(...a) === Math.max(...a) ? String(a[0]) : `${Math.min(...a)} to ${Math.max(...a)}`;
+  document.getElementById('lede').innerHTML = `A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority ${prio('primary')} on one CPU.
+    It spins for <b class="num">${f3(S.to - S.from)} s</b> and gets <b class="num">${f3(S.primary_cpu_s)} s</b> of CPU: only time the threads above it leave idle.
+    In that window the kernel still dispatches the guardian <b class="num">${S.dispatches_in_window.guardian}</b> times and the patient model
+    <b class="num">${S.dispatches_in_window.patient}</b> times, and the guardian's watchdog kills the runaway with SIGKILL.`;
+
+  // --- main timeline: the spin, with margin either side
+  const svg = document.getElementById('main');
+  const W = 1380, LX = 178, RX = W - 16, top = 30;
+  const x0 = Math.max(0, Math.floor((S.from - .15) * 20) / 20), x1 = Math.min(D.duration_s, Math.ceil((S.to + .2) * 20) / 20);
+  let y = top; LANES.forEach(l => { l.y = y; y += l.h + 8; });
+  const H = y + 26;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const X = t => LX + (t - x0) / (x1 - x0) * (RX - LX);
+  // lane backgrounds and labels
+  LANES.forEach(l => {
+    el('rect', { x:LX, y:l.y, width:RX - LX, height:l.h, class:'lane' }, svg);
+    const big = l.h >= 24;
+    el('text', { x:LX - 12, y:l.y + (big ? l.h / 2 - 2 : l.h / 2 + 4), 'text-anchor':'end', class:big ? 'lab' : 'sub' }, svg).textContent = big ? l.name : l.name + (l.k === 'fallback' ? '' : '');
+    if (big) el('text', { x:LX - 12, y:l.y + l.h / 2 + 13, 'text-anchor':'end', class:'sub' }, svg).textContent = l.sub;
+  });
+  // grid and ticks every 0.1 s
+  for (let t = Math.ceil(x0 * 10) / 10; t <= x1 + 1e-9; t += .1) {
+    el('line', { x1:X(t), x2:X(t), y1:top - 4, y2:y - 4, class:'grid' }, svg);
+    el('text', { x:X(t), y:y + 12, 'text-anchor':'middle', class:'tick' }, svg).textContent = t.toFixed(1) + ' s';
+  }
+  // idle: hatched
+  const defs = el('defs', {}, svg);
+  const pat0 = el('pattern', { id:'hatch', width:6, height:6, patternUnits:'userSpaceOnUse', patternTransform:'rotate(45)' }, defs);
+  el('rect', { width:6, height:6, fill:'#0f1a24' }, pat0); el('line', { x1:0, y1:0, x2:0, y2:6, stroke:'#2d4152', 'stroke-width':2 }, pat0);
+  const lanesBy = Object.fromEntries(LANES.map(l => [l.k, l]));
+  const inWin = v => v.b > x0 && v.a < x1;
+  const vis = IV.filter(inWin);
+  // the thin threads that run while the primary spins pierce its band: a hairline from their lane down through it
+  const pl = lanesBy.primary;
+  const pierce = el('g', {});   // appended after the intervals, so the hairlines sit on top
+  vis.filter(v => (v.lane === 'guardian' || v.lane === 'patient') && v.a >= S.from && v.a <= S.to).forEach(v => {
+    const l = lanesBy[v.lane], w = Math.max(1, X(v.b) - X(v.a));
+    el('rect', { x:X(v.a), y:l.y + l.h, width:w, height:pl.y + pl.h - (l.y + l.h), fill:colOf(v.lane), opacity:v.lane === 'guardian' ? 1 : .32 }, pierce);
+  });
+  // intervals
+  const g = el('g', {}, svg);
+  vis.forEach(v => {
+    const l = lanesBy[v.lane], a = Math.max(v.a, x0), b = Math.min(v.b, x1);
+    el('rect', { x:X(a), y:l.y + (v.lane === 'primary' ? 0 : 0), width:Math.max(1, X(b) - X(a)), height:l.h,
+                 fill:v.lane === 'idle' ? 'url(#hatch)' : colOf(v.lane), opacity:v.lane === 'other' ? .7 : 1 }, g);
+  });
+  svg.append(pierce);
+  // spin bracket and kill marker
+  el('line', { x1:X(S.from), x2:X(S.to), y1:pl.y + pl.h + 5, y2:pl.y + pl.h + 5, stroke:'var(--run)', 'stroke-width':1.5 }, svg);
+  const st = el('text', { x:X(S.from), y:top - 12, class:'note' }, svg);
+  st.textContent = `spins from ${f3(S.from)} s`;
+  if (sig) {
+    const kx = X(sig.t);
+    el('line', { x1:kx, x2:kx, y1:top - 22, y2:y - 4, class:'kill' }, svg);
+    el('text', { x:kx - 6, y:top - 12, 'text-anchor':'end', class:'killt' }, svg).textContent = `SIGKILL at ${f3(sig.t)} s, sent by the guardian's thread ${sig.sender_tid}`;
+    el('text', { x:kx + 6, y:pl.y + pl.h / 2 + 4, class:'note' }, svg).textContent = 'gone: SLM logs it';
+    el('text', { x:kx + 6, y:pl.y + pl.h / 2 + 20, class:'sub' }, svg).textContent = `restarted at ${restart ? f3(restart.t) + ' s' : '?'}`;
+  }
+  // zoom window marker (moved by the controls)
+  const zw = el('rect', { y:top - 4, height:y - top, class:'zoomwin' }, svg);
+  // hover: what ran at that instant
+  const tip = document.getElementById('tip'), hit = el('rect', { x:LX, y:top, width:RX - LX, height:y - top, class:'hit' }, svg);
+  const tAt = ev => { const r = svg.getBoundingClientRect(); return x0 + ((ev.clientX - r.left) / r.width * W - LX) / (RX - LX) * (x1 - x0); };
+  hit.addEventListener('mousemove', ev => {
+    const t = tAt(ev), v = IV.find(v => v.a <= t && t < v.b);
+    const r = svg.parentElement.getBoundingClientRect();
+    tip.style.display = 'block'; tip.style.left = Math.min(ev.clientX - r.left + 14, r.width - 260) + 'px'; tip.style.top = ev.clientY - r.top + 14 + 'px';
+    tip.innerHTML = `${f3(t)} s<br>${v ? esc(v.p.name.split('/').pop() || 'procnto') + ' tid ' + v.tid + (v.lane === 'idle' ? ' (idle)' : '') + `<br>ran ${((v.b - v.a) * 1e3).toFixed(3)} ms` : 'between events'}`;
+  });
+  hit.addEventListener('mouseleave', () => tip.style.display = 'none');
+  hit.addEventListener('click', ev => setZoom(tAt(ev) - .01));
+
+  document.getElementById('cap-main').innerHTML = `Time from the start of the trace. Each bar is a thread in the RUNNING state, from its THRUNNING event to its next state change.
+    The vertical hairlines are the guardian (cyan) and the patient model (green) cutting into the runaway's band: on one CPU, every moment they run is a moment it does not.
+    The runaway nearly stops talking to the guardian: ${D.sends.filter(s => P[s[1]].role === 'primary' && P[s[2]].role === 'guardian' && s[0] / 1e6 >= S.from && s[0] / 1e6 <= S.to).length} messages or pulses to it in the spin window, against ${D.sends.filter(s => P[s[1]].role === 'fallback' && P[s[2]].role === 'guardian' && s[0] / 1e6 >= S.from && s[0] / 1e6 <= S.to).length} from the fallback, so its watchdog fires. SLM's log line:
+    <code>${esc(death ? death.slog : '')}</code> at ${death ? f3(death.t) : '?'} s.`;
+
+  // --- zoom inset
+  const zs = document.getElementById('zoom'), ZW = 760, ZL = 112, ZR = ZW - 10, zr = document.getElementById('zr');
+  const ZL_ = LANES.filter(l => l.k !== 'monitor').map(l => ({ ...l, h:l.k === 'primary' ? 38 : 14 }));
+  let zy = 24; ZL_.forEach(l => { l.y = zy; zy += l.h + 5; });
+  const ZH = zy + 26; zs.setAttribute('viewBox', `0 0 ${ZW} ${ZH}`);
+  zr.min = 0; zr.max = (D.duration_s - .02).toFixed(3);
+  function setZoom(a) {
+    a = Math.max(0, Math.min(D.duration_s - .02, a)); const b = a + .02;
+    zr.value = a.toFixed(3); document.getElementById('zv').textContent = `${f3(a)} to ${f3(b)} s`;
+    zw.setAttribute('x', X(Math.max(a, x0))); zw.setAttribute('width', Math.max(2, X(Math.min(b, x1)) - X(Math.max(a, x0))));
+    zw.style.display = b < x0 || a > x1 ? 'none' : '';
+    zs.innerHTML = '';
+    const ZX = t => ZL + (t - a) / .02 * (ZR - ZL);
+    ZL_.forEach(l => {
+      el('rect', { x:ZL, y:l.y, width:ZR - ZL, height:l.h, class:'lane' }, zs);
+      el('text', { x:ZL - 8, y:l.y + l.h / 2 + 4, 'text-anchor':'end', class:'sub' }, zs).textContent = l.name;
+    });
+    for (let ms = 0; ms <= 20; ms += 5) {
+      el('line', { x1:ZX(a + ms / 1e3), x2:ZX(a + ms / 1e3), y1:20, y2:zy - 4, class:'grid' }, zs);
+      el('text', { x:ZX(a + ms / 1e3), y:zy + 12, 'text-anchor':'middle', class:'tick' }, zs).textContent = '+' + ms + ' ms';
+    }
+    const zl = Object.fromEntries(ZL_.map(l => [l.k, l]));
+    IV.filter(v => v.b > a && v.a < b && zl[v.lane]).forEach(v => {
+      const l = zl[v.lane], s = Math.max(v.a, a), e = Math.min(v.b, b);
+      el('rect', { x:ZX(s), y:l.y, width:Math.max(1, ZX(e) - ZX(s)), height:l.h, fill:v.lane === 'idle' ? 'url(#hatch)' : colOf(v.lane) }, zs);
+    });
+    // messages between VitalLoop processes: a tick in the sender's lane
+    D.sends.filter(s => s[0] / 1e6 >= a && s[0] / 1e6 < b).forEach(([us, from, to, kind]) => {
+      const k = laneOf({ p:P[from], tid:0 }), l = zl[k]; if (!l) return;
+      el('circle', { cx:ZX(us / 1e6), cy:l.y - 2.5, r:2, fill:kind === 'msg' ? 'var(--txt)' : 'none', stroke:'var(--txt)', 'stroke-width':1 }, zs);
+    });
+    if (sig && sig.t >= a && sig.t < b) {
+      el('line', { x1:ZX(sig.t), x2:ZX(sig.t), y1:14, y2:zy - 4, class:'kill' }, zs);
+      el('text', { x:ZX(sig.t) + (sig.t - a > .014 ? -6 : 6), y:13, 'text-anchor':sig.t - a > .014 ? 'end' : 'start', class:'killt' }, zs).textContent = `SIGKILL (si_signo ${sig.signo}) from guardian thread ${sig.sender_tid}`;
+    }
+    const n = r => IV.filter(v => v.lane === r && v.a >= a && v.a < b).length;
+    document.getElementById('zoom-p').textContent = `${f3(a)} to ${f3(b)} s: guardian dispatched ${n('guardian')} times, patient model ${n('patient')}, primary ${n('primary')}. Dots: messages a process sent (hollow: pulses). Click the trace above or use the slider to move the window.`;
+  }
+  zr.addEventListener('input', () => setZoom(+zr.value));
+  document.getElementById('zk').onclick = () => setZoom(sig ? sig.t - .015 : S.to - .015);
+  setZoom(sig ? sig.t - .015 : S.to - .015);
+
+  // --- per second table
+  const tb = document.getElementById('sec'), secs = D.per_second;
+  const spinSec = s => s.from < S.to && s.to > S.from && (Math.min(S.to, s.to) - Math.max(S.from, s.from)) > .5;
+  const share = (s, keys) => keys.reduce((n, k) => n + (s.share[k] || 0), 0);
+  const rows = [
+    ['idle', 'idle CPU', s => pct(share(s, ['idle']))],
+    ['primary', 'primary AI CPU', s => pct(Object.keys(s.share).filter(k => k.startsWith('vl-controller (primary')).reduce((n, k) => n + s.share[k], 0))],
+    ['patient', 'patient model CPU', s => pct(share(s, ['vl-patient-pulse']))],
+    ['guardian', 'guardian runs', (s, i) => gSec[i]],
+    ['patient', 'patient model runs', (s, i) => pSec[i]],
+    ['pump', 'pump runs', (s, i) => uSec[i]],
+    ['primary', 'primary AI runs', (s, i) => D.dispatches_per_second.primary[i] + D.dispatches_per_second['primary-restarted'][i]],
+  ];
+  tb.innerHTML = `<thead><tr><th scope="col">second</th>${secs.map(s => `<th scope="col" class="${spinSec(s) ? 'spin' : ''}">${s.from}-${s.to}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([k, name, f]) => `<tr><td><span class="key" style="background:${k === 'idle' ? '#2d4152' : colOf(k)}"></span>${name}</td>${secs.map((s, i) => `<td class="${spinSec(s) ? 'spin' : ''}">${f(s, i)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+
+  // --- conditions, each from a file
+  const h = D.header;
+  const cond = [
+    ['Target', `QNX ${esc(h.TRACE_SYS_RELEASE)} (kernel build ${esc(h.TRACE_SYS_VERSION)}), the instrumented kernel <code>procnto-smp-instr</code>, ${esc(h.TRACE_MACHINE)} in QEMU, <b>${esc(h.TRACE_CPU_NUM)} vCPU</b> (trace header; QEMU per <a href="${RUNS}README.md">docs/qnx-runs/README.md</a>)`],
+    ['Image', 'the priority-plan image <b>without the security policy</b>, simulation at 5x (<a href="' + RUNS + 'trace-cpu-hog-plan.txt">trace-cpu-hog-plan.txt</a>). The primary is made to spin about 2 s into the trace (the <code>cpu-hog</code> fault)'],
+    ['Capture', `<code>${esc(h.TRACE_TRACELOGGER_ARGS)}</code>: ${D.duration_s.toFixed(3)} s, kernel-call and interrupt classes off (<code>-F1 -F2</code>), started ${esc(h.TRACE_DATE)} (target clock)`],
+    ['Decoded', `<code>traceprinter</code> of the QNX SDP 8.0 on the host: ${nf(D.events)} events, ${nf(D.thrunning_events)} of them THRUNNING; <a href="../scripts/kev-timeline.py">scripts/kev-timeline.py</a> turns them into <a href="${SRC}">trace-cpu-hog-plan.json</a>`],
+    ['Timing', `the guest's cycle counter, ${nf(hz)} cycles per second (trace header). Durations are as the QEMU guest saw them, not bare-metal timings`],
+    ['Priorities', esc(D.prio_plan_source)],
+    ['Who is who', `process names from the trace; the primary is the pid SLM names as component <code>${esc(death ? death.component : '')}</code> when it dies (the SLM configuration's name for the primary), the fallback is the other <code>vl-controller</code>`],
+  ];
+  document.getElementById('cond').innerHTML = cond.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  document.getElementById('miss').innerHTML = [
+    'Priorities. This capture\'s thread events carry a pid and a tid only, so the priority labels come from the build\'s source, not from the kernel.',
+    'Time inside kernel calls and interrupt handlers as separate events (filtered out by <code>-F1 -F2</code>); it is counted in the thread that was running.',
+    'The other half of the comparison: the same runaway with flat priorities has not been traced yet. Its recorded outcome is on <a href="attack.html#4">Try to break it</a> (Hog the CPU).',
+    'Why priorities rather than CPU partitions or HAM: adaptive partitioning is discontinued in QNX 8.0, and HAM is deprecated with PLMS as its replacement, which VitalLoop uses (<a href="../docs/submission/qnx-showcase.md">sources</a>).',
+  ].map(s => `<li>${s}</li>`).join('');
+}
+</script>
+</body>
+</html>
