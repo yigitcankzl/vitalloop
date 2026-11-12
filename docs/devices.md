@@ -46,3 +46,37 @@ The 1 kHz devices need two CPUs (`CPUS=2`). The patient bench runs Pulse at prio
 
 
 Recordings: `scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh` (results below once recorded).
+
+## Learned policies (imitation)
+
+The fluid AI is a trained network ([`core/mlp_weights.hpp`](../core/mlp_weights.hpp)). The arm, anesthesia, insulin and knee AIs now have learned versions too, in [`core/policy_mlp.hpp`](../core/policy_mlp.hpp): `ArmMlp`, `AnesMlp`, `InsulinMlp` and `ExoMlp`. Each one has the same `command()` as the reference controller it imitates. The reference controllers stay in their headers as the teachers. **The QNX processes still run the reference controllers.** The learned policies are not wired in yet.
+
+- **Networks.** Each is a tanh MLP with two hidden layers of 16 (`vl::Mlp`, float or double), with no more than 403 weights. The inputs are what the AI process sees:
+  - arm, 4-16-16-3: tool pose and time in the cut, giving the tip twist;
+  - anesthesia, 3-16-16-1: BIS error, BIS trend and its own last rate, giving the rate change. Its own last rate is the memory a PI loop needs, as in the fluid MLP.
+  - insulin, 3-16-16-2: CGM error, CGM trend and the announced meal, giving the basal multiplier and the bolus;
+  - knee, 4-16-16-1: angle, speed and the phase of the exercise, giving the torque.
+- **Training data.** [`tests/gen_policy_data.cpp`](../tests/gen_policy_data.cpp) runs each host model with its guard in the loop, perturbed by:
+  - exploration noise on the actuator;
+  - varied starts;
+  - for anesthesia: patients of 50-110 kg aged 20-80, BIS noise and surgical stimulation;
+  - for insulin: varied, unannounced and mis-announced meals;
+  - for the knee: pushes by the patient;
+  - the device's fault, in 20-35 % of runs.
+
+  The clean teacher labels every visited state. Training runs DAgger: the network drives for two more rounds, and the teacher labels the states the network reaches. That gives 134k samples for the arm, 252k for anesthesia, 144k for insulin and 168k for the knee.
+- **Training.** [`tests/train_policies.py`](../tests/train_policies.py) uses numpy only, single-threaded, with Adam and fixed seeds, so it reproduces the same weights. The whole pipeline takes about 2 minutes. RMSE against the teacher on held-out runs that the network drives:
+  - arm: 1.0 / 0.8 mm/s;
+  - anesthesia: 0.09 mg/min;
+  - insulin: 0.005 x basal / 0.003 U;
+  - knee: 0.02 N m.
+- **Checks.** [`tests/policy_checks.cpp`](../tests/policy_checks.cpp) (`ctest`) compares the teacher and the learned policy:
+
+| Device | Teacher | Learned | Fault, guarded, learned AI |
+|---|---|---|---|
+| Arm | cut completed, 5.0 mm from the vessel | cut completed, 5.0 mm, never benched | 8 mm registration error: not torn (torn unguarded), 2.0 mm from the wall, benched after 853 ms (teacher 851 ms); no 2-14 mm error at any time of the cut tears it |
+| Anesthesia | BIS 47.6-57.3, 100 % in 40-60 after 10 min | BIS 47.9-57.7, 100 % | aiming for BIS 20: BIS min 38.6 (27.3 unguarded), benched, ends at 60.0 |
+| Insulin | 86-177 mg/dL, 100 % in 70-180, none below 70 | 86-176 mg/dL, 100 %, none below 70 | output x4: BG min 85 mg/dL (0 unguarded), benched after 120 min |
+| Knee | 2.4 degrees rms | 2.4 degrees rms | 40-degree bias: no lower than 2.7 degrees (injured unguarded), benched after 100 ms |
+
+Behaviour cloning can only copy the teacher, so these networks are as good as the reference controllers and no better. What they show is that each therapy's guard, fallback and checks work the same way when the AI is a trained network.

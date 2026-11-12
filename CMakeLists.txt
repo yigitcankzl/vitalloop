@@ -26,6 +26,11 @@ add_test(NAME exo_checks COMMAND exo_checks)
 add_test(NAME insulin_checks COMMAND insulin_checks)
 add_test(NAME anesthesia_checks COMMAND anesthesia_checks)
 add_test(NAME arm_checks COMMAND arm_checks)
+# Learned policies for the arm, anesthesia, insulin and knee AIs (core/policy_mlp.hpp): the training data generator
+# (tests/train_policies.py runs it) and their closed-loop checks against the teachers and under the guards
+add_executable(gen_policy_data tests/gen_policy_data.cpp)
+add_executable(policy_checks tests/policy_checks.cpp)
+add_test(NAME policy_checks COMMAND policy_checks)
 add_executable(fda_cohort tests/fda_cohort.cpp)
 add_test(NAME fda_cohort COMMAND fda_cohort ${CMAKE_SOURCE_DIR}/data/fda/relevant-seed2.txt 2)
 target_compile_options(fault_matrix PRIVATE -UNDEBUG)  # asserts must run in every build type
