@@ -19,7 +19,7 @@
   html, body { margin:0; background:var(--bg); color:var(--txt); font:500 14px/1.3 var(--f); }
   a { color:#8FD8FF; }
   .sr { position:absolute; top:0; left:0; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-  .nr { color:var(--mute); font-weight:500; }              /* "not recorded" */
+  .nr { color:var(--mute); font-weight:500; letter-spacing:.06em; }  /* "---": not recorded (legend in the footnote) */
   .calc { color:var(--dim); font-size:.78em; font-weight:500; margin-left:.3em; }  /* the "calc" / "configuration" tags */
   canvas { display:block; }
 
@@ -83,7 +83,7 @@
   .nb .lab em { font-style:normal; font-size:11px; color:var(--dim); line-height:1.2; }
   .nb .n { font:600 var(--num)/.86 var(--f); font-variant-numeric:tabular-nums; text-align:right; letter-spacing:-.01em; white-space:nowrap; }
   .nb .n small { font-size:.36em; font-weight:500; margin-left:.12em; vertical-align:top; }
-  .nb .n.lo { color:var(--a3); }
+  .nb .n.lo { color:var(--a2); }
   .nb .sub { grid-column:1 / -1; display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; margin-top:-2px; }
   .nb .sub b { font:600 var(--snum)/1 var(--f); font-variant-numeric:tabular-nums; }
   .nb .tag { font:600 11px/1 var(--f); border:1px solid currentColor; padding:2px 4px; margin-left:4px; }
@@ -126,6 +126,7 @@
   .gauge .v { font:600 var(--mnum)/1 var(--f); font-variant-numeric:tabular-nums; white-space:nowrap; }
   .gauge .v small { font-size:.42em; color:var(--dim); font-weight:500; margin-left:.15em; }
   .gauge canvas { width:100%; height:12px; margin-top:3px; }
+  #armr .cut { font-size:11.5px; color:var(--dim); min-height:1.3em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #armr .foot { font-size:11.5px; color:var(--mute); line-height:1.3; margin-top:auto; }
 
   /* ---------- Z4: the OR board and the team ---------- */
@@ -168,6 +169,12 @@
   #src { margin-left:auto; font-size:12px; color:var(--dim); white-space:nowrap; flex:0 0 auto; }
   #src a { color:var(--dim); }
   #keys { font-size:11.5px; color:var(--mute); white-space:nowrap; flex:0 0 auto; }
+  #fnote { display:flex; gap:22px; font-size:11.5px; color:var(--mute); white-space:nowrap; overflow:hidden; margin-top:1px; min-width:0; }
+  #fnote > span { overflow:hidden; text-overflow:ellipsis; min-width:0; } #rnote:empty { display:none; }
+  #legend { font-size:11.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; margin-left:8px; }
+  #fnote a { color:var(--dim); }
+  .al:empty { display:none; }
+  .nb .lab { min-width:0; } #hr-note { display:block; white-space:nowrap; font-size:11.5px; }
   #strip { position:relative; margin-top:3px; overflow:hidden; }
   #tlcv { width:100%; height:clamp(94px, 10.5vh, 114px); }
   #scrub { position:absolute; top:0; height:100%; margin:0; padding:0; appearance:none; -webkit-appearance:none; background:transparent; cursor:pointer; opacity:0; }
@@ -183,8 +190,9 @@
   em.vl-partial { font-style:normal; color:#FFB020; }
 
   @media (max-height:860px) {
-    .nb .lab b { font-size:16px; } .nb .lab em { display:none; } .nb .sub { font-size:11px; }
+    .nb .lab b { font-size:16px; } .nb .lab em:not(#hr-note) { display:none; } .nb .sub { font-size:11px; }
     .ws { padding:4px 12px; } .ws h2 { font-size:14px; margin-bottom:1px; } .ws .foot { margin-top:2px; } .sets { margin-top:3px; }
+    #tlcv { height:78px; } #fnote { font-size:11px; }
     #keys { display:none; } #pt .who { font-size:12px; } #clock { font-size:26px; }
     #led li { padding:1px 0; font-size:11.5px; } #team li .nm { font-size:12.5px; } #team li .id { font-size:10.5px; }
     .set .k, .m .k { font-size:11px; }
@@ -195,6 +203,10 @@
   }
   @media (max-width:1500px) { #board { grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); } #st .rr { display:none; } .al small { display:none; } #pt .who .x { display:none; } #pt .who .xs { display:inline; } }
   #pt .who .xs { display:none; }
+  @media (max-width:1399px) {
+    #ms { flex-wrap:wrap; row-gap:2px; } #ms .m:last-child { flex:1 0 100%; order:-1; }
+    #board { grid-template-columns:minmax(0, .88fr) minmax(0, 1.12fr); } #team h3 > span:last-child { display:none; } #team li .id { display:none; }
+  }
   @media (prefers-reduced-motion:reduce) {
     .al[data-p], [data-hit]::after { animation:none !important; }
   }
@@ -204,7 +216,7 @@
     #z0 { grid-template-columns:1fr; } #alarms { grid-template-columns:1fr; } .al { min-height:30px; }
     #main { grid-template-columns:1fr; grid-template-rows:none; }
     #z1 { grid-template-rows:repeat(5, 110px); } #z3 { min-height:300px; } #board { grid-template-columns:1fr; } #led { max-height:260px; }
-    #z5 .bar { flex-wrap:wrap; } #flags { display:block; } .flag { white-space:normal; }
+    #z5 .bar { flex-wrap:wrap; } #flags { display:block; } .flag { white-space:normal; } #fnote > span { white-space:normal; }
   }
 </style>
 </head>
@@ -231,20 +243,20 @@
     <div class="row" id="r-hr"><canvas id="c-hr" role="img" aria-label="Heart rate trend"></canvas>
       <div class="nb" id="nb-hr" role="group" aria-label="Heart rate"><div class="lab"><b>HR</b><span>bpm</span><em id="hr-note">no HR alarm recorded</em></div><div class="n" id="n-hr">-</div></div></div>
     <div class="row" id="r-art"><canvas id="c-art" role="img" aria-label="Arterial mean pressure trend"></canvas>
-      <div class="nb" id="nb-art" role="group" aria-label="Arterial pressure"><div class="lab"><b>ART <span class="tag" id="art-src">-</span></b><span>mean · mmHg</span><em>systolic / diastolic not recorded</em></div><div class="n" id="n-art">-</div>
+      <div class="nb" id="nb-art" role="group" aria-label="Arterial pressure"><div class="lab"><b>ART <span class="tag" id="art-src">-</span></b><span>mean · mmHg</span><em>Sys / Dia <span class="nr">---</span></em></div><div class="n" id="n-art">-</div>
         <div class="sub"><span>NIBP mean <b id="n-nibp" style="color:var(--nibp)">-</b></span><span>MAP target <b id="n-tmap">-</b></span></div></div></div>
     <div class="row" id="r-spo2"><canvas id="c-spo2" role="img" aria-label="SpO2 trend"></canvas>
-      <div class="nb" id="nb-spo2" role="group" aria-label="SpO2"><div class="lab"><b>SpO<sub>2</sub></b><span>%</span><em>pulse rate from SpO<sub>2</sub> not recorded</em></div><div class="n" id="n-spo2">-</div></div></div>
+      <div class="nb" id="nb-spo2" role="group" aria-label="SpO2"><div class="lab"><b>SpO<sub>2</sub></b><span>%</span><em>Pulse rate <span class="nr">---</span></em></div><div class="n" id="n-spo2">-</div></div></div>
     <div class="row" id="r-co2"><canvas id="c-co2" role="img" aria-label="EtCO2 trend"></canvas>
       <div class="nb" id="nb-co2" role="group" aria-label="EtCO2"><div class="lab"><b>EtCO<sub>2</sub></b><span>mmHg</span></div><div class="n" id="n-co2">-</div>
-        <div class="sub"><span>RR <b id="n-rr">-</b> /min</span><span>inspired CO<sub>2</sub> not recorded</span></div></div></div>
+        <div class="sub"><span>RR <b id="n-rr">-</b> /min</span><span>FiCO<sub>2</sub> <span class="nr">---</span></span></div></div></div>
     <div class="row" id="r-bis"><canvas id="c-bis" role="img" aria-label="BIS trend"></canvas>
-      <div class="nb" id="nb-bis" role="group" aria-label="BIS"><div class="lab"><b>BIS</b><span>40–60 band shaded</span><em>SQI, EMG, SR not recorded</em></div><div class="n" id="n-bis">-</div></div></div>
+      <div class="nb" id="nb-bis" role="group" aria-label="BIS"><div class="lab"><b>BIS</b><span>40–60 band shaded</span><em>SQI <span class="nr">---</span> · EMG <span class="nr">---</span> · SR <span class="nr">---</span></em></div><div class="n" id="n-bis">-</div></div></div>
   </section>
 
   <section id="z2" aria-label="Anaesthesia workstation">
     <div class="ws" id="ws-vent">
-      <h2>Ventilator <span class="chip" id="ch-vent" data-s="">-</span><span class="note">Mode, Ppeak, I:E not recorded</span></h2>
+      <h2>Ventilator <span class="chip" id="ch-vent" data-s="">-</span><span class="note">Mode <span class="nr">---</span> · Ppeak <span class="nr">---</span> · I:E <span class="nr">---</span></span></h2>
       <div class="meas">
         <div class="m"><span class="k">VTe exhaled</span><span class="v" id="v-vte">-</span></div>
         <div class="m"><span class="k">RR</span><span class="v" id="v-rr">-</span></div>
@@ -266,7 +278,7 @@
         <div class="m s"><span class="k">per PBW <span class="calc">calc</span></span><span class="v" id="v-propkg">-</span></div>
         <div class="m s"><span class="k">Given so far <span class="calc">calc</span></span><span class="v" id="v-proptot">-</span></div>
       </div>
-      <div class="foot">Plasma / effect-site concentration and TCI target not recorded</div>
+      <div class="foot">Plasma conc. <span class="nr">---</span> · effect-site conc. <span class="nr">---</span> · TCI target <span class="nr">---</span></div>
     </div>
     <div class="ws" id="ws-hd">
       <h2>Haemodynamic drugs and fluid <span class="chip" id="ch-fluid" data-s="">-</span><span class="note" id="fl-note"></span></h2>
@@ -274,11 +286,11 @@
         <div class="m pumpc"><span class="k">Norepinephrine</span><span class="v" id="v-ne">-</span></div>
         <div class="m s pumpc"><span class="k">per PBW <span class="calc">calc</span></span><span class="v" id="v-nekg">-</span></div>
         <div class="m s pumpc"><span class="k">Vasopressin <span class="calc">bench unit</span></span><span class="v" id="v-vaso">-</span></div>
-        <div class="m pumpc"><span class="k">Fluid pump <span class="calc">type not recorded</span></span><span class="v" id="v-pump">-</span></div>
+        <div class="m pumpc"><span class="k">Fluid pump <span class="calc">type <span class="nr">---</span></span></span><span class="v" id="v-pump">-</span></div>
         <div class="m s pumpc"><span class="k">Bolus</span><span class="v" id="v-bolus">-</span></div>
         <div class="m s pumpc"><span class="k">Given</span><span class="v" id="v-given">-</span></div>
       </div>
-      <div id="bal" aria-label="Fluid balance"><span>Fluid balance</span><span>In <b id="b-in">-</b> mL</span><span>EBL <b id="b-ebl">-</b> mL</span><span id="b-bleed"></span><span>Urine <span class="nr">not recorded</span></span></div>
+      <div id="bal" aria-label="Fluid balance"><span>Fluid balance</span><span>In <b id="b-in">-</b> mL</span><span>EBL <b id="b-ebl">-</b> mL</span><span id="b-bleed"></span><span>Urine <span class="nr">---</span></span></div>
     </div>
   </section>
 
@@ -287,7 +299,7 @@
     <canvas id="armcv" role="img" aria-label="Surgical arm safety view"></canvas>
     <div id="armr">
       <div class="gauge"><span class="k"><span>To the vessel wall</span><span>no-fly 5 mm</span></span><span class="v" id="a-gap">-</span><canvas id="g-gap" aria-hidden="true"></canvas></div>
-      <div class="gauge"><span class="k"><span>Tool force</span><span id="a-peak">peak -</span></span><span class="v" id="a-force">-</span><canvas id="g-force" aria-hidden="true"></canvas></div>
+      <div class="gauge"><span class="k"><span>Tool force</span><span id="a-peak">peak -</span></span><span class="v" id="a-force">-</span><canvas id="g-force" aria-hidden="true"></canvas><span class="cut" id="a-cut"></span></div>
       <div class="foot" id="a-foot"></div>
     </div>
   </section>
@@ -312,11 +324,13 @@
     <button id="prev" type="button" disabled>Previous fault</button>
     <button id="next" type="button" disabled>Next fault</button>
     <div id="flags"></div>
+    <span id="legend"><span class="nr">---</span> not recorded in this run; trends are the recorded 1 Hz values, not waveforms; calc = derived from recorded values</span>
     <span id="keys">Arrows 1 s (shift 10 s) · space plays · [ ] faults</span>
     <span id="src">-</span>
   </div>
   <div id="strip"><canvas id="tlcv" role="img" aria-label="Timeline">Who drove each device over the run, with the injected faults.</canvas>
     <input type="range" id="scrub" min="0" max="0" step="1" value="0" aria-label="Replay time" disabled></div>
+  <div id="fnote"><span id="rnote"></span></div>
 </footer>
 <div id="live" class="sr" aria-live="polite"></div>
 <script src="rec.js"></script>

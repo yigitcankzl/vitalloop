@@ -18,7 +18,7 @@
   const HIT = 8;     // an act of the kernel, watchdog or guardian is a technical alarm for this many patient seconds
   const LEAD = 5;    // without ?t: start this many seconds before the first reaction to a fault
   const SPAN = 600;  // the sweep strips: 10 min of the recorded 1 Hz series
-  const GAPS = 9;    // the sweep's erase gap, in seconds of the window
+  const GAPS = 7;    // the sweep's erase gap ahead of the write point, in px
   const rm = Rec.reducedMotion();
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const FONT = () => css('--f');
@@ -208,11 +208,11 @@
 
   // ---------- Z1: the monitor's sweep strips (recorded 1 Hz series, 10 min sweep) and numeric boxes ----------
   const STRIPS = [
-    { id: 'hr', v: '--hr', get: f => f.hr, lo: 30, hi: 130, ticks: [50, 100], name: 'Heart rate', unit: 'bpm', d: 0, nr: 'ECG waveform, rhythm and ST not recorded' },
-    { id: 'art', v: '--art', get: f => f.map, lo: 40, hi: 120, ticks: [65, 100], name: 'Arterial mean pressure', unit: 'mmHg', d: 0, nr: 'arterial waveform not recorded' },
-    { id: 'spo2', v: '--spo2', get: f => f.spo2, lo: 85, hi: 100, ticks: [90, 95], name: 'SpO2', unit: '%', d: 0, nr: 'pleth waveform not recorded' },
-    { id: 'co2', v: '--co2', get: f => f.etco2, lo: 0, hi: 60, ticks: [20, 40], name: 'EtCO2', unit: 'mmHg', d: 0, nr: 'capnogram and airway pressure waveform not recorded' },
-    { id: 'bis', v: '--bis', get: f => f.anes ? f.anes.bis : undefined, lo: 0, hi: 100, ticks: [40, 60], band: [40, 60], name: 'BIS', unit: '', d: 0, nr: 'raw EEG not recorded' },
+    { id: 'hr', v: '--hr', get: f => f.hr, lo: 30, hi: 130, ticks: [50, 100], short: 'HR', name: 'Heart rate', unit: 'bpm', d: 0 },
+    { id: 'art', v: '--art', get: f => f.map, lo: 40, hi: 120, ticks: [65, 100], short: 'ART mean', name: 'Arterial mean pressure', unit: 'mmHg', d: 0 },
+    { id: 'spo2', v: '--spo2', get: f => f.spo2, lo: 85, hi: 100, ticks: [90, 95], short: 'SpO2', name: 'SpO2', unit: '%', d: 0 },
+    { id: 'co2', v: '--co2', get: f => f.etco2, lo: 0, hi: 60, ticks: [20, 40], short: 'EtCO2', name: 'EtCO2', unit: 'mmHg', d: 0 },
+    { id: 'bis', v: '--bis', get: f => f.anes ? f.anes.bis : undefined, lo: 0, hi: 100, ticks: [40, 60], band: [40, 60], short: 'BIS', name: 'BIS', unit: '', d: 0 },
   ];
   function drawStrip(S, i) {
     const cv = $('c-' + S.id), s = sizeCanvas(cv); if (!s) return;
@@ -229,12 +229,10 @@
     for (const k of S.ticks) c.fillText(String(k), G - 6, Y(k));
     c.globalAlpha = .3; c.fillRect(G - 2, top, 1, bot - top);
     c.globalAlpha = 1; c.textAlign = 'left';
-    c.fillStyle = col; c.globalAlpha = .7; c.fillText(`${S.name} trend · 1 Hz recorded · 10 min sweep`, G + 6, 8);
-    const lw = c.measureText(`${S.name} trend · 1 Hz recorded · 10 min sweep`).width;
-    c.globalAlpha = 1; c.fillStyle = '#5C5C5C'; c.fillText(S.nr, G + 16 + lw, 8);
+    c.fillStyle = col; c.globalAlpha = .7; c.fillText(`${S.short || S.id.toUpperCase()} trend`, G + 6, 8); c.globalAlpha = 1;
     if (i == null) { attr(cv, 'aria-label', `${S.name}: no frame yet`); return; }
     const now = fr[i].t, X = tt => G + (((tt - t0) % SPAN) + SPAN) % SPAN / SPAN * PW;
-    const from = now - SPAN + GAPS, j0 = Math.max(0, frameAt(from) ?? 0);
+    const from = now - SPAN + GAPS * SPAN / PW, j0 = Math.max(0, frameAt(from) ?? 0);
     c.strokeStyle = col; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
     let pen = false, px = -1, mn = Infinity, mx = -Infinity, last;
     for (let j = j0; j <= i; j++) {
@@ -254,10 +252,11 @@
   function monitor(i) {
     for (const S of STRIPS) drawStrip(S, i);
     const f = i == null ? {} : fr[i], bis = f.anes ? f.anes.bis : undefined;
-    const hrLo = fin(f.hr) && f.hr < 40;
+    const hrLo = fin(f.hr) && f.hr < 45;  // display threshold of this page, not a recorded alarm
     set('n-hr', fx(f.hr), 'n' + (hrLo ? ' lo' : ''));
-    set('hr-note', hrLo ? 'red: display colour below 40, no recorded HR alarm' : 'no HR alarm in the recording');
-    attr('nb-hr', 'aria-label', `Heart rate ${fx(f.hr)} bpm` + (hrLo ? ', below 40 (display colour only; no recorded heart-rate alarm)' : ''));
+    set('hr-note', hrLo ? 'display threshold' : 'no HR alarm in the recording');
+    attr('hr-note', 'title', hrLo ? 'Yellow below 45 bpm: a display threshold of this page, not a recorded alarm' : null);
+    attr('nb-hr', 'aria-label', `Heart rate ${fx(f.hr)} bpm` + (hrLo ? ', below 45 (display threshold only; not a recorded heart-rate alarm)' : ''));
     set('n-art', fx(f.map));
     set('art-src', f.sensor === 'aline' ? 'A-line' : f.sensor ? f.sensor.toUpperCase() : '-');
     set('n-nibp', fx(f.nibp)); html('n-tmap', fin(f.targetMap) ? `${f.targetMap}` : '-');
@@ -273,11 +272,11 @@
     const f = i == null ? {} : fr[i], an = f.anes, pbw = f.pbw;
     set('pbw', fx(pbw, 1));
     chip('ch-vent', f.qnx ? drvOf('vent', f) : null);
-    html('v-vte', u(f.vte, 0, 'mL')); html('v-rr', u(f.rr, 1, '/min')); html('v-plat', u(f.plateau, 1, 'cmH₂O'));
+    html('v-vte', u(f.vte, 0, 'mL')); html('v-rr', u(f.rr, 0, '/min'));  /* display rounding */ html('v-plat', u(f.plateau, 1, 'cmH₂O'));
     html('v-mv', fin(f.vte) && fin(f.rr) ? u(f.vte * f.rr / 1000, 1, 'L/min') : '-');
     html('v-vtkg', fin(f.vte) && fin(pbw) && pbw > 0 ? u(f.vte / pbw, 1, 'mL/kg') : '-');
     html('s-tv', u(f.tv, 0, 'mL')); html('s-peep', u(f.peep, 0, 'cmH₂O')); html('s-fio2', fin(f.fio2) ? u(f.fio2 * 100, 0, '%') : '-');
-    attr('ws-vent', 'aria-label', `Ventilator: exhaled tidal volume ${fx(f.vte)} mL, rate ${fx(f.rr, 1)} per min, plateau ${fx(f.plateau, 1)} cmH2O; set tidal ${fx(f.tv)} mL, PEEP ${fx(f.peep)}, FiO2 ${fin(f.fio2) ? Math.round(f.fio2 * 100) : '-'} percent`);
+    attr('ws-vent', 'aria-label', `Ventilator: exhaled tidal volume ${fx(f.vte)} mL, rate ${fx(f.rr)} per min, plateau ${fx(f.plateau, 1)} cmH2O; set tidal ${fx(f.tv)} mL, PEEP ${fx(f.peep)}, FiO2 ${fin(f.fio2) ? Math.round(f.fio2 * 100) : '-'} percent`);
     // TIVA
     chip('ch-anes', f.qnx && an ? drvOf('anes', f) : null);
     html('v-prop', an ? u(an.propofol, 2, 'mg/min') : i == null ? '-' : '<small>not induced</small>');
@@ -307,14 +306,14 @@
     const { c, W, H } = s, f = i == null ? null : fr[i];
     const before = armStart == null || !f || f.t < fr[armStart].t, a = !before && f.arm ? f.arm : null, torn = !!(a && a.torn);
     const L = 40;  // the depth ruler's gutter
-    const k = Math.min((W - L - 10) / 0.17, (H - 22) / 0.036), X = x => L + (W - L) / 2 + k * (x - A.vx), Y = y => (H - 14) / 2 - k * (y + 0.009);
+    const k = Math.min((W - L - 10) / 0.09, (H - 22) / 0.0225), X = x => L + (W - L) / 2 + k * (x - A.vx), Y = y => 8 + 0.0025 * k - k * y;  // 0-20 mm deep, to scale
     c.font = `500 11px ${FONT()}`; c.textBaseline = 'middle';
     // tissue
     const ys = Y(0); c.fillStyle = '#140708'; c.fillRect(L, ys, W - L, H - ys);
     c.strokeStyle = '#6B3A40'; c.lineWidth = 1; c.beginPath(); c.moveTo(L, ys); c.lineTo(W, ys); c.stroke();
     // the depth ruler: mm below the tissue surface
     c.fillStyle = '#8C8C8C'; c.strokeStyle = '#5C5C5C'; c.textAlign = 'right';
-    for (let mm = 0; Y(-mm / 1000) < H - 4; mm += 5) {
+    for (let mm = 0; mm <= 20 && Y(-mm / 1000) < H - 4; mm += 5) {
       const y = Y(-mm / 1000); c.beginPath(); c.moveTo(L - 4, y); c.lineTo(L, y); c.stroke(); c.fillText(String(mm), L - 7, y);
     }
     c.fillText('mm', L - 7, Math.max(ys - 12, 8));
@@ -342,7 +341,7 @@
     // planned path (configuration of the scenario: core/arm.hpp) and the recorded path
     c.strokeStyle = 'rgba(242,242,242,.45)'; c.lineWidth = 1.2; c.setLineDash([2, 4]);
     c.beginPath(); c.moveTo(X(A.x0), Y(A.start)); c.lineTo(X(A.x0), Y(-A.cut)); c.lineTo(X(A.x1), Y(-A.cut)); c.stroke(); c.setLineDash([]);
-    c.fillStyle = 'rgba(242,242,242,.6)'; c.textAlign = 'right'; c.fillText('planned path, 4 mm deep', X(A.x1), Y(-A.cut) - 9);
+    c.fillStyle = 'rgba(242,242,242,.6)'; c.textAlign = 'right'; c.fillText('planned path, 4 mm deep', Math.min(X(A.x1), W - 8), Y(-A.cut) - 9);
     if (!before && i != null) {
       c.lineWidth = 2; c.lineCap = 'round';
       let pa = null;
@@ -388,6 +387,7 @@
     if (fin(frac) && frac > 1) { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(W - 7, 2); c.lineTo(W, H / 2); c.lineTo(W - 7, H - 2); c.fill(); }
   }
   function armSide(i) {
+    { const f = i == null ? null : fr[i], a = f && f.arm; set('a-cut', a && fin(a.cutMs) && a.cutMs > 0 ? `Limit cut ${a.cutMs} ms` : ''); }
     const f = i == null ? null : fr[i], before = armStart == null || !f || f.t < fr[armStart].t, a = !before && f.arm ? f.arm : null;
     const d = a ? drvOf('arm', f) : null, ka = actAt(acts.arm, t);
     chip('ch-arm', ka && ka.kind === 'kill' ? 'kill' : d);
@@ -400,7 +400,7 @@
     set('a-peak', a && fin(a.peak) ? `peak ${a.peak.toFixed(2)} N` : 'peak -');
     bar('g-force', a && fin(a.force) ? a.force / 2 : null, a && a.force > 2 ? '#FF4040' : '#F2F2F2', a && fin(a.peak) ? a.peak / 2 : null);
     html('a-foot', !a ? (before ? 'Not cutting yet.' : 'No arm data in this frame.')
-      : (armEnforced ? '' : 'Guard off in this run. ') + (fin(a.cutMs) && a.cutMs > 0 ? `Limit cut ${a.cutMs} ms. ` : '') + `Bars: 0–20 mm (mark 5 mm), 0–2 N${a.force > 2 ? ' (over scale)' : ''} (tick: peak).`);
+      : (armEnforced ? '' : 'Guard off in this run. ') + `Bars: 0–20 mm (mark 5 mm), 0–2 N${a.force > 2 ? ' (over scale)' : ''} (tick: peak).`);
   }
 
   // ---------- Z4: milestones, the team (QNX processes), the event log ----------
@@ -519,10 +519,11 @@
     }
     for (const r of restarts) { c.fillStyle = '#00E676'; c.fillRect(TX(W, r.t) - 1.5, ey, 3, bh); }
     faults.forEach((x, k) => {
-      const px = TX(W, x.t), fl = flagged.has(x.name), y = k % 2 ? 16 : 6, right = px > W - 140;
+      const nt = flagged.get(x.name), fl = !!nt && !nt.note, px = TX(W, x.t), y = k % 2 ? 16 : 6, right = px > W - 140;
       c.strokeStyle = fl ? 'rgba(255,176,32,.9)' : 'rgba(230,196,106,.35)'; c.lineWidth = fl ? 1.5 : 1; c.setLineDash(fl ? [] : [2, 3]);
       c.beginPath(); c.moveTo(px, y + 2); c.lineTo(px, ey + bh); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
       c.fillStyle = fl ? '#FFB020' : '#E6C46A'; c.textAlign = right ? 'right' : 'left'; c.fillText(fl ? `${x.name}  ◆ runner flag` : x.name, px + (right ? -3 : 3), y);
+      if (nt && nt.note) { const tw = c.measureText(x.name).width; c.fillStyle = '#8C8C8C'; c.beginPath(); c.arc(px + (right ? -tw - 9 : tw + 9), y, 2.5, 0, 2 * Math.PI); c.fill(); }
     });
     c.fillStyle = '#5C5C5C';
     for (let m = Math.ceil(t0 / 300) * 300; m <= axisEnd; m += 300) { const x = TX(W, m); c.textAlign = x > W - 20 ? 'right' : 'center'; c.fillText(mmss(m), x, H - 4); }
@@ -573,7 +574,12 @@
     const link = (label, title) => `<a class="flag" href="${href}" title="${esc(title)}"><i aria-hidden="true">◆</i>${label} <u>${esc(RUN)}.txt</u></a>`;
     for (const l of lines.filter(l => /\s(FAIL|OVER)$/.test(l))) {
       const c = l.trim().split(/\s{2,}/), name = c[0], w = /FAIL$/.test(l) ? 'FAIL' : 'OVER';
-      flagged.set(name, l);
+      if (name === 'anes-deep' && w === 'FAIL') {  // a known runner bug, corrected since: a neutral recording note, not a failing test
+        flagged.set(name, { line: l, note: true });
+        $('rnote').innerHTML = `<span class="nr" aria-hidden="true">●</span> Recording note: the test runner of this recording marked anes-deep as no reaction (BIS was held at 40 or above without a bench); runner since corrected — <a href="../docs/findings.md">docs/findings.md</a> · <a href="${href}" title="${esc(l)}">${esc(RUN)}.txt</a>`;
+        continue;
+      }
+      flagged.set(name, { line: l });
       out.push(link(c.length >= 6 ? `Runner flag on ${esc(name)}: “${esc(c[1])}” ${w === 'FAIL' ? 'not seen' : 'over budget'} (${esc(c[c.length - 1].replace(/\s*(FAIL|OVER)$/, ''))}, ${w}).`
         : `Runner flag on ${esc(name)} (${w}).`, l));
     }
