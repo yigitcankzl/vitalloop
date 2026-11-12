@@ -421,6 +421,11 @@ int main() {
         assert(seeded.tv_hold == 11 && s.tv == 380 && s.fio2 <= 0.7 + 1e-9);  // no rise yet, FiO2 still at the ceiling
         VentGuard plain; plain.resume_from({0.7, 10, 380, 18});
         assert(plain.tv_hold == 0 && plain.fio2_ceiling == 1.0);            // defaults: nothing seeded
+        // persisted values out of range: a negative ratchet or a non-finite ceiling seed nothing, a ceiling stays in 0.6-1
+        VentGuard bad; bad.resume_from({0.7, 10, 380, 18}, -5, NAN);
+        assert(bad.tv_hold == 0 && bad.fio2_ceiling == 1.0);
+        VentGuard lo, hi; lo.resume_from({0.7, 10, 380, 18}, 0, 0.2); hi.resume_from({0.7, 10, 380, 18}, 0, 3);
+        assert(lo.fio2_ceiling == 0.6 && hi.fio2_ceiling == 1.0);
     }
     {  // the PCA ledger persisted in 48 buckets (qnx/common.hpp GuardianState): never less opioid counted, never expiring earlier
         PcaGuard p;
@@ -946,6 +951,26 @@ int main() {
         for (int i = 0; i < l.rejoin_cycles; ++i) l.step(true, "");
         assert(!l.benched());
         Simplex n; n.restore(false, false); assert(!n.benched() && !n.locked);  // nothing to restore
+    }
+    {  // vl::Simplex edges: the lockout window, a fault outside the envelope, a takeover
+        auto third_bench_at = [](long at) {  // benches at cycles 1, 12 and `at`: locked out only within lock_window (600)
+            Simplex s;
+            for (int k = 0; k < 2; ++k) { s.step(true, "x"); while (s.benched()) s.step(true, ""); }
+            while (s.cycle < at - 1) s.step(true, "");
+            s.step(true, "x");
+            assert(s.cycle == at && s.benched());
+            return s.locked;
+        };
+        assert(third_bench_at(600) && !third_bench_at(601));
+        Simplex f;  // a fault while outside the envelope is a bench (counted towards a lockout), not an envelope switch
+        assert(f.step(true, "non-finite command", true, "outside") == Simplex::Step::Benched && f.benches.size() == 1);
+        Simplex e; assert(e.step(true, "", true, "outside") == Simplex::Step::Envelope && e.event == "outside" && e.benches.empty());
+        Simplex m; m.manual = true;  // the clinician drives: no switch, no bench, no lockout
+        for (int i = 0; i < 100; ++i) assert(m.step(i % 2, "x", true, "outside") == Simplex::Step::None);
+        assert(!m.benched() && m.benches.empty() && !m.locked);
+        Simplex mb; mb.step(true, "x"); mb.manual = true;  // a takeover while benched: no rejoin count either
+        for (int i = 0; i < 100; ++i) mb.step(true, "");
+        assert(mb.benched() && mb.healthy == 0);
     }
     {  // vl::valid_seq: a NaN sequence number defeats a "seq != last_seq" deadline (it never equals itself): refused
         assert(valid_seq(0) && valid_seq(12345) && !valid_seq(NAN) && !valid_seq(INFINITY) && !valid_seq(-INFINITY));

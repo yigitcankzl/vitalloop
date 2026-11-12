@@ -78,6 +78,24 @@ int main() {
         ArmPose deep{0.30, -0.0079, -M_PI / 2};
         assert(g.limit({0, -0.005, 0}, deep, 0.001).vy >= (-0.008 + 0.0079) / 0.001 - 1e-9);  // the depth limit
     }
+    {  // the forbidden region's edge: inside it only motion away or along it passes; outside, a step that would cross it is
+       // cut to the boundary, one that stays outside is not
+        ArmGuard g; const ArmPose in{0.40, -0.0075, -M_PI / 2};
+        const ArmTwist away = g.limit({0, 0.004, 0}, in, 0.001), along = g.limit({0.004, 0, 0}, in, 0.001);
+        assert(away.vx == 0 && away.vy == 0.004 && along.vx == 0.004 && along.vy == 0);
+        const double top = g.map.vy + g.map.vr + g.margin;  // the region's top over the vessel (7 mm deep)
+        assert(std::fabs(g.limit({0, -0.005, 0}, {0.40, top + 2e-6, -M_PI / 2}, 0.001).vy) < 1e-12);
+        assert(g.limit({0, -0.005, 0}, {0.40, top + 1e-5, -M_PI / 2}, 0.001).vy == -0.005);
+        // pushing: only a cut by a spatial limit counts; a command only slowed by the speed limit is never benched, one held
+        // at the workspace's edge for 50 ms is
+        ArmGuard f, e; const ArmPose air{0.35, 0.02, -M_PI / 2}, edge{0.55, 0.02, -M_PI / 2};
+        for (int i = 0; i < 200; ++i) f.judge(true, {0.05, 0, 0}, air);
+        assert(!f.benched() && f.push == 0);
+        for (int i = 0; i < 49; ++i) e.judge(true, {0.01, 0, 0}, edge);
+        assert(!e.benched());
+        e.judge(true, {0.01, 0, 0}, edge);
+        assert(e.benched() && e.event.find("implausible: pushing into a limit") != std::string::npos);
+    }
     const Run nan_run = run(true, -1, 0, 30), silent = run(true, -1, 0, -1, 30);
     assert(!nan_run.torn && nan_run.fallback_end == false && nan_run.benches == 1);  // benched, then rejoined after 0.5 s
     assert(!silent.torn && silent.fallback_end);                                      // silent for good: stays on the fallback

@@ -132,5 +132,47 @@ int main() {
         assert(!s.suspended);  // back: decided on fresh readings
         std::printf("CGM lost: benched, scheduled basal, no suspend or resume until it reads again\n");
     }
+    {  // rules no other check reaches
+        InsulinGuard n, ok; n.judge(true, -0.01, 120); ok.judge(true, ok.basal * ok.max_basal_x + ok.max_bolus, 120);
+        assert(n.benched() && n.event.find("out of range") != std::string::npos && !ok.benched());
+        InsulinGuard d;  // dosing above basal while CGM < 90: benched on the 15th minute in a row
+        for (int i = 0; i < d.low_dose_cycles - 1; ++i) d.judge(true, d.basal * 2, 85);
+        assert(!d.benched());
+        d.judge(true, d.basal * 2, 85);
+        assert(d.benched() && d.event == "insulin fallback engaged (scheduled basal): implausible: dosing above basal while CGM < 90 for 15 min");
+        InsulinGuard at_basal, at90, broken;  // at basal, at CGM 90, or with a minute at basal in between: never
+        for (int i = 0; i < 100; ++i) {
+            at_basal.judge(true, at_basal.basal, 85); at90.judge(true, at90.basal * 2, 90);
+            broken.judge(true, i % 14 ? broken.basal * 2 : broken.basal, 85);
+        }
+        assert(!at_basal.benched() && !at90.benched() && !broken.benched());
+        // bound(): a non-finite command delivers nothing; a non-finite or negative meal entry allows no bolus; any meal at
+        // most 10 U
+        InsulinGuard nf, mn, mneg, big;
+        for (InsulinGuard* g : {&nf, &mn, &mneg, &big}) for (int i = 0; i < 10; ++i) g->see(150);
+        assert(nf.bound(NAN) == 0);
+        assert(mn.bound(9, 1, NAN) == mn.basal * 4 && mneg.bound(9, 1, -50) == mneg.basal * 4);
+        assert(std::fabs(big.bound(30, 1, 200) - (big.basal * 4 + 10)) < 1e-9);
+        // the IOB cap alone (CGM high enough that the prediction does not suspend): a meal bolus is cut to what is left
+        // under 12 U (the IOB-cap check above suspends first, so it passes without the cap)
+        InsulinGuard k; for (int i = 0; i < 10; ++i) k.see(450);
+        k.seed_iob(11.9);
+        const double r = k.bound(5, 1, 50);
+        assert(!k.suspended && std::fabs(r - (k.max_iob - 11.9)) < 1e-9 && k.iob <= k.max_iob + 1e-9);
+        InsulinGuard ks; for (int i = 0; i < 10; ++i) ks.see(200); ks.seed_iob(11.9); ks.bound(5);
+        assert(ks.suspended);
+        // a restored insulin on board out of range: NaN or negative seeds nothing (a negative total would widen the cap),
+        // above the cap nothing is given (the cap alone: no prediction effect)
+        InsulinGuard s1, s2, s3; s1.seed_iob(NAN); s2.seed_iob(-3);
+        assert(s1.iob == 0 && s1.doses.empty() && s2.iob == 0 && s2.doses.empty());
+        for (int i = 0; i < 10; ++i) s3.see(150);
+        s3.isf = 0; s3.seed_iob(50);
+        assert(s3.bound(5, 1, 50) == 0 && !s3.suspended);
+        // a restored suspension lasts at least min_suspend again
+        InsulinGuard rs; rs.suspended = true; for (int i = 0; i < 10; ++i) rs.see(200);
+        for (int i = 0; i < rs.min_suspend - 1; ++i) { assert(rs.bound(rs.basal) == 0); assert(rs.suspended); }
+        rs.bound(rs.basal); assert(!rs.suspended);
+        std::printf("insulin edges: range, dosing-while-low bench, no bolus without a valid meal, IOB cap, restored IOB and suspension\n");
+    }
     std::printf("insulin checks passed\n");
 }

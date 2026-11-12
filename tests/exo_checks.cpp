@@ -58,6 +58,23 @@ int main() {
         assert(w.limit(30, 60 * kDeg, 0) == 25);                    // the torque limit
         assert(w.limit(10, 60 * kDeg, 3.5) == 0);                   // too fast: no torque that speeds it up
     }
+    {  // the upper wall, the damping of the approach (into a wall only), the speed limit in extension, pushing into a wall
+        ExoGuard w;
+        assert(std::fabs(w.limit(20, 117 * kDeg, 0) + w.wall_k * 2 * kDeg) < 1e-9);  // above 115: no flexion, pushed back
+        assert(w.limit(-10, 60 * kDeg, 0) == -10);                                    // inside the range: unchanged
+        const double lo = w.limit(0, 4 * kDeg, 0), hi = w.limit(0, 117 * kDeg, 0);
+        assert(std::fabs(w.limit(0, 4 * kDeg, -1) - lo - w.wall_d) < 1e-9 && w.limit(0, 4 * kDeg, 1) == lo);
+        assert(std::fabs(w.limit(0, 117 * kDeg, 1) - hi + w.wall_d) < 1e-9 && w.limit(0, 117 * kDeg, -1) == hi);
+        assert(w.limit(-10, 60 * kDeg, -3.5) == 0 && w.limit(10, 60 * kDeg, -3.5) == 10);  // too fast extending
+        ExoGuard p;  // flexing into the upper wall (within 2 degrees of 115) for 50 ms: benched
+        for (int i = 0; i < 49; ++i) p.judge(true, 10, 114 * kDeg, 0);
+        assert(!p.benched());
+        p.judge(true, 10, 114 * kDeg, 0);
+        assert(p.benched() && p.event == "exoskeleton fallback engaged (hold the leg): implausible: pushing into the knee's range limit for 50 ms");
+        ExoGuard a, f;  // away from the wall, or at most 5 N m into it: never
+        for (int i = 0; i < 200; ++i) { a.judge(true, -10, 114 * kDeg, 0); f.judge(true, 5, 114 * kDeg, 0); }
+        assert(!a.benched() && !f.benched());
+    }
     const Res nan_run = run(true, -1, 30);
     assert(!nan_run.injured && nan_run.benches == 1 && !nan_run.fb_end);
     std::printf("exo checks passed\n");

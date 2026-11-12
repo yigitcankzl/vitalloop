@@ -115,5 +115,33 @@ int main() {
         std::printf("propofol library 200/250 ug/kg/min (15.4/19.25 mg/min at 77 kg); BIS lost: benched, rejoined once back; "
                     "fallback uncapped %.2f mg/min without BIS\n", full);
     }
+    {  // the range, the lightening rule and its rejoin condition, a non-finite rate in bound()
+        AnesGuard o; o.size(77); o.judge(true, -0.1, 50, 80);
+        assert(o.benched() && o.event == "anesthesia fallback engaged (maintenance rate): command out of range");
+        AnesGuard hi, ok; hi.size(77); ok.size(77);
+        hi.judge(true, 2 * hi.rate_hard + 0.01, 50, 80); ok.judge(true, 2 * ok.rate_hard, 50, 80);
+        assert(hi.benched() && !ok.benched());
+        AnesGuard l; l.size(77); l.last = 10;  // lightening (9 < 10) while BIS 65: benched on the 30th cycle in a row
+        for (int i = 0; i < l.implaus_cycles - 1; ++i) l.judge(true, 9, 65, 80, 9);
+        assert(!l.benched());
+        l.judge(true, 9, 65, 80, 9);
+        assert(l.benched() && l.trip && l.event == "anesthesia fallback engaged (maintenance rate): implausible: lightening while BIS > 60 (awareness risk)");
+        l.last = 9;  // a depth bench rejoins only once the AI asks for about what the fallback gives (20 % + 0.5 mg/min)
+        for (int i = 0; i < 100; ++i) l.judge(true, 9, 50, 80, 20);
+        assert(l.benched());
+        for (int i = 0; i < l.rejoin_cycles; ++i) l.judge(true, 9, 50, 80, 9.5);
+        assert(!l.benched() && !l.trip);
+        AnesGuard n; n.size(77); n.last = 7; assert(n.bound(NAN, 50, 80) == 7);  // a non-finite rate holds the last one
+    }
+    {  // the edges of the depth bands (hypotension MAP 55: cut below 45, no rise 45-60, free above 60; no rise below 40)
+        auto once = [](double bis, double map) { AnesGuard g; g.size(77); g.last = 8; return g.bound(15, bis, map); };
+        assert(once(44.9, 55) < 8 && once(44.9, 55) > 7.96 && once(45, 55) == 8);
+        assert(once(60, 55) == 8 && once(60.1, 55) == 10);
+        assert(once(39.9, 80) == 8 && once(40, 80) == 10);
+        AnesGuard w; w.size(77); w.last = 8;  // awareness: BIS exactly 60 is not above 60, the count starts again
+        for (int i = 0; i < 59; ++i) w.bound(8, 65, 80);
+        w.bound(8, 60, 80); assert(w.alarm.empty() && w.aware_s == 0);
+        std::printf("anesthesia edges: range, lightening bench and its rejoin, depth bands at BIS 40/45/60\n");
+    }
     std::printf("anesthesia checks passed\n");
 }
