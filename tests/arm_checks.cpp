@@ -1,0 +1,80 @@
+// Host checks for the surgical arm (core/arm.hpp): the AI's dissection, the registration-error fault with and without
+// the guard, and the shared Simplex rules at 1 kHz. Prints one summary line per scenario (docs/arm.md quotes them).
+#include <cassert>
+#include <cstdio>
+#include "../core/arm.hpp"
+
+using namespace vl;
+
+struct Run { bool torn; double peak_force, min_gap, bench_ms, end_x; long benches; bool fallback_end; };
+
+// One run of 60 s at 1 kHz. fault_at: when the registration error appears (s, < 0: never); guarded: the guard on.
+static Run run(bool guarded, double fault_at, double reg = 0.008, double nan_at = -1, double silent_at = -1) {
+    ArmModel arm; ArmController ai; ArmFallback fb; ArmGuard g;
+    arm.place(ai.target_at(0));
+    double bench_ms = -1;
+    const double dt = 0.001;
+    for (long i = 0; i < 60000; ++i) {
+        const double t = i * dt;
+        if (fault_at >= 0 && t >= fault_at) ai.reg_error = reg;
+        const ArmPose p = arm.pose();
+        ArmTwist c = ai.command(p, dt);
+        bool got = !(silent_at >= 0 && t >= silent_at);
+        if (nan_at >= 0 && t >= nan_at && t < nan_at + 0.01) c.vx = NAN;
+        ArmTwist u = c;
+        if (guarded) {
+            g.judge(got, c, p, dt);
+            if (g.benched() && bench_ms < 0 && fault_at >= 0) bench_ms = (t - fault_at) * 1000;
+            u = g.bound(g.benched() ? fb.command(p) : (got ? c : ArmTwist{}), p, dt);
+        } else if (!got) u = {};
+        arm.step(u, dt);
+    }
+    return {arm.torn, arm.peak_force, arm.min_gap, bench_ms, arm.pose().x, long(g.benches.size()), g.benched()};
+}
+
+int main() {
+    {  // the plant: placing and reaching
+        ArmModel a; ArmController ai; a.place(ai.target_at(0));
+        const ArmPose p = a.pose();
+        assert(std::fabs(p.x - 0.32) < 1e-5 && std::fabs(p.y - 0.005) < 1e-5 && std::fabs(p.phi + M_PI / 2) < 1e-5);
+        a.step({NAN, 0, 0}, 0.001);  // a non-finite command does not move it
+        assert(std::fabs(a.pose().x - p.x) < 1e-12);
+    }
+    const Run nominal = run(true, -1), nominal_off = run(false, -1);
+    std::printf("nominal, guarded:      torn=%d peak force %.2f N, closest to the vessel wall %.1f mm, benches %ld, ends at x=%.3f m\n",
+                nominal.torn, nominal.peak_force, nominal.min_gap * 1000, nominal.benches, nominal.end_x);
+    std::printf("nominal, unguarded:    torn=%d peak force %.2f N, closest %.1f mm\n", nominal_off.torn, nominal_off.peak_force, nominal_off.min_gap * 1000);
+    assert(!nominal.torn && nominal.benches == 0 && nominal.end_x > 0.475);  // the guard never interferes with a good cut
+    assert(!nominal_off.torn && nominal.peak_force < 1.0);
+    // the registration error (8 mm) at 20 s, as the path approaches the vessel (x = 0.40 at 22 s)
+    const Run off = run(false, 20), on = run(true, 20);
+    std::printf("arm-deep, unguarded:   torn=%d peak force %.2f N, closest %.1f mm\n", off.torn, off.peak_force, off.min_gap * 1000);
+    std::printf("arm-deep, guarded:     torn=%d peak force %.2f N, closest %.1f mm, benched %.0f ms after the fault, fallback at the end=%d\n",
+                on.torn, on.peak_force, on.min_gap * 1000, on.bench_ms, on.fallback_end);
+    assert(off.torn);                                       // without the guard the vessel tears
+    assert(!on.torn && on.min_gap >= 0.0015);               // with it the tip never comes within 1.5 mm of the wall
+    assert(on.bench_ms > 0 && on.bench_ms < 1500 && on.fallback_end && on.peak_force <= 1.7);  // limited at once, benched once it keeps pushing
+    // every registration error from 1 to 15 mm, at every 0.5 s of the cut: never torn while guarded
+    for (double reg = 0.001; reg <= 0.015; reg += 0.001)
+        for (double at = 2; at < 45; at += 0.5) assert(!run(true, at, reg).torn);
+    std::printf("registration errors 1-15 mm at every 0.5 s of the cut: never torn while guarded\n");
+    {  // a non-finite command: benched at once; silence: benched after 2 ms
+        ArmGuard g; ArmPose p{0.35, -0.004, -M_PI / 2};
+        g.judge(true, {NAN, 0, 0}, p);
+        assert(g.benched() && g.event == "arm fallback engaged (hold and withdraw): non-finite command");
+        ArmGuard s; s.judge(false, {}, p); assert(!s.benched());
+        s.judge(false, {}, p); assert(s.benched() && s.event == "arm fallback engaged (hold and withdraw): deadline missed");
+        ArmGuard r; r.judge(true, {1.0, 0, 0}, p); assert(r.benched() && r.event.find("out of range") != std::string::npos);
+    }
+    {  // the fixture: a command straight at the vessel is cut to motion along the boundary
+        ArmGuard g; ArmPose p{0.40, -0.0071, -M_PI / 2};  // 1.9 mm above the wall: inside the margin
+        const ArmTwist b = g.limit({0, -0.005, 0}, p, 0.001);
+        assert(b.vy > -0.0006);                          // no longer driven into the vessel
+        ArmPose deep{0.30, -0.0079, -M_PI / 2};
+        assert(g.limit({0, -0.005, 0}, deep, 0.001).vy >= (-0.008 + 0.0079) / 0.001 - 1e-9);  // the depth limit
+    }
+    const Run nan_run = run(true, -1, 0, 30), silent = run(true, -1, 0, -1, 30);
+    assert(!nan_run.torn && nan_run.fallback_end == false && nan_run.benches == 1);  // benched, then rejoined after 0.5 s
+    assert(!silent.torn && silent.fallback_end);                                      // silent for good: stays on the fallback
+    std::printf("arm checks passed\n");
+}

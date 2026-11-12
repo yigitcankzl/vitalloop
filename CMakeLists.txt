@@ -18,6 +18,8 @@ add_test(NAME core_checks COMMAND core_checks)
 # The alarm decision the QNX guardian publishes (core/alarms.hpp): each alarm, and the old and new guardian code identical
 add_executable(alarm_checks tests/alarm_checks.cpp)
 add_test(NAME alarm_checks COMMAND alarm_checks ${CMAKE_SOURCE_DIR})
+add_executable(arm_checks tests/arm_checks.cpp)
+add_test(NAME arm_checks COMMAND arm_checks)
 add_executable(fda_cohort tests/fda_cohort.cpp)
 add_test(NAME fda_cohort COMMAND fda_cohort ${CMAKE_SOURCE_DIR}/data/fda/relevant-seed2.txt 2)
 target_compile_options(fault_matrix PRIVATE -UNDEBUG)  # asserts must run in every build type
