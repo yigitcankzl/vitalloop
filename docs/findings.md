@@ -75,3 +75,13 @@
   token made at deploy, sends no CORS header, refuses model updates (console only) and clamps speed to 20x; pf passes the
   dashboard only from the QEMU host. The dashboard history was also copied whole on every frame while a reader held it,
   by the monitor's priority-49 frame reader: it is now appended to immutable chunks.
+- **A late alarm in a tension pneumothorax.** Making the low-response alarm count the fluid given since MAP fell (so
+  that an ordinary resuscitation, where MAP rises, raises none) delayed it in obstructive shock: on QNX the pneumothorax
+  alarm came 130 s after onset, the bench decompresses 30 s after the alarm, and the patient died first. A third branch
+  (30 s below the floor at the pump limit with MAP falling by 3 mmHg or more) brings it back to about 85 s; replayed over
+  the recorded MAP and pump series it fires in no shock late start (`docs/pneumothorax-eval.txt`).
+- **The simulated patient starved the device on a slow host.** The Pulse bench runs at priority 50, above every device
+  process. When the host slowed (other jobs, swap), a tick cost more than its period, the bench ran back to back and on
+  one vCPU the guardian, the pump, ssh and the dashboard stalled for 100+ frames. The bench now leaves the device at least
+  half a period after every tick: the simulation slows down instead of the device stopping, and each run's log records
+  its own validity (missing frames, freezes, effective speed, host load).

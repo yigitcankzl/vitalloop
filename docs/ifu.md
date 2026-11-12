@@ -311,7 +311,7 @@ guardian restart the 5 minutes start again.
 
 | Alarm | Priority | Likely cause | Response |
 |---|---|---|---|
-| low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
+| low response to fluid: consider obstruction or uncontrolled bleeding (MAP below the order's floor, 65 by default, and, of the fluid given at the pump limit since, 1 L with MAP up < 5 mmHg, or 250 mL with MAP still falling, or 30 s at the limit with MAP falling by 3 mmHg or more (rapid obstructive collapse, e.g. tension pneumothorax)) | !!! | obstruction (tension pneumothorax, tamponade), an uncontrolled bleed | examine; decompress / surgical control; more fluid will not help |
 | pump stopped: no command for 2 s (the pump's own alarm) | !!! | the guardian is restarting, or is down | it resumes within seconds; if not, take over by hand |
 | pump not answering | !!! | the pump process hangs; it is killed and restarted | if it does not come back, take over by hand |
 | air in line: pump stopped, clear the line | !!! | the pump's air-in-line detector: air in the fluid line. The pump stops itself; the guardian holds the fluid at 0, also a manual rate | clear the air from the line (do not let it reach the patient); `ack` silences the alarm; then release the line (`line clear`) |
