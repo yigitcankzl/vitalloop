@@ -124,7 +124,7 @@ clinically validated, and everything ran in QEMU.
     a pause of the whole VM can look like a silent AI.
   - **A false insulin bench after the day ends.** In every guarded insulin run (`ap-day`, `ap-overdose`, `ap-faults`,
     build 7a0c24c) the guard benches the AI for a missed deadline at 1444 s, after the day's minute 1440, and the
-    watchdog kills it at 1446 s. Build d8a3859 was meant to stop this. No glucose is affected; cause open.
+    watchdog kills it at 1446 s. No glucose is affected. Cause: the runs deployed a stale build-qnx/ (5cac897, still `ins_min <= 1440`), not d8a3859; fixed in b0815ac (deploy refuses stale binaries); re-record pending.
   - The runner of the recorded builds predates b43e777, e4543ef and 8db2a84. So `or-full` (`anes-deep`) and
     `ap-overdose-unguarded` (`ins-overdose`) each carry a "no reaction seen FAIL" row, and `or-arm-hog` and `or-full`
     have arm "AI killed" counters that include earlier runs' kills. The runner is fixed; these runs are not re-recorded
