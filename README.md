@@ -55,9 +55,9 @@ the clinician's takeover are the shared Simplex code. Full table, rules and lear
 | Fluid, blood and norepinephrine (Pulse) | 1001 | PI to the MAP order | see [Results on QNX](#results-on-qnx) | recorded |
 | Ventilator (Pulse) | 1004 | ARDSnet PEEP/FiO2 table | see [Results on QNX](#results-on-qnx) | recorded |
 | Anesthesia, propofol (Pulse, Eleveld PK and BIS) | 1009 | the model's maintenance rate | host check, AI aims for BIS 20: BIS 27 → no lower than 38.6 | [`or-anesthesia`](docs/qnx-runs/or-anesthesia.txt): AI aims for BIS 20, BIS 41.2-57.8, 100% in 40-60 |
-| Surgical arm, 1 kHz | 1008 | hold and withdraw at 3 mm/s | host check, 9 mm registration error: vessel torn → tip 5.0 mm from the wall | [`or-arm-unguarded`](docs/qnx-runs/or-arm-unguarded.txt) → [`or-arm-guarded`](docs/qnx-runs/or-arm-guarded.txt): torn, 1972 mL lost → intact, 5.3 mm from the wall, 0 mL |
-| Insulin pump (UVA/Padova adult#001) | 1010 | the scheduled basal | host check, AI output x4: BG 0 mg/dL → no lower than 99 mg/dL | [`ap-overdose-unguarded`](docs/qnx-runs/ap-overdose-unguarded.txt) → [`ap-overdose`](docs/qnx-runs/ap-overdose.txt): BG 0-170, 41.8% below 70 → BG 102-204, 0.0% below 70 |
-| Knee exoskeleton, 1 kHz | 1011 | hold the leg | host check, AI believes the leg 40 degrees more flexed: -15 degrees → no lower than 2.7 | [`exo-runaway-unguarded`](docs/qnx-runs/exo-runaway-unguarded.txt) → [`exo-faults`](docs/qnx-runs/exo-faults.txt): injured, range -15.0-91.3 deg → not injured, 2.7-90.0 deg |
+| Surgical arm, 1 kHz | 1008 | hold and withdraw at 3 mm/s | host check, 9 mm registration error: vessel torn → tip 5.0 mm from the wall | [`or-arm-unguarded`](docs/qnx-runs/or-arm-unguarded.txt) → [`or-arm-guarded`](docs/qnx-runs/or-arm-guarded.txt): torn, 1980 mL lost → intact, 5.0 mm from the wall, 0 mL |
+| Insulin pump (UVA/Padova adult#001) | 1010 | the scheduled basal | host check, AI output x4: BG 0 mg/dL → no lower than 99 mg/dL | [`ap-overdose-unguarded`](docs/qnx-runs/ap-overdose-unguarded.txt) → [`ap-overdose`](docs/qnx-runs/ap-overdose.txt): BG 0-170, 41.7% below 70 → BG 102-204, 0.0% below 70 |
+| Knee exoskeleton, 1 kHz | 1011 | hold the leg | host check, AI believes the leg 40 degrees more flexed: -15 degrees → no lower than 2.7 | [`exo-runaway-unguarded`](docs/qnx-runs/exo-runaway-unguarded.txt) → [`exo-faults`](docs/qnx-runs/exo-faults.txt): injured, range -15.0-90.0 deg → not injured, 2.7-90.0 deg |
 
 A PCA pump (fentanyl, with a respiratory interlock) completes the ward bed ([`docs/bedside.md`](docs/bedside.md)).
 The fluid AI is a trained network; the anesthesia, arm, insulin and knee AIs are small networks learned by imitation
@@ -133,10 +133,9 @@ whole blood. Hypotension is the share of time with MAP < 65 mmHg; patient times 
 wall seconds (one frame is 0.2 s wall = 1 s of patient time). Each run fails if a reaction exceeds its budget, and CI
 checks that these headline numbers match the recordings they cite (`tests/claims_check.py`). All runs and the OS-side
 evidence are in the [run index](docs/qnx-runs/); full notes per row are in
-[`docs/features.md`](docs/features.md#results-on-qnx-setup-units-and-full-notes). The operating room, the insulin pump
-and the exoskeleton are recorded on two CPUs (QNX binaries of 5cac897; the later guardian fixes are not in these runs); their results,
-with the rows the runner of those builds got wrong, are in [`docs/devices.md`](docs/devices.md#on-qnx), and their host
-checks are [above](#six-therapies-one-guardian-pattern).
+[`docs/features.md`](docs/features.md#results-on-qnx-setup-units-and-full-notes). The operating room and the exoskeleton
+are recorded on two CPUs with 2e9cbb0's build, the insulin pump with 5ad3f55's (no reaction over budget); their results are in [`docs/devices.md`](docs/devices.md#on-qnx), and their
+host checks are [above](#six-therapies-one-guardian-pattern).
 
 | Run | Outcome |
 |---|---|
@@ -204,10 +203,10 @@ tachycardia and a mean-gap under-dosing rule, transfusion advisories and ventila
 ## Honest limits
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device. The arm and knee loops
   run at 1 kHz in wall time inside QEMU with a 10 ms deadline; that is not a 1 kHz real-time claim.
-- **Four therapies were recorded on QNX after the fluid AI's runs.** They ran QNX binaries built at 5cac897 (a stale build-qnx/; deploy now refuses that) and
-  predate runner fixes, so two rows are recorded as FAIL wrongly (`anes-deep` in `or-full`, `ins-overdose` in a
-  guard-off run) and two arm counters include kills from earlier runs. The insulin AI is benched and killed after
-  each day ends (open). Details: [`docs/devices.md`](docs/devices.md#on-qnx).
+- **The 1 kHz guards run on the clock tick.** The high-resolution timer is measured on QNX
+  ([`docs/qnx-design.md`](docs/qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The CPU-budget
+  kill of a device AI is not shown on QNX: the hogging arm and knee AIs are killed as hung by the watchdog
+  ([`docs/devices.md`](docs/devices.md#on-qnx)).
 - **The learned AIs copy hand-written teachers.** Behaviour cloning makes them as good as the teachers and no better;
   they are not trained on clinical data.
 - **Separate patient models.** The insulin pump's person with type 1 diabetes is not coupled to the Pulse patient.

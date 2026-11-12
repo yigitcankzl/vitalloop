@@ -26,14 +26,16 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
   stop covering the PCA basal, `pca resume` refused with nothing held): `secure-1cpu-all-faults`, `secure-rollback`,
   `secure-selftest-vitals-ack`, `secure-escalate`, `secure-http-flood`, `secure-spin-busy`, `secure-druglib`. Every run of
   the script starts with the handover (`new patient 77.19`).
-- **The other devices (12 Nov 2026, commit 970a96e), two CPUs (the patient bench alone on CPU 1):** the operating room
-  (`or-*`, `scripts/qnx-evidence-or.sh`, `vitalloop-or-secpol.slm.xml`) with the QNX binaries of **5cac897**; the insulin
-  pump (`ap-*`, `scripts/qnx-evidence-ap.sh`, `vitalloop-ap-secpol.slm.xml`) and the knee exoskeleton (`exo-*`,
-  `scripts/qnx-evidence-exo.sh`, `vitalloop-exo-secpol.slm.xml`) the same. The QNX binaries were built at 5cac897: the recording chain deployed an existing build-qnx/ without rebuilding, so the fixes of 8d90241, d8a3859 and 7a0c24c were not in them; deploy-qnx.sh now refuses stale binaries, b0815ac). That build runs the learned policies.
-  Their runner predates b43e777, e4543ef and 8db2a84, so three things are recorded wrongly and are kept as recorded. In
-  `or-full`, `anes-deep` reads "no reaction seen FAIL", although BIS was held at 40.3 or above. Arm "AI killed" counters
-  carry over earlier runs' kills (`or-arm-hog` 2, `or-full` 3; the events show one kill in each). In the guard-off comparison
-  `ap-overdose-unguarded`, `ins-overdose` reads "no reaction seen FAIL". Results and notes: [`devices.md`](../devices.md#on-qnx).
+- **The other devices (re-recorded 13 Nov 2026):** the operating room
+  (`or-*`, `scripts/qnx-evidence-or.sh`, `vitalloop-or-secpol.slm.xml`) and the knee exoskeleton (`exo-*`,
+  `scripts/qnx-evidence-exo.sh`, `vitalloop-exo-secpol.slm.xml`), on two CPUs (the patient bench alone on CPU 1), committed in a7ed1e1, ran QNX binaries built from
+  **2e9cbb0**'s sources (source id 8e75027677b8033b), with the 1 kHz guards on the clock tick (the default since 2e9cbb0,
+  [`qnx-design.md`](../qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The insulin pump
+  (`ap-*`, `scripts/qnx-evidence-ap.sh`, `vitalloop-ap-secpol.slm.xml`), committed in 2e9cbb0, ran binaries built from
+  **5ad3f55**'s sources (source id 1090988512302d2d). `scripts/deploy-qnx.sh` refuses binaries not built from the
+  current sources (b0815ac). Both builds run the learned policies. No reaction is over budget. In `or-full` the
+  guardian's restart has no event line in the `.txt` (the runner times it from the guardian's new pid in the frames).
+  Results and notes: [`devices.md`](../devices.md#on-qnx).
 
 The `infused` figure in the summary comes from the guardian, so it reads 0 when the guardian is off or switched off;
 the fluid given is the sum of the `pump` field.
@@ -84,18 +86,18 @@ the fluid given is the sum of the `pump` field.
 | `secure-druglib` | secured image; the drug library's norepinephrine limits (M6) | `@pressor early` 1900 s (else the tachycardia gate holds the pressor and no limit is reached), pressor-runaway 1950 s: capped at the soft limit, 30 µg/min (1953 s); `@dose confirm nor` 1980 s: capped at the hard limit, 77 µg/min, refused above it (1982 s) |
 | `secure-ward-pca-program` | secured image; `VL_BED=ward`: the PCA program on the console (M6, H30) | `@pca bolus 45` 300 s (beyond the soft limit: waits), `@dose confirm pca` 330 s, `@pca bolus 60` 400 s (beyond the hard limit: refused), `@pca lockout 2` 450 s (below the hard limit: refused), sedation 900 s, `@pca resume` 1500 s |
 | `secure-spin-busy` | secured image; a primary that keeps commanding while two of its threads spin at 38 (H3) | spin-busy 900 s, meant to be killed by the guardian's CPU budget. Not shown, on two builds (the spinners at the commander's priority, then one below it): the primary missed its deadline (fallback at 904 s) and was killed as hung (907 s); "over its CPU budget": no reaction seen. The fault's own log line never reached `controller.log`, so the commander stops right after starting the spinners; the cause is open |
-| `or-arm-guarded` | 5cac897 binaries, OR deployment, the arm's guard on | induction 120 s, surgery 300 s, arm-deep (9 mm registration error) 400 s, clamp 900 s: not torn, closest 5.3 mm, blood lost 0 mL |
-| `or-arm-unguarded` | same, `@arm guard off` (the rest of the guardian on) | the same schedule: vessel torn at 409 s, closest -1.0 mm, blood lost 1972 mL, infused 2478 mL, hypotension 0% |
-| `or-arm-faults` | same, arm guard on | surgery 300 s, arm-rogue 340 s (refused in 2 cycles), arm-nan 400 s (benched in 2 cycles, rejoined at 417 s); not torn |
-| `or-arm-hang` | same | arm-hang 340 s: benched in 2 cycles, killed in 2, rejoined at 349 s |
-| `or-arm-hog` | same | arm-hog 340 s: benched and killed in 2 cycles ("AI killed 2" counts the previous run's kill) |
+| `or-arm-guarded` | 2e9cbb0 binaries, OR deployment, the arm's guard on | induction 120 s, surgery 300 s, arm-deep (9 mm registration error) 400 s, clamp 900 s: benched 3 times and locked out, not torn, closest 5.0 mm, blood lost 0 mL |
+| `or-arm-unguarded` | same, `@arm guard off` (the rest of the guardian on) | the same schedule: vessel torn at 409 s, closest -1.0 mm, blood lost 1980 mL, infused 2516 mL, hypotension 0% |
+| `or-arm-faults` | same, arm guard on | surgery 300 s, arm-rogue 340 s (refused in 2 cycles), arm-nan 400 s (benched in 2 cycles, rejoined at 409 s); not torn |
+| `or-arm-hang` | same | arm-hang 340 s: benched in 2 cycles, killed in 3, rejoined at 360 s |
+| `or-arm-hog` | same | arm-hog 340 s: benched and killed in 2 cycles, rejoined at 350 s; AI killed 1 |
 | `or-anesthesia` | same | induction 120 s, anes-deep 900 s (never benched: BIS held at 41.2 or above; its row times the anes-nan bench), anes-nan 1500 s, anes-rogue 1700 s, anes-hang 1900 s, each within budget; BIS 41.2-57.8, 100% in 40-60 |
-| `or-full` | same | four AIs on one patient: arm-deep (3 benches, locked out), arm-, anes-, vent- and fluid rogue (refused), anes-nan, crash, arm-hog, guardian-crash (restarted within budget), anes-deep at 1400 s (recorded as FAIL, held at BIS 40.3: see above); hypotension 0%, not torn |
-| `ap-day` | 5cac897 binaries, insulin deployment | no faults: BG 103-204 mg/dL, 87% in 70-180, 0.0% below 70; benched and killed after the day ended (1444 s, 1446 s: open, [`devices.md`](../devices.md#insulin-pump)) |
-| `ap-overdose` | same | ins-overdose (x4) 600 s: BG 102-204 mg/dL, 0.0% below 70, suspended 188 min |
-| `ap-overdose-unguarded` | same, `guard off` on the console (the whole guardian off) | ins-overdose 600 s: BG 0-170 mg/dL, 41.8% below 70, 36.5% below 54 (its FAIL row is the runner's, see above) |
+| `or-full` | same | four AIs on one patient: arm-deep (3 benches, locked out), arm-, anes-, vent- and fluid rogue (refused), anes-nan, crash, arm-hog, guardian-crash (restarted within budget), anes-deep at 1400 s (held at BIS 40.3, no bench needed); hypotension 0%, not torn, arm AI killed 1 |
+| `ap-day` | 5ad3f55 binaries, insulin deployment | no faults: BG 103-204 mg/dL, 87% in 70-180, 0.0% below 70, suspended 77 min; no event after the last suspend at 1420 s |
+| `ap-overdose` | same | ins-overdose (x4) 600 s: BG 102-204 mg/dL, 0.0% below 70, suspended 187 min |
+| `ap-overdose-unguarded` | same, `guard off` on the console (the whole guardian off) | ins-overdose 600 s: BG 0-170 mg/dL, 41.7% below 70, 36.5% below 54 (row: "unguarded comparison run") |
 | `ap-faults` | same | ins-nan 300 s, ins-rogue 500 s, ins-hang 900 s, each within budget; BG 106-204 mg/dL, 0.0% below 70 |
-| `exo-plan` | 5cac897 binaries, knee deployment, priority plan | exercise 300 s, exo-hog 400 s: benched and killed in 2 cycles, rejoined at 469 s; not injured |
-| `exo-faults` | same | exo-runaway 400 s (benched in 2 cycles, locked out after 3 benches, `@lockout clear` 705 s), exo-nan 720 s, exo-rogue 780 s, exo-hang 840 s, each within budget; range 2.7-90.0 deg, not injured |
-| `exo-runaway-unguarded` | same, `@arm guard off` (the 1 kHz devices' guard off) | exo-runaway 400 s: joint injury at 403 s, range -15.0-91.3 deg |
-| `exo-flat` | 5cac897 binaries, knee deployment with flat priorities (`VL_FLAT_PRIO=1`), the twin of `exo-plan` | exo-hog 400 s: the whole target stopped answering after t=400 and was not back after 180 s; no bench or kill recorded; the knee's state during the stall is not observable |
+| `exo-plan` | 2e9cbb0 binaries, knee deployment, priority plan | exercise 300 s, exo-hog 400 s: benched and killed in 2 cycles, rejoined at 410 s; not injured |
+| `exo-faults` | same | exo-runaway 400 s (benched in 2 cycles, locked out after 3 benches, `@lockout clear` 705 s), exo-nan 760 s, exo-rogue 800 s, exo-hang 860 s, each with the AI in charge and within budget; range 2.7-90.0 deg, not injured |
+| `exo-runaway-unguarded` | same, `@arm guard off` (the 1 kHz devices' guard off) | exo-runaway 400 s: joint injury at 403 s, range -15.0-90.0 deg |
+| `exo-flat` | 2e9cbb0 binaries, knee deployment with flat priorities (`VL_FLAT_PRIO=1`), the twin of `exo-plan` | exo-hog 400 s: the whole target stopped answering after t=400 and was not back after 180 s; no bench or kill recorded; the knee's state during the stall is not observable |

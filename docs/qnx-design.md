@@ -96,9 +96,9 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   corruption, not a root attacker.
 
 ## The high-resolution timer and the kernel flight recorder
-- **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) used to sleep
-  with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
-  - Now each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
+- **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) sleep by
+  default with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
+  - With `VL_HRT=1` each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
     set to 10 us, below the clock tick, before it is armed, and that makes it a high-resolution timer (QNX 8.0,
     "Timer tolerance"). The kernel then programs the timer hardware for each expiry instead of rounding it to the tick.
   - This needs the `high_resolution_timer` ability, granted to `vl_guardian_t` in its root-only block (`policy/vitalloop.pol`).
@@ -107,8 +107,10 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - If the timer cannot be set up (no ability), the guard says so once on stderr and sleeps to the clock tick as before.
   - **Off by default since 13 Nov (`VL_HRT=1` turns it on).** The AIs the guards judge still wake on the clock tick.
     With the guard on the timer, the re-recorded `or-arm-faults` schedule showed the arm AI never rejoining in the 94 s
-    after an arm-nan bench; the exo-faults run showed the knee AI the same. With `VL_HRT=0` the arm AI rejoined 3 s after
-    the fault ended (scratch run, the same schedule). The likely cause is not measured: on its own grid the guard's
+    after an arm-nan bench; the exo-faults run showed the knee AI the same (those runs are not committed). With
+    `VL_HRT=0` the arm AI rejoined 3 s after the fault ended (scratch run, the same schedule); the committed recordings
+    on the tick show the arm and knee AIs rejoining after each bench short of a lockout (`or-arm-faults`: benched at 403 s, rejoined at
+    409 s; [`devices.md`](devices.md#on-qnx)). The likely cause is not measured: on its own grid the guard's
     cycle can sit at the AI's wakeup, so its skipped cycles come close together and reset the rejoin count
     (`core/simplex.hpp`). So the guards stay in phase with their AIs on the tick. Putting the AIs on the timer too would
     stands as a measurement of the timer, not of the guards as deployed.

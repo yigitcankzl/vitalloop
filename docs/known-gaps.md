@@ -19,8 +19,8 @@ clinically validated, and everything ran in QEMU.
   no-breath alarm (`secure-bed-apnea`); the [run index](qnx-runs/README.md) lists which run shows what. The mean-gap
   under-dosing rule and a volume cap sized for a weight other than the standard patient's are checked on the host only
   (unit checks, the Linux harness, the simplified model, some Pulse runs). The operating-room, insulin-pump and
-  exoskeleton recordings are committed (970a96e; QNX binaries of 5cac897; results in
-  [`devices.md`](devices.md#on-qnx)).
+  exoskeleton recordings are committed (`or-*` and `exo-*` in a7ed1e1 on 2e9cbb0's build, `ap-*` in 2e9cbb0 on
+  5ad3f55's; results in [`devices.md`](devices.md#on-qnx)).
   [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
   for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
   biomedical engineer; no clinician has reviewed VitalLoop yet.
@@ -112,7 +112,7 @@ clinically validated, and everything ran in QEMU.
   - The person with type 1 diabetes is a separate model from the Pulse patient: the insulin pump's deployment runs a
     Pulse trauma patient who is not bleeding and plays no part; the two models are not coupled.
   - The fixes from the adversarial review of these AIs ([finding](findings.md)): two are recorded on QNX, the arm
-    AI's lockout kept over a guardian restart (`or-full`) and `lockout clear` for the knee AI (`exo-faults`). The rest
+    AI's lockout kept over a guardian restart (`or-full.json`, on the alarm list) and `lockout clear` for the knee AI (`exo-faults`). The rest
     are host-checked only: the persisted bench and insulin on board, `lockout clear` for the other AIs, the event and
     CPU budgets, the pump's one-minute insulin command. A new induction or day still resets a lockout, and the insulin guard's CGM trend is not
     persisted (a restarted guard predicts without a trend for its first 3 readings).
@@ -122,13 +122,12 @@ clinically validated, and everything ran in QEMU.
     discounts such pauses ([finding](findings.md)), and each run's log records its validity (missing frames, freezes,
     effective speed, host load), but the arm's and knee's 200 ms watchdogs measure wall time without that discount, so
     a pause of the whole VM can look like a silent AI.
-  - **A false insulin bench after the day ends.** In every guarded insulin run (`ap-day`, `ap-overdose`, `ap-faults`,
-    QNX binaries of 5cac897) the guard benches the AI for a missed deadline at 1444 s, after the day's minute 1440, and the
-    watchdog kills it at 1446 s. No glucose is affected. Cause: the runs deployed a stale build-qnx/ (5cac897, still `ins_min <= 1440`), not d8a3859; fixed in b0815ac (deploy refuses stale binaries); re-record pending.
-  - The runner of the recorded builds predates b43e777, e4543ef and 8db2a84. So `or-full` (`anes-deep`) and
-    `ap-overdose-unguarded` (`ins-overdose`) each carry a "no reaction seen FAIL" row, and `or-arm-hog` and `or-full`
-    have arm "AI killed" counters that include earlier runs' kills. The runner is fixed; these runs are not re-recorded
-    ([`devices.md`](devices.md#on-qnx), [findings](findings.md)).
+  - **The 1 kHz guards run on the clock tick.** The high-resolution timer is measured
+    [`qnx-design.md`](qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). Its latency is not that
+    of the guards as deployed.
+  - In `or-full` the guardian's restart (1253 s) has no "guardian restarted" event line in the `.txt`: the runner
+    times it from the guardian's new pid, and the arm AI's kept lockout shows only on the alarm list of the frames
+    (`or-full.json`), not as an event.
   - The flat-priority twin `exo-flat` stalls the whole target after t=400. It shows the guard starved (no bench, no
     kill), but not what the knee did: the brake's freeze it is meant to show is not observable from the recording.
 - **Residual risk.** [`risk.md`](risk.md) grades a number of hazards not yet acceptable and the OPEN ones
@@ -139,7 +138,6 @@ clinically validated, and everything ran in QEMU.
   with the mean-gap rule.
 - Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
   settings). The ventilator controller now has the same lockout as the fluid one (shared `core/simplex.hpp`); not yet recorded on QNX.
-- Record the operating-room, insulin-pump and exoskeleton runs with the learned AIs and the review's fixes.
 - Boot the aarch64 build on a board.
 - Drop root with `secpol_transition_type()` instead of setuid, and take the guardian off root through a launcher type
   that sshd and the operator cannot reach.

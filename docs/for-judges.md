@@ -8,7 +8,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 |---|---|---|
 | One Simplex arbiter, no OS calls, shared by six guards | [`simplex.hpp#L55`](../core/simplex.hpp#L55) | [`core_checks.cpp`](../tests/core_checks.cpp#L10), [`falsify.cpp`](../tests/falsify.cpp#L1) |
 | Every AI command judged, then bounded | [`vitalloop.hpp#L284`](../core/vitalloop.hpp#L284), [`#L356`](../core/vitalloop.hpp#L356) | [`secure-1cpu-all-faults.txt`](qnx-runs/secure-1cpu-all-faults.txt): 14 faults, all in budget |
-| 1 kHz arm guard at priority 44 | [`vl_guardian.cpp#L968`](../qnx/vl_guardian.cpp#L968) | [`arm_checks.cpp#L52`](../tests/arm_checks.cpp#L52); [`or-arm-guarded.txt`](qnx-runs/or-arm-guarded.txt): not torn, 5.3 mm from the vessel wall, against [`or-arm-unguarded.txt`](qnx-runs/or-arm-unguarded.txt): torn, 1972 mL lost |
+| 1 kHz arm guard at priority 44 | [`vl_guardian.cpp#L968`](../qnx/vl_guardian.cpp#L968) | [`arm_checks.cpp#L52`](../tests/arm_checks.cpp#L52); [`or-arm-guarded.txt`](qnx-runs/or-arm-guarded.txt): not torn, 5.0 mm from the vessel wall, against [`or-arm-unguarded.txt`](qnx-runs/or-arm-unguarded.txt): torn, 1980 mL lost |
 | Each reaction timed against a budget; claims checked in CI | [`qnx_fault_run.py#L181`](../tests/qnx_fault_run.py#L181) | [`claims_check.py#L11`](../tests/claims_check.py#L11) |
 
 ## 2. Design
@@ -27,7 +27,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | Same attack, with and without the policy | [`vitalloop.pol#L586`](../policy/vitalloop.pol#L586) | [`open-rogue-signal.txt`](qnx-runs/open-rogue-signal.txt) vs [`secure-rogue-signal.txt`](qnx-runs/secure-rogue-signal.txt) |
 | Same runaway, flat priorities vs the plan | [`common.hpp#L54`](../qnx/common.hpp#L54) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt): 62% vs 1% hypotension |
 | Tested on the FDA's virtual cohort for fluid controllers | [`fda_cohort.cpp#L1`](../tests/fda_cohort.cpp#L1) | `ctest -R fda_cohort` |
-| One pattern, six therapies | [`simplex.hpp#L23`](../core/simplex.hpp#L23) | [`insulin_checks.cpp#L55`](../tests/insulin_checks.cpp#L55); [`or-full.txt`](qnx-runs/or-full.txt): four AIs on one patient, 0% hypotension (one `anes-deep` row recorded as FAIL before a runner fix, [devices](devices.md#on-qnx)); [`ap-overdose.txt`](qnx-runs/ap-overdose.txt): 0.0% below 70; [`exo-faults.txt`](qnx-runs/exo-faults.txt): every reaction within budget |
+| One pattern, six therapies | [`simplex.hpp#L23`](../core/simplex.hpp#L23) | [`insulin_checks.cpp#L55`](../tests/insulin_checks.cpp#L55); [`or-full.txt`](qnx-runs/or-full.txt): four AIs on one patient, 0% hypotension, no reaction over budget ([devices](devices.md#on-qnx)); [`ap-overdose.txt`](qnx-runs/ap-overdose.txt): 0.0% below 70; [`exo-faults.txt`](qnx-runs/exo-faults.txt): every reaction within budget |
 
 ## 4. Innovation & AI Creativity
 
@@ -37,7 +37,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | Shadow run, then a clinician confirms | [`vitalloop.hpp#L770`](../core/vitalloop.hpp#L770), [`vl_guardian.cpp#L867`](../qnx/vl_guardian.cpp#L867) | [`secure-model-update.txt`](qnx-runs/secure-model-update.txt): broken v3 rejected, v2 live |
 | Probation; rollback in the same frame | [`vitalloop.hpp#L478`](../core/vitalloop.hpp#L478) | [`secure-rollback.txt`](qnx-runs/secure-rollback.txt) |
 | An under-dosing AI benched; its retrained fix is not | [`vitalloop.hpp#L235`](../core/vitalloop.hpp#L235) | [`secure-shock-v1.txt`](qnx-runs/secure-shock-v1.txt), [`secure-shock-v2.txt`](qnx-runs/secure-shock-v2.txt) |
-| Learned policies drive the devices, under the same guards | [`policy_mlp.hpp#L36`](../core/policy_mlp.hpp#L36) | [`policy_checks.cpp#L1`](../tests/policy_checks.cpp#L1); the learned insulin AI x4 on QNX: 41.8% below 70 unguarded ([`ap-overdose-unguarded.txt`](qnx-runs/ap-overdose-unguarded.txt)) against 0.0% guarded ([`ap-overdose.txt`](qnx-runs/ap-overdose.txt)) |
+| Learned policies drive the devices, under the same guards | [`policy_mlp.hpp#L36`](../core/policy_mlp.hpp#L36) | [`policy_checks.cpp#L1`](../tests/policy_checks.cpp#L1); the learned insulin AI x4 on QNX: 41.7% below 70 unguarded ([`ap-overdose-unguarded.txt`](qnx-runs/ap-overdose-unguarded.txt)) against 0.0% guarded ([`ap-overdose.txt`](qnx-runs/ap-overdose.txt)) |
 
 ## Bonus: best use of QNX
 
