@@ -94,3 +94,7 @@
 - **`pca resume <reason>` with nothing held switched the interlock off in advance.** The override set itself even when
   no hold was active, so a clinician typing it early disabled the SpO2 and MAP findings before they could trigger. A
   resume with nothing held is now refused (host check in `tests/core_checks.cpp`).
+- **The fault matrix's assertions never ran in CI.** `ctest` builds Release, which defines `NDEBUG`, and
+  `tests/fault_matrix.cpp` (unlike `core_checks` and `alarm_checks`) did not undefine it, so its 24 safety assertions
+  were compiled out and the test passed on its printout alone. Found while adding the surgical arm's checks, which had
+  the same gap. Both now undefine `NDEBUG`; the 24 assertions pass and the output is unchanged.

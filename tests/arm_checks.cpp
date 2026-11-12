@@ -1,5 +1,6 @@
 // Host checks for the surgical arm (core/arm.hpp): the AI's dissection, the registration-error fault with and without
 // the guard, and the shared Simplex rules at 1 kHz. Prints one summary line per scenario (docs/arm.md quotes them).
+#undef NDEBUG  // the checks must run in every build type
 #include <cassert>
 #include <cstdio>
 #include "../core/arm.hpp"

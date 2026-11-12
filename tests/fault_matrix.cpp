@@ -2,6 +2,7 @@
 // Each fault is injected at three moments (active bleeding, bleeding just controlled, recovery)
 // and the worst outcome is reported, because different faults are dangerous at different times.
 // Prints a markdown results table and asserts the safety claims the demo makes.
+#undef NDEBUG  // the checks must run in every build type (ctest builds Release)
 #include <cassert>
 #include <cstdio>
 #include "../sim/world.hpp"
