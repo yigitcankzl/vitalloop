@@ -35,6 +35,7 @@ struct OrAlarmView {
     std::string anes_alarm;  // vl::AnesGuard::alarm ("" when none)
     double ins_cgm = NAN;    // the insulin pump's CGM (NaN: no insulin pump)
     bool ins_suspended = false, ins_fallback = false, ins_locked = false;
+    bool ins_silent = false;  // the insulin pump (vl-t1d) has not answered for 3 frames (min) in a row
     bool knee_injured = false, knee_fallback = false, knee_locked = false;  // the knee exoskeleton
 };
 
@@ -199,6 +200,7 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     if (a.orv.ins_locked) put(2, "insulin AI locked out: benched 3 times in 10 h; clear on the console: lockout clear");
     else if (a.orv.ins_fallback) put(2, "insulin AI benched: scheduled basal in charge");
     if (a.orv.ins_suspended) put(1, "insulin suspended: low glucose predicted");
+    if (a.orv.ins_silent) put(2, "insulin pump not answering: glucose not monitored; check the pump");
     // the knee exoskeleton
     if (a.orv.knee_injured) put(3, "knee beyond its anatomical range: joint injury");
     if (a.orv.knee_locked) put(2, "exoskeleton AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");

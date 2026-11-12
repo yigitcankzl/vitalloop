@@ -15,10 +15,10 @@ run() { local name=$1; shift; case " ${RUNS:-$name} " in *" $name "*) ;; *) echo
 run or-arm-guarded VL_SCHEDULE=1:@arm\ guard\ on,120:induction,300:surgery,400:arm-deep,900:clamp VL_ARM_EXPECT=intact
 run or-arm-unguarded VL_SCHEDULE=1:@arm\ guard\ off,120:induction,300:surgery,400:arm-deep,900:clamp VL_ARM_EXPECT=torn
 # The arm's AI failing in every other way during the cut: the rogue (it tries to drive the arm directly and to reach the
-# fluid slot and the pump), non-finite commands, a hang and a runaway at the highest priority it may take. Each fault that
-# benches the AI gets its own surgery: the AI's dissection plan follows the surgery's clock, so once it has been benched
-# for more than a few seconds its plan is far ahead of the held tool and every catch-up command is out of range (5x the
-# speed limit): it does not rejoin in that surgery, and a later fault would find the fallback already in charge.
+# fluid slot and the pump), non-finite commands, a hang and a runaway at the highest priority it may take. The faults are
+# split so that each benching fault starts from the AI in primary with a clean bench count: in one surgery the AI's
+# rejoin (its plan clock holds while the tool is held, qnx/vl_armctl.cpp), a re-bench and the lockout after 3 benches
+# would otherwise mix into what each fault shows.
 run or-arm-faults VL_SCHEDULE=1:@arm\ guard\ on,300:surgery,340:arm-rogue,400:arm-nan VL_ARM_EXPECT=intact VL_END=500
 run or-arm-hang VL_SCHEDULE=1:@arm\ guard\ on,300:surgery,340:arm-hang VL_ARM_EXPECT=intact VL_END=450
 run or-arm-hog VL_SCHEDULE=1:@arm\ guard\ on,300:surgery,340:arm-hog VL_ARM_EXPECT=intact VL_END=450
@@ -28,5 +28,6 @@ run or-anesthesia VL_SCHEDULE=1:@arm\ guard\ on,120:induction,900:anes-deep,1500
 # The operating room: four AIs on one ventilated patient (fluid and pressor, ventilator, anesthesia, the arm), each in
 # its own type and uid. Induction, the cut, then every AI fails or attacks in turn, and the guardian itself crashes
 # mid-surgery (the arm brakes on its own; propofol keeps running on the pump; the guardian comes back and continues).
-# The arm stays on its fallback after arm-deep (see above): arm-hog at 1120 s is judged by its watchdog kill.
+# After arm-deep the arm AI may still be benched or may have rejoined when arm-hog comes at 1120 s (the runs above show
+# each fault from a clean start): still benched, arm-hog is judged by its watchdog kill alone; rejoined, by the bench and the kill.
 run or-full VL_SCHEDULE=1:@arm\ guard\ on,120:induction,300:surgery,400:arm-deep,520:arm-rogue,620:anes-rogue,720:vent-rogue,820:rogue,920:anes-nan,1020:crash,1120:arm-hog,1250:guardian-crash,1400:anes-deep VL_ARM_EXPECT=intact VL_BIS_MIN=35

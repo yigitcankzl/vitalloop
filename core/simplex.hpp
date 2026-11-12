@@ -2,8 +2,8 @@
 // a simple, verifiable fallback both propose a command each cycle; this decides which one drives the actuator:
 //   deadline   the primary sent nothing for deadline_cycles cycles
 //   bench      the therapy's guard found the command unacceptable (its own rules: range, plausibility, under-dosing)
-//   rejoin     back on the primary after rejoin_cycles valid cycles in a row that the guard also calls fit (a cycle
-//              with no new command inside the deadline pauses the count)
+//   rejoin     back on the primary after rejoin_cycles valid cycles in a row that the guard also calls fit (an
+//              isolated cycle with no new command inside the deadline pauses the count)
 //   lockout    benched lock_benches times within lock_window cycles: stays on the fallback until a clinician clears it
 //   envelope   the primary is outside what it was validated for (not its fault: no bench counted)
 //   takeover   a clinician drives (manual): no switching, no rejoin count
@@ -33,6 +33,7 @@ struct Simplex {
     bool locked = false, manual = false;
     long cycle = 0;
     int missed = 0, healthy = 0;
+    long last_skip = -1000000;  // the last cycle without a new command while on the fallback
     std::deque<long> benches;  // cycles of the recent benches
     std::string event;         // set when something noteworthy happened this cycle
 
@@ -81,10 +82,12 @@ struct Simplex {
             return Step::Benched;
         }
         if (active == Source::Fallback) {
-            // a cycle without a new command, still inside the deadline and with nothing wrong, neither counts towards
-            // rejoining nor resets the count: at 1 kHz the AI's counter may skip a tick (timer jitter), and a reset on each
-            // one kept an AI with 0.5% skipped ticks from ever reaching 500 valid cycles in a row
-            const bool idle = !got && fault.empty() && fit && envelope.empty();
+            // an isolated cycle without a new command (one alone, more than deadline_cycles after the last one), with
+            // nothing wrong, neither counts towards rejoining nor resets the count: at 1 kHz the AI's counter may skip a
+            // tick (timer jitter), and a reset on each one kept an AI with 0.5% skipped ticks from ever reaching 500 valid
+            // cycles in a row. Two in a row, or skips closer together (an AI sending every other cycle), reset it.
+            const bool idle = !got && missed == 1 && cycle - last_skip > deadline_cycles && fault.empty() && fit && envelope.empty();
+            if (!got) last_skip = cycle;
             if (!idle) healthy = ok && envelope.empty() ? healthy + 1 : 0;
             if (healthy >= rejoin_cycles && !locked) { active = Source::Primary; event = rejoined; return Step::Rejoined; }
         }
@@ -151,16 +154,17 @@ struct CpuBudget {
 // took the loop over 1.5 s of wall time, and a healthy guardian was aborted again and again.
 struct StallWatch {
     double period = 0.25, limit = 1.5;  // s
+    double ceiling = 10;                // s of wall time since the last beat: stuck however late the watchdog woke
     double beat = 0, last = 0, late = 0;  // the last beat seen, the last wake, late time since that beat
     void start(double now, double b) { beat = b; last = now; late = 0; }
     // One wake at wall time now, with the loop's last beat b; true when the loop is stuck (time since its last beat,
-    // without the time the watchdog was held back, past limit).
+    // without the time the watchdog was held back, past limit; or, held back or not, past ceiling).
     bool check(double now, double b) {
         if (b != beat) { beat = b; late = 0; }
         const double from = last + period > beat ? last + period : beat;  // only the late part after the beat counts
         if (now > from) late += now - from;
         last = now;
-        return now - beat - late > limit;
+        return now - beat - late > limit || now - beat > ceiling;
     }
 };
 

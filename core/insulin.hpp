@@ -176,11 +176,16 @@ struct InsulinGuard : Simplex {
     }
     // Insulin on board known only as a total (a guardian restart persists the sum, not the history): taken as one dose
     // given now. A simplification that over-counts it (a dose given earlier has less left at every later minute): it errs
-    // towards suspending.
-    void seed_iob(double u) {
+    // towards suspending. A total above the cap is taken as at the cap; one that is not a total at all (non-finite or
+    // negative: a corrupted record) as at the cap too, the conservative choice: no room for a bolus until it decays.
+    // Returns false for such a total (the caller logs it).
+    bool seed_iob(double u) {
+        const bool valid = std::isfinite(u) && u >= 0;
+        u = valid ? std::min(u, max_iob) : max_iob;
         doses.clear();
-        if (std::isfinite(u) && u > 0) doses.push_back({0, u});
-        iob = std::isfinite(u) && u > 0 ? u : 0;
+        if (u > 0) doses.push_back({0, u});
+        iob = u;
+        return valid;
     }
     // CGM horizon min ahead: the trend of the last 15 min (least squares), minus what the insulin on board beyond the basal
     // will still do (IOB above the basal's own steady IOB x ISF), as Loop's prediction counts the insulin already given

@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
             }
             // the insulin pump (another device on the same guardian): the minute of the person's day, BG (bench truth),
             // CGM, the rate delivered (U/min), insulin on board, suspended
-            if (std::string isrc = field(st, "ins"); !isrc.empty() && isrc != "idle") {
+            if (std::string isrc = field(st, "ins"); !isrc.empty() && isrc != "idle" && isrc != "not_answering") {
                 char a[240];
                 std::snprintf(a, sizeof a, "\"ins\":{\"src\":\"%s\",\"min\":%.0f,\"bg\":%.1f,\"cgm\":%.1f,\"rate\":%.4f,\"iob\":%.2f,\"susp\":%s},",
                               isrc.substr(0, 12).c_str(), jnum(st, "ins_min"), jnum(st, "ins_bg"), jnum(st, "ins_cgm"), jnum(st, "ins_rate"),

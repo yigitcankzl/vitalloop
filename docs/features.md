@@ -308,7 +308,7 @@ Design: [`qnx-design.md`](qnx-design.md). Diagram: [`architecture.svg`](architec
   - **TimerTimeout** on every vitals read and pump command; a pump that ignores the unblock is killed by server-monitor
     (recovered within budget).
   - The guardian's state lives in shared memory, so it survives a restart; a watchdog thread one priority below the
-    judge loop turns a deadlock into a restart within 1.75 s and does not take a starved loop for one (`vl::StallWatch`,
+    judge loop turns a deadlock into a restart within 1.75 s on an idle CPU, at most 10 s under load, and does not take a starved loop for one (`vl::StallWatch`,
     host-checked; the recorded hang predates it). **PLMS** heartbeats are supported as an alternative.
 - **Records.**
   - A hash-chained black box, also in **slog2**.

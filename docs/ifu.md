@@ -424,7 +424,7 @@ fallback, unguarded or idle, `arm_gap=` metres to the vessel wall, `arm_force=`,
     soft-tissue registration error of 2-6 mm plus the tool's radius), and the workspace;
   - the AI is benched at once for a non-finite command or one above 5x the speed limits, after 10 ms without a command,
     and after 50 ms pushing into a limit. The fallback holds the tool and withdraws it straight up at 3 mm/s, to 5 mm
-    above the surface. The AI rejoins after 0.5 s of valid commands (a 1 kHz tick without a new command pauses that
+    above the surface. The AI rejoins after 0.5 s of valid commands (an isolated 1 kHz tick without a new command pauses that
     count, it does not restart it); benched 3 times in 10 min it is locked out until `lockout clear`. An AI silent for
     200 ms is killed and restarted;
   - the arm brakes on its own after 20 ms without any command (also while the guardian restarts): the tool stops where
@@ -484,11 +484,14 @@ unguarded or idle; idle also once the bench's day, minute 1440, is over), `ins_c
   while CGM < 90 for 15 min. The fallback gives the scheduled basal under the same suspend, **with no meal boluses**.
   The AI rejoins after 30 valid minutes; benched 3 times in 10 h it stays on the fallback. An AI silent for 5 frames
   (5 min) is killed and restarted;
-- if the guardian goes silent, the pump returns to the scheduled basal by itself after 3 min, without the suspend;
-- if the insulin pump itself stops answering, the guardian does not wait for it (100 ms per call): it neither judges nor
-  commands insulin while the pump is silent, logs "insulin: the insulin pump (vl-t1d) is not answering: not judged, no
-  command (the pump runs its scheduled basal)" once, and "insulin: the insulin pump (vl-t1d) answers again" when it is back.
-  The other therapies go on being judged meanwhile.
+- if the guardian goes silent, the pump returns to the scheduled basal by itself from the first minute without a fresh
+  command, without the suspend; it reports the silence after 3 min;
+- if the insulin pump itself stops answering, the guardian does not wait for it (100 ms per call): it does not judge
+  insulin while the pump is silent and sends no new rate, except zero while insulin is suspended (the pump otherwise
+  runs its scheduled basal); it logs "insulin: the insulin pump (vl-t1d) is not answering" once, raises the alarm below
+  after 3 min, and logs "insulin: the insulin pump (vl-t1d) answers again" when it is back. A command the pump did not
+  take in time is written again the next minute unless a newer one replaced it. The other therapies go on being judged
+  meanwhile.
 
 | Alarm | Priority | What to do |
 |---|---|---|
@@ -496,11 +499,12 @@ unguarded or idle; idle also once the bench's day, minute 1440, is over), `ins_c
 | hypoglycemia: CGM N mg/dL (below 70) | !! | treat with carbohydrate; the suspend should already hold the insulin |
 | hyperglycemia: CGM N mg/dL (above 250) | !! | check the infusion set and whether a meal bolus was missed (nothing else detects one); ketones are not measured |
 | insulin AI benched: scheduled basal in charge | !! | the reason is logged; meals are not bolused until it rejoins |
+| insulin pump not answering: glucose not monitored; check the pump | !! | check the pump and the CGM by hand; the pump runs its scheduled basal (zero if insulin was suspended) |
 | insulin suspended: low glucose predicted | ! | none; it resumes by itself |
 
 A locked-out insulin AI shows only as "benched": `lockout clear` does not clear it (a new day on the bench or a
 guardian restart does). A guardian restart keeps the insulin on board as a total, counted as if given at the restart (it
-errs towards suspending), and forgets the CGM trend.
+errs towards suspending; a total that is not valid is taken as at the 12 U cap, logged), and forgets the CGM trend.
 
 **Not tested:** one virtual adult (simglucose adult#001), a separate model from the Pulse patient; a CGM without noise,
 lag errors or dropouts; ICR 10 g/U (simglucose's own for adult#001) and ISF 35 mg/dL per U are fixed; ISF 35 is a 1700-rule
@@ -517,7 +521,7 @@ An AI drives a powered knee through a seated leg-extension exercise, 90 to 10 de
   anatomical range is -5 to 135): no torque into it, and it pushes back;
 - the AI is benched at once for a non-finite torque or one above 100 N m, after 10 ms without a command, and after
   50 ms pushing more than 5 N m into a wall. The fallback holds the leg where it is (gravity compensation and damping).
-  It rejoins after 0.5 s of valid commands (a tick without a new command pauses that count); benched 3 times in 10 min
+  It rejoins after 0.5 s of valid commands (an isolated tick without a new command pauses that count); benched 3 times in 10 min
   it is locked out until `lockout clear`. An AI silent for 200 ms is killed and restarted;
 - the motor brakes on its own after 20 ms without any command and locks the joint: a freeze mid-movement. The guard's
   fallback keeps commanding to prevent it, but a guardian crash or hang freezes the knee until the guardian is back.

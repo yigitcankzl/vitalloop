@@ -161,10 +161,11 @@ int main() {
         assert(!k.suspended && std::fabs(r - (k.max_iob - 11.9)) < 1e-9 && k.iob <= k.max_iob + 1e-9);
         InsulinGuard ks; for (int i = 0; i < 10; ++i) ks.see(200); ks.seed_iob(11.9); ks.bound(5);
         assert(ks.suspended);
-        // a restored insulin on board out of range: NaN or negative seeds nothing (a negative total would widen the cap),
-        // above the cap nothing is given (the cap alone: no prediction effect)
-        InsulinGuard s1, s2, s3; s1.seed_iob(NAN); s2.seed_iob(-3);
-        assert(s1.iob == 0 && s1.doses.empty() && s2.iob == 0 && s2.doses.empty());
+        // a restored insulin on board out of range: NaN or negative is taken as at the cap (no bolus room until it decays;
+        // a negative total would widen the cap, 0 would leave the full 12 U), above the cap as at the cap and nothing is
+        // given (the cap alone: no prediction effect)
+        InsulinGuard s1, s2, s3; assert(!s1.seed_iob(NAN) && !s2.seed_iob(-3));
+        assert(s1.iob == s1.max_iob && s1.doses.size() == 1 && s2.iob == s2.max_iob && s2.doses.size() == 1);
         for (int i = 0; i < 10; ++i) s3.see(150);
         s3.isf = 0; s3.seed_iob(50);
         assert(s3.bound(5, 1, 50) == 0 && !s3.suspended);

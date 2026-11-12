@@ -995,6 +995,11 @@ int main() {
         for (int i = 1; i <= 2000 && rejoined_at < 0; ++i)  // every 200th tick skipped (0.5%)
             if (s.step(i % 200 != 0, "") == Simplex::Step::Rejoined) rejoined_at = i;
         assert(rejoined_at == 502);  // 500 valid cycles plus the 2 skipped ticks among them
+        Simplex sparse;  // a primary sending every other tick (each skip alone, but close to the last) never rejoins
+        sparse.deadline_cycles = 10; sparse.rejoin_cycles = 500;
+        sparse.step(true, "command out of range");
+        for (int i = 1; i <= 5000; ++i) assert(sparse.step(i % 2 == 0, "") != Simplex::Step::Rejoined);
+        assert(sparse.benched() && sparse.healthy <= 1);
         Simplex d;  // a silence past the deadline still resets it
         d.deadline_cycles = 10; d.rejoin_cycles = 500;
         d.step(true, "command out of range");
@@ -1008,7 +1013,7 @@ int main() {
         assert(f.healthy == 5);
         f.step(true, "command out of range");
         assert(f.healthy == 0);
-        std::printf("Simplex rejoin: 0.5%% skipped 1 kHz ticks rejoin after 502 cycles; a silence past the deadline or a fault still resets\n");
+        std::printf("Simplex rejoin: 0.5%% skipped 1 kHz ticks rejoin after 502 cycles; every other tick never; a silence past the deadline or a fault still resets\n");
     }
     {  // vl::CpuBudget: more than half a CPU over a trailing 2 s window (one sample per 1 s frame)
         CpuBudget b;
@@ -1055,7 +1060,14 @@ int main() {
         mid.start(0, 0);
         assert(!mid.check(0.25, 0) && !mid.check(2.0, 1.0));
         assert(std::fabs(mid.late - 1.0) < 1e-9);  // 1.0 -> 2.0, not the whole 0.5 -> 2.0
-        std::printf("StallWatch: deadlock aborted at 1.75 s, starved loop (2.5 s between beats, every wake late) kept\n");
+        // the ceiling: a loop with no beat for over 10 s of wall time is stuck however late every wake was (each wake 2.25 s
+        // late: without the ceiling 0.25 s per wake would count, 1.25 s at 12.5 s, and it would not abort before 17.5 s)
+        StallWatch held;
+        held.start(0, 0);
+        std::vector<double> slow;
+        for (int i = 1; i <= 10; ++i) slow.push_back(2.5 * i);
+        assert(std::fabs(first_abort(held, 0, slow) - 12.5) < 1e-9);
+        std::printf("StallWatch: deadlock aborted at 1.75 s, starved loop (2.5 s between beats, every wake late) kept, no beat for over 10 s aborted\n");
     }
     std::puts("core checks passed");
 }

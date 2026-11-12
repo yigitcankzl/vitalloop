@@ -28,10 +28,12 @@ Environment:
   VL_GUARD=off                           a comparison run with the guardian's guard off (every therapy unguarded). With VL_SSH
                                          the switch is written on the device console ("guard on|off"; on a secured image the
                                          dashboard may not reach the guardian's control file and its guard= is ignored), and
-                                         the run fails unless the frames show the guard as asked
+                                         the run fails unless the frames show the guard as asked (VL_TREAT likewise)
   VL_END=2400                            the run's last frame (default 2400)
   VL_GIVE_UP=120                         s of wall time the target may stop answering (or show no new frame) before the run
-                                         stops polling and writes its summary from the frames it has
+                                         stops polling and writes its summary from the frames it has. A stall no fault
+                                         explains (frames missing, a freeze, an outage, a command unanswered) makes the
+                                         run INVALID (exit 1, summary still written), except with VL_FLAT_PRIO=1
   VL_FLAT_PRIO=1                         the target runs flat priorities (scripts/qnx-evidence-exo.sh exo-flat): a hog then
                                          starves the guard and the dashboard. Such a stall is the result of that twin, not a
                                          host stall, and its reactions are shown but not judged against the budgets"""
@@ -106,9 +108,10 @@ def console(c, check=False):
         if check: sys.exit(f"FAIL: the console command '{c}' timed out")
 before = latest()
 if before is None: sys.exit("FAIL: target not answering")
-if os.environ.get("VL_SSH"):  # the guard as asked: the operator's switch on the console (it stays as set over resets)
-    try: console(f"guard {GUARD}", check=True)
-    except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the console refused 'guard {GUARD}' ({e})")
+if os.environ.get("VL_SSH"):  # the guard and treatment as asked: the operator's switches on the console (they stay as set over resets)
+    for sw, val in (("guard", GUARD), ("treat", TREAT)):
+        try: console(f"{sw} {val}", check=True)
+        except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the console refused '{sw} {val}' ({e})")
 if os.environ.get("VL_SSH"):  # the handover (pending until the reset below), then the new patient
     try: console(f"new patient {os.environ.get('VL_WEIGHT', '77.19')}", check=True)
     except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the handover on the console was refused ({e}): see the guardian's log")
@@ -130,6 +133,8 @@ if f.get("handover") != "ok" or f.get("infused", 1e9) > 50:
 print(f"handover: new patient took at t={f['t']} (infused {f['infused']:.0f} mL, handover ok)", file=sys.stderr)
 if "guarded" in f and f["guarded"] != (GUARD == "on"):  # e.g. guard=off on the dashboard of a secured image, without VL_SSH
     sys.exit(f"FAIL: the guard was asked {GUARD} but the frames show guarded={f['guarded']} (set VL_SSH: the console switch)")
+if "treat" in f and f["treat"] != (TREAT == "on"):  # the same for the treatment switch
+    sys.exit(f"FAIL: treatment was asked {TREAT} but the frames show treat={f['treat']} (set VL_SSH: the console switch)")
 time.sleep(2)
 pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)
@@ -325,7 +330,8 @@ for a, b, d, _ in outages:
 if FLAT and flat_hogs:
     print("flat priorities: the hog ran above the guard, the dashboard and sshd; the stall above is the result of this twin, not a host stall")
 unexplained_outages = [o for o in outages if not cause(o[0])]
-if stalled or stalls or unexplained_outages:
+invalid = bool(stalled or stalls or unexplained_outages)
+if invalid:
     print("VALIDITY: the target stalled during this run (frames missing or commands unanswered): the device was not "
           "scheduled for those frames (host stall suspected); re-record on a quiet host")
 infusing = [f["map"] for f in bleeding if f["pump"] > 0]
@@ -398,6 +404,12 @@ if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['byte
 if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")
 if lost: print(f"INCOMPLETE: {lost}; this summary covers t={h[0]['t'] if h else '-'}..{h[-1]['t'] if h else '-'} only")
 if fails: sys.exit(f"FAIL: {fails} reaction(s) over budget or not exercised")
+# a stall nothing in the run explains: the summary is written, but the run is not a valid recording (a flat-priority
+# twin's stall is its result, explained above; that run is not failed for a stall)
+if invalid and not FLAT:
+    print(f"INVALID: the target stalled ({len(stalled)} frame gap(s) or freeze(s), {len(stalls)} command(s) unanswered, "
+          f"{len(unexplained_outages)} outage(s) not caused by a fault): re-record on a quiet host")
+    sys.exit(1)
 if lost: sys.exit(f"INCOMPLETE: {lost}")
 # With the guardian on, the patient must survive the whole fault schedule.
 if GUARD == "on" and TREAT == "on" and not h[-1]["alive"]: sys.exit("FAIL: patient died with the guardian on")

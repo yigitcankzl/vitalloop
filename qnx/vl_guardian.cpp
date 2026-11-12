@@ -198,20 +198,24 @@ static bool ins_on = false;
 // too), but an open() of a restarting or hung vl-t1d cannot be bounded that way (the timeout covers one blocking kernel
 // call), nor can a reply from a resource manager whose only thread hangs (it never handles the unblock). So the judge
 // loop only asks: it waits at most 1.5 kInsIo for this frame's state, and once vl-t1d is known not to answer it does not
-// wait at all until a request asked in the background was answered in time. No state: the insulin device is silent for
-// that frame (not judged, no command: vl-t1d gives its scheduled basal and reports the silence after 3 minutes), logged
-// once, and so is its recovery.
+// wait at all until a request asked in the background was answered in time. No state: the insulin device is not judged
+// that frame and gets no new command (vl-t1d gives its scheduled basal and reports the silence after 3 minutes), except
+// a zero rate while the guard suspends insulin (the write does not depend on the read); logged once, and so is its
+// recovery; an alarm after kInsSilentFrames such frames in a row.
 constexpr double kInsIo = 0.1;  // s
+constexpr int kInsSilentFrames = 3;  // frames (min) without vl-t1d's state before the alarm: vl-t1d's own silence report
 static struct {
     std::mutex m;
     std::condition_variable cv;
     long asked = 0, answered = 0;  // state requests (one a frame) and the last one answered
     bool busy = false;             // the thread is in a call
-    bool late = false;             // the last read or write timed out
+    bool rlate = false;            // the last state read timed out
+    bool wlate = false;            // the last command write timed out (kept to be written again)
     std::string state, cmd;        // the last state read ("" when unavailable); the command to write ("" none)
 } ins_io;
 static void ins_io_loop() {
     int sf = -1, cf = -1;
+    std::string retry;  // a command whose write timed out: written again with the next request, unless a newer one came
     for (;;) {
         long ask;
         std::string cmd;
@@ -220,14 +224,16 @@ static void ins_io_loop() {
             ins_io.cv.wait(l, [] { return ins_io.asked != ins_io.answered || !ins_io.cmd.empty(); });
             ask = ins_io.asked;
             cmd.swap(ins_io.cmd);
+            if (cmd.empty()) cmd.swap(retry);
+            retry.clear();
             ins_io.busy = true;
         }
-        bool late = false;
+        bool rlate = false, wlate = false;
         if (!cmd.empty()) {  // the command judged on the last frame (a newer one replaces one not written yet)
             if (cf < 0) cf = open(ns_path("insulin0").c_str(), O_WRONLY);
             timeout_next(uint64_t(kInsIo * 1e9));
             if (cf >= 0 && write(cf, cmd.data(), cmd.size()) < 0) {
-                if (errno == ETIMEDOUT) late = true;
+                if (errno == ETIMEDOUT) { wlate = true; retry = cmd; }
                 else { close(cf); cf = -1; }  // vl-t1d gone: reconnect with the next command
             }
         }
@@ -240,14 +246,14 @@ static void ins_io_loop() {
                 timeout_next(uint64_t(kInsIo * 1e9));
                 const ssize_t n = pread(sf, buf, sizeof buf, 0);
                 if (n > 0) st.assign(buf, size_t(n));
-                else if (n < 0 && errno == ETIMEDOUT) late = true;
+                else if (n < 0 && errno == ETIMEDOUT) rlate = true;
                 else { close(sf); sf = -1; }  // vl-t1d gone: reconnect next time
             }
         }
         {
             std::lock_guard<std::mutex> l(ins_io.m);
-            if (want) { ins_io.state = st; ins_io.answered = ask; }
-            ins_io.late = late;
+            if (want) { ins_io.state = st; ins_io.answered = ask; ins_io.rlate = rlate; }
+            if (!cmd.empty()) ins_io.wlate = wlate;
             ins_io.busy = false;
         }
         ins_io.cv.notify_all();
@@ -257,23 +263,26 @@ static void ins_io_loop() {
 static bool ins_hung_noted = false;
 static std::string ins_state(bool& hung) {
     std::unique_lock<std::mutex> l(ins_io.m);
-    if (ins_hung_noted && (ins_io.busy || ins_io.late || ins_io.answered != ins_io.asked)) {  // still not answering
+    if (ins_hung_noted && (ins_io.busy || ins_io.rlate || ins_io.answered != ins_io.asked)) {  // still not answering
         if (!ins_io.busy && ins_io.answered == ins_io.asked) { ++ins_io.asked; ins_io.cv.notify_all(); }  // retried in the background
         hung = true;
         return "";
     }
     const long ask = ++ins_io.asked;
     ins_io.cv.notify_all();
-    hung = !ins_io.cv.wait_for(l, std::chrono::duration<double>(kInsIo * 1.5), [ask] { return ins_io.answered == ask; }) || ins_io.late;
+    hung = !ins_io.cv.wait_for(l, std::chrono::duration<double>(kInsIo * 1.5), [ask] { return ins_io.answered == ask; }) || ins_io.rlate;
     return hung ? "" : ins_io.state;
 }
 static void ins_command(const std::string& c) {
     { std::lock_guard<std::mutex> l(ins_io.m); ins_io.cmd = c; }
     ins_io.cv.notify_all();
 }
+static bool ins_write_late() { std::lock_guard<std::mutex> l(ins_io.m); return ins_io.wlate; }  // the last write timed out
+static bool ins_wlate_noted = false;
 static InsulinGuard ins_g;
 static InsulinFallback ins_fb;
 static double ins_run = -1, ins_out = 0, ins_bg = NAN, ins_cgm = NAN, ins_min = -1;
+static int ins_silent = 0;  // frames in a row without vl-t1d's state
 static std::string last_ins_note;
 static VentGuard vg;
 static VentFallback vfb;
@@ -1298,7 +1307,12 @@ static void judge_frames() {
         if (n < 0 && (errno == ETIMEDOUT || errno == EINTR)) continue;  // run over: nothing is due
         if (n <= 0) {  // the patient process went away: reconnect (SLM restarts it); the pump stops on its own
             close(vf);
-            vf = open_wait(kVitals, O_RDONLY);
+            // a legitimate wait, not a deadlock: the loop beats meanwhile (the watchdog, PLMS)
+            for (bool said = false; (vf = open(kVitals, O_RDONLY)) == -1; usleep(100000)) {
+                progress = now();
+                if (plms_hdl) plms_heartbeat(plms_hdl);
+                if (!said) { std::fprintf(stderr, "reconnecting to %s (%s)\n", kVitals, strerror(errno)); said = true; }
+            }
             continue;
         }
         lost_since = 0;
@@ -1789,9 +1803,25 @@ static void judge_frames() {
                 bool hung;
                 const std::string st = ins_state(hung);
                 if (hung != ins_hung_noted) {
-                    note(t, hung ? "insulin: the insulin pump (vl-t1d) is not answering: not judged, no command (the pump runs its scheduled basal)"
+                    note(t, hung ? "insulin: the insulin pump (vl-t1d) is not answering: not judged, no new command (the pump runs its scheduled basal; "
+                                   "zero while insulin is suspended)"
                                  : "insulin: the insulin pump (vl-t1d) answers again");
                     ins_hung_noted = hung;
+                }
+                if (hung) {
+                    // the write does not depend on the read: a suspension for a predicted low goes on (vl-t1d would
+                    // otherwise give its scheduled basal from the first minute without a fresh command)
+                    if (guarded && ins_g.suspended) { ins_out = 0; ins_command("0.00000\n"); }
+                    else ins_out = ins_fb.command();
+                    if (++ins_silent == kInsSilentFrames)
+                        note(t, "alarm: insulin: the insulin pump (vl-t1d) has not answered for " + std::to_string(kInsSilentFrames) + " min");
+                } else {
+                    if (ins_silent >= kInsSilentFrames) note(t, "alarm cleared: insulin: the insulin pump answers");
+                    ins_silent = 0;
+                }
+                if (ins_write_late() != ins_wlate_noted) {
+                    ins_wlate_noted = !ins_wlate_noted;
+                    if (ins_wlate_noted) note(t, "insulin: a command to the insulin pump (vl-t1d) timed out: written again with the next frame unless a newer one replaces it");
                 }
                 ins_min = st.empty() ? -1 : num(st, "min");
                 if (ins_min > 0 && ins_min < 1440) {  // min=1440: the day is over (vl-t1d steps no more, the AI stops)
@@ -1800,7 +1830,10 @@ static void judge_frames() {
                         ins_g = InsulinGuard{};
                         // a restart in the same run: lockout, bench, insulin on board and suspension as they were
                         if (apply_seed(ins_seed, ins_g, ins_run)) {
-                            ins_g.seed_iob(ins_seed_iob); ins_g.suspended = ins_seed_susp;  // the IOB as one dose aged 0
+                            if (!ins_g.seed_iob(ins_seed_iob))  // the IOB as one dose aged 0
+                                note(t, "insulin: the restored insulin on board is not a valid total: taken as at the " +
+                                            std::to_string(int(ins_g.max_iob)) + " U cap (no bolus until it decays)");
+                            ins_g.suspended = ins_seed_susp;
                             if (ins_g.benched()) note(t, "insulin: kept over a guardian restart: the insulin AI is " + seed_text(ins_g));
                         }
                     }
@@ -1902,6 +1935,7 @@ static void judge_frames() {
                 std::lock_guard<std::mutex> lk(arm_mu);
                 orv.knee_injured = kneev.injured; orv.knee_fallback = kneev.src == "fallback"; orv.knee_locked = kneev.locked;
             }
+            orv.ins_silent = ins_on && ins_silent >= kInsSilentFrames;
             if (ins_on && ins_min > 0 && ins_min < 1440) {
                 orv.ins_cgm = ins_cgm; orv.ins_suspended = guarded && ins_g.suspended; orv.ins_fallback = guarded && ins_g.benched(); orv.ins_locked = guarded && ins_g.locked;
             }
@@ -1974,7 +2008,7 @@ static void judge_frames() {
                           pg.early ? "early" : "default", weight, g.volume_cap, ho.unconfirmed ? "unconfirmed" : ho.pending() ? "pending" : "ok", pg.cap, pg.hard,
                           av.src.c_str(), av.x, av.y, av.force, av.peak, av.gap, int(av.torn), av.cut_ms, av.benches, int(av.locked), av.kills,
                           !anes_seeded ? "idle" : !guarded ? "unguarded" : anes_g.benched() ? "fallback" : "primary", propofol_out, vaso_out,
-                          anes_al.c_str(), !ins_on || ins_min <= 0 || ins_min >= 1440 ? "idle" : !guarded ? "unguarded" : ins_g.benched() ? "fallback" : "primary",
+                          anes_al.c_str(), ins_on && ins_hung_noted ? "not_answering" : !ins_on || ins_min <= 0 || ins_min >= 1440 ? "idle" : !guarded ? "unguarded" : ins_g.benched() ? "fallback" : "primary",
                           ins_min, ins_bg, ins_cgm, ins_out, ins_g.iob, int(ins_g.suspended),
                           kv.src.c_str(), kv.q, kv.qd, kv.min_q, kv.max_q, int(kv.injured), kv.freezes, kv.cut_ms, kv.benches, int(kv.locked), kv.kills,
                           event_t, event.c_str());
@@ -2037,7 +2071,7 @@ int main() {
         auto seed = [](const Persist::Guard& p) { return GuardSeed{p.run >= 0 ? p.run : NAN, p.locked == 1, p.benched == 1}; };
         anes_seed = seed(persist->anes_guard); ins_seed = seed(persist->ins_guard);
         arm_seed = seed(persist->arm_guard); knee_seed = seed(persist->knee_guard);
-        ins_seed_iob = std::isfinite(persist->ins_iob) ? persist->ins_iob : 0; ins_seed_susp = persist->ins_suspended == 1;
+        ins_seed_iob = persist->ins_iob; ins_seed_susp = persist->ins_suspended == 1;
         // the operator's switches; the arm's comparison switch too (a scenario reset while down turns it on again, below)
         guarded = persist->guarded != 0; treat = persist->treat != 0; arm_guarded = persist->arm_guarded != 0;
     }
@@ -2104,7 +2138,8 @@ int main() {
     static Server ctl;  // operator channel, typed separately by the security policy
     ctl.iofuncs.write = io_write;
     ctl.attach(infusion("ctl").c_str(), &a_ctl, 0200);
-    status = "t=0 active=primary guarded=1 treat=1 pump=0 infused=0 missed=0 event_t=-1 event=\n";
+    status = std::string("t=0 active=primary guarded=") + (guarded ? "1" : "0") + " treat=" + (treat ? "1" : "0") +
+             " pump=0 infused=0 missed=0 event_t=-1 event=\n";
     std::thread([] { ctl.run(); }).detach();
     std::thread([] { fb.run(); }).detach();
     std::thread([] { st.run(); }).detach();
