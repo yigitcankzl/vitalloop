@@ -40,6 +40,8 @@ if [ "$PULSE" != - ]; then
   BINS="$BINS vl-patient-pulse"
 fi
 for b in $BINS; do [ -x $BQ/$b ] || { echo "$BQ/$b missing: run scripts/build-qnx.sh"; exit 1; }; done
+[ "$(cat $BQ/SOURCE 2>/dev/null)" = "$(scripts/qnx-src-id.sh)" ] ||
+  { echo "$BQ was not built from the current qnx/, core/, sim/ sources: run scripts/build-qnx.sh"; exit 1; }
 
 $R 'slay -f slm server-monitor vl-hostlink vl-monitor vl-bedctl vl-armctl vl-arm vl-t1d vl-knee vl-kneectl vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -f /dev/shmem/vl-guardian*; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
 tar -cf - -C $BQ $BINS | $R 'tar -xf - -C /data/vitalloop/bin'
