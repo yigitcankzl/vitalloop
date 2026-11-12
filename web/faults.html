@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VitalLoop — fault wall</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="brand.css">
+<style>
+  /* An annunciator wall: one lamp per fault type, lit by its worst judged reaction. Colours only from brand.css. */
+  :root { --none:#9fb3c4; --lens-off:#121c26; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.5 var(--sans); }
+  .pg { max-width:1440px; margin:0 auto; padding:40px 48px 64px; }
+  h1 { margin:0; font-size:40px; line-height:1.1; letter-spacing:-.025em; font-weight:700; }
+  .lede { margin:10px 0 0; color:#b3c1ce; max-width:68ch; }
+  a { color:var(--brand); }
+  code, .id { font-family:var(--mono); }
+
+  /* the count line and the strip of every reaction */
+  .count { margin:26px 0 0; font-size:19px; line-height:1.45; max-width:72ch; color:var(--txt); font-variant-numeric:tabular-nums; }
+  .count b { font-weight:700; } .count .r { color:var(--bad); } .count .g { color:var(--ok); }
+  .strip { display:flex; flex-wrap:wrap; gap:3px; margin:18px 0 0; padding:12px; background:var(--bg2); border:1px solid var(--line); border-radius:8px; }
+  .strip i { width:14px; height:22px; border-radius:2px; background:var(--c); box-shadow:0 0 0 1px rgba(0,0,0,.4) inset; }
+  .strip i.sep { width:10px; background:none; box-shadow:none; }
+  .strip i.ok { --c:var(--ok); } .strip i.fail, .strip i.over { --c:var(--bad); box-shadow:0 0 10px var(--bad); }
+  .strip i.unbudgeted { --c:#3b5366; } .strip i.skipped { --c:#1d2b38; }
+  .strip i.comparison { --c:repeating-linear-gradient(135deg,#3a2329 0 3px,#1a1216 3px 6px); }
+  .key { display:flex; flex-wrap:wrap; gap:6px 20px; margin:10px 0 0; color:var(--dim); font-size:14px; }
+  .key span { display:inline-flex; align-items:center; gap:7px; }
+  .key i { display:inline-block; width:10px; height:16px; border-radius:2px; }
+  .fda { margin:26px 0 0; padding:14px 18px; border-left:3px solid var(--line2); color:#b3c1ce; max-width:88ch; font-size:15px; }
+
+  /* one row of the wall per failure class */
+  .cls { display:grid; grid-template-columns:280px 1fr; gap:28px; padding:34px 0; border-top:1px solid var(--line); }
+  .cls:first-of-type { margin-top:30px; }
+  .cls h2 { margin:0; font-size:21px; line-height:1.25; letter-spacing:-.01em; }
+  .cls .src { margin:8px 0 0; font-size:13.5px; color:var(--dim); }
+  .cls .src a { color:var(--dim); }
+  .cls .gap { margin:12px 0 0; font-size:14px; color:#ffc6cc; }
+  .cls .gap a { color:#ffc6cc; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(258px, 1fr)); gap:12px; align-content:start; }
+  .empty { color:var(--dim); max-width:60ch; margin:0; font-size:15px; }
+
+  .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; background:var(--panel);
+          border:1px solid var(--line); border-radius:6px; overflow:hidden; min-height:100%; }
+  .tile:hover { border-color:var(--line2); background:#0f1922; }
+  .tile:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+  .lens { position:relative; padding:14px 16px 12px; background:var(--lens-off); border-bottom:1px solid var(--line); }
+  .lens::before { content:""; position:absolute; inset:0 0 auto 0; height:4px; background:var(--lamp); box-shadow:0 0 18px 2px var(--lamp); }
+  .tile.ok { --lamp:var(--ok); } .tile.fail, .tile.over { --lamp:var(--bad); } .tile.unbudgeted { --lamp:var(--none); }
+  .tile.fail .lens, .tile.over .lens { background:linear-gradient(180deg, rgba(255,77,94,.16), rgba(255,77,94,.04)); }
+  .lens .id { display:block; font-size:19px; font-weight:600; letter-spacing:-.01em; color:var(--txt); overflow-wrap:anywhere; }
+  .lens .th { display:block; margin-top:3px; font-size:13.5px; color:var(--dim); }
+  .lens .vd { position:absolute; right:14px; top:15px; font-size:13px; font-weight:600; color:var(--lamp); }
+  .rx { padding:10px 16px 14px; display:grid; gap:10px; flex:1; }
+  .rx div { font-size:13.5px; }
+  .rx .nm { display:flex; justify-content:space-between; gap:10px; color:#c9d5df; }
+  .rx .nm b { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--txt); }
+  .rx .nm b.bad { color:var(--bad); }
+  .gauge { position:relative; height:8px; margin-top:6px; background:#16222d; border-radius:4px; }
+  .gauge .band { position:absolute; top:0; bottom:0; border-radius:4px; background:var(--ok); min-width:4px; }
+  .gauge .band.none { background:var(--none); }
+  .gauge .tick { position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--txt); }
+  .rx .note { color:var(--dim); }
+  .rx .note.bad { color:#ffc6cc; }
+  .foot { padding:9px 16px; border-top:1px solid var(--line); font-size:13px; color:var(--dim); }
+
+  /* reds, gaps, what is not timed */
+  .tail { display:grid; grid-template-columns:280px 1fr; gap:28px; padding:34px 0; border-top:1px solid var(--line); }
+  .tail h2 { margin:0; font-size:21px; }
+  .tail ul { margin:0; padding:0; list-style:none; display:grid; gap:10px; max-width:84ch; }
+  .tail li { padding-left:16px; position:relative; color:#c9d5df; font-size:15px; }
+  .tail li::before { content:""; position:absolute; left:0; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--m, var(--line2)); }
+  .tail li.r { --m:var(--bad); }
+  .tail p { margin:0 0 12px; color:#b3c1ce; max-width:84ch; font-size:15px; }
+
+  /* detail of one fault: every row, with its log and replays */
+  dialog { width:min(1100px, calc(100vw - 32px)); max-height:calc(100vh - 64px); padding:0; background:var(--bg2); color:var(--txt);
+           border:1px solid var(--line2); border-radius:10px; }
+  dialog::backdrop { background:rgba(2,5,8,.72); }
+  .dh { display:flex; align-items:flex-start; gap:16px; padding:20px 24px 14px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg2); }
+  .dh h3 { margin:0; font:600 24px/1.2 var(--mono); }
+  .dh p { margin:4px 0 0; color:var(--dim); font-size:14px; }
+  .dh button { margin-left:auto; font:600 14px var(--sans); color:var(--txt); background:none; border:1px solid var(--line2); border-radius:5px; padding:6px 12px; cursor:pointer; }
+  .tbl { overflow-x:auto; padding:6px 24px 22px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th { text-align:left; font-weight:600; color:var(--dim); padding:10px 10px 8px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:9px 10px 9px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.n { font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; padding-right:18px; }
+  td.run { font-family:var(--mono); white-space:nowrap; }
+  td .v { font-weight:600; white-space:nowrap; } .v.ok { color:var(--ok); } .v.fail, .v.over { color:var(--bad); } .v.unbudgeted { color:var(--none); }
+  .v.comparison, .v.skipped { color:var(--dim); }
+  td.go { white-space:nowrap; } td.go a { margin-right:12px; }
+  .msg { padding:30px; border:1px solid var(--line2); border-radius:8px; color:#ffc6cc; }
+
+  @media (max-width:980px) {
+    .pg { padding:24px 16px 44px; } h1 { font-size:31px; } .count { font-size:17px; }
+    .cls, .tail { grid-template-columns:1fr; gap:16px; padding:26px 0; }
+    .strip i { width:10px; height:18px; }
+  }
+  @media (max-width:700px) {   /* the detail as one card per row, no sideways scroll */
+    .dh { padding:16px; } .tbl { padding:0 16px 16px; }
+    thead { display:none; } table, tbody, tr, td { display:block; }
+    tr { padding:12px 0; border-bottom:1px solid var(--line); } td { border:0; padding:2px 0; text-align:left !important; }
+    td.n::before { content:attr(data-l) " "; color:var(--dim); } td.n { display:inline-block; padding-right:14px; }
+    td.go { padding-top:6px; }
+  }
+</style>
+</head>
+<body>
+<script src="brand.js" data-page="faults"></script>
+<main class="pg">
+  <h1>Fault wall</h1>
+  <p class="lede">Every fault injected in the committed QNX 8.0 recordings, one lamp per fault type, lit by how fast the
+    safety layer reacted against its budget. Click a lamp for each run, its log and its replay.</p>
+  <p class="count" id="count" aria-live="polite">Loading the recorded reaction tables…</p>
+  <div class="strip" id="strip" role="img" aria-label="Every recorded reaction, coloured by verdict"></div>
+  <div class="key" aria-hidden="true">
+    <span><i style="background:var(--ok)"></i>within budget</span>
+    <span><i style="background:var(--bad)"></i>over budget or no reaction</span>
+    <span><i style="background:#3b5366"></i>measured, no budget set</span>
+    <span><i style="background:#1d2b38"></i>not exercised (fallback already in charge)</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#3a2329 0 3px,#1a1216 3px 6px)"></i>comparison run, protection off</span>
+  </div>
+  <p class="fda" id="fda"></p>
+  <div id="wall"></div>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-h"></dialog>
+<script>
+const DATA = '../docs/media/fault-wall.json';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const mmss = s => s == null ? '-' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const RANK = { fail: 4, over: 3, ok: 2, unbudgeted: 1 };  // the lamp: the worst judged row
+const WORD = { ok: 'within budget', over: 'over budget', fail: 'failed', unbudgeted: 'no budget', skipped: 'not exercised', comparison: 'protection off' };
+const label = f => f.startsWith('model=') ? `model ${f.slice(6)}` : f;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// "<= 4 cycles ok" -> { v: 4, unit: 'cycles' };  "<= 2.0 s ok" -> { v: 2, unit: 's' }
+function budgetOf(b) { const m = /^<= ([\d.]+) (cycles|s)\b/.exec(b); return m ? { v: +m[1], unit: m[2] } : null; }
+
+function render(d) {
+  const rows = d.rows;
+  const faults = [...new Set(rows.map(r => r.fault))];
+  const runs = new Set(rows.map(r => r.run));
+  const n = v => rows.filter(r => r.verdict === v).length;
+  const judged = n('ok') + n('over') + n('fail');
+  document.getElementById('count').innerHTML =
+    `<b>${faults.length}</b> fault types, <b>${runs.size}</b> runs, <b>${rows.length}</b> recorded reactions: ` +
+    `<b class="g">${n('ok')}</b> of ${judged} with a budget within it, <b class="${n('over') ? 'r' : ''}">${n('over')}</b> over, ` +
+    `<b class="${n('fail') ? 'r' : ''}">${n('fail')}</b> failed (no reaction); ${n('unbudgeted')} measured without a budget, ` +
+    `${n('skipped')} not exercised, ${n('comparison')} in comparison runs with the protection off.` +
+    (d.untimed.length ? ` ${plural(d.untimed.length, 'more fault or event was', 'more faults and events were')} injected but not timed.` : '');
+
+  const order = d.classes.map(c => c.id);
+  const byClass = id => faults.filter(f => rows.find(r => r.fault === f).class === id);
+  // the strip: every row, grouped like the wall
+  document.getElementById('strip').innerHTML = order.filter(id => byClass(id).length).map(id =>
+    byClass(id).flatMap(f => rows.filter(r => r.fault === f)).map(r =>
+      `<i class="${r.verdict}" title="${esc(label(r.fault))} · ${esc(r.reaction)} · ${esc(r.run)} · ${WORD[r.verdict]}"></i>`).join('')
+  ).join('<i class="sep"></i>');
+
+  document.getElementById('fda').innerHTML = `The first four classes are the problem categories in the FDA's
+    <a href="${esc(d.fda.url)}">${esc(d.fda.title)}</a> (content current as of ${esc(d.fda.asOf)}). A fault filed under one is in the
+    <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event. Security, AI behaviour and patient
+    events are our own classes. VitalLoop ran in QEMU with a simulated patient; it is not a medical device.`;
+
+  const wall = document.getElementById('wall');
+  wall.innerHTML = d.classes.map(c => {
+    const fs = byClass(c.id);
+    const gap = c.gap ? `<p class="gap">Open gap: <a href="../docs/known-gaps.md">${esc(c.gap.replace(/\.$/, ''))}</a></p>` : '';
+    const src = c.source === 'fda' ? `<p class="src">FDA class: ${esc(c.title)}</p>` : `<p class="src">Not an FDA category</p>`;
+    const body = fs.length ? `<div class="tiles">${fs.map(f => tile(f, rows.filter(r => r.fault === f), d)).join('')}</div>`
+      : `<p class="empty">${esc(EMPTY[c.id] || 'No fault in the committed reaction tables falls in this class.')}</p>`;
+    return `<section class="cls" aria-labelledby="h-${c.id}"><div><h2 id="h-${c.id}">${esc(c.title)}</h2>${src}${gap}</div>${body}</section>`;
+  }).join('') + tail(d);
+
+  wall.querySelectorAll('.tile').forEach(t => t.onclick = () => open_(t.dataset.f, d));
+  const q = new URLSearchParams(location.search).get('fault');
+  if (q && faults.includes(q)) open_(q, d);
+}
+
+const EMPTY = {
+  ui: 'No fault in the committed reaction tables falls in this class. The clinician\'s console commands (orders, the PCA program, a refused malformed order) are in the event logs of secure-orders, secure-ward-pca-program and secure-clinician, but no reaction table times them.',
+  hw: 'No fault in the committed reaction tables falls in this class: every run is QNX 8.0 in QEMU, with no pump hardware, battery or power supply to break.',
+};
+
+function tile(f, rs, d) {
+  const lamp = rs.reduce((a, r) => (RANK[r.verdict] || 0) > (RANK[a] || 0) ? r.verdict : a, 'unbudgeted');
+  const therapies = [...new Set(rs.map(r => r.therapy))].join(', ');
+  const reactions = [...new Set(rs.map(r => r.reaction))];
+  const lines = reactions.map(x => gauge(x, rs.filter(r => r.reaction === x))).join('');
+  const cmp = rs.filter(r => r.verdict === 'comparison');
+  const runs = new Set(rs.map(r => r.run)).size;
+  const gap = d.faultGaps[f] ? `<div class="note bad">Open gap: ${esc(d.faultGaps[f].replace(/\.$/, ''))}</div>` : '';
+  return `<button class="tile ${lamp}" data-f="${esc(f)}" aria-label="${esc(label(f))}: ${WORD[lamp]}, ${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}. Open the runs.">
+    <span class="lens"><span class="id">${esc(label(f))}</span><span class="th">${esc(therapies)}</span><span class="vd">${WORD[lamp]}</span></span>
+    <span class="rx">${lines}${cmp.length ? `<div class="note">Without the protection (${esc([...new Set(cmp.map(r => r.run))].join(', '))}): no reaction.</div>` : ''}${gap}</span>
+    <span class="foot">${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}</span></button>`;
+}
+
+// one reaction of a tile: fastest-slowest of its measured rows against its budget
+function gauge(name, rs) {
+  const fail = rs.filter(r => r.verdict === 'fail' || r.verdict === 'over');
+  const meas = rs.filter(r => r.verdict !== 'comparison' && r.measured.cycles != null);
+  const b = rs.map(r => budgetOf(r.budget)).find(Boolean);
+  if (!meas.length) {
+    if (fail.length) return `<div><div class="nm"><span>${esc(name)}</span><b class="bad">no reaction seen</b></div></div>`;
+    if (rs.every(r => r.verdict === 'skipped')) return `<div><div class="nm"><span>${esc(name)}</span><b>not exercised</b></div><div class="note">fallback already in charge</div></div>`;
+    return '';
+  }
+  const val = r => b && b.unit === 's' ? r.measured.wall_s : r.measured.cycles;
+  const unit = b ? b.unit : 'cycles';
+  const vs = meas.map(val), lo = Math.min(...vs), hi = Math.max(...vs);
+  const fmt = v => unit === 's' ? v.toFixed(2) : v;
+  const range = lo === hi ? `${fmt(lo)}` : `${fmt(lo)}–${fmt(hi)}`;
+  const over = b && hi > b.v;
+  const scale = Math.max(b ? b.v : 0, hi) * 1.18 || 1;
+  const pct = v => (v / scale * 100).toFixed(1) + '%';
+  const skip = rs.some(r => r.verdict === 'skipped') ? `<div class="note">${plural(rs.filter(r => r.verdict === 'skipped').length, 'run', 'runs')}: not exercised, fallback already in charge</div>` : '';
+  const why = (rs.find(r => r.verdict === 'unbudgeted')?.budget || '-').replace(/^none: | ok$/g, '');
+  const unb = b ? '' : `<div class="note">${esc(why === '-' ? 'no budget set' : why)}</div>`;
+  return `<div><div class="nm"><span>${esc(name)}</span><b class="${over ? 'bad' : ''}">${range} ${unit === 's' ? 's' : 'cycles'}${b ? ` / ≤ ${b.v}` : ''}</b></div>
+    <div class="gauge"><span class="band${b ? '' : ' none'}" style="left:${pct(lo)};width:calc(${pct(hi)} - ${pct(lo)})"></span>${b ? `<span class="tick" style="left:${pct(b.v)}"></span>` : ''}</div>${unb}${skip}</div>`;
+}
+
+function tail(d) {
+  const reds = d.rows.filter(r => r.verdict === 'fail' || r.verdict === 'over').map(r =>
+    `<li class="r"><span class="id">${esc(label(r.fault))}</span> in <a href="../${esc(r.links.log)}">${esc(r.run)}</a>: ${esc(r.reaction)}, ${esc(r.budget)}${d.faultGaps[r.fault] ? ` (open gap in <a href="../docs/known-gaps.md">known gaps</a>: ${esc(d.faultGaps[r.fault])})` : ''}</li>`);
+  const lost = d.lost.map(l => `<li class="r"><a href="../docs/qnx-runs/${esc(l.run)}.txt">${esc(l.run)}</a> (no security policy): ${esc(l.note)}; no reaction table</li>`);
+  const untimed = d.untimed.map(u => `<li><span class="id">${esc(u.fault)}</span>: ${u.runs.map(r => `<a href="../docs/qnx-runs/${esc(r)}.txt">${esc(r)}</a>`).join(', ')}</li>`);
+  return `<section class="tail" aria-labelledby="h-reds"><div><h2 id="h-reds">Reds and gaps</h2></div><div>
+      <ul>${reds.join('') || '<li>No reaction over budget or missing.</li>'}${lost.join('')}</ul>
+      <p style="margin-top:14px">All open gaps, including the ones without a red row here: <a href="../docs/known-gaps.md">docs/known-gaps.md</a>.</p></div></section>
+    <section class="tail" aria-labelledby="h-untimed"><div><h2 id="h-untimed">Injected, not timed</h2></div><div>
+      <p>Bench faults and patient events in the committed runs' event logs that no reaction table times (the runner has no reaction or budget for them); their outcome is in each log.</p>
+      <ul>${untimed.join('')}</ul></div></section>
+    <section class="tail"><div><h2>Source</h2></div><div><p>${esc(d.source)}. Runs read: ${d.runsRead.length} committed logs;
+      recordings not yet committed are not shown. Times are simulated control cycles (one frame per patient second at 5× speed)
+      or host wall-clock seconds, as each budget is set.</p></div></section>`;
+}
+
+function open_(f, d) {
+  const rs = d.rows.filter(r => r.fault === f), dlg = document.getElementById('dlg');
+  const link = (href, t) => href ? `<a href="../${esc(href)}">${t}</a>` : '';
+  dlg.innerHTML = `<div class="dh"><div><h3 id="dlg-h">${esc(label(f))}</h3><p>${esc([...new Set(rs.map(r => r.therapy))].join(', '))} · ${esc(d.classes.find(c => c.id === rs[0].class)?.title || '')}</p></div>
+    <button type="button" id="dlg-x">Close</button></div>
+    <div class="tbl"><table><thead><tr><th>Run</th><th>Injected</th><th>Reaction</th><th style="text-align:right">Cycles</th><th style="text-align:right">Wall s</th><th>Budget</th><th>Verdict</th><th>Open</th></tr></thead><tbody>
+    ${rs.map(r => `<tr><td class="run">${esc(r.run)}</td><td class="n" data-l="injected">${mmss(r.injectedAt)}</td><td>${esc(r.reaction)}</td>
+      <td class="n" data-l="cycles">${r.measured.cycles ?? '-'}</td><td class="n" data-l="wall s">${r.measured.wall_s == null ? '-' : r.measured.wall_s.toFixed(2)}</td>
+      <td>${esc(r.budget)}</td><td><span class="v ${r.verdict}">${WORD[r.verdict]}</span></td>
+      <td class="go">${link(r.links.log, 'Log')}${link(r.links.dashboard, 'Replay')}${link(r.links.monitor, 'Monitor')}${link(r.links.sideBySide, 'Side by side')}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  dlg.querySelector('#dlg-x').onclick = () => dlg.close();
+  dlg.showModal();
+  history.replaceState(null, '', '?fault=' + encodeURIComponent(f));
+}
+document.getElementById('dlg').addEventListener('close', () => history.replaceState(null, '', location.pathname));
+document.getElementById('dlg').addEventListener('click', e => { if (e.target.id === 'dlg') e.target.close(); });
+
+fetch(DATA, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); })
+  .then(render)
+  .catch(e => { document.getElementById('count').innerHTML = `<span class="msg" style="display:block">Could not load ${esc(DATA)} (${esc(e.message)}). Serve the repository root (python3 -m http.server) and open /web/faults.html; generate the file with scripts/fault-wall.py.</span>`; });
+</script>
+</body>
+</html>

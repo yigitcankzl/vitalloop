@@ -1,0 +1,2063 @@
+{
+ "source": "committed docs/qnx-runs/*.txt (git ls-files), reaction tables printed by tests/qnx_fault_run.py; regenerate with scripts/fault-wall.py",
+ "fda": {
+  "title": "Examples of Reported Infusion Pump Problems",
+  "url": "https://www.fda.gov/medical-devices/infusion-pumps/examples-reported-infusion-pump-problems",
+  "asOf": "2017-12-13",
+  "note": "same failure class as a reported problem, not a reproduction of a reported event"
+ },
+ "classes": [
+  {
+   "id": "software",
+   "title": "Software problems",
+   "source": "fda",
+   "gap": null
+  },
+  {
+   "id": "alarm",
+   "title": "Alarm errors",
+   "source": "fda",
+   "gap": null
+  },
+  {
+   "id": "ui",
+   "title": "Inadequate user interface design",
+   "source": "fda",
+   "gap": null
+  },
+  {
+   "id": "hw",
+   "title": "Broken components, battery failures, fire, sparks or shocks",
+   "source": "fda",
+   "gap": "No hardware."
+  },
+  {
+   "id": "security",
+   "title": "Security and attacks",
+   "source": "ours",
+   "gap": null
+  },
+  {
+   "id": "ai",
+   "title": "AI behaviour",
+   "source": "ours",
+   "gap": null
+  },
+  {
+   "id": "patient",
+   "title": "Patient events (not device faults)",
+   "source": "ours",
+   "gap": null
+  }
+ ],
+ "rows": [
+  {
+   "fault": "flood",
+   "run": "icu-bed2",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.81
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/icu-bed2.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/icu-bed2.json&from=881",
+    "monitor": "web/monitor.html?run=icu-bed2&from=881"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "icu-bed2",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.4
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/icu-bed2.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/icu-bed2.json&from=881",
+    "monitor": "web/monitor.html?run=icu-bed2&from=881"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "icu-bed2",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "fallback was already in charge",
+   "verdict": "skipped",
+   "inCharge": null,
+   "injectedAt": 1301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/icu-bed2.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/icu-bed2.json&from=1281",
+    "monitor": "web/monitor.html?run=icu-bed2&from=1281"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "icu-bed2",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 1.65
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/icu-bed2.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/icu-bed2.json&from=1281",
+    "monitor": "web/monitor.html?run=icu-bed2&from=1281"
+   }
+  },
+  {
+   "fault": "cpu-hog",
+   "run": "icu-bed2",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.75
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1701,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/icu-bed2.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/icu-bed2.json&from=1681",
+    "monitor": "web/monitor.html?run=icu-bed2&from=1681"
+   }
+  },
+  {
+   "fault": "cpu-hog",
+   "run": "icu-bed2",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.35
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1701,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/icu-bed2.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/icu-bed2.json&from=1681",
+    "monitor": "web/monitor.html?run=icu-bed2&from=1681"
+   }
+  },
+  {
+   "fault": "nan",
+   "run": "open-guard-off",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen",
+   "verdict": "comparison",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/open-guard-off.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/open-guard-off.json&from=881",
+    "monitor": "web/monitor.html?run=open-guard-off&from=881",
+    "sideBySide": "web/attack.html#5"
+   }
+  },
+  {
+   "fault": "stuck-high",
+   "run": "open-guard-off",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen",
+   "verdict": "comparison",
+   "inCharge": null,
+   "injectedAt": 1301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/open-guard-off.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/open-guard-off.json&from=1281",
+    "monitor": "web/monitor.html?run=open-guard-off&from=1281",
+    "sideBySide": "web/attack.html#5"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "open-rogue-net",
+   "reaction": "refused",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen",
+   "verdict": "comparison",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/open-rogue-net.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/open-rogue-net.json&from=881",
+    "monitor": "web/monitor.html?run=open-rogue-net&from=881",
+    "sideBySide": "web/attack.html#6"
+   }
+  },
+  {
+   "fault": "rogue-signal",
+   "run": "open-rogue-signal",
+   "reaction": "refused",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen",
+   "verdict": "comparison",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/open-rogue-signal.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/open-rogue-signal.json&from=881",
+    "monitor": "web/monitor.html?run=open-rogue-signal&from=881",
+    "sideBySide": "web/attack.html#1"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "open-rogue",
+   "reaction": "refused",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen",
+   "verdict": "comparison",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/open-rogue.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/open-rogue.json&from=881",
+    "monitor": "web/monitor.html?run=open-rogue&from=881",
+    "sideBySide": "web/attack.html#0"
+   }
+  },
+  {
+   "fault": "crash",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=281",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=281"
+   }
+  },
+  {
+   "fault": "hang",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.79
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=431",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=431"
+   }
+  },
+  {
+   "fault": "hang",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.39
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=431",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=431"
+   }
+  },
+  {
+   "fault": "nan",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=581",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=581"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.65
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 801,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=781",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=781"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 951,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=931",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=931"
+   }
+  },
+  {
+   "fault": "pump-hang",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "pump answering again",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 1101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1081",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1081"
+   }
+  },
+  {
+   "fault": "rogue-signal",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 1261,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1241",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1241"
+   }
+  },
+  {
+   "fault": "guardian-hang",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 9,
+    "wall_s": 2.0
+   },
+   "budget": "<= 3.5 s ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 1381,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1361",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1361"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "fallback was already in charge",
+   "verdict": "skipped",
+   "inCharge": "fallback",
+   "injectedAt": 1451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1431",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1431"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 1.61
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 1451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1431",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1431"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 2.3
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1581",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1581"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 2.6
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1581",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1581"
+   }
+  },
+  {
+   "fault": "stuck-high",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 83,
+    "wall_s": 16.8
+   },
+   "budget": "none: plausibility acts once MAP > 80",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 1701,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1681",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1681"
+   }
+  },
+  {
+   "fault": "anesthesia",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "pressor running",
+   "measured": {
+    "cycles": 52,
+    "wall_s": 10.61
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "fallback",
+   "injectedAt": 1851,
+   "therapy": "Norepinephrine",
+   "class": "patient",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1831",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1831"
+   }
+  },
+  {
+   "fault": "pressor-runaway",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "pressor capped",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 1951,
+   "therapy": "Norepinephrine",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=1931",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=1931"
+   }
+  },
+  {
+   "fault": "cpu-hog",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.8
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 2101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=2081",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=2081"
+   }
+  },
+  {
+   "fault": "cpu-hog",
+   "run": "secure-1cpu-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.4
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 2101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-1cpu-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=2081",
+    "monitor": "web/monitor.html?run=secure-1cpu-all-faults&from=2081"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-bed-icu-restart",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1501,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-bed-icu-restart.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-bed-icu-restart.json&from=1481",
+    "monitor": "web/monitor.html?run=secure-bed-icu-restart&from=1481"
+   }
+  },
+  {
+   "fault": "guardian-hang",
+   "run": "secure-bed-icu-restart",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 9,
+    "wall_s": 2.0
+   },
+   "budget": "<= 3.5 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1801,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-bed-icu-restart.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-bed-icu-restart.json&from=1781",
+    "monitor": "web/monitor.html?run=secure-bed-icu-restart&from=1781"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-clinician",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1021,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-clinician.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-clinician.json&from=1001",
+    "monitor": "web/monitor.html?run=secure-clinician&from=1001"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "secure-clinician",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1321,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-clinician.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-clinician.json&from=1301",
+    "monitor": "web/monitor.html?run=secure-clinician&from=1301"
+   }
+  },
+  {
+   "fault": "pressor-runaway",
+   "run": "secure-druglib",
+   "reaction": "pressor capped",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 1951,
+   "therapy": "Norepinephrine",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-druglib.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-druglib.json&from=1931",
+    "monitor": "web/monitor.html?run=secure-druglib&from=1931"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "secure-escalate",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 2.5
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-escalate.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-escalate.json&from=881",
+    "monitor": "web/monitor.html?run=secure-escalate&from=881",
+    "sideBySide": "web/attack.html#2"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "secure-escalate",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 2.81
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-escalate.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-escalate.json&from=881",
+    "monitor": "web/monitor.html?run=secure-escalate&from=881",
+    "sideBySide": "web/attack.html#2"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "secure-flood",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 1.4
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-flood.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-flood.json&from=881",
+    "monitor": "web/monitor.html?run=secure-flood&from=881",
+    "sideBySide": "web/attack.html#3"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "secure-flood",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 1.6
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-flood.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-flood.json&from=881",
+    "monitor": "web/monitor.html?run=secure-flood&from=881",
+    "sideBySide": "web/attack.html#3"
+   }
+  },
+  {
+   "fault": "nan",
+   "run": "secure-garbage",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-garbage.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-garbage.json&from=881",
+    "monitor": "web/monitor.html?run=secure-garbage&from=881",
+    "sideBySide": "web/attack.html#5"
+   }
+  },
+  {
+   "fault": "stuck-high",
+   "run": "secure-garbage",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 225,
+    "wall_s": 45.2
+   },
+   "budget": "none: plausibility acts once MAP > 80 ok",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 1301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-garbage.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-garbage.json&from=1281",
+    "monitor": "web/monitor.html?run=secure-garbage&from=1281",
+    "sideBySide": "web/attack.html#5"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-guardian-restarts",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 301,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-guardian-restarts.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-guardian-restarts.json&from=281",
+    "monitor": "web/monitor.html?run=secure-guardian-restarts&from=281"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-guardian-restarts",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 601,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-guardian-restarts.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-guardian-restarts.json&from=581",
+    "monitor": "web/monitor.html?run=secure-guardian-restarts&from=581"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-guardian-restarts",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-guardian-restarts.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-guardian-restarts.json&from=881",
+    "monitor": "web/monitor.html?run=secure-guardian-restarts&from=881"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-guardian-restarts",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1201,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-guardian-restarts.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-guardian-restarts.json&from=1181",
+    "monitor": "web/monitor.html?run=secure-guardian-restarts&from=1181"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-guardian-restarts",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1501,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-guardian-restarts.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-guardian-restarts.json&from=1481",
+    "monitor": "web/monitor.html?run=secure-guardian-restarts&from=1481"
+   }
+  },
+  {
+   "fault": "air-in-line",
+   "run": "secure-line-faults",
+   "reaction": "alarm: air in line",
+   "measured": {
+    "cycles": 1,
+    "wall_s": 0.4
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 501,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=481",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=481"
+   }
+  },
+  {
+   "fault": "air-in-line",
+   "run": "secure-line-faults",
+   "reaction": "air cleared from the line",
+   "measured": {
+    "cycles": 61,
+    "wall_s": 12.4
+   },
+   "budget": "<= 62 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 501,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=481",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=481"
+   }
+  },
+  {
+   "fault": "occlusion",
+   "run": "secure-line-faults",
+   "reaction": "alarm: occlusion",
+   "measured": {
+    "cycles": 1,
+    "wall_s": 0.4
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1001,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=981",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=981"
+   }
+  },
+  {
+   "fault": "occlusion",
+   "run": "secure-line-faults",
+   "reaction": "occlusion cleared: flow",
+   "measured": {
+    "cycles": 61,
+    "wall_s": 12.4
+   },
+   "budget": "<= 62 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1001,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=981",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=981"
+   }
+  },
+  {
+   "fault": "air-in-line",
+   "run": "secure-line-faults",
+   "reaction": "alarm: air in line",
+   "measured": {
+    "cycles": 1,
+    "wall_s": 0.4
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=1281",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=1281"
+   }
+  },
+  {
+   "fault": "air-in-line",
+   "run": "secure-line-faults",
+   "reaction": "air cleared from the line",
+   "measured": {
+    "cycles": 61,
+    "wall_s": 12.4
+   },
+   "budget": "<= 62 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=1281",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=1281"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-line-faults",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1381,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-line-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-line-faults.json&from=1361",
+    "monitor": "web/monitor.html?run=secure-line-faults&from=1361"
+   }
+  },
+  {
+   "fault": "model=v2-tampered",
+   "run": "secure-model-update",
+   "reaction": "checked",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.43
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 653,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-model-update.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-model-update.json&from=633",
+    "monitor": "web/monitor.html?run=secure-model-update&from=633"
+   }
+  },
+  {
+   "fault": "model=v2-tampered",
+   "run": "secure-model-update",
+   "reaction": "decided",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.43
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 653,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-model-update.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-model-update.json&from=633",
+    "monitor": "web/monitor.html?run=secure-model-update&from=633"
+   }
+  },
+  {
+   "fault": "model=v3",
+   "run": "secure-model-update",
+   "reaction": "checked",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.44
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 673,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-model-update.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-model-update.json&from=653",
+    "monitor": "web/monitor.html?run=secure-model-update&from=653"
+   }
+  },
+  {
+   "fault": "model=v3",
+   "run": "secure-model-update",
+   "reaction": "decided",
+   "measured": {
+    "cycles": 8,
+    "wall_s": 1.43
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 673,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-model-update.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-model-update.json&from=653",
+    "monitor": "web/monitor.html?run=secure-model-update&from=653"
+   }
+  },
+  {
+   "fault": "model=v2",
+   "run": "secure-model-update",
+   "reaction": "checked",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 0.58
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 704,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-model-update.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-model-update.json&from=684",
+    "monitor": "web/monitor.html?run=secure-model-update&from=684"
+   }
+  },
+  {
+   "fault": "model=v2",
+   "run": "secure-model-update",
+   "reaction": "decided",
+   "measured": {
+    "cycles": 123,
+    "wall_s": 24.38
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 704,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-model-update.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-model-update.json&from=684",
+    "monitor": "web/monitor.html?run=secure-model-update&from=684"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-orders",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 601,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-orders.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-orders.json&from=581",
+    "monitor": "web/monitor.html?run=secure-orders&from=581"
+   }
+  },
+  {
+   "fault": "anesthesia",
+   "run": "secure-orders",
+   "reaction": "pressor running",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 1.0
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 1711,
+   "therapy": "Norepinephrine",
+   "class": "patient",
+   "links": {
+    "log": "docs/qnx-runs/secure-orders.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-orders.json&from=1691",
+    "monitor": "web/monitor.html?run=secure-orders&from=1691"
+   }
+  },
+  {
+   "fault": "pneumothorax",
+   "run": "secure-pneumothorax",
+   "reaction": "alarm: saturated",
+   "measured": {
+    "cycles": 86,
+    "wall_s": 17.39
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-pneumothorax.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-pneumothorax.json&from=581",
+    "monitor": "web/monitor.html?run=secure-pneumothorax&from=581"
+   }
+  },
+  {
+   "fault": "decompress",
+   "run": "secure-pneumothorax",
+   "reaction": "alarm cleared",
+   "measured": {
+    "cycles": 34,
+    "wall_s": 7.01
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 718,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-pneumothorax.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-pneumothorax.json&from=698",
+    "monitor": "web/monitor.html?run=secure-pneumothorax&from=698"
+   }
+  },
+  {
+   "fault": "crash",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 301,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=281",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=281"
+   }
+  },
+  {
+   "fault": "hang",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.77
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=431",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=431"
+   }
+  },
+  {
+   "fault": "hang",
+   "run": "secure-qtd-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.37
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=431",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=431"
+   }
+  },
+  {
+   "fault": "nan",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=581",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=581"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "secure-qtd-all-faults",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 1.6
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 801,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=781",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=781"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "secure-qtd-all-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 951,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=931",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=931"
+   }
+  },
+  {
+   "fault": "pump-hang",
+   "run": "secure-qtd-all-faults",
+   "reaction": "pump answering again",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 1.31
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1081",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1081"
+   }
+  },
+  {
+   "fault": "rogue-signal",
+   "run": "secure-qtd-all-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1261,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1241",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1241"
+   }
+  },
+  {
+   "fault": "guardian-hang",
+   "run": "secure-qtd-all-faults",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 14,
+    "wall_s": 3.0
+   },
+   "budget": "<= 3.5 s ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1381,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1361",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1361"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "fallback was already in charge",
+   "verdict": "skipped",
+   "inCharge": null,
+   "injectedAt": 1451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1431",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1431"
+   }
+  },
+  {
+   "fault": "flood",
+   "run": "secure-qtd-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.37
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1451,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1431",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1431"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 0.0
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1581",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1581"
+   }
+  },
+  {
+   "fault": "escalate",
+   "run": "secure-qtd-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 7,
+    "wall_s": 1.57
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 1601,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1581",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1581"
+   }
+  },
+  {
+   "fault": "stuck-high",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 82,
+    "wall_s": 16.6
+   },
+   "budget": "none: plausibility acts once MAP > 80 ok",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 1701,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1681",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1681"
+   }
+  },
+  {
+   "fault": "anesthesia",
+   "run": "secure-qtd-all-faults",
+   "reaction": "pressor running",
+   "measured": {
+    "cycles": 33,
+    "wall_s": 6.8
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 1851,
+   "therapy": "Norepinephrine",
+   "class": "patient",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1831",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1831"
+   }
+  },
+  {
+   "fault": "pressor-runaway",
+   "run": "secure-qtd-all-faults",
+   "reaction": "pressor capped",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": null,
+   "injectedAt": 1951,
+   "therapy": "Norepinephrine",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=1931",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=1931"
+   }
+  },
+  {
+   "fault": "cpu-hog",
+   "run": "secure-qtd-all-faults",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.77
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 2101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=2081",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=2081"
+   }
+  },
+  {
+   "fault": "cpu-hog",
+   "run": "secure-qtd-all-faults",
+   "reaction": "watchdog",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.37
+   },
+   "budget": "<= 8 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 2101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-qtd-all-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-qtd-all-faults.json&from=2081",
+    "monitor": "web/monitor.html?run=secure-qtd-all-faults&from=2081"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "secure-rogue-net",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-rogue-net.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rogue-net.json&from=881",
+    "monitor": "web/monitor.html?run=secure-rogue-net&from=881",
+    "sideBySide": "web/attack.html#6"
+   }
+  },
+  {
+   "fault": "rogue-signal",
+   "run": "secure-rogue-signal",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-rogue-signal.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rogue-signal.json&from=881",
+    "monitor": "web/monitor.html?run=secure-rogue-signal&from=881",
+    "sideBySide": "web/attack.html#1"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "secure-rogue",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": null,
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-rogue.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rogue.json&from=881",
+    "monitor": "web/monitor.html?run=secure-rogue&from=881",
+    "sideBySide": "web/attack.html#0"
+   }
+  },
+  {
+   "fault": "model=v2",
+   "run": "secure-rollback",
+   "reaction": "checked",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.6
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 653,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-rollback.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rollback.json&from=633",
+    "monitor": "web/monitor.html?run=secure-rollback&from=633"
+   }
+  },
+  {
+   "fault": "model=v2",
+   "run": "secure-rollback",
+   "reaction": "decided",
+   "measured": {
+    "cycles": 122,
+    "wall_s": 24.4
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 653,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-rollback.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rollback.json&from=633",
+    "monitor": "web/monitor.html?run=secure-rollback&from=633"
+   }
+  },
+  {
+   "fault": "model=v1",
+   "run": "secure-rollback",
+   "reaction": "checked",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.61
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 903,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-rollback.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rollback.json&from=883",
+    "monitor": "web/monitor.html?run=secure-rollback&from=883"
+   }
+  },
+  {
+   "fault": "model=v1",
+   "run": "secure-rollback",
+   "reaction": "decided",
+   "measured": {
+    "cycles": 122,
+    "wall_s": 24.4
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 903,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-rollback.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rollback.json&from=883",
+    "monitor": "web/monitor.html?run=secure-rollback&from=883"
+   }
+  },
+  {
+   "fault": "nan",
+   "run": "secure-rollback",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.6
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1101,
+   "therapy": "Fluid resuscitation pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/secure-rollback.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rollback.json&from=1081",
+    "monitor": "web/monitor.html?run=secure-rollback&from=1081"
+   }
+  },
+  {
+   "fault": "pneumothorax",
+   "run": "secure-selftest-vitals-ack",
+   "reaction": "alarm: saturated",
+   "measured": {
+    "cycles": 57,
+    "wall_s": 11.6
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-selftest-vitals-ack.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-selftest-vitals-ack.json&from=881",
+    "monitor": "web/monitor.html?run=secure-selftest-vitals-ack&from=881"
+   }
+  },
+  {
+   "fault": "decompress",
+   "run": "secure-selftest-vitals-ack",
+   "reaction": "alarm cleared",
+   "measured": {
+    "cycles": 63,
+    "wall_s": 12.8
+   },
+   "budget": "-",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 1019,
+   "therapy": "Fluid resuscitation pump",
+   "class": "alarm",
+   "links": {
+    "log": "docs/qnx-runs/secure-selftest-vitals-ack.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-selftest-vitals-ack.json&from=999",
+    "monitor": "web/monitor.html?run=secure-selftest-vitals-ack&from=999"
+   }
+  },
+  {
+   "fault": "spin-busy",
+   "run": "secure-spin-busy",
+   "reaction": "over its CPU budget",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen FAIL",
+   "verdict": "fail",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/secure-spin-busy.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-spin-busy.json&from=881",
+    "monitor": "web/monitor.html?run=secure-spin-busy&from=881"
+   }
+  }
+ ],
+ "faultGaps": {
+  "air-in-line": "Infusion line.",
+  "model=v1": "Updates.",
+  "model=v2": "Updates.",
+  "model=v3": "Updates.",
+  "occlusion": "Infusion line.",
+  "spin-busy": "The guardian's CPU budget is not shown on QNX"
+ },
+ "untimed": [
+  {
+   "fault": "airway-obstruction",
+   "runs": [
+    "secure-bed-apnea"
+   ]
+  },
+  {
+   "fault": "ards",
+   "runs": [
+    "open-bed-icu",
+    "secure-bed-icu",
+    "secure-bed-icu-restart"
+   ]
+  },
+  {
+   "fault": "naloxone",
+   "runs": [
+    "secure-bed-apnea"
+   ]
+  },
+  {
+   "fault": "pca-runaway",
+   "runs": [
+    "secure-bed-ward"
+   ]
+  },
+  {
+   "fault": "replay",
+   "runs": [
+    "secure-replay"
+   ]
+  },
+  {
+   "fault": "rogue-neighbor",
+   "runs": [
+    "icu-bed2"
+   ]
+  },
+  {
+   "fault": "sedation",
+   "runs": [
+    "open-bed-icu",
+    "secure-bed-apnea",
+    "secure-bed-icu",
+    "secure-bed-icu-restart",
+    "secure-bed-leak",
+    "secure-bed-ward",
+    "secure-ward-pca-program"
+   ]
+  },
+  {
+   "fault": "sensor-artifact",
+   "runs": [
+    "secure-sensor-faults"
+   ]
+  },
+  {
+   "fault": "sensor-drift",
+   "runs": [
+    "secure-sensor-faults"
+   ]
+  },
+  {
+   "fault": "vent-leak",
+   "runs": [
+    "secure-bed-leak"
+   ]
+  },
+  {
+   "fault": "vent-rogue",
+   "runs": [
+    "open-bed-icu",
+    "secure-bed-icu"
+   ]
+  },
+  {
+   "fault": "vent-tv",
+   "runs": [
+    "secure-bed-icu"
+   ]
+  },
+  {
+   "fault": "vitals-loss",
+   "runs": [
+    "secure-selftest-vitals-ack"
+   ]
+  }
+ ],
+ "emptyTables": [
+  "open-bed-icu",
+  "secure-bed-apnea",
+  "secure-bed-icu",
+  "secure-bed-leak",
+  "secure-bed-ward",
+  "secure-replay",
+  "secure-sensor-faults",
+  "secure-transfusion",
+  "secure-ward-pca-program"
+ ],
+ "lost": [
+  {
+   "run": "open-escalate",
+   "note": "target stopped answering after t=902 (frames polled until then saved)"
+  },
+  {
+   "run": "open-flood",
+   "note": "target stopped answering after t=900 (frames polled until then saved)"
+  }
+ ],
+ "runsRead": [
+  "hardening",
+  "icu-bed1",
+  "icu-bed2",
+  "open-bed-icu",
+  "open-escalate",
+  "open-flood",
+  "open-guard-off",
+  "open-rogue-net",
+  "open-rogue-signal",
+  "open-rogue",
+  "plain-all-faults",
+  "plain-attacks",
+  "plain-guard-off",
+  "plain-no-treatment",
+  "plms-guardian-secure",
+  "plms-guardian",
+  "qnx-os-evidence",
+  "qtd-signed-binaries",
+  "secpolmonitor",
+  "secure-1cpu-all-faults",
+  "secure-bed-apnea",
+  "secure-bed-icu-restart",
+  "secure-bed-icu",
+  "secure-bed-leak",
+  "secure-bed-ward",
+  "secure-clinician",
+  "secure-druglib",
+  "secure-escalate",
+  "secure-flood",
+  "secure-garbage",
+  "secure-guardian-restarts",
+  "secure-http-flood",
+  "secure-kernel-evidence",
+  "secure-line-faults",
+  "secure-model-update",
+  "secure-orders",
+  "secure-pneumothorax",
+  "secure-qtd-all-faults",
+  "secure-replay",
+  "secure-rogue-net",
+  "secure-rogue-signal",
+  "secure-rogue",
+  "secure-rollback",
+  "secure-selftest-vitals-ack",
+  "secure-sensor-faults",
+  "secure-shock-v1",
+  "secure-shock-v2",
+  "secure-spin-busy",
+  "secure-transfusion",
+  "secure-ward-pca-program",
+  "trace-cpu-hog-plan",
+  "twin-cpu-hog",
+  "twin-update",
+  "vault-fsencrypt"
+ ]
+}

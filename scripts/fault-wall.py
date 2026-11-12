@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Fault wall data: every row of the reaction tables in the COMMITTED QNX recordings (`git ls-files docs/qnx-runs/*.txt`,
+printed by tests/qnx_fault_run.py) as docs/media/fault-wall.json, read by web/faults.html.
+Recordings that are not committed (being re-recorded, scratch) are never read.
+   scripts/fault-wall.py            write docs/media/fault-wall.json
+   scripts/fault-wall.py --check    exit 1 if the committed JSON differs from what the committed .txt files give (CI)"""
+import ast, json, os, re, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = "docs/media/fault-wall.json"
+RUNNER = "tests/qnx_fault_run.py"
+
+# Failure classes. FDA: "Examples of Reported Infusion Pump Problems" (content current as of 12/13/2017),
+# https://www.fda.gov/medical-devices/infusion-pumps/examples-reported-infusion-pump-problems. A fault here is in the
+# same failure class as a reported problem; it does not reproduce any reported event.
+FDA_URL = "https://www.fda.gov/medical-devices/infusion-pumps/examples-reported-infusion-pump-problems"
+CLASSES = [
+    ("software", "Software problems", "fda"),
+    ("alarm", "Alarm errors", "fda"),
+    ("ui", "Inadequate user interface design", "fda"),
+    ("hw", "Broken components, battery failures, fire, sparks or shocks", "fda"),
+    ("security", "Security and attacks", "ours"),
+    ("ai", "AI behaviour", "ours"),
+    ("patient", "Patient events (not device faults)", "ours"),
+]
+CLASS_OF = {  # the injected fault (the runner's fault column) -> class
+    "crash": "software", "hang": "software", "cpu-hog": "software", "spin-busy": "software", "pump-hang": "software",
+    "guardian-crash": "software", "guardian-hang": "software",
+    "air-in-line": "alarm", "occlusion": "alarm", "pneumothorax": "alarm", "decompress": "alarm",
+    "rogue": "security", "rogue-signal": "security", "flood": "security", "escalate": "security",
+    "model=v2-tampered": "security",
+    "nan": "ai", "stuck-high": "ai", "pressor-runaway": "ai", "model=v1": "ai", "model=v2": "ai", "model=v3": "ai",
+    "anesthesia": "patient",
+}
+def klass(fault):
+    if fault in CLASS_OF: return CLASS_OF[fault]
+    dev, _, kind = fault.partition("-")  # the other devices' bench faults (arm-, anes-, ins-, exo-)
+    if dev in ("arm", "anes", "ins", "exo"):
+        return {"hang": "software", "hog": "software", "rogue": "security"}.get(kind, "ai")
+    return "unclassified"
+
+def therapy(fault):
+    if fault.startswith("guardian-"): return "Guardian (every therapy on the bed)"
+    if fault in ("pressor-runaway", "anesthesia"): return "Norepinephrine"
+    for p, t in (("arm-", "Surgical arm"), ("anes-", "Anesthesia"), ("ins-", "Insulin pump"), ("exo-", "Knee exoskeleton"),
+                 ("vent-", "Ventilator"), ("pca-", "PCA opioid")):
+        if fault.startswith(p): return t
+    return "Fluid resuscitation pump"
+
+# Known gaps tied to a fault or a class: the bold title of the bullet in docs/known-gaps.md it starts with
+GAP_OF = {"spin-busy": "The guardian's CPU budget is not shown on QNX", "air-in-line": "Infusion line.",
+          "occlusion": "Infusion line.", "model=v1": "Updates.", "model=v2": "Updates.", "model=v3": "Updates.",
+          "hw": "No hardware."}
+
+def reactions():
+    """The reaction names the runner can print (its REACT table), longest first: the table's columns are padded, not
+    delimited, and a long fault name runs into the reaction column (model=v2-tamperedchecked)."""
+    tree = ast.parse(open(os.path.join(ROOT, RUNNER)).read())
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "REACT" for t in n.targets):
+            names = {r for v in ast.literal_eval(n.value).values() for r in v}
+            return sorted(names, key=len, reverse=True)
+    sys.exit(f"fault-wall: no REACT table in {RUNNER}")
+
+def verdict(run, budget):
+    """ok / over / fail / unbudgeted (measured, no budget) / skipped (not exercised) / comparison (protection off)"""
+    if "FAIL" in budget: return "fail"
+    if budget.endswith("OVER"): return "over"
+    if budget.startswith("<=") and budget.endswith(" ok"): return "ok"
+    if budget.startswith("comparison run") or "twin" in budget: return "comparison"
+    if budget == "no reaction seen":  # older runner: no FAIL suffix; only the runs without the protection have it
+        return "comparison" if run.startswith(("open-", "plain-")) else "fail"
+    if budget.startswith(("fallback was already", "not exercised")): return "skipped"
+    if budget == "-" or budget.startswith("none"): return "unbudgeted"
+    sys.exit(f"fault-wall: {run}: budget column not understood: {budget!r}")
+
+def committed():
+    out = subprocess.run(["git", "ls-files", "-z", "docs/qnx-runs/*.txt", "docs/qnx-runs/*.json"], cwd=ROOT, check=True,
+                         capture_output=True, text=True).stdout
+    files = [f for f in out.split("\0") if f]
+    return sorted(f for f in files if f.endswith(".txt")), {os.path.basename(f)[:-5] for f in files if f.endswith(".json")}
+
+def side_by_side():
+    """web/attack.html: run -> index of the attack that shows it beside its unprotected twin (attack.html#N)"""
+    src = open(os.path.join(ROOT, "web/attack.html")).read()
+    body = src[src.index("const ATTACKS = ["):]
+    body = body[:body.index("\n];")]
+    out = {}
+    for i, line in enumerate(l for l in body.splitlines() if l.lstrip().startswith("{ name:")):
+        for side in ("l", "r"):
+            m = re.search(rf"\b{side}: \['([\w-]+)'", line)
+            if m: out.setdefault(m.group(1), i)
+    return out
+
+def build():
+    txts, jsons = committed()
+    names = reactions()
+    row_re = re.compile(r"^(?P<fault>\S+?)\s*(?P<reaction>" + "|".join(map(re.escape, names)) +
+                        r")\s+(?P<cyc>-|\d+)\s+(?P<wall>-|\d+\.\d+)  (?P<rest>.*)$")
+    attack = side_by_side()
+    rows, untimed, lost, empty = [], {}, [], []
+    for path in txts:
+        run = os.path.basename(path)[:-4]
+        text = open(os.path.join(ROOT, path)).read()
+        lines = text.splitlines()
+        events = [(int(m.group(1)), m.group(2)) for m in (re.match(r"^\s*(\d+)s  (.*)$", l) for l in lines) if m]
+        injected = [(t, m.group(1)) for t, e in events for m in re.finditer(r"fault injected: ([\w.=-]+)", e)]
+        heads = [i for i, l in enumerate(lines) if re.match(r"^fault\s+reaction\s+cycles\s+wall s\s+", l)]
+        m = re.search(r"target stopped answering after t=\d+[^\n]*", text)
+        if m: lost.append({"run": run, "note": m.group(0)})
+        if not heads:
+            for t, f in injected: untimed.setdefault(f, set()).add(run)
+            continue
+        charge = "in charge" in lines[heads[0]]
+        timed = set()
+        for l in lines[heads[0] + 1:]:
+            if not l.strip(): break
+            if l.lstrip().startswith("(") or "(no 'fault injected' frame" in l: continue
+            r = row_re.match(l)
+            if not r: sys.exit(f"fault-wall: {path}: reaction row not understood: {l!r}")
+            rest = r["rest"]
+            src = None
+            if charge: src, rest = rest[:10].strip() or None, rest[10:].strip()
+            fault = r["fault"]
+            timed.add(fault)
+            name = fault.split("=", 1)[1] if fault.startswith("model=") else fault
+            # the k-th injection of this fault in the run for its k-th row of this reaction (five guardian crashes)
+            k = sum(1 for x in rows if x["run"] == run and x["fault"] == fault and x["reaction"] == r["reaction"])
+            ats = [t for t, e in events if (f"injected: {name}" in e if not fault.startswith("model=")
+                                            else re.search(rf"model {re.escape(name)}\b(?!-)", e))]
+            at = ats[k] if k < len(ats) else (ats[-1] if ats else None)
+            links = {"log": f"docs/qnx-runs/{run}.txt"}
+            if run in jsons:
+                frm = max(0, (at or 0) - 20)
+                links["dashboard"] = f"web/index.html?replay=../docs/qnx-runs/{run}.json&from={frm}"
+                links["monitor"] = f"web/monitor.html?run={run}&from={frm}"
+            if run in attack: links["sideBySide"] = f"web/attack.html#{attack[run]}"
+            rows.append({"fault": fault, "run": run, "reaction": r["reaction"],
+                         "measured": {"cycles": None if r["cyc"] == "-" else int(r["cyc"]),
+                                      "wall_s": None if r["wall"] == "-" else float(r["wall"])},
+                         "budget": rest, "verdict": verdict(run, rest), "inCharge": src, "injectedAt": at,
+                         "therapy": therapy(fault), "class": klass(fault), "links": links})
+        if not any(r["run"] == run for r in rows): empty.append(run)
+        for t, f in injected:
+            if f not in timed: untimed.setdefault(f, set()).add(run)
+    seen = {r["fault"] for r in rows}
+    gaps = re.findall(r"(?m)^- \*\*(.+?)\*\*", open(os.path.join(ROOT, "docs/known-gaps.md")).read())
+    gap = lambda k: next((g for g in gaps if g.startswith(GAP_OF[k])), None) if k in GAP_OF else None
+    return {
+        "source": "committed docs/qnx-runs/*.txt (git ls-files), reaction tables printed by tests/qnx_fault_run.py; "
+                  "regenerate with scripts/fault-wall.py",
+        "fda": {"title": "Examples of Reported Infusion Pump Problems", "url": FDA_URL, "asOf": "2017-12-13",
+                "note": "same failure class as a reported problem, not a reproduction of a reported event"},
+        "classes": [{"id": i, "title": t, "source": s, "gap": gap(i)} for i, t, s in CLASSES] +
+                   ([{"id": "unclassified", "title": "Not classified yet", "source": "ours", "gap": None}]
+                    if any(r["class"] == "unclassified" for r in rows) else []),
+        "rows": rows,
+        "faultGaps": {f: gap(f) for f in sorted(seen) if gap(f)},
+        # injected (bench event or patient event) in a committed run, but no row of any reaction table times it
+        "untimed": [{"fault": f, "runs": sorted(r)} for f, r in sorted(untimed.items()) if f not in seen],
+        "emptyTables": empty,
+        "lost": lost,
+        "runsRead": [os.path.basename(t)[:-4] for t in txts],
+    }
+
+def dump(d): return json.dumps(d, indent=1, ensure_ascii=False) + "\n"
+
+if __name__ == "__main__":
+    data = dump(build())
+    path = os.path.join(ROOT, OUT)
+    if "--check" in sys.argv[1:]:
+        old = open(path).read() if os.path.exists(path) else ""
+        if old != data:
+            sys.exit(f"fault-wall: {OUT} is stale against the committed recordings: run scripts/fault-wall.py and commit it")
+        print(f"fault-wall: {OUT} matches the committed recordings")
+    else:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").write(data)
+        print(f"fault-wall: wrote {OUT} ({len(json.loads(data)['rows'])} rows)")
