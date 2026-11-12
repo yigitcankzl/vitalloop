@@ -694,7 +694,7 @@ static void note(double t, const std::string& e) {
 // A model update request: verify, then hand the model to the candidate for shadow evaluation. The files are read and
 // the signature checked in a worker thread without mu: a disk read waits for the disk driver, whose threads cannot be
 // raised above 38, so doing it in the judge loop with mu held let a runaway at 38 stall the safety layer (QNX review).
-static void decide_model(std::string name, double t, const std::string& bytes, const std::string& sig, bool safe, bool ungated);
+static void decide_model(std::string name, double t, const std::string& bytes, bool sig_ok, bool parsed, bool safe, bool ungated);
 static void request_model(std::string name, double t) {  // caller holds mu
     bool ungated = !name.empty() && name[0] == '!';
     std::string n = ungated ? name.substr(1) : name;
@@ -702,19 +702,23 @@ static void request_model(std::string name, double t) {  // caller holds mu
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == std::string::npos;
     std::thread([n, t, safe, ungated] {
         std::string bytes = safe ? slurp(kModelDir + n + ".vlm") : "", sig = safe ? slurp(kModelDir + n + ".vlm.sig") : "";
+        // the ed25519 check and the parse are CPU work on what was read: also before mu, so neither a console write
+        // (/dev/infusion/ctl) nor a judged frame ever waits behind libcrypto
+        const bool sig_ok = !bytes.empty() && signature_ok(bytes, sig);
+        MlpWeights w;
+        const bool parsed = sig_ok && parse_mlp(bytes, w);
         std::lock_guard<std::mutex> lk(mu);
-        decide_model(n, t, bytes, sig, safe, ungated);
+        decide_model(n, t, bytes, sig_ok, parsed, safe, ungated);
     }).detach();
 }
-static void decide_model(std::string name, double t, const std::string& bytes, const std::string& sig, bool safe, bool ungated) {
+static void decide_model(std::string name, double t, const std::string& bytes, bool sig_ok, bool parsed, bool safe, bool ungated) {
     // "!NAME" with VL_UNGATED_UPDATES=1 in the guardian's environment: install the (signed) model at once, without the
     // shadow evaluation. Only for the update-twin comparison (scripts/deploy-qnx.sh VL_UNGATED=1); off otherwise.
     if (ungated && !std::getenv("VL_UNGATED_UPDATES")) { note(t, "model " + name + " refused: ungated install is disabled"); return; }
-    MlpWeights w;
     if (!safe) note(t, "model update refused: bad name");
     else if (bytes.empty()) note(t, "model " + name + " refused: no such model file");
-    else if (!signature_ok(bytes, sig)) note(t, "model " + name + " refused: signature invalid");
-    else if (!parse_mlp(bytes, w)) note(t, "model " + name + " refused: malformed weights");
+    else if (!sig_ok) note(t, "model " + name + " refused: signature invalid");
+    else if (!parsed) note(t, "model " + name + " refused: malformed weights");
     else if (name == model_live) note(t, "model " + name + " is already live");
     else if (ungated) {
         model_live = name;

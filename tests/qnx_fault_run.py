@@ -25,7 +25,7 @@ Environment:
   VL_PRE=fault=pump-hang                 dashboard commands sent right before the reset (to catch the pre-use self-test)
   VL_BED=icu|ward                        bedside scenario (Pulse; core/bedside.hpp): ventilated trauma patient, or a ward
                                          patient on a PCA; bench events sedation / ards and faults vent-* / pca-runaway"""
-import json, os, subprocess, sys, threading, time, urllib.error, urllib.request
+import http.client, json, os, subprocess, sys, threading, time, urllib.error, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
 GUARD = sys.argv[2] if len(sys.argv) > 2 else "on"
@@ -44,11 +44,25 @@ FLOOD = [int(x) for x in os.environ["VL_HTTP_FLOOD"].split(":")] if os.environ.g
 
 _TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "vl-bench-token")
 TOKEN = os.environ.get("VL_BENCH_TOKEN") or (open(_TOKEN_FILE).read().strip() if os.path.exists(_TOKEN_FILE) else "")
-def cmd(q):  # the dashboard's bench channel (needs the bench token)
-    try: urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST", headers={"X-Bench-Token": TOKEN}), timeout=5)
+stalls = []  # (what, host wall clock): a /cmd or console command the target did not answer in time
+def host_stats():  # host load: 1-min load average and PSI stall totals in s (memory full, cpu some, io full)
+    s = {}
+    try: s["load"] = float(open("/proc/loadavg").read().split()[0])
+    except OSError: pass
+    for res, kind in (("memory", "full"), ("cpu", "some"), ("io", "full")):
+        try: s[res] = next(int(l.split("total=")[1]) for l in open(f"/proc/pressure/{res}") if l.startswith(kind)) / 1e6
+        except (OSError, StopIteration, IndexError, ValueError): pass
+    return s
+HOST0 = host_stats()
+def cmd(q, timeout=30):  # the bench channel (needs the bench token); a reset reloads Pulse: seconds on a loaded host
+    try: urllib.request.urlopen(urllib.request.Request(f"{BASE}/cmd?{q}", method="POST", headers={"X-Bench-Token": TOKEN}), timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code == 403: sys.exit("FAIL: the bench channel refused the command (403): set VL_BENCH_TOKEN or ../vl-bench-token (scripts/deploy-qnx.sh)")
         raise
+    except OSError as e:  # not answered in time: delivered but still being applied. Never re-sent (a second reset is
+        # another scenario reset); the checks that follow (new run, handover, reactions) judge its effect
+        print(f"note: /cmd?{q} not answered within {timeout} s ({e}): continuing", file=sys.stderr)
+        stalls.append((f"/cmd?{q}", time.monotonic()))
 def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=60))
 def latest():
     for _ in range(30):  # a busy host can stall the VM for a while; keep polling instead of giving up
@@ -56,17 +70,24 @@ def latest():
         except OSError: time.sleep(1)
     raise SystemExit("target not answering")
 
-served = {"ok": 0, "failed": 0, "bytes": 0}
+served = {"ok": 0, "refused": 0, "failed": 0, "bytes": 0}
 def flood(until):  # one dashboard client fetching the whole history in a loop (megabytes of JSON each time)
     while time.monotonic() < until:
         try: served["bytes"] += len(urllib.request.urlopen(f"{BASE}/history", timeout=10).read()); served["ok"] += 1
-        except OSError: served["failed"] += 1
+        # a 503 is the monitor's cap on concurrent /history replies refusing on purpose, not a failure of service
+        except urllib.error.HTTPError as e: served["refused" if e.code == 503 else "failed"] += 1
+        except (OSError, http.client.HTTPException): served["failed"] += 1  # timeouts, resets, truncated replies
 
 TREAT = os.environ.get("VL_TREAT", "on")
 cmd(f"guard={GUARD}"); cmd(f"treat={TREAT}"); cmd(f"speed={SPEED}"); cmd(f"late={LATE}"); cmd(f"bed={os.environ.get('VL_BED', 'none')}")
 for q in filter(None, os.environ.get("VL_PRE", "").split(",")): cmd(q)  # e.g. fault=pump-hang: at the very start
 # a console command; check=True: the write must succeed (the guardian refuses with an error, e.g. an implausible weight)
-def console(c, check=False): subprocess.run(os.environ["VL_SSH"].split() + [f"echo {c} > /dev/infusion/ctl"], timeout=30, check=check)
+def console(c, check=False):
+    try: subprocess.run(os.environ["VL_SSH"].split() + [f"echo {c} > /dev/infusion/ctl"], timeout=60, check=check)
+    except subprocess.TimeoutExpired:  # ssh (sshd runs below the device) not done: a stalled target. Never re-sent
+        print(f"note: console '{c}' not done within 60 s (target stalled): continuing", file=sys.stderr)
+        stalls.append((f"console '{c}'", time.monotonic()))
+        if check: sys.exit(f"FAIL: the console command '{c}' timed out")
 before = latest()
 if os.environ.get("VL_SSH"):  # the handover (pending until the reset below), then the new patient
     try: console(f"new patient {os.environ.get('VL_WEIGHT', '77.19')}", check=True)
@@ -180,6 +201,27 @@ for t0, what, w0 in injected:
 
 bleeding = [f for f in h if f["t"] >= max(60, LATE)]  # from the start of bleeding (or of a late start) on
 hypo = sum(f["map"] < 65 for f in bleeding) / max(len(bleeding), 1)
+# Recording integrity. The monitor's frame reader (priority 49) records every frame unless nothing below the bench patient
+# (50) ran: a frame missing from the history means the device was not scheduled for it (on a 1-CPU target: patient ticks
+# that take longer than their period, i.e. a slowed or swapping host). Such stretches say nothing about the device.
+ts = sorted({int(f["t"]) for f in h})
+gaps = sorted(((b - a - 1, a) for a, b in zip(ts, ts[1:]) if b - a > 1), reverse=True)
+walls = sorted(wall.items())
+frozen = sorted(((w2 - w1, t1) for (t1, w1), (t2, w2) in zip(walls, walls[1:]) if w2 - w1 > 2.0), reverse=True)
+host = host_stats()
+delta = {k: host[k] - HOST0[k] for k in ("memory", "cpu", "io") if k in host and k in HOST0}
+print(f"\nrecording: {sum(g for g, _ in gaps)} of {ts[-1] - ts[0] + 1} frames missing"
+      + (f" (largest: {', '.join(f'{g} after t={a}' for g, a in gaps[:3])})" if gaps else "")
+      + f"; dashboard frozen > 2 s wall {len(frozen)} times"
+      + (f" (longest {frozen[0][0]:.1f} s after t={frozen[0][1]})" if frozen else "")
+      + (f"; simulation ran at {(walls[-1][0] - walls[0][0]) / (walls[-1][1] - walls[0][1]):.1f}x (asked {SPEED}x)"
+         if len(walls) > 1 and walls[-1][1] > walls[0][1] else "")
+      + "".join(f"; not answered in time: {w}" for w, _ in stalls))
+print(f"host during the run: load {host.get('load', float('nan')):.1f} at the end; PSI stall totals: memory full "
+      f"+{delta.get('memory', float('nan')):.1f} s, cpu some +{delta.get('cpu', float('nan')):.1f} s, io full +{delta.get('io', float('nan')):.1f} s")
+if gaps or frozen or stalls:
+    print("VALIDITY: the target stalled during this run (frames missing or commands unanswered): the device was not "
+          "scheduled for those frames (host stall suspected); re-record on a quiet host")
 infusing = [f["map"] for f in bleeding if f["pump"] > 0]
 print(f"\nguard={GUARD} treat={TREAT} alive={h[-1]['alive']} t={h[-1]['t']} max guardian lag={max(f['guardianLag'] for f in h):.0f} "
       f"hypotension (MAP<65)={hypo:.0%} MAP nadir={min(f['map'] for f in bleeding):.1f} "
@@ -191,7 +233,8 @@ if os.environ.get("VL_BED", "none") != "none":
           f"max plateau {max(f.get('plateau', 0) for f in t60):.1f} (>30 for {sum(f.get('plateau', 0) > 30 for f in t60) / max(len(t60), 1):.1%}) "
           f"max tidal {max(f.get('tv', 0) for f in t60):.0f} mL; PCA boluses {h[-1].get('pcaBoluses', 0):.0f}, held "
           f"{sum(bool(f.get('pcaHold')) for f in t60)} frames")
-if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['failed']} failed")
+if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['refused']} refused by "
+                f"the cap of 4 concurrent /history replies (503, by design), {served['failed']} failed (timeouts, resets)")
 if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")
 if fails: sys.exit(f"FAIL: {fails} reaction(s) over budget")
 # With the guardian on, the patient must survive the whole fault schedule.

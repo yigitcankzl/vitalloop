@@ -62,6 +62,14 @@ int main() {
         assert(at > 0 && f.sat_ml >= 1000 && f.alarm.rfind("saturated: low response to fluid", 0) == 0);  // +4 mmHg over 1 L
         f.bound(250, Vitals{66, 110, 97, 10}, 1);
         assert(f.alarm.empty() && f.sat_ml == 0);
+        // a rapid collapse at the limit (tension pneumothorax: 64.7 -> 60.3 over 30 s in secure-pneumothorax) alarms after
+        // sat_window s, long before 250 mL; a fall of less than sat_fall over the window does not
+        Guardian c; c.last_u = 220; Vitals x{64.9, 120, 97, 10};
+        at = -1;
+        for (int i = 0; i < 60 && at < 0; ++i) { x.map = 64.9 - 0.15 * i; c.bound(220, x, 1); if (!c.alarm.empty()) at = i; }
+        assert(at >= 29 && at <= 31 && c.sat_ml < 250 && c.alarm.rfind("saturated: low response", 0) == 0);
+        Guardian slow; slow.last_u = 220; Vitals y{64.9, 120, 97, 10};
+        for (int i = 0; i < 60; ++i) { y.map = 64.9 - 0.05 * i; slow.bound(220, y, 1); assert(slow.alarm.empty()); }
     }
     {  // tachycardia as hidden hypovolemia (on by default): MAP 68 but HR 110 and the primary asks for far less than the
        // fallback: benched after 10 cycles; the same at HR 90 is not

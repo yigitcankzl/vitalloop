@@ -3,7 +3,12 @@
 # Closed left tension pneumothorax, severity 0.15, at 600 s. Neural primary under the guardian with the fallback.
 # The guardian's low-response alarm (FDA PCLC guidance: warn when delivery is saturated without reaching the target):
 # MAP below 65, and of the fluid given at >= 180 mL/min since MAP fell below 65, 1 L with MAP up < 5 mmHg, or 250 mL
-# with MAP no higher than where it was (still falling). Advisory, it never changes the dose.
+# with MAP no higher than where it was (still falling); or 30 s in a row at the limit below 65 with MAP down >= 3 mmHg
+# over them (rapid collapse). Advisory, it never changes the dose. The rows below were taken before the 30 s trend branch.
+# QNX recordings replayed offline with the trend branch (frames' MAP and pump): secure-pneumothorax 685 s (volume
+# branches 730 s; the patient died at 739 s with decompression 30 s after the alarm), earlier sessions 686 / 682 s;
+# secure-selftest-vitals-ack 960 s (1004 s); no alarm in secure-shock-v1/-v2 (this and both earlier sessions; MAP rises
+# 2-3 mmHg per 30 s at the limit there) or any other guarded run.
 # controller,severity,bleed_end,alive,hypotension_pct,MAP_nadir,MAP_peak_after_bleed,fluid_mL   events
 pi(no treatment),0.5,1500,0,11.7,56.4,0.0,0        PTX, no fluid, no decompression: dies at ~800 s
 mlp+guardian,0.5,1500,0,18.3,59.8,0.0,908          PTX, no decompression: 822 s fallback engaged (under-dosing); 859 s alarm: low response to fluid; dies at 913 s with the pump at its limit

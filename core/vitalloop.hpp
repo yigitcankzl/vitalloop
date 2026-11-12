@@ -366,9 +366,16 @@ struct Guardian {
     // where it was then: sat_volume mL with MAP up by less than sat_rise, or sat_volume_falling mL with MAP no higher at
     // all (still falling), means more of the same fluid is not the answer (an obstruction such as a tension
     // pneumothorax, or a bleed beyond what the pump can replace). An ordinary resuscitation raises MAP within the first
-    // few hundred mL. Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
+    // few hundred mL. Also, sooner, a rapid collapse: below the floor with the pump at sat_rate or more for sat_window s
+    // in a row and MAP down by sat_fall or more over them (a tension pneumothorax falls ~4-5 mmHg per 30 s at the limit; an
+    // ordinary resuscitation at the limit rises ~2-3: QNX recordings secure-pneumothorax, secure-shock-v1/-v2). The volume
+    // branches alone came 45 s later, too late for a decompression 30 s after the alarm (died 739 s, secure-pneumothorax).
+    // Advisory: it never changes the dose. alarm_event is set on each transition, alarm while it holds.
     double sat_rate = 180, sat_volume = 1000, sat_rise = 5, sat_volume_falling = 250;  // mL/min, mL, mmHg, mL
+    double sat_window = 30, sat_fall = 3;  // s, mmHg
     double sat_ml = 0, sat_map0 = NAN;  // fluid at the limit and MAP when this hypotension began
+    double sat_s = 0;                   // s in a row below the floor at the limit
+    std::deque<std::pair<double, double>> sat_trend;  // (sat_s, MAP) over the last sat_window s of that run
     std::string alarm, alarm_event;
 
     double bound(double u, const Vitals& v, double dt) {
@@ -393,9 +400,18 @@ struct Guardian {
         const double lo = order.floor;
         if (!(v.map < lo)) sat_ml = 0, sat_map0 = NAN;
         else if (!std::isfinite(sat_map0)) sat_ml = 0, sat_map0 = v.map;
-        if (v.map < lo && u >= sat_rate) sat_ml += u / 60.0 * dt;
+        if (v.map < lo && u >= sat_rate) {
+            sat_ml += u / 60.0 * dt;
+            sat_s += dt;
+            sat_trend.emplace_back(sat_s, v.map);
+            while (sat_trend.size() > 1 && sat_trend[1].first <= sat_s - sat_window) sat_trend.pop_front();
+        } else {
+            sat_s = 0;
+            sat_trend.clear();
+        }
         const double rise = v.map - sat_map0;
-        const bool low_response = (sat_ml >= sat_volume && rise < sat_rise) || (sat_ml >= sat_volume_falling && rise <= 0);
+        const bool collapsing = sat_s >= sat_window && sat_trend.front().second - v.map >= sat_fall;
+        const bool low_response = (sat_ml >= sat_volume && rise < sat_rise) || (sat_ml >= sat_volume_falling && rise <= 0) || collapsing;
         if (low_response && alarm.empty()) {  // the "saturated" keyword is what the QNX status line and the dashboard key on
             alarm = "saturated: low response to fluid: consider obstruction or uncontrolled bleeding";
             alarm_event = "alarm: " + alarm;

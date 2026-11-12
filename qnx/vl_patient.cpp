@@ -63,7 +63,7 @@ static std::vector<Waiter> waiters;
 static int pump_fd = -1;
 static timer_t timer;
 static std::mutex mu;  // the bench-control channel runs in its own thread
-static double last_tick = 0;
+static double last_tick = 0, tick_end = 0;  // wall clock at the start and at the end of the last tick
 static double late = 0;
 static unsigned long run_id = 0;
 static std::string bedmode = "none", bedmode_next = "none";  // bedside scenario (Pulse only)
@@ -212,7 +212,13 @@ static int on_tick(message_context_t*, int, unsigned, void*) {
     std::lock_guard<std::mutex> lk(mu);
     double w = now();
     if (w - last_tick < 0.5 / speed) return 0;  // drop pulses queued while a slow reset held the lock
+    // The patient runs above the whole device (50). A tick that costs more than its period (Pulse on a slowed or swapping
+    // host) ran back to back and starved everything below it on a 1-CPU target: frames missing from the recording,
+    // guardian lag 100-170, pump and vitals timeouts, ssh and /cmd unanswered (evidence session of 12 Nov). Leave the
+    // device at least half a period after every tick: the simulation then runs slower than real time instead.
+    if (w - tick_end < 0.5 / speed) return 0;
     last_tick = w;
+    struct TickEnd { ~TickEnd() { tick_end = now(); } } tick_end_guard;
     if (t >= sc.duration || !p->alive) return 0;  // the run is over: hold the last frame
     std::string ps = pump_io();  // "<rate> writer=.. alarm=.. pid=.."; "" while the pump is hung or restarting
     // The line sensors for this cycle (bench line faults): tell the pump when its report differs, then read it again.
