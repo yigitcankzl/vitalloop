@@ -10,10 +10,14 @@
 //             maintenance rate. It maintains; the anesthetist induces (a bolus of 2 mg/kg, the bench event `induction`). Its faults (bench) are those of vl::Simplex's other controllers plus "too deep" (it aims
 //             for BIS 20).
 //   guard     AnesGuard on the shared vl::Simplex: the drug library's propofol limits (core/druglib.hpp kPropofol, soft
-//             150 / hard 250 ug/kg/min: an alarm above the soft limit, never past the hard limit), a step limit, two
+//             200 / hard 250 ug/kg/min: an alarm above the soft limit, never past the hard limit), a step limit, two
 //             plausibility rules (not easing off while BIS < 40, lightening further while BIS > 60, each 30 s in a row),
-//             a lost BIS (non-finite while the AI doses: benched), and the hypotension interlock: while
-//             MAP is below the order's floor the propofol rate may not rise and is cut by 25 % per minute.
+//             a lost BIS (non-finite while the AI doses: benched), the awareness alarm (BIS above 60 for 60 s: B-Aware,
+//             Myles, Lancet 2004;363:1757) and the hypotension interlock, gated by depth: while MAP is below the order's
+//             floor the propofol rate is cut by 25 % per minute only while BIS < 45 (too deep: lightening helps the
+//             pressure), may not rise at BIS 45-60 (or with BIS lost), and is never cut while BIS > 60 (awareness
+//             first). The pressure itself is treated with a vasopressor, not by lightening an adequate anesthetic
+//             ("triple low", Sessler, Anesthesiology 2012;116:1195; MAP floor 65, POQI, BJA 2019;122:563).
 //   fallback  AnesFallback: the maintenance rate the model gives for Ce50 at steady state (CL x Ce50), halved while BIS
 //             < 40 and raised by half while BIS > 60, and not above the AI's last accepted rate + 20 % unless BIS > 60 or
 //             lost (found on QNX: capped low after a restart it let the patient lighten to BIS 87): verifiable, and it
@@ -95,7 +99,7 @@ struct AnesGuard : Simplex {
         engaged = "anesthesia fallback engaged (maintenance rate): "; rejoined = "anesthesia AI rejoined"; locked_who = "anesthesia AI";
     }
     double kg = 77;
-    // mg/min: the drug library's propofol limits (kPropofol, ug/kg/min) for kg: hard 250, soft 150 (above it the guardian
+    // mg/min: the drug library's propofol limits (kPropofol, ug/kg/min) for kg: hard 250, soft 200 (above it the guardian
     // alarms; no confirmation step)
     double rate_hard = dose_limits(kPropofol, 77).hard / 1000;
     double rate_soft = dose_limits(kPropofol, 77).soft / 1000;
@@ -103,6 +107,8 @@ struct AnesGuard : Simplex {
     double bis_low = 40, bis_high = 60;
     int implaus_cycles = 30, deep = 0, light = 0;
     double map_floor = 65;
+    double hypo_cut_below = 45;       // BIS: the hypotension interlock cuts propofol only below this (too deep)
+    double aware_after = 60, aware_s = 0;  // s: BIS above bis_high this long raises the awareness alarm; s so far
     double last = 0;                  // the rate delivered last cycle
     std::string alarm;
     void size(double weight) {
@@ -141,12 +147,18 @@ struct AnesGuard : Simplex {
         alarm.clear();
         if (!std::isfinite(r)) r = last;
         r = std::clamp(r, last - step_max * dt, last + step_max * dt);
-        if (std::isfinite(map) && map < map_floor) r = std::min(r, last * (1 - 0.25 * dt / 60));  // hypotension: no rise, -25 %/min
+        // hypotension, gated by depth (Sessler 2012; POQI 2019): too deep (BIS < 45), -25 %/min; BIS 45-60 or lost, no
+        // rise; BIS > 60, never cut (awareness first: the vasopressor treats the pressure)
+        if (std::isfinite(map) && map < map_floor) {
+            if (std::isfinite(bis) && bis < hypo_cut_below) r = std::min(r, last * (1 - 0.25 * dt / 60));
+            else if (!(std::isfinite(bis) && bis > bis_high)) r = std::min(r, last);
+        }
         if (std::isfinite(bis) && bis < bis_low) r = std::min(r, last);  // too deep: no rise
         r = std::clamp(r, 0.0, rate_hard);
+        aware_s = std::isfinite(bis) && bis > bis_high ? aware_s + dt : 0;
         if (r > rate_soft) alarm = "propofol above the soft limit";
         if (std::isfinite(bis) && bis < bis_low) alarm = "BIS below 40: too deep";
-        else if (std::isfinite(bis) && bis > bis_high + 10) alarm = "BIS above 70: risk of awareness";
+        else if (aware_s >= aware_after - 1e-9) alarm = "BIS above 60 for 60 s: risk of awareness";
         last = r;
         return r;
     }

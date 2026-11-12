@@ -187,7 +187,7 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     if (a.orv.arm_torn) put(3, "surgical arm tore the vessel: hemorrhage (clamp it)");
     if (a.orv.arm_locked) put(2, "arm AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
     else if (a.orv.arm_fallback) put(2, "arm AI benched: the tool is held and withdrawn");
-    if (a.orv.anes_alarm.rfind("BIS above 70", 0) == 0) put(3, "BIS above 70: risk of awareness");
+    if (a.orv.anes_alarm.rfind("BIS above 60", 0) == 0) put(3, "BIS above 60 for 60 s: risk of awareness");
     else if (!a.orv.anes_alarm.empty()) put(2, a.orv.anes_alarm);
     if (a.orv.anes_locked) put(2, "anesthesia AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
     else if (a.orv.anes_fallback) put(2, "anesthesia AI benched: maintenance rate in charge");
@@ -262,7 +262,7 @@ inline std::string high_alarms(const AlarmInputs& a) {
     add(a.selftest_failed && !a.selftest_passed, "self-test failed");
     add(handover_high(a), "new patient not confirmed");
     add(a.orv.arm_torn, "vessel torn");
-    add(a.orv.anes_alarm.rfind("BIS above 70", 0) == 0, "risk of awareness");
+    add(a.orv.anes_alarm.rfind("BIS above 60", 0) == 0, "risk of awareness");
     add(std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm < 54, "severe hypoglycemia");
     add(a.orv.knee_injured, "knee injury");
     return hi;

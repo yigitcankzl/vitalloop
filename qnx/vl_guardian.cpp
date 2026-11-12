@@ -1488,18 +1488,21 @@ static void judge_frames() {
             }
             last_vent_note = ventc.note;
             // Under general anesthesia (the operating room, the anesthetic running, as of the last frame) without tachycardia,
-            // low pressure is the anesthetic's vasodilation, not hypovolemia: after a 1 L fluid challenge the fluid is capped
-            // at 10 mL/min and the pressor may start without the fluid-first gate (found on QNX: the fluid AI otherwise gave a
-            // patient who was not bleeding its whole 4 L cap). Only while MAP holds at or above the order's floor (propofol's
-            // vasodilation held it at 65-67): a bleed under anesthesia takes it below the floor, and tachycardia (which an
-            // anesthetized patient may not show), either lifts the rule; so does a vessel the surgical arm tore (a
-            // hemorrhage, whatever the pressure and the heart rate).
+            // low pressure is the anesthetic's vasodilation, not hypovolemia: after a 500 mL fluid challenge (FENICE,
+            // Cecconi, Intensive Care Med 2015;41:1529) the fluid AI may give no more (0 mL/min: this channel is whole blood,
+            // and transfusing a patient who is not bleeding is a harm of its own) and the pressor may start without the
+            // fluid-first gate (found on QNX: the fluid AI otherwise gave a patient who was not bleeding its whole 4 L cap;
+            // the earlier rule, 1 L then 10 mL/min, still transfused: AI-assisted clinical review,
+            // docs/clinical-review-devices.md). Only while MAP holds at or above the order's floor (propofol's vasodilation
+            // held it at 65-67): a bleed under anesthesia takes it below the floor, and tachycardia (which an anesthetized
+            // patient may not show), either lifts the rule; so does a vessel the surgical arm tore (a hemorrhage, whatever
+            // the pressure and the heart rate).
             bool arm_torn;
             { std::lock_guard<std::mutex> lk(arm_mu); arm_torn = armv.torn; }
             const bool anes_hypo = guarded && field(line, "bed") == "or" && anes_seeded && propofol_out > 0 && std::isfinite(v.hr) && v.hr < 100 &&
                                    std::isfinite(v.map) && v.map >= g.order.floor && !arm_torn;
             double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated, g.order.floor) : HUGE_VAL;
-            if (anes_hypo && g.infused >= 1000) fluid_cap = std::min(fluid_cap, 10.0);
+            if (anes_hypo && g.infused >= 500) fluid_cap = 0;  // the challenge given: no more blood
 
             // Pre-use self-test: no closed-loop infusion (fluid, pressor, PCA) until the device has checked itself. The
             // ventilator is exempt (life support), and so is the clinician's manual rate.
@@ -1709,7 +1712,7 @@ static void judge_frames() {
                         ins_g = InsulinGuard{};
                         // a restart in the same run: lockout, bench, insulin on board and suspension as they were
                         if (apply_seed(ins_seed, ins_g, ins_run)) {
-                            ins_g.iob = ins_seed_iob; ins_g.suspended = ins_seed_susp;
+                            ins_g.seed_iob(ins_seed_iob); ins_g.suspended = ins_seed_susp;  // the IOB as one dose aged 0
                             if (ins_g.benched()) note(t, "insulin: kept over a guardian restart: the insulin AI is " + seed_text(ins_g));
                         }
                     }

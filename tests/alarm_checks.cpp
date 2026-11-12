@@ -328,7 +328,7 @@ static void each_alarm() {
     { OrAlarmView o; o.arm_torn = true; orcase(o, "3:surgical_arm_tore_the_vessel:_hemorrhage_(clamp_it)", "vessel torn"); }
     { OrAlarmView o; o.arm_fallback = true; orcase(o, "2:arm_AI_benched:_the_tool_is_held_and_withdrawn", ""); }
     { OrAlarmView o; o.arm_fallback = o.arm_locked = true; orcase(o, "2:arm_AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear", ""); }
-    { OrAlarmView o; o.anes_alarm = "BIS above 70: risk of awareness"; orcase(o, "3:BIS_above_70:_risk_of_awareness", "risk of awareness"); }
+    { OrAlarmView o; o.anes_alarm = "BIS above 60 for 60 s: risk of awareness"; orcase(o, "3:BIS_above_60_for_60_s:_risk_of_awareness", "risk of awareness"); }
     { OrAlarmView o; o.anes_alarm = "BIS below 40: too deep"; orcase(o, "2:BIS_below_40:_too_deep", ""); }
     { OrAlarmView o; o.ins_cgm = 50; orcase(o, "3:severe_hypoglycemia:_CGM_50_mg/dL", "severe hypoglycemia"); }
     { OrAlarmView o; o.ins_cgm = 65; o.ins_suspended = true; orcase(o, "2:hypoglycemia:_CGM_65_mg/dL,1:insulin_suspended:_low_glucose_predicted", ""); }

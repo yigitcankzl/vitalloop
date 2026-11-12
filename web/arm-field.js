@@ -1,8 +1,8 @@
 // The surgical arm's field, drawn to scale from core/arm.hpp (used by or.html and monitor.html): tissue below y = 0, the
-// vessel, the guard's forbidden region (the vessel wall plus 2 mm), the depth limit (8 mm), the AI's planned cut (4 mm
+// vessel, the guard's forbidden region (the vessel wall plus 5 mm), the depth limit (8 mm), the AI's planned cut (4 mm
 // deep from x = 0.32 to 0.48 m), the trail of recorded tool-tip positions and the tool. Positions are the recorded frames.
 (function () {
-  const G = { vx: 0.40, vy: -0.012, vr: 0.003, margin: 0.002, depth: 0.008, x0: 0.32, x1: 0.48, cut: 0.004, start: 0.005 };
+  const G = { vx: 0.40, vy: -0.015, vr: 0.003, margin: 0.005, depth: 0.008, x0: 0.32, x1: 0.48, cut: 0.004, start: 0.005 };
   const SRC = { primary: '#3fd0f5', fallback: '#ffb020', unguarded: '#ff4d5e' };
   // cv: canvas; arms: the frames' arm objects in time order (null where a frame had none); cur: the current one (or null);
   // o: { enforced (the guard was on), torn, bleeding, tornFor (s since the tear), compact }
@@ -43,7 +43,7 @@
     if (lab) {
       c.fillStyle = 'rgba(159,231,251,.8)'; c.textAlign = 'right'; c.fillText('planned cut · 4 mm deep', X(G.x1), Y(-G.cut) - 9);
       c.fillStyle = lim; c.fillText('depth limit · 8 mm' + (en ? '' : ' · not enforced'), W - 8, Y(-G.depth) + 10);
-      c.textAlign = 'left'; c.fillText('forbidden region · wall + 2 mm' + (en ? '' : ' · not enforced'), X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4);
+      c.textAlign = 'left'; c.fillText('forbidden region · wall + 5 mm' + (en ? '' : ' · not enforced'), X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4);
       c.fillStyle = '#ff8f9b'; c.fillText('vessel', X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4 + fs + 4);
     }
     // trail of the recorded tip positions, coloured by who drove the arm

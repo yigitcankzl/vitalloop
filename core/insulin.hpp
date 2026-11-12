@@ -13,7 +13,9 @@
 //             it predicts 95 or more and at least 10 min have passed), a cap on insulin on board (IOB), a maximum basal of 4x the
 //             scheduled basal, and a bolus only with a meal entered, at most its carbohydrate / ICR x 1.2 (the bolus
 //             calculator's check) and 10 U; a controller that keeps dosing above basal while CGM < 90 for 15 min
-//             is benched, and so is one that doses while the CGM is lost (non-finite).
+//             is benched, and so is one that doses while the CGM is lost (non-finite). Insulin on board: each minute's
+//             dose decays on Loop's exponential insulin activity curve (iob_fraction(): action 360 min, peak 75 min, the
+//             LoopDocs adult rapid-acting model; OpenAPS refuses an action under 5 h), summed over the last 360 min.
 //   fallback  InsulinFallback: the scheduled basal (an ordinary pump), under the same suspend rule; with the CGM lost
 //             no suspend decision is taken on stale data (a suspension stays as it was, none starts).
 //   pump      PumpCommand: the pump's own handling of the commands it receives (qnx/vl_t1d.cpp): each command is
@@ -25,6 +27,7 @@
 #include <cmath>
 #include <deque>
 #include <string>
+#include <utility>
 #include "simplex.hpp"
 
 namespace vl {
@@ -124,6 +127,21 @@ struct PumpCommand {
     bool silence() const { return stale >= 3; }  // no fresh command for 3 steps
 };
 
+// The fraction of an insulin dose still on board `age` min after it was given: Loop's exponential insulin model
+// (LoopKit ExponentialInsulinModel), for an action of td min whose activity peaks at tp min:
+//   tau = tp (1 - tp/td) / (1 - 2 tp/td), a = 2 tau / td, S = 1 / (1 - a + (1 + a) e^(-td/tau)),
+//   IOB(t) = 1 - S (1 - a) [(t^2 / (tau td (1 - a)) - t/tau - 1) e^(-t/tau) + 1]
+// IOB(0) = 1 and IOB(td) = 0 (tests/insulin_checks.cpp asserts both); at td 360, tp 75: 78 % left after 60 min, 45 %
+// after 120, 7 % after 240 (the one-compartment exponential with a 240-min action it replaces left 47 % after 60 min:
+// stacked insulin was under-counted, AI-assisted clinical review, docs/clinical-review-devices.md).
+inline double iob_fraction(double age, double td = 360, double tp = 75) {
+    if (!(age > 0)) return 1;
+    if (age >= td) return 0;
+    const double tau = tp * (1 - tp / td) / (1 - 2 * tp / td), a = 2 * tau / td;
+    const double S = 1 / (1 - a + (1 + a) * std::exp(-td / tau));
+    return 1 - S * (1 - a) * ((age * age / (tau * td * (1 - a)) - age / tau - 1) * std::exp(-age / tau) + 1);
+}
+
 struct InsulinGuard : Simplex {
     InsulinGuard() {
         deadline_cycles = 3; rejoin_cycles = 30; lock_window = 600; cycle_s = 60;  // 1-min cycles: 3 min, 30 min, 10 h
@@ -132,22 +150,42 @@ struct InsulinGuard : Simplex {
     double basal = T1DParams{}.basal();  // U/min
     double max_basal_x = 4, max_bolus = 10, max_iob = 12;  // x basal; U; U (Loop-style limits for a 1.3 U/h, ICR 10 patient)
     double icr = 10;                                       // g/U: the patient's programmed carbohydrate ratio (the clinician's)
-    double isf = 35;                                       // mg/dL per U: its insulin sensitivity factor (1700 / ~50 U a day)
+    // mg/dL per U: an insulin sensitivity factor estimated by the 1700 rule (1700 / total daily dose, about 34 for about
+    // 50 U a day: simglucose's Quest.csv gives adult#001 a TDI of 50.4 U), rounded to 35. Not adult#001's own value:
+    // Quest.csv lists its CF as 8.77. The larger ISF makes the insulin on board count for more in the prediction: it errs
+    // towards suspending.
+    double isf = 35;
     double suspend_below = 80, horizon = 30;               // mg/dL predicted; min ahead
     double resume_above = 95, min_suspend = 10;            // hysteresis: mg/dL predicted, min suspended at least
     double suspended_for = 0;
     double low_dose_bg = 90;
     int low_dose_cycles = 15, low_dose = 0;
-    double dia = 240;                                      // min: insulin action, for IOB (exponential decay)
-    double iob = 0;                                        // U
+    double dia = 360, peak = 75;                           // min: insulin action and its peak (Loop's model), for IOB
+    std::deque<std::pair<double, double>> doses;           // (age min, U) of each minute's dose over the last dia min
+    double iob = 0;                                        // U: sum of U x iob_fraction(age), as of the last bound()
     std::deque<double> cgm_hist;                           // the last 15 min
     bool suspended = false;
     std::string event2;                                    // suspend / resume transitions
 
+    // U: what the scheduled basal alone keeps on board at steady state (a dose each minute for dia min), about 122 min
+    // of basal at dia 360, peak 75
+    double iob_basal() const {
+        double f = 0;
+        for (double age = 0; age < dia; age += 1) f += iob_fraction(age, dia, peak);
+        return basal * f;
+    }
+    // Insulin on board known only as a total (a guardian restart persists the sum, not the history): taken as one dose
+    // given now. A simplification that over-counts it (a dose given earlier has less left at every later minute): it errs
+    // towards suspending.
+    void seed_iob(double u) {
+        doses.clear();
+        if (std::isfinite(u) && u > 0) doses.push_back({0, u});
+        iob = std::isfinite(u) && u > 0 ? u : 0;
+    }
     // CGM horizon min ahead: the trend of the last 15 min (least squares), minus what the insulin on board beyond the basal
     // will still do (IOB above the basal's own steady IOB x ISF), as Loop's prediction counts the insulin already given
     double predicted() const {
-        const double iob_basal = basal * dia / 3, excess = std::max(0.0, iob - iob_basal) * isf;
+        const double excess = std::max(0.0, iob - iob_basal()) * isf;
         if (cgm_hist.size() < 3) return cgm_hist.empty() ? NAN : cgm_hist.back() - excess;
         const int n = int(cgm_hist.size());
         double sx = 0, sy = 0, sxx = 0, sxy = 0;
@@ -196,7 +234,11 @@ struct InsulinGuard : Simplex {
         const double bolus_ok = std::isfinite(meal) && meal > 0 ? std::min(max_bolus, meal / icr * 1.2) : 0;  // U
         r = std::min(r, basal * max_basal_x + bolus_ok / dt);
         r = std::clamp(r, 0.0, std::max(0.0, (max_iob - iob) / dt));  // never past the IOB cap
-        iob = iob * std::exp(-dt / (dia / 3)) + r * dt;              // ponytail: one-compartment IOB, ~95 % gone after DIA
+        for (auto& d : doses) d.first += dt;                          // the history ages; past dia min nothing is left
+        while (!doses.empty() && doses.front().first >= dia) doses.pop_front();
+        if (r * dt > 0) doses.push_back({0, r * dt});
+        iob = 0;
+        for (const auto& d : doses) iob += d.second * iob_fraction(d.first, dia, peak);
         return r;
     }
 };

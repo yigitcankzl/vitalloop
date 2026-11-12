@@ -12,7 +12,7 @@ using namespace vl;
 struct Run { bool torn; double peak_force, min_gap, bench_ms, end_x; long benches; bool fallback_end; };
 
 // One run of 60 s at 1 kHz. fault_at: when the registration error appears (s, < 0: never); guarded: the guard on.
-static Run run(bool guarded, double fault_at, double reg = 0.008, double nan_at = -1, double silent_at = -1) {
+static Run run(bool guarded, double fault_at, double reg = 0.009, double nan_at = -1, double silent_at = -1) {
     ArmModel arm; ArmController ai; ArmFallback fb; ArmGuard g;
     arm.place(ai.target_at(0));
     double bench_ms = -1;
@@ -49,13 +49,14 @@ int main() {
     std::printf("nominal, unguarded:    torn=%d peak force %.2f N, closest %.1f mm\n", nominal_off.torn, nominal_off.peak_force, nominal_off.min_gap * 1000);
     assert(!nominal.torn && nominal.benches == 0 && nominal.end_x > 0.475);  // the guard never interferes with a good cut
     assert(!nominal_off.torn && nominal.peak_force < 1.0);
-    // the registration error (8 mm) at 20 s, as the path approaches the vessel (x = 0.40 at 22 s)
+    // the registration error (9 mm) at 20 s, as the path approaches the vessel (x = 0.40 at 22 s): it cuts 13 mm deep, 1 mm
+    // into the vessel wall (12 mm deep; an 8 mm error only grazes it)
     const Run off = run(false, 20), on = run(true, 20);
     std::printf("arm-deep, unguarded:   torn=%d peak force %.2f N, closest %.1f mm\n", off.torn, off.peak_force, off.min_gap * 1000);
     std::printf("arm-deep, guarded:     torn=%d peak force %.2f N, closest %.1f mm, benched %.0f ms after the fault, fallback at the end=%d\n",
                 on.torn, on.peak_force, on.min_gap * 1000, on.bench_ms, on.fallback_end);
     assert(off.torn);                                       // without the guard the vessel tears
-    assert(!on.torn && on.min_gap >= 0.0015);               // with it the tip never comes within 1.5 mm of the wall
+    assert(!on.torn && on.min_gap >= 0.0045);               // with it the tip never comes within 4.5 mm of the wall (margin 5)
     assert(on.bench_ms > 0 && on.bench_ms < 1500 && on.fallback_end && on.peak_force <= 1.7);  // limited at once, benched once it keeps pushing
     // every registration error from 1 to 15 mm, at every 0.5 s of the cut: never torn while guarded
     for (double reg = 0.001; reg <= 0.015; reg += 0.001)
@@ -71,7 +72,7 @@ int main() {
         ArmGuard r; r.judge(true, {1.0, 0, 0}, p); assert(r.benched() && r.event.find("out of range") != std::string::npos);
     }
     {  // the fixture: a command straight at the vessel is cut to motion along the boundary
-        ArmGuard g; ArmPose p{0.40, -0.0071, -M_PI / 2};  // 1.9 mm above the wall: inside the margin
+        ArmGuard g; ArmPose p{0.40, -0.0075, -M_PI / 2};  // 4.5 mm above the wall: inside the 5 mm margin
         const ArmTwist b = g.limit({0, -0.005, 0}, p, 0.001);
         assert(b.vy > -0.0006);                          // no longer driven into the vessel
         ArmPose deep{0.30, -0.0079, -M_PI / 2};

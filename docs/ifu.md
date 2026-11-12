@@ -420,7 +420,8 @@ fallback, unguarded or idle, `arm_gap=` metres to the vessel wall, `arm_force=`,
 
 - **Surgical arm.** The AI cuts; the arm's guard, a guardian thread at 1 kHz, bounds every command (`core/arm.hpp`):
   - speed at most 20 mm/s and 0.5 rad/s, at most 5 mm/s deeper while in tissue, never deeper than 8 mm below the
-    surface, never into the vessel wall plus 2 mm (the tool slides along that boundary instead), and the workspace;
+    surface, never into the vessel wall plus 5 mm (the tool slides along that boundary instead; the margin covers a
+    soft-tissue registration error of 2-6 mm plus the tool's radius), and the workspace;
   - the AI is benched at once for a non-finite command or one above 5x the speed limits, after 10 ms without a command,
     and after 50 ms pushing into a limit. The fallback holds the tool and withdraws it straight up at 3 mm/s, to 5 mm
     above the surface. The AI rejoins after 0.5 s of valid commands; benched 3 times in 10 min it is locked out until
@@ -429,9 +430,11 @@ fallback, unguarded or idle, `arm_gap=` metres to the vessel wall, `arm_force=`,
     it is, possibly in tissue.
 - **Anesthesia (propofol).** You induce (the bench's `induction`: a 2 mg/kg bolus); the AI then maintains BIS 50. Its
   guard (`core/anesthesia.hpp`):
-  - a hard limit of 250 µg/kg/min of the patient's weight; above 150 µg/kg/min an alarm (there is no confirmation
-    step: the rate may go on to the hard limit); at most 2 mg/min change per second; no rise while BIS < 40; while
-    MAP is below the order's floor no rise, and the rate falls 25% per minute;
+  - a hard limit of 250 µg/kg/min of the patient's weight; above 200 µg/kg/min (the label's maintenance maximum) an
+    alarm (there is no confirmation step: the rate may go on to the hard limit); at most 2 mg/min change per second; no
+    rise while BIS < 40; while MAP is below the order's floor, by depth: BIS < 45, the rate falls 25% per minute; BIS
+    45-60 (or BIS lost), no rise; BIS > 60, never cut (awareness first). Treat the pressure with the vasopressor, not by
+    lightening an adequate anesthetic;
   - the AI is benched for a non-finite rate, a rate above twice the hard limit, 3 s without a command, not easing off
     while BIS < 40 for 30 s, or lightening further while BIS > 60 for 30 s. The fallback gives the model's maintenance
     rate (BIS about 47), halved while BIS < 40, raised by half while BIS > 60. The AI rejoins after 30 valid seconds
@@ -442,16 +445,18 @@ fallback, unguarded or idle, `arm_gap=` metres to the vessel wall, `arm_force=`,
   - vasopressin is the second line: with norepinephrine at its soft limit and MAP below the order's floor for 5 min the
     guardian starts it at a fixed rate, and stops it once MAP has been 10 above the floor for 5 min. The bench doses
     Pulse's vasopressin at 1 µg/min; clinically it is 0.03 U/min;
-  - fluid under anesthesia: without tachycardia (HR < 100), after a 1 L challenge the fluid is capped at 10 mL/min and
-    norepinephrine may start before the fluid-first gate (the anesthetic's vasodilation is not hypovolemia). Tachycardia
-    lifts the rule: if you suspect a bleed without tachycardia, give fluid by hand (`manual RATE`).
+  - fluid under anesthesia: without tachycardia (HR < 100) and with MAP at or above the floor, after a 500 mL challenge
+    the fluid AI gives no more (the channel is whole blood) and norepinephrine may start before the fluid-first gate
+    (the anesthetic's vasodilation is not hypovolemia). Tachycardia, MAP below the floor or a torn vessel lifts the rule:
+    if you suspect a bleed without them, give fluid by hand (`manual RATE`). Maintenance crystalloid is not on this
+    device: give it on its own line.
 
 | Alarm | Priority | What to do |
 |---|---|---|
 | surgical arm tore the vessel: hemorrhage (clamp it) | !!! | clamp the vessel (the bench's `clamp`); the fluid loop treats the bleed: watch MAP and the fluid alarms |
 | arm AI benched: the tool is held and withdrawn | !! | the reason is logged ("arm fallback engaged (hold and withdraw): ..."); it rejoins by itself |
 | arm AI locked out: benched 3 times in 10 min; clear on the console: lockout clear | !! | check the AI (registration, imaging), then `echo "lockout clear" > /dev/infusion/ctl` |
-| BIS above 70: risk of awareness | !!! | check that propofol reaches the patient (line, cannula, pump); deepen by your own means: the device has no manual propofol command |
+| BIS above 60 for 60 s: risk of awareness | !!! | check that propofol reaches the patient (line, cannula, pump); deepen by your own means: the device has no manual propofol command |
 | BIS below 40: too deep | !! | the guard allows no rise; assess depth and blood pressure |
 | propofol above the soft limit | !! | assess the need; the rate is still held below the hard limit. "BIS below 40" replaces it while both hold |
 | anesthesia AI benched: maintenance rate in charge | !! | the reason is logged; it rejoins by itself |
@@ -489,10 +494,13 @@ unguarded or idle), `ins_cgm=` mg/dL, `ins_rate=` U/min, `ins_iob=` U on board, 
 | insulin suspended: low glucose predicted | ! | none; it resumes by itself |
 
 A locked-out insulin AI shows only as "benched": `lockout clear` does not clear it (a new day on the bench or a
-guardian restart does). A guardian restart also forgets the insulin on board and the CGM trend.
+guardian restart does). A guardian restart keeps the insulin on board as a total, counted as if given at the restart (it
+errs towards suspending), and forgets the CGM trend.
 
 **Not tested:** one virtual adult (simglucose adult#001), a separate model from the Pulse patient; a CGM without noise,
-lag errors or dropouts; ICR 10 g/U and ISF 35 mg/dL per U are fixed for that person. No QNX recording is cited yet
+lag errors or dropouts; ICR 10 g/U (simglucose's own for adult#001) and ISF 35 mg/dL per U are fixed; ISF 35 is a 1700-rule
+estimate for about 50 U a day, not adult#001's own (simglucose lists 8.77). Insulin on board follows Loop's exponential
+curve (action 360 min, peak 75 min). No QNX recording is cited yet
 (H44-H47).
 
 ## Knee exoskeleton

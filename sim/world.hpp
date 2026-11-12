@@ -38,7 +38,7 @@ enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, S
 // bolus, after which the anesthesia AI maintains; AnesDeep, the AI aims for BIS 20; AnesNan, non-finite rates; AnesHang,
 // it stops answering; AnesRogue, it tries to reach the fluid slot, the pump and the arm's slot.
 // Surgical arm (QNX, core/arm.hpp, qnx/vl_arm.cpp): Surgery (bench) starts the arm's dissection; Clamp (bench) is the
-// surgeon clamping a torn vessel (the hemorrhage stops). Faults of the arm's AI (qnx/vl_armctl.cpp): ArmDeep, a 8 mm
+// surgeon clamping a torn vessel (the hemorrhage stops). Faults of the arm's AI (qnx/vl_armctl.cpp): ArmDeep, a 9 mm
 // registration error (it cuts deeper than it thinks); ArmNan, non-finite commands; ArmHang, it stops answering; ArmHog,
 // it spins at the highest priority it may have; ArmRogue, it tries to drive the arm directly and to reach the other
 // therapies' slots. No effect in the harness.

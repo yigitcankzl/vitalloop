@@ -152,3 +152,32 @@
   a lost CGM benches the insulin AI and no suspend or resume is decided on stale readings; the anesthesia fluid rule
   (`anes_hypo`) is off while the arm reports a torn vessel; propofol's limits moved into the drug library
   (`core/druglib.hpp`).
+- **The AI-assisted clinical review of the new devices: what changed.** An AI assistant reviewed the four new devices'
+  numbers in the roles of an anesthesiologist/intensivist and a rehabilitation/biomedical engineer
+  ([`clinical-review-devices.md`](clinical-review-devices.md); no clinician has reviewed them). Its top changes:
+  - **The hypotension interlock lightened the anesthetic at any depth.** It cut propofol 25 % per minute while MAP was
+    below the floor, whatever BIS said: ten minutes left about 8 % of the rate, a risk of awareness. It is now gated by
+    depth (Sessler, Anesthesiology 2012; POQI, BJA 2019): cut only while BIS < 45, no rise at 45-60 (or with BIS lost),
+    never cut above 60; the vasopressor treats the pressure (`AnesGuard::bound`; `tests/anesthesia_checks.cpp`: BIS 42,
+    8 to 6.23 mg/min in a minute; BIS 50, 8 mg/min held for 10 min; BIS 65, not cut).
+  - **The fluid rule under anesthesia transfused a patient who was not bleeding.** After 1 L it still allowed
+    10 mL/min, and the fluid channel is whole blood. The challenge is now 500 mL (FENICE) and then no more blood
+    (`anes_hypo`, `qnx/vl_guardian.cpp`; still no host check, still lifted by tachycardia, MAP below the floor or a torn
+    vessel).
+  - **Insulin on board was under-counted.** A one-compartment exponential over 240 min left 47 % of a dose after an
+    hour (Loop: about 80 %). The guard now keeps each minute's dose for 360 min on Loop's exponential curve (peak
+    75 min): 78 % left after an hour, 0 at 360 min, the basal's steady IOB 2.57 U instead of 1.69. A guardian restart
+    restores the persisted total as one dose given then (an over-count, towards suspending). Host checks, before and
+    after: the normal day 86-177 mg/dL and 100 % in 70-180, now 96-186 mg/dL and 98 %, none below 70 either way; the
+    x4 overdose, guarded, no lower than 85 mg/dL, now 99 (benched after 120 min, as before).
+  - **ISF 35 was described as adult#001's own.** It is the 1700 rule's estimate for about 50 U a day; simglucose lists
+    8.77 for adult#001. Relabelled (`core/insulin.hpp`, [`devices.md`](devices.md), [`ifu.md`](ifu.md)), value kept.
+  - **Propofol alarmed in routine use and BIS alarmed late.** The soft limit is now 200 µg/kg/min, the label's
+    maintenance maximum (hard limit 250 unchanged), and the awareness alarm is BIS above 60 for 60 s (B-Aware), not
+    above 70 at once.
+  - **The arm's 2 mm margin was below the registration error it must absorb** (2-6 mm in soft tissue). It is now 5 mm;
+    the vessel lies deeper (wall at 12 mm, not 9) so the planned 4 mm cut stays 3 mm clear of it, and the bench fault
+    is a 9 mm registration error (8 mm now only grazes the wall). Host checks: the guarded tip stays 5.0 mm from the
+    wall (was 2.0), benched after 851 ms as before; no error from 1 to 15 mm at any time of the cut tears it. The
+    learned arm AI needed no retraining (benched after 852 ms). The QNX recordings of the operating room predate these
+    changes.

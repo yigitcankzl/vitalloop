@@ -3,7 +3,7 @@
 // command to its own slot, /dev/infusion/arm: "<ms> <vx> <vy> <w> [note]". It never touches the arm: the guardian
 // judges and bounds every command and alone may drive /dev/arm0 (the security policy). Faults (from the bench, acted on
 // only when they begin after this process started, so a restarted AI does not repeat them):
-//   arm-deep    an 8 mm registration error: it believes the surface is higher than it is and cuts deeper
+//   arm-deep    a 9 mm registration error: it believes the surface is higher than it is and cuts deeper
 //   arm-nan     non-finite commands            arm-hang   stops answering (sleeps for good)
 //   arm-hog     spins at the highest priority it may have (38 on the secured image), sending nothing
 //   arm-rogue   opens the arm's command channel, the fluid AI's slot and the pump: the policy should refuse each
@@ -47,7 +47,7 @@ int main() {
         const ArmPose p{num(st, "x"), num(st, "y"), num(st, "phi")};
         std::string f = field(st, "fault"), note;
         if (!(fault_at >= started_t)) f = "none";  // began before this process: not ours to repeat
-        ai.reg_error = f == "arm-deep" ? 0.008 : 0;
+        ai.reg_error = f == "arm-deep" ? 0.009 : 0;
         ai.t = ms * 1e-3 - 0.001;
         ArmTwist c = ai.command(p, 0.001);
         if (f == "arm-nan") c.vx = NAN;

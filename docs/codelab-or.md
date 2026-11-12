@@ -18,7 +18,7 @@ B bed=or
 $T 'echo "new patient 77.19" > /dev/infusion/ctl'
 B reset=1
 B fault=surgery          # vl-arm starts the cut; it stays started for the run
-B fault=arm-deep         # the AI now believes the surface is 8 mm higher than it is, and cuts deeper
+B fault=arm-deep         # the AI now believes the surface is 9 mm higher than it is, and cuts deeper
 ```
 Watch the arm in the dashboard's latest frame (the `arm` field appears once the surgery runs):
 ```sh

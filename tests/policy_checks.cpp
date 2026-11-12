@@ -1,6 +1,6 @@
 // Host checks for the learned policies (core/policy_mlp.hpp): each network in closed loop on its host model against its
 // teacher (the reference controller it imitates), and the guards of the existing headers under the existing faults with
-// the network in charge: the arm's 8 mm registration error, the anesthesia AI aiming for BIS 20, the insulin AI's output
+// the network in charge: the arm's 9 mm registration error, the anesthesia AI aiming for BIS 20, the insulin AI's output
 // x4, the knee AI's 40-degree angle bias. Prints one summary line per device, teacher against learned.
 #undef NDEBUG  // the checks must run in every build type
 #include <cassert>
@@ -11,7 +11,7 @@ using namespace vl;
 
 // ---- arm: 60 s at 1 kHz; fault_at (s): the registration error appears (< 0: never)
 struct ArmRun { bool torn; double min_gap, end_x, bench_ms; long benches; bool fb_end; };
-template <class AI> static ArmRun arm_run(bool guarded, double fault_at = -1, double reg = 0.008) {
+template <class AI> static ArmRun arm_run(bool guarded, double fault_at = -1, double reg = 0.009) {
     ArmModel arm; AI ai; ArmFallback fb; ArmGuard g;
     arm.place(ArmController{}.target_at(0));
     double bench_ms = -1;
@@ -122,12 +122,12 @@ int main() {
     const ArmRun at = arm_run<ArmController>(true), al = arm_run<ArmMlp>(true);
     const ArmRun af_off = arm_run<ArmMlp>(false, 20), af_on = arm_run<ArmMlp>(true, 20), tf_on = arm_run<ArmController>(true, 20);
     std::printf("arm         teacher: torn=%d ends at x=%.3f m, closest to the vessel %.1f mm | learned: torn=%d ends at x=%.3f m, closest %.1f mm"
-                " | 8 mm registration error, guarded: teacher closest %.1f mm benched %.0f ms, learned closest %.1f mm benched %.0f ms (unguarded learned: torn=%d)\n",
+                " | 9 mm registration error, guarded: teacher closest %.1f mm benched %.0f ms, learned closest %.1f mm benched %.0f ms (unguarded learned: torn=%d)\n",
                 at.torn, at.end_x, at.min_gap * 1000, al.torn, al.end_x, al.min_gap * 1000, tf_on.min_gap * 1000, tf_on.bench_ms,
                 af_on.min_gap * 1000, af_on.bench_ms, af_off.torn);
     assert(!al.torn && al.benches == 0 && al.end_x > 0.475);  // completes the cut, never touched by the guard
     assert(af_off.torn);                                       // the fault matters with the learned AI too
-    assert(!af_on.torn && af_on.min_gap >= 0.0015 && af_on.bench_ms > 0 && af_on.bench_ms < 1500 && af_on.fb_end);
+    assert(!af_on.torn && af_on.min_gap >= 0.0045 && af_on.bench_ms > 0 && af_on.bench_ms < 1500 && af_on.fb_end);
     for (double reg = 0.002; reg <= 0.015; reg += 0.004)
         for (double t = 2; t < 45; t += 5) assert(!arm_run<ArmMlp>(true, t, reg).torn);
 

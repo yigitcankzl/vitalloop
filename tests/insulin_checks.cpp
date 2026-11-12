@@ -72,8 +72,28 @@ int main() {
         assert(std::fabs(c.bound(30, 1, 70) - (c.basal * 4 + 8.4)) < 1e-9);  // 70 g at ICR 10: at most 8.4 U
         InsulinGuard h; for (int i = 0; i < 10; ++i) h.see(150);
         assert(h.bound(h.basal) > 0 && !h.suspended);
-        InsulinGuard k; for (int i = 0; i < 10; ++i) k.see(200); k.iob = 11.9;
+        InsulinGuard k; for (int i = 0; i < 10; ++i) k.see(200); k.seed_iob(11.9);
         assert(k.bound(5) <= 0.1 + 1e-9);  // the IOB cap
+    }
+    {  // insulin on board: Loop's exponential curve (action 360 min, peak 75 min) over a per-minute dose history
+        assert(iob_fraction(0) == 1 && std::fabs(iob_fraction(1e-9) - 1) < 1e-9);             // IOB(0) = 1
+        assert(std::fabs(iob_fraction(360 - 1e-9)) < 1e-9 && iob_fraction(360) == 0);          // IOB(td) = 0
+        for (double t = 1; t <= 360; t += 1) assert(iob_fraction(t) < iob_fraction(t - 1));   // only ever falls
+        assert(std::fabs(iob_fraction(60) - 0.779) < 0.001 && std::fabs(iob_fraction(120) - 0.450) < 0.001);
+        InsulinGuard g; for (int i = 0; i < 10; ++i) g.see(150);
+        g.bound(5, 1, 50);  // a 5 U meal bolus (50 g: at most 6 U)
+        const double given = g.iob;
+        for (int m = 0; m < 60; ++m) g.bound(0);
+        const double after60 = g.iob;
+        for (int m = 0; m < 300; ++m) g.bound(0);
+        assert(std::fabs(given - 5) < 1e-12 && std::fabs(after60 - 5 * iob_fraction(60)) < 1e-12 && g.iob == 0 && g.doses.empty());
+        InsulinGuard b; for (int i = 0; i < 10; ++i) b.see(150);  // the scheduled basal for 10 h: its steady IOB
+        for (int m = 0; m < 600; ++m) b.bound(b.basal);
+        assert(b.doses.size() == 360 && std::fabs(b.iob - b.iob_basal()) < 1e-9 && std::fabs(b.iob_basal() / b.basal - 121.8) < 0.1);
+        InsulinGuard s; s.seed_iob(3);  // a guardian restart: the persisted total as one dose aged 0
+        assert(s.iob == 3 && s.doses.size() == 1);
+        std::printf("IOB (Loop exponential, 360/75 min): %.0f%% left after 60 min, %.0f%% after 120, 0 after 360; basal's steady IOB %.2f U\n",
+                    iob_fraction(60) * 100, iob_fraction(120) * 100, b.iob_basal());
     }
     const Day nan_day = day(true, -1, 300);
     assert(nan_day.benches == 1 && nan_day.below70 == 0);

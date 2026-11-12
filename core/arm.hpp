@@ -5,7 +5,7 @@
 //   tissue    Tissue: the surface is y = 0, tissue below; a Kelvin-Voigt spring-damper pushes back on the tip (F = k d +
 //             b d', d the depth). A vessel runs across the field (a circle in this plane); the tip entering its wall
 //             tears it, and the bench then starts a hemorrhage in the patient (Pulse) that the fluid therapy must treat.
-//   AI        ArmController (the teacher of core/policy_mlp.hpp ArmMlp, which the QNX AI runs): follows a dissection path at 4 mm depth over the vessel (12 mm deep). The fault that matters
+//   AI        ArmController (the teacher of core/policy_mlp.hpp ArmMlp, which the QNX AI runs): follows a dissection path at 4 mm depth over the vessel (its wall 12 mm deep). The fault that matters
 //             is a registration error: its idea of where the tissue surface is drifts, so it cuts deeper than it thinks.
 //   guard     ArmGuard: on the shared vl::Simplex (core/simplex.hpp) at 1 kHz: a deadline of 10 ms, a speed limit, a
 //             depth (tissue force) limit and a forbidden region around the vessel (a virtual fixture, Abbott & Okamura):
@@ -26,7 +26,7 @@ struct ArmTwist { double vx = 0, vy = 0, w = 0; };  // tool-tip velocity (m/s) a
 
 struct Tissue {
     double k = 200, b = 5;                             // N/m, N s/m: 2 N at 10 mm
-    double vx = 0.40, vy = -0.012, vr = 0.003;         // vessel centre (m) and radius (m): its wall is 9 mm deep
+    double vx = 0.40, vy = -0.015, vr = 0.003;         // vessel centre (m) and radius (m): its wall is 12 mm deep
     double force(double y, double ydot) const {        // normal force on the tip (N), 0 out of the tissue
         const double d = -y;
         return d <= 0 ? 0 : std::max(0.0, k * d - b * ydot);
@@ -143,7 +143,10 @@ struct ArmGuard : Simplex {
     double v_max = 0.02, w_max = 0.5;        // m/s, rad/s (the AI's commands are judged against these)
     double v_into = 0.005;                   // m/s: the most the tip may move deeper while in the tissue
     double depth_max = 0.008;                // m: 1.6 N on this tissue
-    double margin = 0.002;                   // m: forbidden region, the vessel wall plus this
+    // m: forbidden region, the vessel wall plus this. 5 mm: the margin must exceed the guard's own imaging error plus the
+    // tool's radius, and soft-tissue registration errs 2-6 mm (image-guided liver surgery; AI-assisted clinical review,
+    // docs/clinical-review-devices.md). Its top, 7 mm deep over the vessel, keeps the planned 4 mm cut 3 mm clear.
+    double margin = 0.005;
     double x_min = 0.25, x_max = 0.55, y_max = 0.10;  // workspace (m)
     int push_cycles = 50, push = 0;          // 50 ms in a row pushing into a limit: benched
     bool cut = false;                        // the last command was cut by a limit

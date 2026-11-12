@@ -1,6 +1,6 @@
 // Host checks for anesthesia (core/anesthesia.hpp): the Eleveld model, the AI's closed loop with its guard, the "too
-// deep" fault with and without the guard, the hypotension interlock and the vasopressin step. Prints a summary line per
-// scenario.
+// deep" fault with and without the guard, the depth-gated hypotension interlock, the awareness alarm and the vasopressin
+// step. Prints a summary line per scenario.
 #undef NDEBUG  // the checks must run in every build type
 #include <cassert>
 #include <cstdio>
@@ -54,13 +54,30 @@ int main() {
         AnesGuard g; g.judge(true, NAN, 50, 80); assert(g.benched() && g.event == "anesthesia fallback engaged (maintenance rate): non-finite command");
         AnesGuard s; s.judge(false, 0, 50, 80); s.judge(false, 0, 50, 80); assert(!s.benched()); s.judge(false, 0, 50, 80); assert(s.benched());
     }
-    {  // hypotension: the rate may not rise and falls 25 % per minute
-        AnesGuard g; g.size(77); g.last = 8;
+    {  // hypotension (MAP 55, floor 65), gated by depth (Sessler 2012; POQI 2019)
+        AnesGuard g; g.size(77); g.last = 8;  // too deep (BIS 42 < 45): no rise, and it falls 25 % per minute
         double r = 8;
-        for (int i = 0; i < 60; ++i) r = g.bound(15, 50, 55);
+        for (int i = 0; i < 60; ++i) r = g.bound(15, 42, 55);
         assert(r < 8 * 0.78 && r > 8 * 0.77);
+        AnesGuard a; a.size(77); a.last = 8;  // adequate (BIS 50): no rise, but no cut either, even after 10 min
+        for (int i = 0; i < 600; ++i) r = a.bound(15, 50, 55);
+        assert(r == 8);
+        assert(a.bound(5, 50, 55) == 6);  // the AI may still lower it (the step limit only)
+        AnesGuard l; l.size(77); l.last = 8;  // too light (BIS 65): never cut, the rate may rise (awareness first)
+        assert(l.bound(15, 65, 55) == 10);
+        AnesGuard n; n.size(77); n.last = 8; assert(n.bound(15, NAN, 55) == 8);  // BIS lost: no rise, no cut
+        std::printf("hypotension interlock: BIS 42, 8 -> %.2f mg/min in 1 min; BIS 50, 8 mg/min held for 10 min; BIS 65, not cut\n",
+                    g.last);
         AnesGuard h; h.size(77); h.last = 8; assert(h.bound(15, 50, 80) == 10);  // normotensive: only the step limit
         AnesGuard k; k.size(77); k.last = 19; assert(k.bound(30, 50, 80) <= 0.250 * 77 + 1e-9);  // never past the hard limit
+    }
+    {  // the awareness alarm: BIS above 60 for 60 s (B-Aware), not at once; a dip to 60 or below starts the count again
+        AnesGuard g; g.size(77); g.last = 8;
+        for (int i = 0; i < 59; ++i) { g.bound(8, 65, 80); assert(g.alarm.empty()); }
+        g.bound(8, 65, 80); assert(g.alarm == "BIS above 60 for 60 s: risk of awareness");
+        g.bound(8, 58, 80); assert(g.alarm.empty());
+        for (int i = 0; i < 59; ++i) { g.bound(8, 75, 80); assert(g.alarm.empty()); }
+        g.bound(8, 75, 80); assert(g.alarm == "BIS above 60 for 60 s: risk of awareness");
     }
     {  // vasopressin: after 5 min with norepinephrine at its limit and MAP below the floor; off after 5 min 10 above it
         VasopressinStep v;
@@ -72,13 +89,14 @@ int main() {
     }
     const Res nan_run = run(true, -1, 1200);
     assert(nan_run.benches == 1 && !nan_run.fb_end && nan_run.in_band > 0.9);  // benched, rejoined, depth kept
-    {  // the drug library's propofol entry (core/druglib.hpp kPropofol): soft 150, hard 250 ug/kg/min, the guard's limits
+    {  // the drug library's propofol entry (core/druglib.hpp kPropofol): soft 200, hard 250 ug/kg/min, the guard's limits
         const DoseLimits l = dose_limits(kPropofol, 77);
-        assert(l.soft == 11550 && l.hard == 19250);  // ug/min at 77 kg
+        assert(l.soft == 15400 && l.hard == 19250);  // ug/min at 77 kg
         AnesGuard g; g.size(77);
-        assert(std::fabs(g.rate_soft - 11.55) < 1e-9 && std::fabs(g.rate_hard - 19.25) < 1e-9);
-        assert(check_dose(kPropofol, 12000, 77) == Dose::AboveSoft && check_dose(kPropofol, 20000, 77) == Dose::AboveHard);
-        g.last = 11; assert(g.bound(13, 50, 80) > g.rate_soft && g.alarm == "propofol above the soft limit");  // an alarm, no hold
+        assert(std::fabs(g.rate_soft - 15.4) < 1e-9 && std::fabs(g.rate_hard - 19.25) < 1e-9);
+        assert(check_dose(kPropofol, 15000, 77) == Dose::Ok);  // 195 ug/kg/min: within the label's maintenance range
+        assert(check_dose(kPropofol, 16000, 77) == Dose::AboveSoft && check_dose(kPropofol, 20000, 77) == Dose::AboveHard);
+        g.last = 15; assert(g.bound(17, 50, 80) > g.rate_soft && g.alarm == "propofol above the soft limit");  // an alarm, no hold
     }
     {  // BIS lost (non-finite) while the AI doses: benched; it rejoins once BIS is back, without the depth rules' agreement
         AnesGuard g; g.size(77);
@@ -94,7 +112,7 @@ int main() {
         const double full = m.maintenance(m.ce50());
         assert(fb.rate(m, 1, NAN) == full && fb.rate(m, 1, INFINITY) == full && fb.rate(m, 1, 50) == 1.2 && fb.rate(m, 1, 60) == 1.2);
         assert(fb.rate(m, 1, 61) == full * 1.5);
-        std::printf("propofol library 150/250 ug/kg/min (11.55/19.25 mg/min at 77 kg); BIS lost: benched, rejoined once back; "
+        std::printf("propofol library 200/250 ug/kg/min (15.4/19.25 mg/min at 77 kg); BIS lost: benched, rejoined once back; "
                     "fallback uncapped %.2f mg/min without BIS\n", full);
     }
     std::printf("anesthesia checks passed\n");
