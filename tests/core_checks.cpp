@@ -961,6 +961,30 @@ int main() {
         }
         assert(benched_at == 10);  // the deadline fires (accepted, NaN != last would have been "got" on every cycle)
     }
+    {  // Simplex rejoin at 1 kHz: a tick without a new command (inside the deadline) pauses the count, never resets it
+        Simplex s;
+        s.deadline_cycles = 10; s.rejoin_cycles = 500;
+        s.step(true, "command out of range");
+        assert(s.benched());
+        int rejoined_at = -1;
+        for (int i = 1; i <= 2000 && rejoined_at < 0; ++i)  // every 200th tick skipped (0.5%)
+            if (s.step(i % 200 != 0, "") == Simplex::Step::Rejoined) rejoined_at = i;
+        assert(rejoined_at == 502);  // 500 valid cycles plus the 2 skipped ticks among them
+        Simplex d;  // a silence past the deadline still resets it
+        d.deadline_cycles = 10; d.rejoin_cycles = 500;
+        d.step(true, "command out of range");
+        for (int i = 0; i < 400; ++i) d.step(true, "");
+        for (int i = 0; i < 10; ++i) d.step(false, "");
+        assert(d.healthy == 0 && d.benched());
+        Simplex f;  // a rejected command resets it too
+        f.step(true, "command out of range");
+        for (int i = 0; i < 5; ++i) f.step(true, "");
+        f.step(false, "");
+        assert(f.healthy == 5);
+        f.step(true, "command out of range");
+        assert(f.healthy == 0);
+        std::printf("Simplex rejoin: 0.5%% skipped 1 kHz ticks rejoin after 502 cycles; a silence past the deadline or a fault still resets\n");
+    }
     {  // vl::CpuBudget: more than half a CPU over a trailing 2 s window (one sample per 1 s frame)
         CpuBudget b;
         double share = -1;

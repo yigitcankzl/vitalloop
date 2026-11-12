@@ -219,10 +219,13 @@ struct GuardianState {
     Guard anes_guard, ins_guard, arm_guard, knee_guard;
     double ins_iob;
     int ins_suspended;
+    // The operator's switches ("guard off", "treat off") and the bench's "arm guard off" comparison: a restart must not
+    // turn a guard back on in the middle of a run that compares without it (the arm's is per run: a reset turns it on)
+    int guarded, treat, arm_guarded;
     uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
 static_assert(sizeof(GuardianState) <= 4096, "the sealed state view is one 4096-byte page (vl_guardian.cpp open_view)");
-constexpr uint32_t kStateMagic = 0x564c5343;  // "VLSC": bump when the layout changes
+constexpr uint32_t kStateMagic = 0x564c5344;  // "VLSD": bump when the layout changes
 // FNV-1a over every byte before `sum`.
 inline uint32_t state_sum(const GuardianState& g) {
     const auto* b = reinterpret_cast<const unsigned char*>(&g);

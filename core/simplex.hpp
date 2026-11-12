@@ -2,7 +2,8 @@
 // a simple, verifiable fallback both propose a command each cycle; this decides which one drives the actuator:
 //   deadline   the primary sent nothing for deadline_cycles cycles
 //   bench      the therapy's guard found the command unacceptable (its own rules: range, plausibility, under-dosing)
-//   rejoin     back on the primary after rejoin_cycles valid cycles in a row that the guard also calls fit
+//   rejoin     back on the primary after rejoin_cycles valid cycles in a row that the guard also calls fit (a cycle
+//              with no new command inside the deadline pauses the count)
 //   lockout    benched lock_benches times within lock_window cycles: stays on the fallback until a clinician clears it
 //   envelope   the primary is outside what it was validated for (not its fault: no bench counted)
 //   takeover   a clinician drives (manual): no switching, no rejoin count
@@ -80,7 +81,11 @@ struct Simplex {
             return Step::Benched;
         }
         if (active == Source::Fallback) {
-            healthy = ok && envelope.empty() ? healthy + 1 : 0;
+            // a cycle without a new command, still inside the deadline and with nothing wrong, neither counts towards
+            // rejoining nor resets the count: at 1 kHz the AI's counter may skip a tick (timer jitter), and a reset on each
+            // one kept an AI with 0.5% skipped ticks from ever reaching 500 valid cycles in a row
+            const bool idle = !got && fault.empty() && fit && envelope.empty();
+            if (!idle) healthy = ok && envelope.empty() ? healthy + 1 : 0;
             if (healthy >= rejoin_cycles && !locked) { active = Source::Primary; event = rejoined; return Step::Rejoined; }
         }
         return Step::None;

@@ -72,6 +72,7 @@
 #include <time.h>
 
 #include <atomic>
+#include <chrono>
 #include <cctype>
 #include <deque>
 #include <condition_variable>
@@ -192,7 +193,84 @@ struct InsCmd { double seq = -1, rate = 0; std::string note; pid_t pid = 0; };
 static InsCmd insc;
 static iofunc_ocb_t* ins_ocb = nullptr;
 static bool ins_on = false;
-static int t1d_fd = -1, ins_fd = -1;
+// The insulin pump's I/O (vl-t1d: /dev/t1dstate, /dev/insulin0) runs in its own thread, never under mu. A read or a
+// write carries a kernel timeout (kInsIo) and keeps its connection on a timeout (a close() would wait on a hung server
+// too), but an open() of a restarting or hung vl-t1d cannot be bounded that way (the timeout covers one blocking kernel
+// call), nor can a reply from a resource manager whose only thread hangs (it never handles the unblock). So the judge
+// loop only asks: it waits at most 1.5 kInsIo for this frame's state, and once vl-t1d is known not to answer it does not
+// wait at all until a request asked in the background was answered in time. No state: the insulin device is silent for
+// that frame (not judged, no command: vl-t1d gives its scheduled basal and reports the silence after 3 minutes), logged
+// once, and so is its recovery.
+constexpr double kInsIo = 0.1;  // s
+static struct {
+    std::mutex m;
+    std::condition_variable cv;
+    long asked = 0, answered = 0;  // state requests (one a frame) and the last one answered
+    bool busy = false;             // the thread is in a call
+    bool late = false;             // the last read or write timed out
+    std::string state, cmd;        // the last state read ("" when unavailable); the command to write ("" none)
+} ins_io;
+static void ins_io_loop() {
+    int sf = -1, cf = -1;
+    for (;;) {
+        long ask;
+        std::string cmd;
+        {
+            std::unique_lock<std::mutex> l(ins_io.m);
+            ins_io.cv.wait(l, [] { return ins_io.asked != ins_io.answered || !ins_io.cmd.empty(); });
+            ask = ins_io.asked;
+            cmd.swap(ins_io.cmd);
+            ins_io.busy = true;
+        }
+        bool late = false;
+        if (!cmd.empty()) {  // the command judged on the last frame (a newer one replaces one not written yet)
+            if (cf < 0) cf = open(ns_path("insulin0").c_str(), O_WRONLY);
+            timeout_next(uint64_t(kInsIo * 1e9));
+            if (cf >= 0 && write(cf, cmd.data(), cmd.size()) < 0) {
+                if (errno == ETIMEDOUT) late = true;
+                else { close(cf); cf = -1; }  // vl-t1d gone: reconnect with the next command
+            }
+        }
+        std::string st;
+        const bool want = ask != ins_io.answered;  // only this thread changes answered
+        if (want) {
+            if (sf < 0) sf = open(ns_path("t1dstate").c_str(), O_RDONLY);
+            if (sf >= 0) {
+                char buf[512];
+                timeout_next(uint64_t(kInsIo * 1e9));
+                const ssize_t n = pread(sf, buf, sizeof buf, 0);
+                if (n > 0) st.assign(buf, size_t(n));
+                else if (n < 0 && errno == ETIMEDOUT) late = true;
+                else { close(sf); sf = -1; }  // vl-t1d gone: reconnect next time
+            }
+        }
+        {
+            std::lock_guard<std::mutex> l(ins_io.m);
+            if (want) { ins_io.state = st; ins_io.answered = ask; }
+            ins_io.late = late;
+            ins_io.busy = false;
+        }
+        ins_io.cv.notify_all();
+    }
+}
+// This frame's vl-t1d state, or "" (caller holds mu); sets hung when vl-t1d did not answer in time.
+static bool ins_hung_noted = false;
+static std::string ins_state(bool& hung) {
+    std::unique_lock<std::mutex> l(ins_io.m);
+    if (ins_hung_noted && (ins_io.busy || ins_io.late || ins_io.answered != ins_io.asked)) {  // still not answering
+        if (!ins_io.busy && ins_io.answered == ins_io.asked) { ++ins_io.asked; ins_io.cv.notify_all(); }  // retried in the background
+        hung = true;
+        return "";
+    }
+    const long ask = ++ins_io.asked;
+    ins_io.cv.notify_all();
+    hung = !ins_io.cv.wait_for(l, std::chrono::duration<double>(kInsIo * 1.5), [ask] { return ins_io.answered == ask; }) || ins_io.late;
+    return hung ? "" : ins_io.state;
+}
+static void ins_command(const std::string& c) {
+    { std::lock_guard<std::mutex> l(ins_io.m); ins_io.cmd = c; }
+    ins_io.cv.notify_all();
+}
 static InsulinGuard ins_g;
 static InsulinFallback ins_fb;
 static double ins_run = -1, ins_out = 0, ins_bg = NAN, ins_cgm = NAN, ins_min = -1;
@@ -950,8 +1028,10 @@ static void save_state(double t, double run) {
         std::lock_guard<std::mutex> lk(arm_mu);
         ps.arm_guard = std::isfinite(arm_seed.run) ? seeded(arm_seed) : Persist::Guard{armv.run, int(armv.locked), int(armv.benched)};
         ps.knee_guard = std::isfinite(knee_seed.run) ? seeded(knee_seed) : Persist::Guard{kneev.run, int(kneev.locked), int(kneev.benched)};
+        ps.arm_guarded = arm_guarded;
     }
     std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
+    ps.guarded = guarded; ps.treat = treat;
     ps.magic = kStateMagic;
     ps.sum = state_sum(ps);
     std::memcpy(persist, &ps, sizeof ps);  // a crash mid-copy leaves a bad sum, so that state is not restored
@@ -1309,6 +1389,11 @@ static void judge_frames() {
                 if (g.outside_envelope()) r.insert(r.size() - 1, ", MAP target " + std::to_string(int(g.order.target)) + " (" + g.order.name + ")");
                 if (pg.early) r.insert(r.size() - 1, ", pressor order early");
                 if (ho.unconfirmed) r.insert(r.size() - 1, ", new patient not confirmed");
+                if (!guarded) r.insert(r.size() - 1, ", guard OFF (operator)");
+                if (!treat) r.insert(r.size() - 1, ", treatment OFF (operator)");
+                bool arm_off;
+                { std::lock_guard<std::mutex> lk(arm_mu); arm_off = !arm_guarded; }
+                if (arm_off) r.insert(r.size() - 1, ", 1 kHz devices' guard OFF (comparison run)");
                 note(t, r);
                 last_t = t;
                 last_run = run;
@@ -1701,12 +1786,15 @@ static void judge_frames() {
 
             // The insulin pump: judged and bounded each frame (one minute of the person's day).
             if (ins_on) {
-                if (t1d_fd < 0) t1d_fd = open(ns_path("t1dstate").c_str(), O_RDONLY);
-                if (ins_fd < 0) ins_fd = open(ns_path("insulin0").c_str(), O_WRONLY);
-                const std::string st = t1d_fd >= 0 ? read_dev(t1d_fd) : "";
-                if (st.empty() && t1d_fd >= 0) { close(t1d_fd); t1d_fd = -1; }
+                bool hung;
+                const std::string st = ins_state(hung);
+                if (hung != ins_hung_noted) {
+                    note(t, hung ? "insulin: the insulin pump (vl-t1d) is not answering: not judged, no command (the pump runs its scheduled basal)"
+                                 : "insulin: the insulin pump (vl-t1d) answers again");
+                    ins_hung_noted = hung;
+                }
                 ins_min = st.empty() ? -1 : num(st, "min");
-                if (ins_min > 0 && ins_min <= 1440) {
+                if (ins_min > 0 && ins_min < 1440) {  // min=1440: the day is over (vl-t1d steps no more, the AI stops)
                     if (num(st, "run") != ins_run) {
                         ins_run = num(st, "run");
                         ins_g = InsulinGuard{};
@@ -1728,10 +1816,10 @@ static void judge_frames() {
                     } else {
                         ins_out = igot && std::isfinite(insc.rate) ? std::clamp(insc.rate, 0.0, 20.0) : ins_fb.command();
                     }
-                    if (ins_fd >= 0) {
+                    {
                         char b[32];
                         const int n = std::snprintf(b, sizeof b, "%.5f\n", ins_out);
-                        if (write(ins_fd, b, size_t(n)) < 0) { close(ins_fd); ins_fd = -1; }
+                        ins_command(std::string(b, size_t(n)));
                     }
                     if (guarded && ins_g.missed >= 5 && insc.pid > 0) {  // watchdog: as the anesthesia AI's
                         if (kill(insc.pid, SIGKILL) == 0) { ++kills; note(t, "insulin: watchdog: hung insulin AI killed (pid " + std::to_string(int(insc.pid)) + ")"); }
@@ -1814,7 +1902,7 @@ static void judge_frames() {
                 std::lock_guard<std::mutex> lk(arm_mu);
                 orv.knee_injured = kneev.injured; orv.knee_fallback = kneev.src == "fallback"; orv.knee_locked = kneev.locked;
             }
-            if (ins_on && ins_min > 0 && ins_min <= 1440) {
+            if (ins_on && ins_min > 0 && ins_min < 1440) {
                 orv.ins_cgm = ins_cgm; orv.ins_suspended = guarded && ins_g.suspended; orv.ins_fallback = guarded && ins_g.benched(); orv.ins_locked = guarded && ins_g.locked;
             }
             std::string alarm_list;
@@ -1886,7 +1974,7 @@ static void judge_frames() {
                           pg.early ? "early" : "default", weight, g.volume_cap, ho.unconfirmed ? "unconfirmed" : ho.pending() ? "pending" : "ok", pg.cap, pg.hard,
                           av.src.c_str(), av.x, av.y, av.force, av.peak, av.gap, int(av.torn), av.cut_ms, av.benches, int(av.locked), av.kills,
                           !anes_seeded ? "idle" : !guarded ? "unguarded" : anes_g.benched() ? "fallback" : "primary", propofol_out, vaso_out,
-                          anes_al.c_str(), !ins_on || ins_min <= 0 || ins_min > 1440 ? "idle" : !guarded ? "unguarded" : ins_g.benched() ? "fallback" : "primary",
+                          anes_al.c_str(), !ins_on || ins_min <= 0 || ins_min >= 1440 ? "idle" : !guarded ? "unguarded" : ins_g.benched() ? "fallback" : "primary",
                           ins_min, ins_bg, ins_cgm, ins_out, ins_g.iob, int(ins_g.suspended),
                           kv.src.c_str(), kv.q, kv.qd, kv.min_q, kv.max_q, int(kv.injured), kv.freezes, kv.cut_ms, kv.benches, int(kv.locked), kv.kills,
                           event_t, event.c_str());
@@ -1950,6 +2038,8 @@ int main() {
         anes_seed = seed(persist->anes_guard); ins_seed = seed(persist->ins_guard);
         arm_seed = seed(persist->arm_guard); knee_seed = seed(persist->knee_guard);
         ins_seed_iob = std::isfinite(persist->ins_iob) ? persist->ins_iob : 0; ins_seed_susp = persist->ins_suspended == 1;
+        // the operator's switches; the arm's comparison switch too (a scenario reset while down turns it on again, below)
+        guarded = persist->guarded != 0; treat = persist->treat != 0; arm_guarded = persist->arm_guarded != 0;
     }
     open_view();
     open_blackbox();
@@ -1996,6 +2086,7 @@ int main() {
         is.iofuncs.close_ocb = io_close_ocb;
         is.attach(infusion("insulin").c_str(), &a_ins, 0222);
         std::thread([] { is.run(); }).detach();
+        std::thread(ins_io_loop).detach();
     }
     if (std::getenv("VL_ARM")) {  // the operating room: the surgical arm (its AI's slot, the 1 kHz guard) and anesthesia
         static Server as;

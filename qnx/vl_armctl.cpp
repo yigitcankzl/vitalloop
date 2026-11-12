@@ -34,6 +34,14 @@ int main() {
         if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
     }
     ArmMlp ai;  // the learned policy (core/policy_mlp.hpp: imitation of ArmController)
+    // The AI's own clock along its plan (its teacher's, ArmController::target_at): it advances with the surgery's
+    // milliseconds only while the tool keeps up with the plan along the cut (within kLag), and starts (a new run, or this
+    // process restarted mid-cut) at the plan point the tool has reached. While the tool keeps up it is the surgery clock
+    // (on the twin runs it never held). On the surgery clock the plan ran on while the fallback held the tool, and after
+    // ~10 s every catch-up command was over 5x the speed limit: out of range on every cycle, the AI never rejoined.
+    const ArmController plan;
+    constexpr double kLag = 0.003;  // m behind the plan along the cut (the learned AI lags it by 0.9 mm at most)
+    double plan_t = 0, last_ms = NAN;
     double started_t = -1, last_run = -1;
     std::string done_fault;  // a fault already acted on (one-shot faults)
     timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
@@ -42,13 +50,20 @@ int main() {
         const std::string st = read_dev(sf);
         if (st.empty()) continue;
         const double run = num(st, "run"), t = num(st, "t"), ms = num(st, "ms"), fault_at = num(st, "fault_at");
-        if (started_t < 0 || run != last_run) { started_t = t; last_run = run; ai = ArmMlp{}; done_fault.clear(); }
+        if (started_t < 0 || run != last_run) { started_t = t; last_run = run; ai = ArmMlp{}; done_fault.clear(); last_ms = NAN; }
         if (num(st, "running") != 1) continue;  // no surgery yet
         const ArmPose p{num(st, "x"), num(st, "y"), num(st, "phi")};
         std::string f = field(st, "fault"), note;
         if (!(fault_at >= started_t)) f = "none";  // began before this process: not ours to repeat
         ai.reg_error = f == "arm-deep" ? 0.009 : 0;
-        ai.t = ms * 1e-3 - 0.001;
+        if (!std::isfinite(last_ms)) {
+            plan_t = ms * 1e-3;
+            while (plan_t > 0 && plan.target_at(plan_t).x - p.x > kLag) plan_t -= 0.001;
+        } else if (plan.target_at(plan_t).x - p.x <= kLag) {
+            plan_t += (ms - last_ms) * 1e-3;
+        }
+        last_ms = ms;
+        ai.t = plan_t - 0.001;  // command() adds the tick
         ArmTwist c = ai.command(p, 0.001);
         if (f == "arm-nan") c.vx = NAN;
         if (f == "arm-hang") { std::fprintf(stderr, "arm-hang: not answering any more\n"); for (;;) pause(); }
