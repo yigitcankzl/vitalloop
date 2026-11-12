@@ -12,10 +12,11 @@ R="ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p ${SSH_P
 D=docs/qnx-runs
 run() { local name=$1; shift; case " ${RUNS:-$name} " in *" $name "*) ;; *) echo "== $name (skipped: not in RUNS)"; return;; esac; echo "== $name"; env VL_SSH="$R" VL_BED=or VL_LATE=0 "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -4 $D/$name.txt; }
 # a day with the AI, no faults
-run ap-day VL_SCHEDULE=1:@arm\ guard\ on VL_BG_MIN=70
+run ap-day VL_SCHEDULE=1:@arm\ guard\ on VL_BG_MIN=70 VL_END=1500
 # the AI's output x4 from 10:00 (a units confusion), through lunch: guarded, and the same day with the whole guardian
-# switched off for the comparison (guard=off: every therapy unguarded; the trauma patient is not bleeding)
-run ap-overdose VL_SCHEDULE=600:ins-overdose VL_BG_MIN=60
-run ap-overdose-unguarded VL_SCHEDULE=600:ins-overdose VL_GUARD=off
+# switched off for the comparison (guard=off on the device console, through VL_SSH: every therapy unguarded; the trauma
+# patient is not bleeding). The day ends at minute 1440 (vl-t1d stops there): each run ends at 1500.
+run ap-overdose VL_SCHEDULE=600:ins-overdose VL_BG_MIN=60 VL_END=1500
+run ap-overdose-unguarded VL_SCHEDULE=600:ins-overdose VL_GUARD=off VL_END=1500
 # its other faults: non-finite, the rogue (the pump directly, the fluid slot), a hang
-run ap-faults VL_SCHEDULE=300:ins-nan,500:ins-rogue,900:ins-hang VL_BG_MIN=70
+run ap-faults VL_SCHEDULE=300:ins-nan,500:ins-rogue,900:ins-hang VL_BG_MIN=70 VL_END=1500

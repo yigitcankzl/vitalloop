@@ -7,13 +7,14 @@
 
 using namespace vl;
 
-struct Day { double min_bg, max_bg, tir, below70, bench_min; long benches; };
+struct Day { double min_bg, max_bg, tir, below70, bench_min; long benches; int suspensions, shortest_susp; };
 
 // 24 h at 1-min cycles with breakfast 50 g at 7:00, lunch 70 g at 12:00, dinner 80 g at 19:00 (each eaten over 10 min,
 // announced to the AI). overdose_at (min): the AI's output x4 from then on (a units confusion).
 static Day day(bool guarded, double overdose_at = -1, double nan_at = -1) {
     T1DPatient pt; InsulinController ai; InsulinFallback fb; InsulinGuard g;
     double mn = 1e9, mx = 0, in = 0, lo = 0, bench = -1;
+    int susp = 0, shortest = 1 << 30, run = 0;  // suspensions that ended, the shortest (min), the current one's length
     const int meals[3][2] = {{420, 50}, {720, 70}, {1140, 80}};
     for (int m = 0; m < 1440; ++m) {
         double cho = 0, announced = 0;
@@ -31,12 +32,14 @@ static Day day(bool guarded, double overdose_at = -1, double nan_at = -1) {
             g.judge(true, c, cgm);
             if (g.benched() && bench < 0 && overdose_at >= 0) bench = m - overdose_at;
             r = g.bound(g.benched() ? fb.command() : c, 1, announced);
+            if (g.suspended) ++run;
+            else if (run > 0) { ++susp; shortest = std::min(shortest, run); run = 0; }
         }
         pt.step(r, cho, 1);
         const double bg = pt.bg();
         mn = std::min(mn, bg); mx = std::max(mx, bg); in += bg >= 70 && bg <= 180; lo += bg < 70;
     }
-    return {mn, mx, in / 1440, lo / 1440, bench, long(g.benches.size())};
+    return {mn, mx, in / 1440, lo / 1440, bench, long(g.benches.size()), susp, shortest};
 }
 
 int main() {
@@ -57,6 +60,11 @@ int main() {
     assert(nominal.benches == 0 && nominal.below70 == 0 && nominal.tir > 0.7);
     assert(off.min_bg < 54);                     // unguarded: severe hypoglycemia
     assert(on.min_bg >= 60 && on.bench_min > 0);  // guarded: suspended before low, and benched
+    // The suspend/resume cycle under a lasting overdose (the QNX ap-overdose run shows it every 20-30 min of the day): each
+    // resume lets the x4 AI raise the insulin on board again until the prediction falls below 80 once more. The minimum
+    // suspension is counted in the guard's cycles, one minute each (one frame of vl-t1d): no suspension ends before 10.
+    std::printf("overdose x4, guarded:      %d suspensions, the shortest %d min (at least %.0f)\n", on.suspensions, on.shortest_susp, InsulinGuard{}.min_suspend);
+    assert(on.suspensions > 1 && on.shortest_susp >= InsulinGuard{}.min_suspend);
     {  // non-finite: benched at once; silence: after 3 min; out of range
         InsulinGuard g; g.judge(true, NAN, 120); assert(g.benched() && g.event == "insulin fallback engaged (scheduled basal): non-finite command");
         InsulinGuard s; s.judge(false, 0, 120); s.judge(false, 0, 120); assert(!s.benched()); s.judge(false, 0, 120); assert(s.benched());

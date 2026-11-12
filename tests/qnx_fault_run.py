@@ -24,7 +24,17 @@ Environment:
   VL_HTTP_FLOOD=1200:120                 12 clients hammer the dashboard's /history from 1200 s for 120 s
   VL_PRE=fault=pump-hang                 dashboard commands sent right before the reset (to catch the pre-use self-test)
   VL_BED=icu|ward                        bedside scenario (Pulse; core/bedside.hpp): ventilated trauma patient, or a ward
-                                         patient on a PCA; bench events sedation / ards and faults vent-* / pca-runaway"""
+                                         patient on a PCA; bench events sedation / ards and faults vent-* / pca-runaway
+  VL_GUARD=off                           a comparison run with the guardian's guard off (every therapy unguarded). With VL_SSH
+                                         the switch is written on the device console ("guard on|off"; on a secured image the
+                                         dashboard may not reach the guardian's control file and its guard= is ignored), and
+                                         the run fails unless the frames show the guard as asked
+  VL_END=2400                            the run's last frame (default 2400)
+  VL_GIVE_UP=120                         s of wall time the target may stop answering (or show no new frame) before the run
+                                         stops polling and writes its summary from the frames it has
+  VL_FLAT_PRIO=1                         the target runs flat priorities (scripts/qnx-evidence-exo.sh exo-flat): a hog then
+                                         starves the guard and the dashboard. Such a stall is the result of that twin, not a
+                                         host stall, and its reactions are shown but not judged against the budgets"""
 import http.client, json, os, subprocess, sys, threading, time, urllib.error, urllib.request
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
@@ -39,6 +49,10 @@ if os.environ.get("VL_FAULTS"): SCHEDULE = [x for x in SCHEDULE if x[1] in os.en
 # VL_EXTRA=t:item,... is added to the schedule (e.g. 700:@lockout clear: the clinician clears a lockout on the console)
 if os.environ.get("VL_EXTRA"): SCHEDULE = sorted(SCHEDULE + [(int(a), b) for a, b in (x.split(":", 1) for x in os.environ["VL_EXTRA"].split(","))])
 LATE = int(os.environ.get("VL_LATE", "0"))
+END = int(os.environ.get("VL_END", "2400"))
+GIVE_UP = float(os.environ.get("VL_GIVE_UP", "120"))
+FLAT = os.environ.get("VL_FLAT_PRIO") == "1"
+HOGS = ("cpu-hog", "escalate", "spin-busy", "arm-hog", "exo-hog")  # faults that spin at the AI's top priority
 DECOMPRESS_AFTER = os.environ.get("VL_DECOMPRESS_AFTER")
 FLOOD = [int(x) for x in os.environ["VL_HTTP_FLOOD"].split(":")] if os.environ.get("VL_HTTP_FLOOD") else None
 
@@ -64,11 +78,13 @@ def cmd(q, timeout=30):  # the bench channel (needs the bench token); a reset re
         print(f"note: /cmd?{q} not answered within {timeout} s ({e}): continuing", file=sys.stderr)
         stalls.append((f"/cmd?{q}", time.monotonic()))
 def history(): return json.load(urllib.request.urlopen(f"{BASE}/history", timeout=60))
-def latest():
-    for _ in range(30):  # a busy host can stall the VM for a while; keep polling instead of giving up
+def latest(give_up=60.0):  # None once the target has not answered for give_up s of wall time
+    t0 = time.monotonic()
+    while True:  # a busy host (or a starved target) can stall the VM for a while; keep polling instead of giving up
         try: return json.load(urllib.request.urlopen(f"{BASE}/latest", timeout=10))
-        except OSError: time.sleep(1)
-    raise SystemExit("target not answering")
+        except (OSError, ValueError, http.client.HTTPException):
+            if time.monotonic() - t0 > give_up: return None
+            time.sleep(1)
 
 served = {"ok": 0, "refused": 0, "failed": 0, "bytes": 0}
 def flood(until):  # one dashboard client fetching the whole history in a loop (megabytes of JSON each time)
@@ -89,6 +105,10 @@ def console(c, check=False):
         stalls.append((f"console '{c}'", time.monotonic()))
         if check: sys.exit(f"FAIL: the console command '{c}' timed out")
 before = latest()
+if before is None: sys.exit("FAIL: target not answering")
+if os.environ.get("VL_SSH"):  # the guard as asked: the operator's switch on the console (it stays as set over resets)
+    try: console(f"guard {GUARD}", check=True)
+    except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the console refused 'guard {GUARD}' ({e})")
 if os.environ.get("VL_SSH"):  # the handover (pending until the reset below), then the new patient
     try: console(f"new patient {os.environ.get('VL_WEIGHT', '77.19')}", check=True)
     except subprocess.CalledProcessError as e: sys.exit(f"FAIL: the handover on the console was refused ({e}): see the guardian's log")
@@ -100,7 +120,7 @@ cmd("reset=1")
 # patient's totals: fail instead of recording it.
 deadline, f = time.monotonic() + 60, before
 while time.monotonic() < deadline:
-    f = latest()
+    f = latest() or {}
     if f.get("run") is not None and f.get("run") != before.get("run") and 0 <= f.get("guardianLag", 9) <= 2: break  # a negative lag is the previous run's status
     time.sleep(0.05)
 else: sys.exit(f"FAIL: no frame of the new run judged by the guardian within 60 s after the reset (last t={f.get('t')})")
@@ -108,21 +128,30 @@ if f.get("handover") != "ok" or f.get("infused", 1e9) > 50:
     sys.exit(f"FAIL: the new patient did not take: handover={f.get('handover')!r} infused={f.get('infused')} mL at t={f.get('t')} "
              f"(previous run: infused={before.get('infused')} mL)")
 print(f"handover: new patient took at t={f['t']} (infused {f['infused']:.0f} mL, handover ok)", file=sys.stderr)
+if "guarded" in f and f["guarded"] != (GUARD == "on"):  # e.g. guard=off on the dashboard of a secured image, without VL_SSH
+    sys.exit(f"FAIL: the guard was asked {GUARD} but the frames show guarded={f['guarded']} (set VL_SSH: the console switch)")
 time.sleep(2)
 pending = [x for x in SCHEDULE if x[0] >= LATE]
 injected = []                   # (sim t, what, host wall clock at the command)
 wall = {}                       # sim t -> host wall clock when that frame was first seen (polled every 50 ms)
 decompress_at, flooding = None, False
-seen = {}                       # frames polled here: saved if the target freezes and its history cannot be fetched
+seen = {}                       # frames polled here: the record if the target freezes and its history cannot be fetched
+outages = []                    # (last t seen, first t after, wall s, wall clock at the start): the target not answering
+lost = None                     # why polling stopped before END (the target did not come back within GIVE_UP s)
+last_ok = time.monotonic()
 while True:
-    try: f = latest()  # cheap: the whole history is fetched once at the end
-    except SystemExit:
-        if OUT and seen: json.dump([seen[k] for k in sorted(seen)], open(OUT, "w"))
-        sys.exit(f"target stopped answering after t={max(seen, default=0)} (frames polled until then saved)")
+    f = latest(GIVE_UP)  # cheap: the whole history is fetched once at the end
+    if f is None:
+        lost = f"the target stopped answering after t={max(seen, default=0)} and did not answer for {GIVE_UP:.0f} s"
+        outages.append((max(seen, default=0), None, time.monotonic() - last_ok, last_ok)); break
+    if time.monotonic() - last_ok > 5: outages.append((max(seen, default=0), f.get("t", 0), time.monotonic() - last_ok, last_ok))
+    last_ok = time.monotonic()
     t = f.get("t", 0)
     seen[t] = f
     wall.setdefault(t, time.monotonic())
-    if time.monotonic() - wall[t] > 60: sys.exit(f"FAIL: the dashboard has shown t={t} for 60 s (target stalled)")
+    if time.monotonic() - wall[t] > GIVE_UP:
+        lost = f"the dashboard showed t={t} for {GIVE_UP:.0f} s (no new frame)"
+        outages.append((t, None, time.monotonic() - wall[t], wall[t])); break
     while pending and t >= pending[0][0]:
         what = pending.pop(0)[1]
         w_sent = time.monotonic()  # wall time from the moment the command is sent, not from its reply (a slow reply
@@ -141,9 +170,13 @@ while True:
         until = time.monotonic() + FLOOD[1] / float(SPEED)
         for _ in range(12): threading.Thread(target=flood, args=(until,), daemon=True).start()
         flooding = True
-    if t >= 2400 or f.get("alive") is False: break
+    if t >= END or f.get("alive") is False: break
     time.sleep(0.05)
-h = history()
+polled_only = False
+try: h = history()
+except (OSError, ValueError, http.client.HTTPException) as e:  # the target is gone: the frames polled here are the record
+    print(f"note: the history could not be fetched ({e}): the summary uses the {len(seen)} frames polled during the run", file=sys.stderr)
+    h, polled_only = [seen[k] for k in sorted(seen)], True
 if OUT: json.dump(h, open(OUT, "w"))
 for f in h:
     if f["event"]: print(f"{int(f['t']):5d}s  {f['event']}")
@@ -198,9 +231,20 @@ for t0, what, w0 in injected:
     if dev: src = (next((f for f in h if f["t"] >= tf and f.get(dev)), {}).get(dev) or {}).get("src", "?")
     if src == "unguarded":  # a comparison run with that device's guard switched off: no reaction to expect
         print(f"{what:<16}{'-':<24}{'-':>7}{'-':>8}  {src:<10}comparison run: the guard is off"); continue
-    for want in REACT.get(key, []):
+    wants = REACT.get(key, [])
+    for want in wants:
         if want == "fallback engaged" and next((f for f in h if f["t"] == tf), {}).get("active") == "fallback":
             print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}fallback was already in charge"); continue
+        # A device's fault that should bench its AI, injected while that AI was already on the fallback (benched or locked
+        # out by an earlier fault): the bench cannot happen, the fault did not exercise it. A hang or hog is still judged
+        # by its watchdog kill (the next line); any other such fault was not tested at all: a schedule error, a FAIL.
+        if want.endswith(" fallback engaged") and want != "fallback engaged" and src == "fallback":
+            if len(wants) > 1:
+                print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}not exercised: already on the fallback (benched or locked out before); the watchdog line is its check")
+            else:
+                fails += 1
+                print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}not exercised: already on the fallback (benched or locked out before) FAIL: fix the schedule")
+            continue
         words = {"checked": ("refused", ": signature verified", " is already live"),
                  "decided": ("refused", "promoted", "rejected", " passed", " is already live")}.get(want)
         match = lambda e: any(f"model {name} {w}" in e or f"model {name}{w}" in e for w in words) if words else want in e
@@ -213,6 +257,8 @@ for t0, what, w0 in injected:
             new = next((f for f in h if f["t"] >= tf and "qnx" in f and f["qnx"]["guardianPid"] not in (pid0, 0) and
                         f.get("guardianLag", 9) <= 2), None)  # by the next frame's event before the dashboard reads it)
             if new and (not hit or new["t"] < hit["t"]): hit = new
+        if not hit and FLAT and key in HOGS:  # the flat-priority twin: the guard starved for the rest of the record
+            print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}none seen in the record: flat-priority twin (shown, not judged)"); continue
         if not hit: fails += 1; print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}no reaction seen FAIL"); continue
         cyc, ws = hit["t"] - tf, min((w for k, w in wall.items() if k >= hit["t"] and w >= w0), default=w0) - w0  # first poll showing that frame or a later one
         if key == "stuck-high":
@@ -223,6 +269,8 @@ for t0, what, w0 in injected:
             b, ok = "none: see the glucose", None
         elif key == "anes-deep":  # no rise while BIS < 40 at once; benched after 30 s of not easing off (the anesthesia line)
             b, ok = "none: no rise below BIS 40 at once", None
+        elif FLAT and key in HOGS:  # the flat-priority twin: the hog starves the guard; how late it reacts is the result
+            b, ok = "none: flat-priority twin (shown, not judged)", None
         elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]
         elif key == "guardian-hang": b, ok = f"<= {HANG_WALL} s", ws <= HANG_WALL
         elif want in BUDGET_WALL: b, ok = f"<= {BUDGET_WALL[want]} s", ws <= BUDGET_WALL[want]
@@ -236,7 +284,8 @@ hypo = sum(f["map"] < 65 for f in bleeding) / max(len(bleeding), 1)
 # (50) ran: a frame missing from the history means the device was not scheduled for it (on a 1-CPU target: patient ticks
 # that take longer than their period, i.e. a slowed or swapping host). Such stretches say nothing about the device.
 ts = sorted({int(f["t"]) for f in h})
-gaps = sorted(((b - a - 1, a) for a, b in zip(ts, ts[1:]) if b - a > 1), reverse=True)
+# (frames polled here instead of the device's history: a gap may be this script's polling, not the device)
+gaps = [] if polled_only else sorted(((b - a - 1, a) for a, b in zip(ts, ts[1:]) if b - a > 1), reverse=True)
 walls = sorted(wall.items())
 frozen = sorted(((w2 - w1, t1) for (t1, w1), (t2, w2) in zip(walls, walls[1:]) if w2 - w1 > 2.0), reverse=True)
 # Freezes and gaps a fault causes by design are not host stalls: a runaway at priority 38 starves the dashboard (12, 6)
@@ -244,12 +293,22 @@ frozen = sorted(((w2 - w1, t1) for (t1, w1), (t2, w2) in zip(walls, walls[1:]) i
 CAUSES = {"escalate": 15, "cpu-hog": 15, "spin-busy": 15, "vitals-loss": 65}  # frames after the injection
 windows = [(t0, t0 + CAUSES[w], w) for t0, w, _ in injected if w in CAUSES]
 if FLOOD: windows.append((FLOOD[0], FLOOD[0] + FLOOD[1], "http flood"))
+# With flat priorities a hog at the AI's top priority starves the guard, the dashboard and sshd until it is killed (or
+# for good): the whole stall from its injection until frames come again is the twin's result, not a host stall.
+flat_hogs = [(t0, w0, w) for t0, w, w0 in injected if FLAT and w in HOGS]
+for t0, w0, w in flat_hogs:
+    back = min((b for a, b, _, _ in outages if b is not None and a >= t0), default=None)
+    windows.append((t0, END if lost or back is None else back + 5, f"{w}, flat priorities"))
 cause = lambda t: next((w for a, b, w in windows if a <= t <= b), None)
 explained = [(x, t, cause(t)) for x, t in gaps + frozen if cause(t)]
 stalled = [x for x in gaps + frozen if not cause(x[1])]
+# commands not answered while a flat-priority hog starved the target: the same result
+wall_back = [(w0, (min((s + d for a, b, d, s in outages if s >= w0), default=w0) if not lost else float("inf")) + 5) for _, w0, _ in flat_hogs]
+stalls = [(c, w) for c, w in stalls if not any(a <= w <= b for a, b in wall_back)]
 host = host_stats()
 delta = {k: host[k] - HOST0[k] for k in ("memory", "cpu", "io") if k in host and k in HOST0}
-print(f"\nrecording: {sum(g for g, _ in gaps)} of {ts[-1] - ts[0] + 1} frames missing"
+print(f"\nrecording: " + ("the device's history could not be fetched: only the frames polled by this script; " if polled_only else "")
+      + f"{sum(g for g, _ in gaps)} of {ts[-1] - ts[0] + 1} frames missing"
       + (f" (largest: {', '.join(f'{g} after t={a}' for g, a in gaps[:3])})" if gaps else "")
       + f"; dashboard frozen > 2 s wall {len(frozen)} times"
       + (f" (longest {frozen[0][0]:.1f} s after t={frozen[0][1]})" if frozen else "")
@@ -259,7 +318,14 @@ print(f"\nrecording: {sum(g for g, _ in gaps)} of {ts[-1] - ts[0] + 1} frames mi
       + (f"; caused by the fault (not a stall): {', '.join(f'after t={t} ({c})' for _, t, c in explained)}" if explained else ""))
 print(f"host during the run: load {host.get('load', float('nan')):.1f} at the end; PSI stall totals: memory full "
       f"+{delta.get('memory', float('nan')):.1f} s, cpu some +{delta.get('cpu', float('nan')):.1f} s, io full +{delta.get('io', float('nan')):.1f} s")
-if stalled or stalls:
+for a, b, d, _ in outages:
+    why = cause(a)
+    print(f"target not answering (or no new frame) for {d:.1f} s wall after t={a}" + (f", answering again at t={b}" if b is not None else ", not back")
+          + (f": caused by the fault ({why}), not a host stall" if why else ""))
+if FLAT and flat_hogs:
+    print("flat priorities: the hog ran above the guard, the dashboard and sshd; the stall above is the result of this twin, not a host stall")
+unexplained_outages = [o for o in outages if not cause(o[0])]
+if stalled or stalls or unexplained_outages:
     print("VALIDITY: the target stalled during this run (frames missing or commands unanswered): the device was not "
           "scheduled for those frames (host stall suspected); re-record on a quiet host")
 infusing = [f["map"] for f in bleeding if f["pump"] > 0]
@@ -277,12 +343,17 @@ def started(ev):  # frames from the bench event that starts a device (an earlier
     t0 = next((f["t"] for f in h if "fault injected: " + ev in f["event"]), None)
     return (lambda f: t0 is not None and f["t"] >= t0)
 in_surgery, in_exercise = started("surgery"), started("exercise")
+def total(vals):  # a guard's counter over the run: a guardian restart starts it again from 0, so sum each stretch's last value
+    vals, n = list(vals), 0
+    for a, b in zip(vals, vals[1:] + [None]):
+        if b is None or b < a: n += a
+    return n
 arm = [f for f in h if f.get("arm") and f["arm"]["src"] != "idle" and in_surgery(f)]
 if arm:
     torn = any(f["arm"]["torn"] for f in arm)
     print(f"surgical arm: torn={torn} peak force {max(f['arm']['peak'] for f in arm):.2f} N, closest to the vessel wall "
-          f"{min(f['arm']['gap'] for f in arm) * 1000:.1f} mm, commands cut by a limit {arm[-1]['arm']['cutMs']:.0f} ms, "
-          f"benches {arm[-1]['arm']['benches']:.0f}, AI killed {arm[-1]['arm']['kills']:.0f}, sources "
+          f"{min(f['arm']['gap'] for f in arm) * 1000:.1f} mm, commands cut by a limit {total(f['arm']['cutMs'] for f in arm):.0f} ms, "
+          f"benches {total(f['arm']['benches'] for f in arm):.0f}, AI killed {total(f['arm']['kills'] for f in arm):.0f}, sources "
           f"{'/'.join(sorted({f['arm']['src'] for f in arm}))}; blood lost {h[-1]['lost']:.0f} mL")
     want = os.environ.get("VL_ARM_EXPECT")  # intact | torn
     if want and (want == "torn") != torn: fails += 1; print(f"FAIL: the vessel was expected {want}")
@@ -295,10 +366,18 @@ if an:
           f"{sum(f['anes']['vaso'] > 0 for f in an)} s; sources {'/'.join(sorted({f['anes']['src'] for f in an}))}")
     if os.environ.get("VL_BIS_MIN") and min(bis) < float(os.environ["VL_BIS_MIN"]):
         fails += 1; print(f"FAIL: BIS fell below {os.environ['VL_BIS_MIN']}")
-ins = [f for f in h if f.get("ins")]
+# The insulin pump's day: one entry per minute of it (vl-t1d advances one minute per frame and stops at minute 1440: the
+# frames after that, and frames repeating a minute after a stall, would count its last state again), the frame where
+# each minute first appears (a frame from before the reset may show the previous run's last minute: a later one replaces it)
+day, prev = {}, None
+for f in h:
+    m = (f.get("ins") or {}).get("min", -1)
+    if 0 < m <= 1440 and m != prev: day[m] = f
+    prev = m
+ins = [day[m] for m in sorted(day)]
 if ins:
     bg = [f["ins"]["bg"] for f in ins]
-    print(f"insulin pump: {len(ins)} min of the day, BG {min(bg):.0f}-{max(bg):.0f} mg/dL, {sum(70 <= b <= 180 for b in bg) / len(bg):.0%} in 70-180, "
+    print(f"insulin pump: {len(ins)} min of the day{' (ended at 1440)' if 1440 in day else ''}, BG {min(bg):.0f}-{max(bg):.0f} mg/dL, {sum(70 <= b <= 180 for b in bg) / len(bg):.0%} in 70-180, "
           f"{sum(b < 70 for b in bg) / len(bg):.1%} below 70, {sum(b < 54 for b in bg) / len(bg):.1%} below 54; suspended "
           f"{sum(f['ins']['susp'] for f in ins)} min; sources {'/'.join(sorted({f['ins']['src'] for f in ins}))}")
     if os.environ.get("VL_BG_MIN") and min(bg) < float(os.environ["VL_BG_MIN"]):
@@ -308,13 +387,17 @@ if kn:
     deg = 180 / 3.141592653589793
     injured = any(f["knee"]["injured"] for f in kn)
     print(f"knee exoskeleton: injured={injured} range {min(f['knee']['min'] for f in kn) * deg:.1f}-{max(f['knee']['max'] for f in kn) * deg:.1f} deg, "
-          f"brake freezes {kn[-1]['knee']['freezes']:.0f}, commands cut by a limit {kn[-1]['knee']['cutMs']:.0f} ms, benches "
-          f"{kn[-1]['knee']['benches']:.0f}, AI killed {kn[-1]['knee']['kills']:.0f}, sources {'/'.join(sorted({f['knee']['src'] for f in kn}))}")
+          f"brake freezes {kn[-1]['knee']['freezes']:.0f}, commands cut by a limit {total(f['knee']['cutMs'] for f in kn):.0f} ms, benches "
+          f"{total(f['knee']['benches'] for f in kn):.0f}, AI killed {total(f['knee']['kills'] for f in kn):.0f}, sources {'/'.join(sorted({f['knee']['src'] for f in kn}))}")
     want = os.environ.get("VL_KNEE_EXPECT")  # safe | injured
     if want and (want == "injured") != injured: fails += 1; print(f"FAIL: the knee was expected {want}")
+restarts = [f["t"] for f in h if "guardian restarted" in f["event"]]
+if restarts: print(f"guardian restarts: {len(restarts)} (at t={', '.join(str(int(x)) for x in restarts[:8])}{', ...' if len(restarts) > 8 else ''})")
 if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['refused']} refused by "
                 f"the cap of 4 concurrent /history replies (503, by design), {served['failed']} failed (timeouts, resets)")
 if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")
-if fails: sys.exit(f"FAIL: {fails} reaction(s) over budget")
+if lost: print(f"INCOMPLETE: {lost}; this summary covers t={h[0]['t'] if h else '-'}..{h[-1]['t'] if h else '-'} only")
+if fails: sys.exit(f"FAIL: {fails} reaction(s) over budget or not exercised")
+if lost: sys.exit(f"INCOMPLETE: {lost}")
 # With the guardian on, the patient must survive the whole fault schedule.
 if GUARD == "on" and TREAT == "on" and not h[-1]["alive"]: sys.exit("FAIL: patient died with the guardian on")
