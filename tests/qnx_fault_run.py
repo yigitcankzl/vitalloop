@@ -234,8 +234,8 @@ for t0, what, w0 in injected:
     src = next((f for f in h if f["t"] == tf), {}).get("active", "?")  # who was dosing when the fault took effect
     dev = "arm" if key.startswith("arm-") else "knee" if key.startswith("exo-") else None  # a 1 kHz device: its own source
     if dev: src = (next((f for f in h if f["t"] >= tf and f.get(dev)), {}).get(dev) or {}).get("src", "?")
-    if src == "unguarded":  # a comparison run with that device's guard switched off: no reaction to expect
-        print(f"{what:<16}{'-':<24}{'-':>7}{'-':>8}  {src:<10}comparison run: the guard is off"); continue
+    if src == "unguarded" or GUARD == "off":  # a comparison run (that device's guard, or the whole guard, off): no reaction to expect
+        print(f"{what:<16}{'-':<24}{'-':>7}{'-':>8}  {'unguarded' if GUARD == 'off' else src:<10}comparison run: the guard is off"); continue
     wants = REACT.get(key, [])
     for want in wants:
         if want == "fallback engaged" and next((f for f in h if f["t"] == tf), {}).get("active") == "fallback":
