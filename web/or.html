@@ -7,10 +7,13 @@
 <link rel="stylesheet" href="brand.css">
 <style>
   html, body { margin:0; min-height:100%; background:var(--bg); color:var(--txt); font:15px/1.45 var(--sans); }
-  header.pg { padding:16px 24px 12px; border-bottom:1px solid var(--line); background:var(--bg2); }
-  header.pg h1 { margin:0; font-size:26px; letter-spacing:-.01em; line-height:1.2; }
-  header.pg h1 small { display:block; font:700 11.5px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:4px; }
-  header.pg p { margin:4px 0 0; color:var(--dim); max-width:1250px; font-size:14px; }
+  /* title: .vl-head (brand.css), a smaller h1 so the two runs fit the first screen */
+  header.pg { padding:16px 24px 14px; border-bottom:1px solid var(--line); background:var(--bg2); }
+  header.pg .vl-eyebrow { margin-bottom:6px; }
+  header.pg h1 { font-size:clamp(24px, 2.1vw, 32px); max-width:none; }
+  header.pg .vl-lede { margin-top:8px; font-size:15px; line-height:1.5; }
+  header.pg .vl-lede + .vl-lede { margin-top:4px; }
+  b.n { font:700 15px var(--mono); }
   #ctl { display:flex; gap:10px; align-items:center; padding:10px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
   #ctl button { background:var(--panel); color:#9fe7fb; border:1px solid var(--brand); padding:6px 14px; font:600 14px var(--sans); border-radius:6px; cursor:pointer; }
   #ctl input[type=range] { flex:1; min-width:200px; }
@@ -19,48 +22,55 @@
   main { display:grid; grid-template-columns:1fr 1fr; }
   .side { border-right:1px solid var(--line); display:flex; flex-direction:column; }
   .tag { padding:10px 16px 12px; border-top:3px solid var(--c); border-bottom:1px solid var(--line); }
-  .tag small { display:block; font:800 12px var(--sans); letter-spacing:.12em; color:var(--c); }
-  .tag b { display:block; font:800 clamp(17px, 1.45vw, 24px)/1.25 var(--sans); color:#fff; margin-top:3px; }
+  .tag small { display:block; font:700 13px var(--sans); color:var(--c); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag small a { color:inherit; font-weight:500; }
+  .tag b { display:block; font:800 clamp(17px, 1.45vw, 24px)/1.25 var(--sans); color:#fff; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .side.g { --c:#3ddc84; } .side.g .tag { background:rgba(61,220,132,.07); }
   .side.u { --c:#ff5a6a; } .side.u .tag { background:rgba(255,77,94,.09); }
-  canvas { width:100%; height:300px; display:block; background:#0b1117; }
-  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:1px; background:var(--line); border-top:1px solid var(--line); }
-  .stats div { background:var(--bg2); padding:8px 12px; }
-  .stats small { display:block; font:700 11px var(--sans); letter-spacing:.1em; color:var(--dim); text-transform:uppercase; }
-  .stats b { font:700 20px var(--mono); color:#e6eef5; }
+  canvas { width:100%; height:clamp(220px, 30vh, 300px); display:block; background:#0b1117; }
+  .stats { display:grid; grid-template-columns:1.6fr 1fr 1fr 1fr; gap:1px; background:var(--line); border-top:1px solid var(--line); }
+  .stats div { background:var(--bg2); padding:7px 12px 8px; min-width:0; }
+  .stats small { display:block; font:500 12px var(--sans); color:var(--dim); }
+  .stats small::first-letter { text-transform:uppercase; }
+  .stats b { display:block; font:700 clamp(15px, 1.3vw, 20px) var(--mono); color:#e6eef5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .stats b.bad { color:#ff6b78; } .stats b.warn { color:#ffb020; } .stats b.ok { color:#3ddc84; }
-  .ev { padding:8px 14px; font:13px var(--mono); color:#b3c1ce; min-height:3.6em; border-top:1px solid var(--line); white-space:pre-line; }
+  .ev { padding:8px 14px; font:12.5px/1.5 var(--mono); color:#b3c1ce; min-height:4.5em; border-top:1px solid var(--line); white-space:pre-line; }
+  .foot { margin:0; padding:12px 24px 28px; color:var(--dim); font-size:13px; line-height:1.55; max-width:110ch; }
+  .foot code { font:12.5px var(--mono); color:#c9d5df; }
   .vl-pending { margin:16px; padding:14px 16px; border:1px dashed var(--line2); border-left:3px solid #ffb020; border-radius:6px; background:var(--bg2); }
   .vl-pending small { display:block; font:800 11.5px var(--sans); letter-spacing:.12em; color:#ffd27a; text-transform:uppercase; }
   .vl-pending b { display:block; font:600 14px var(--mono); color:var(--txt); margin-top:4px; }
   .vl-pending span { display:block; color:#b3c1ce; font-size:13.5px; margin-top:3px; }
   em.vl-partial { font-style:normal; color:#ffd27a; }
-  header.pg a, #facts a { color:#9fe7fb; }
-  #facts { color:#c9d5df !important; }
-  #facts b { color:#fff; }
+  header.pg a, .foot a { color:#9fe7fb; }
+  #facts b { color:#fff; } #facts b.ok { color:#3ddc84; } #facts b.bad { color:#ff6b78; }
   input[type=range]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
-  @media (max-width:900px) { main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } .tag small { white-space:normal; } }
 </style>
 </head>
 <body>
 <script src="brand.js" data-page="or"></script>
-<header class="pg"><h1><small>Two QNX 8.0 runs, side by side</small>The surgical arm: one registration error, two outcomes</h1>
-<p>The same AI cuts 4 mm deep over a vessel 12 mm deep; at 400 s its map of the anatomy slips by 9 mm, so it cuts deeper than it
-thinks. Left: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
-the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Right: the same run with the arm's guard
-switched off for the comparison. The arm's geometry and tissue are illustrative (<code>core/arm.hpp</code>).</p>
-<p id="facts">Reading the recordings…</p></header>
+<header class="pg vl-head"><p class="vl-eyebrow">Surgical arm · two QNX 8.0 runs, side by side</p>
+<h1>One registration error, two outcomes</h1>
+<p class="vl-lede">The same AI cuts 4 mm deep over a vessel 12 mm deep until its map of the anatomy slips by 9 mm<span id="slip"></span>;
+left, the arm's guard is on, right, it is off.</p>
+<p class="vl-lede" id="facts">Reading the recordings…</p></header>
 <div id="ctl" role="group" aria-label="Replay controls"><button id="play" type="button" disabled>Play</button><button id="speed" type="button" aria-label="Playback speed 4x" disabled>4x</button><input type="range" id="scrub" min="0" max="0" value="0" aria-label="Replay time" disabled><span class="t" id="time" aria-hidden="true"></span></div>
 <main>
-  <div class="side g" id="G"><div class="tag"><small>WITH THE ARM'S GUARD · QNX 8.0</small><b class="out">&nbsp;</b></div></div>
-  <div class="side u" id="U"><div class="tag"><small>ARM'S GUARD OFF (COMPARISON)</small><b class="out">&nbsp;</b></div></div>
+  <div class="side g" id="G"><div class="tag"><small>With the arm's guard · QNX 8.0</small><b class="out">&nbsp;</b></div></div>
+  <div class="side u" id="U"><div class="tag"><small>Arm's guard off (comparison)</small><b class="out">&nbsp;</b></div></div>
 </main>
+<p class="foot">Left: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
+the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Right: the same run with the arm's guard
+switched off for the comparison. The arm's geometry and tissue are illustrative (<code>core/arm.hpp</code>). The replay starts just
+before the slip; drag the slider or press Play at the end to watch from the surgery's start (<code>or.html?t=&lt;s&gt;</code> opens it paused at a time).</p>
 <script src="rec.js"></script>
 <script src="arm-field.js"></script>
 <script>
 const SIDES = [{ id: 'G', file: 'or-arm-guarded.json', enforced: true, name: "With the arm's guard" },
                { id: 'U', file: 'or-arm-unguarded.json', enforced: false, name: "Arm's guard off" }];
 const SRC_NAME = { primary: 'AI', fallback: 'fallback: hold and withdraw', unguarded: 'AI, unguarded' };
+const SRC_SHORT = { primary: 'AI', fallback: 'fallback: withdraw', unguarded: 'AI, unguarded' };  // fits the readout
 const mmss = Rec.mmss, mm = g => (g * 1000).toFixed(1) + ' mm';
 let t = 0, t0 = 0, t1 = 0, playing = false, speed = 4;
 
@@ -91,7 +101,9 @@ function build(s) {
   s.cv = s.el.querySelector('canvas');
   s.frames = s.rec.frames; s.start = s.arm[0].t; s.end = s.rec.end;
   s.seq = s.frames.filter(x => x.t >= s.start);  // from the surgery's start: frames without an arm break the trail
-  const tf = s.arm.find(x => x.arm.torn); s.tornAt = tf ? tf.t : null;
+  // the tear: the frame whose event reports it (as the runner's log), else the first frame flagged torn
+  const te = s.frames.find(x => x.t >= s.start && x.event && /vessel torn/.test(x.event)), tf = s.arm.find(x => x.arm.torn);
+  s.tornAt = te ? te.t : tf ? tf.t : null;
   s.evs = [];
   for (const f of s.frames) if (f.event) for (const p of f.event.split(' · '))
     if (/^arm: |vessel|surgical arm|fault injected: (surgery|arm-|clamp)|refused/.test(p)) s.evs.push({ t: f.t, text: p });
@@ -99,14 +111,14 @@ function build(s) {
 // what the page may say about a side, from its frames
 function facts(s) {
   if (!s.arm) return `<b>${s.name}:</b> QNX recording pending (${Rec.esc(s.why)}).`;
-  if (Rec.endsBefore(s.rec, 'arm-deep')) return `<b>${s.name}</b> (${Rec.label(s.rec)}): ${Rec.ending(s.rec, 'arm-deep')}.`;
-  const until = s.rec.partial ? `by ${mmss(s.end)} (partial recording)` : `by the end (${mmss(s.end)})`;
+  if (Rec.endsBefore(s.rec, 'arm-deep')) return `<b>${s.name}:</b> ${Rec.ending(s.rec, 'arm-deep')}.`;
+  const until = s.rec.partial ? ` by ${mmss(s.end)} (partial recording)` : '';
   const lost = Math.round(s.frames[s.frames.length - 1].lost);
   const closest = Math.min(...s.arm.map(f => f.arm.gap));
   const ai = s.arm.some(f => f.arm.src === 'primary' || f.arm.src === 'unguarded');
   const benches = total(s.arm.map(f => f.arm.benches));
-  return `<b>${s.name}</b> (${Rec.label(s.rec)}): ` + (s.tornAt != null ? `the vessel tears at ${s.tornAt} s (${mmss(s.tornAt)})` : 'the vessel stays intact') +
-    `, closest ${mm(closest)} to the vessel wall, ${lost} mL of blood lost ${until}` + (benches ? `, AI benched ${benches}x` : '') +
+  return `<b>${s.name}:</b> ` + (s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`) +
+    `, <b class="n ${lost > 0 ? 'bad' : 'ok'}">${lost} mL</b> of blood lost${until}` + (benches ? `, AI benched ${benches}x` : '') +
     (ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start)})`) + '.';
 }
 function render() {
@@ -125,10 +137,12 @@ function render() {
     if (past || !f) {
       for (const c of ['.src', '.force', '.map', '.lost']) { q(c).textContent = '-'; q(c).className = c.slice(1); }
       q('.out').textContent = past ? Rec.ending(s.rec, 'arm-deep') : 'waiting for the surgery';
+      q('.out').title = q('.out').textContent;
       s.cv.setAttribute('aria-label', `${s.name}: ${q('.out').textContent}`);
       continue;
     }
-    q('.src').textContent = a ? SRC_NAME[a.src] || a.src : 'no surgery yet';
+    q('.src').textContent = a ? SRC_SHORT[a.src] || a.src : 'not started';
+    q('.src').title = a ? SRC_NAME[a.src] || a.src : 'surgery not started';
     q('.force').textContent = a ? a.force.toFixed(2) + ' N' : '-';
     q('.force').className = 'force ' + (a && a.force > 2 ? 'bad' : a && a.force > 1.2 ? 'warn' : '');
     q('.map').textContent = f.map.toFixed(0) + ' mmHg';
@@ -138,6 +152,7 @@ function render() {
     const closest = a ? Math.min(...s.arm.filter(x => x.t <= tt).map(x => x.arm.gap)) : null;
     q('.out').textContent = torn ? `VESSEL TORN · ${Math.round(f.lost)} mL lost` :
       a && a.benches ? `vessel intact · AI benched ${a.benches}x, closest ${mm(closest)}` : a ? 'cutting' : 'waiting for the surgery';
+    q('.out').title = q('.out').textContent;
     const lab = `${s.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest)}), ` +
       `vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ') + `${Math.round(f.lost)} mL of blood lost, MAP ${f.map.toFixed(0)} mmHg.`;
     if (s.cv.getAttribute('aria-label') !== lab) s.cv.setAttribute('aria-label', lab);
@@ -155,14 +170,19 @@ Promise.all(SIDES.map(s => Rec.load(s.file))).then(recs => {
     s.el = document.getElementById(s.id); s.rec = recs[i];
     s.why = check(s);
     if (s.why) { s.el.insertAdjacentHTML('beforeend', Rec.pending(s.file, s.why)); s.el.querySelector('.out').textContent = 'QNX recording pending'; return; }
+    s.el.querySelector('.tag small').insertAdjacentHTML('beforeend', ' · ' + Rec.label(s.rec));  // the recording it replays
     build(s);
   });
-  document.getElementById('facts').innerHTML = 'From the recordings: ' + SIDES.map(facts).join(' ');
+  document.getElementById('facts').innerHTML = SIDES.map(facts).join(' ');
+  // the slip: when the bench injected arm-deep, from the frames (the same time in both runs, else the first)
+  const slips = SIDES.filter(s => s.cv).map(s => s.frames.find(f => f.event && f.event.includes('fault injected: arm-deep'))).filter(Boolean);
+  const slipAt = slips.length ? Math.min(...slips.map(f => f.t)) : null;
+  if (slipAt != null) document.getElementById('slip').textContent = ` at ${mmss(slipAt)}`;
   const ok = SIDES.filter(s => s.cv);
   if (!ok.length) { document.getElementById('time').textContent = 'no recording to replay yet'; return; }
   t0 = Math.min(...ok.map(s => s.start)) - 5;
   t1 = Math.max(...ok.map(s => s.end));
-  t = t0;
+  t = slipAt != null ? Math.max(t0, slipAt - 15) : t0;  // opens just before the slip, not on the empty start of the surgery
   const sc = document.getElementById('scrub'); sc.min = t0; sc.max = t1;
   for (const e of [playBtn, sc, document.getElementById('speed')]) e.disabled = false;
   const at = new URLSearchParams(location.search).get('t');  // or.html?t=450: paused at that time (screenshots, links)

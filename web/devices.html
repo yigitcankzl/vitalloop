@@ -9,16 +9,18 @@
   html, body { margin:0; min-height:100%; background:var(--bg); color:var(--txt); font:15px/1.45 var(--sans); }
   a { color:#9fe7fb; }
   code { font:13px var(--mono); color:#c9d5df; }
-  header.pg { padding:16px 24px 14px; border-bottom:1px solid var(--line); background:var(--bg2); }
-  header.pg h1 { margin:0; font-size:26px; letter-spacing:-.01em; line-height:1.2; }
-  header.pg h1 small { display:block; font:700 11.5px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:4px; }
-  header.pg p { margin:6px 0 0; color:var(--dim); max-width:1250px; font-size:14px; }
-  header.pg ul { margin:6px 0 0; padding-left:20px; color:var(--dim); font-size:14px; columns:2; column-gap:40px; max-width:1250px; }
-  .sec { padding:14px 24px 16px; border-bottom:1px solid var(--line); }
-  .sec > h2 { margin:0 0 8px; font:800 12px var(--sans); letter-spacing:.12em; color:var(--dim); text-transform:uppercase; }
+  /* title: .vl-head (brand.css), the same smaller h1 as or.html so the first panel shows on the first screen */
+  header.pg { padding:16px 24px 16px; border-bottom:1px solid var(--line); background:var(--bg2); }
+  header.pg .vl-eyebrow { margin-bottom:6px; }
+  header.pg h1 { font-size:clamp(24px, 2.1vw, 32px); max-width:none; }
+  header.pg .vl-lede { margin-top:8px; font-size:15px; line-height:1.5; }
+  .sec { padding:18px 24px 20px; border-bottom:1px solid var(--line); }
+  .sec > h2 { margin:0 0 6px; font:700 18px/1.3 var(--sans); color:var(--txt); }
+  .sec > p.lead { margin:0 0 6px; color:#b3c1ce; font-size:14px; max-width:110ch; }
+  .sec > ul { margin:0 0 6px; padding-left:20px; color:#b3c1ce; font-size:14px; display:grid; grid-template-columns:1fr 1fr; column-gap:40px; max-width:110ch; }
+  .sec > p.lead + .tblwrap, .sec > ul + p.lead { margin-top:10px; }
   table.th { border-collapse:collapse; width:100%; font-size:12.5px; line-height:1.35; }
-  table.th th { text-align:left; font:700 11px var(--sans); letter-spacing:.08em; text-transform:uppercase; color:#8394a5;
-                padding:6px 10px; border-bottom:1px solid var(--line2); white-space:nowrap; }
+  table.th th { text-align:left; font:600 12px var(--sans); color:var(--dim); padding:6px 10px; border-bottom:1px solid var(--line2); white-space:nowrap; }
   table.th td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:#b3c1ce; }
   table.th td:first-child { color:var(--txt); font-weight:700; white-space:nowrap; }
   table.th tr.sub td:first-child { font-weight:500; padding-left:22px; color:#c9d5df; }
@@ -29,9 +31,10 @@
 
   section.panel { border-bottom:1px solid var(--line); scroll-margin-top:8px; }
   .tag { padding:10px 24px 12px; border-top:3px solid var(--c, var(--brand)); border-bottom:1px solid var(--line); background:rgba(63,208,245,.04); }
-  .tag small { display:block; font:800 12px var(--sans); letter-spacing:.12em; color:var(--c, var(--brand)); text-transform:uppercase; }
+  .tag small { display:block; font:600 13px var(--sans); color:var(--c, var(--brand)); }
+  .tag small a { color:inherit; font-weight:500; }
   .tag b { display:block; font:800 clamp(17px, 1.45vw, 24px)/1.25 var(--sans); color:#fff; margin-top:3px; }
-  .tag p { margin:4px 0 0; color:var(--dim); font-size:13.5px; max-width:1250px; }
+  .tag p { margin:4px 0 0; color:var(--dim); font-size:13.5px; max-width:130ch; }
   .ctl { display:flex; gap:10px; align-items:center; padding:8px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
   .ctl button { background:var(--panel); color:#9fe7fb; border:1px solid var(--brand); padding:5px 14px; font:600 14px var(--sans); border-radius:6px; cursor:pointer; }
   .ctl button:disabled { opacity:.4; cursor:default; }
@@ -39,7 +42,7 @@
   .ctl .t { font:600 14px var(--mono); color:#c9d5df; min-width:150px; }
   .heads { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
   .heads div { background:var(--bg2); padding:9px 24px 10px; border-left:3px solid var(--c); }
-  .heads small { display:block; font:800 11.5px var(--sans); letter-spacing:.1em; color:var(--c); text-transform:uppercase; }
+  .heads small { display:block; font:500 12px var(--sans); color:var(--dim); }
   .heads b { font:700 21px var(--mono); color:#fff; }
   .heads span { color:var(--dim); font-size:13px; margin-left:6px; }
   .body { display:grid; grid-template-columns:minmax(0, 1fr) 380px; }
@@ -50,12 +53,16 @@
   .legend i.dash { border-top-style:dashed; }
   .legend i.dot { border-top-style:dotted; }
   .legend i.box { height:10px; border:0; background:var(--c); width:14px; border-radius:2px; }
+  .legend i.vm { width:0; height:12px; border-top:0; border-left:2px dashed var(--c); margin:0 6px 0 4px; }
+  .pnote { margin:0; padding:7px 16px 0; font-size:12.5px; color:#b3c1ce; border-top:1px solid var(--line); background:var(--bg); }
+  .pnote + .legend { border-top:0; }
   .tip { position:absolute; pointer-events:none; background:#0d151dee; border:1px solid var(--line2); border-radius:6px; padding:6px 9px;
          font:12px/1.45 var(--mono); color:#c9d5df; white-space:nowrap; display:none; z-index:2; }
   .side { display:flex; flex-direction:column; background:var(--bg2); min-width:0; }
   .stats { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
   .stats div { background:var(--bg2); padding:8px 12px; min-width:0; }
-  .stats small { display:block; font:700 11px var(--sans); letter-spacing:.1em; color:var(--dim); text-transform:uppercase; }
+  .stats small { display:block; font:500 12px var(--sans); color:var(--dim); }
+  .stats small::first-letter, .heads small::first-letter { text-transform:uppercase; }
   .stats b { font:700 18px var(--mono); color:#e6eef5; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   b.bad { color:#ff6b78 !important; } b.warn { color:#ffb020 !important; } b.ok { color:#3ddc84 !important; } b.ai { color:#3fd0f5 !important; }
   .ev { padding:8px 14px; font:12.5px/1.5 var(--mono); color:#b3c1ce; border-bottom:1px solid var(--line); flex:1; overflow:auto; max-height:260px; }
@@ -63,7 +70,7 @@
   .ev div span { color:var(--dim); margin-right:8px; }
   .legs { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
   .leg { background:#0b1117; padding:8px 10px 10px; border-top:3px solid var(--c); min-width:0; }
-  .leg small { display:block; font:800 11px var(--sans); letter-spacing:.1em; color:var(--c); text-transform:uppercase; }
+  .leg small { display:block; font:700 13px var(--sans); color:var(--c); }
   .leg canvas { width:100%; height:170px; display:block; margin:4px 0 6px; }
   .leg .ang { font:700 20px var(--mono); color:#fff; }
   .leg .ang span { font:500 12px var(--sans); color:var(--dim); margin-left:6px; }
@@ -85,44 +92,27 @@
   .hc-sc { margin:0 0 12px; color:#c9d5df; font-size:14px; }
   .hc-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .hc-row div { background:var(--bg2); border:1px solid var(--line); border-left:3px solid var(--c); border-radius:6px; padding:10px 14px; }
-  .hc-row small { display:block; font:800 11.5px var(--sans); letter-spacing:.1em; color:var(--c); text-transform:uppercase; }
+  .hc-row small { display:block; font:600 13px var(--sans); color:var(--c); }
   .hc-row b { display:block; font:700 20px var(--mono); color:#fff; margin-top:2px; }
   .hc-row span { display:block; color:var(--dim); font-size:13px; margin-top:2px; }
   .hc-note { margin-top:10px; color:#8394a5; font-size:12.5px; }
   a.card { display:flex; gap:24px; align-items:center; margin:18px 24px 28px; padding:16px 20px; border:1px solid var(--line2); border-left:3px solid var(--brand);
            border-radius:8px; background:var(--panel); color:var(--txt); text-decoration:none; max-width:1100px; }
   a.card:hover { border-color:var(--brand); background:var(--panel2); }
-  a.card small { display:block; font:800 11.5px var(--sans); letter-spacing:.12em; color:var(--brand); text-transform:uppercase; }
+  a.card small { display:block; font:600 13px var(--sans); color:var(--brand); }
   a.card b { display:block; font:800 19px/1.3 var(--sans); margin-top:2px; }
   a.card span { display:block; color:var(--dim); font-size:13.5px; margin-top:3px; }
   a.card em { margin-left:auto; font:700 15px var(--sans); color:#9fe7fb; font-style:normal; white-space:nowrap; }
   body.solo header.pg, body.solo .sec, body.solo a.card, body.solo section.panel:not(.pick) { display:none; }
-  @media (max-width:1100px) { .body { grid-template-columns:1fr; } .plot { border-right:0; } header.pg ul { columns:1; } }
+  @media (max-width:1100px) { .body { grid-template-columns:1fr; } .plot { border-right:0; } .sec > ul { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <script src="brand.js" data-page="devices"></script>
-<header class="pg"><h1><small>Six AI-driven therapies on QNX 8.0</small>One guardian pattern, six therapies</h1>
-<p>VitalLoop began as one closed-loop fluid pump. The same pattern now runs six AI-driven therapies on QNX 8.0:</p>
-<ul><li>an untrusted controller (the "AI");</li><li>a simple, verifiable fallback;</li>
-<li>a guard that judges every command and bounds whatever drives the actuator;</li><li>an actuator that fails safe on its own when its commander goes silent.</li></ul>
-<p>The switching logic is one piece of code, <code>vl::Simplex</code> in <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. It decides the
-deadline, the bench, the rejoin, the lockout, the validated envelope and the clinician's takeover. Each therapy contributes only its own rules:
-what an unacceptable command is, and the envelope. Every device AI runs in its own security type with its own uid; the kernel refuses it
-everything but its inputs and its own command slot. Thresholds and models are illustrative. This is not a medical device.</p></header>
-
-<div class="sec"><h2>The therapies</h2><div class="tblwrap"><table class="th">
-<thead><tr><th>Therapy</th><th>Patient model</th><th>The AI (stand-in)</th><th>The guard's rules</th><th>Fallback</th><th>On QNX</th><th>Code</th></tr></thead>
-<tbody>
-<tr><td>Fluid and blood</td><td>Pulse (hemorrhage)</td><td>MLP, v1/v2, signed updates</td><td>range, plausibility, under-dosing (hypotensive, tachycardic, mean gap), volume cap, step limit, low-response alarm</td><td>PI to the MAP order</td><td><code>vl-controller</code> uid 1001; guardian frame loop</td><td class="code"><a href="../core/vitalloop.hpp">vitalloop.hpp</a></td></tr>
-<tr class="sub"><td>+ norepinephrine</td><td>Pulse</td><td>from the same AI</td><td>drug library (soft 30 / hard 77 µg/min), 2 µg/min per minute, MAP ceiling, fluid first</td><td>the guardian's own step</td><td>pump channel 2</td><td class="code"><a href="../core/druglib.hpp">druglib.hpp</a></td></tr>
-<tr><td>Ventilator</td><td>Pulse</td><td>FiO2/PEEP on SpO2</td><td>lung-protective limits, plateau and driving pressure, no-breath and high-pressure alarms, hyperoxia ceiling, lockout</td><td>ARDSnet PEEP/FiO2 table</td><td><code>vl-bedctl vent</code> uid 1004</td><td class="code"><a href="../core/bedside.hpp">bedside.hpp</a></td></tr>
-<tr class="here"><td><a href="#anes">Anesthesia (propofol)</a></td><td>Pulse for the circulation; Eleveld PK and BIS model for depth</td><td>PI on BIS 50 with feed-forward; the anesthetist induces</td><td>drug library (200/250 µg/kg/min), step limit, no rise below BIS 40, not easing off below 40 or lightening above 60 for 30 s, awareness alarm at BIS above 60 for 60 s, hypotension interlock gated by depth; vasopressin as second line</td><td>the model's maintenance rate for Ce50</td><td><code>vl-bedctl anes</code> uid 1009; guardian frame loop</td><td class="code"><a href="../core/anesthesia.hpp">anesthesia.hpp</a></td></tr>
-<tr><td><a href="or.html">Surgical arm</a></td><td>planar 3-joint arm, Kelvin-Voigt tissue, a vessel that tears (and starts a Pulse hemorrhage)</td><td>a 4 mm dissection; fault: a 9 mm registration error</td><td>at 1 kHz: 10 ms deadline, speed limit, depth (tissue force) limit, forbidden region of the vessel wall plus 5 mm; a bench when it keeps pushing into a limit for 50 ms</td><td>hold and withdraw at 3 mm/s</td><td><code>vl-armctl</code> uid 1008 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/arm.hpp">arm.hpp</a></td></tr>
-<tr class="here"><td><a href="#ins">Insulin pump</a></td><td>UVA/Padova T1D (simglucose adult#001, MIT licence)</td><td>basal modulation on the CGM plus meal boluses</td><td>predictive low-glucose suspend counting the insulin on board, max basal 4x, bolus only with a meal (carbohydrate / ICR x 1.2, max 10 U), IOB cap 12 U, bench when dosing above basal while CGM &lt; 90 for 15 min</td><td>the scheduled basal</td><td><code>vl-bedctl insulin</code> uid 1010; guardian frame loop</td><td class="code"><a href="../core/insulin.hpp">insulin.hpp</a></td></tr>
-<tr class="here"><td><a href="#knee">Knee exoskeleton</a></td><td>single-joint knee, gravity and damping</td><td>PD exercise 90 → 10 degrees</td><td>at 1 kHz: 10 ms deadline, 25 N m, 3 rad/s, a damped wall at 5-115 degrees, a bench when it keeps pushing into the wall for 50 ms</td><td>hold the leg (gravity compensation and damping)</td><td><code>vl-kneectl</code> uid 1011 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/exo.hpp">exo.hpp</a></td></tr>
-</tbody></table></div>
-<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Below: three of them. Each panel replays its recorded QNX 8.0 run (the frames the dashboard served) where that recording exists; until it does, the panel shows the therapy's host check, labelled as such.</p></div>
+<header class="pg vl-head"><p class="vl-eyebrow">Six therapies on QNX 8.0</p>
+<h1>One guardian pattern, six therapies</h1>
+<p class="vl-lede">VitalLoop began as one closed-loop fluid pump; the same guardian pattern now runs six AI-driven therapies on QNX 8.0.
+Three are replayed below from their recordings; <a href="#therapies">the table after them</a> covers all six.</p></header>
 
 <section class="panel" id="anes" style="--c:#3fd0f5">
   <div class="tag"><small class="src">host-checked (<a href="../tests/anesthesia_checks.cpp">tests/anesthesia_checks.cpp</a>) · QNX recording pending</small><b class="out" role="heading" aria-level="2">Anesthesia: an AI titrates propofol to BIS 50</b>
@@ -134,7 +124,8 @@ everything but its inputs and its own command slot. Thresholds and models are il
   <div class="body"><div class="plot"><canvas role="img" aria-label="loading the recording">The plot of the recorded run: the numbers are beside it.</canvas><div class="tip" aria-hidden="true"></div><div class="legend">
     <span><i style="--c:#3fd0f5"></i>BIS</span><span><i class="box" style="--c:rgba(61,220,132,.35)"></i>40-60 band</span>
     <span><i class="dash" style="--c:#8a9bab"></i>target 50 / MAP floor 65</span><span><i style="--c:#c79bff"></i>propofol (mg/min)</span>
-    <span><i style="--c:#ff5a6a"></i>MAP</span><span><i class="box" style="--c:#3fd0f5"></i>AI drives</span><span><i class="box" style="--c:#ffb020"></i>fallback drives</span></div></div>
+    <span><i style="--c:#ff5a6a"></i>MAP</span><span><i class="box" style="--c:#3fd0f5"></i>AI drives</span><span><i class="box" style="--c:#ffb020"></i>fallback drives</span>
+    <span><i class="vm" style="--c:#ffb020"></i>AI benched</span><span><i class="vm" style="--c:#3fd0f5"></i>AI rejoined</span></div></div>
     <div class="side"><div class="stats"></div><div class="ev" tabindex="0" role="log" aria-label="Events of the recording"></div></div></div>
 </section>
 
@@ -148,7 +139,8 @@ everything but its inputs and its own command slot. Thresholds and models are il
   <div class="body"><div class="plot"><canvas role="img" aria-label="loading the recording">The plot of the recorded run: the numbers are beside it.</canvas><div class="tip" aria-hidden="true"></div><div class="legend">
     <span><i style="--c:#3ddc84"></i>BG, with the guard</span><span><i class="dash" style="--c:#ff5a6a"></i>BG, guardian off</span>
     <span><i class="box" style="--c:rgba(61,220,132,.35)"></i>70-180 mg/dL</span><span><i class="dot" style="--c:#ffb020"></i>70</span><span><i class="dot" style="--c:#ff4d5e"></i>54</span>
-    <span><i style="--c:#c79bff"></i>insulin rate, with the guard (U/h; boluses in U)</span><span><i class="box" style="--c:rgba(255,176,32,.45)"></i>suspended</span></div></div>
+    <span><i style="--c:#c79bff"></i>insulin rate, with the guard (U/h; boluses in U)</span><span><i class="box" style="--c:rgba(255,176,32,.45)"></i>suspended</span>
+    <span><i class="vm" style="--c:#ffb020"></i>AI benched</span></div></div>
     <div class="side"><div class="stats"></div><div class="ev" tabindex="0" role="log" aria-label="Events of the recording"></div></div></div>
 </section>
 
@@ -159,12 +151,34 @@ everything but its inputs and its own command slot. Thresholds and models are il
   have and sends nothing. Green: the priority plan, where the guard is a guardian thread at 44. Red, dashed: the same target with flat priorities,
   where the guard runs below the spinning AI. The knee runs in wall time and the patient at 5x, so one frame is 0.2 s of the exercise.</p></div>
   <div class="ctl" role="group" aria-label="Replay controls"><button class="play" type="button">Play</button><button class="speed" type="button" aria-label="Playback speed 16x">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="Replay time"><span class="t" aria-hidden="true"></span></div>
-  <div class="body"><div class="plot"><canvas role="img" aria-label="loading the recording">The plot of the recorded run: the numbers are beside it.</canvas><div class="tip" aria-hidden="true"></div><div class="legend">
+  <div class="body"><div class="plot"><canvas role="img" aria-label="loading the recording">The plot of the recorded run: the numbers are beside it.</canvas><div class="tip" aria-hidden="true"></div><p class="pnote"></p><div class="legend">
     <span><i style="--c:#3ddc84"></i>knee angle, priority plan</span><span><i class="dash" style="--c:#ff5a6a"></i>knee angle, flat priorities</span>
     <span><i class="box" style="--c:rgba(61,220,132,.35)"></i>safe range 5-115°</span><span><i class="dot" style="--c:#ff4d5e"></i>anatomical range -5..135°</span>
-    <span><i class="box" style="--c:#3fd0f5"></i>AI drives</span><span><i class="box" style="--c:#ffb020"></i>fallback holds</span></div></div>
+    <span><i class="box" style="--c:#3fd0f5"></i>AI drives</span><span><i class="box" style="--c:#ffb020"></i>fallback holds</span>
+    <span><i class="vm" style="--c:#ffb020"></i>AI benched, watchdog</span><span><i class="vm" style="--c:#ffd27a"></i>a run's frames end</span></div></div>
     <div class="side"><div class="legs"></div><div class="ev" tabindex="0" role="log" aria-label="Events of the recording"></div></div></div>
 </section>
+
+<div class="sec" id="therapies"><h2>All six therapies</h2>
+<p class="lead">Each of them has the same four parts:</p>
+<ul><li>an untrusted controller (the "AI");</li><li>a simple, verifiable fallback;</li>
+<li>a guard that judges every command and bounds whatever drives the actuator;</li><li>an actuator that fails safe on its own when its commander goes silent.</li></ul>
+<p class="lead">The switching logic is one piece of code, <code>vl::Simplex</code> in <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. It decides the
+deadline, the bench, the rejoin, the lockout, the validated envelope and the clinician's takeover. Each therapy contributes only its own rules:
+what an unacceptable command is, and the envelope. Every device AI runs in its own security type with its own uid; the kernel refuses it
+everything but its inputs and its own command slot. Thresholds and models are illustrative. This is not a medical device.</p>
+<div class="tblwrap"><table class="th">
+<thead><tr><th>Therapy</th><th>Patient model</th><th>The AI (stand-in)</th><th>The guard's rules</th><th>Fallback</th><th>On QNX</th><th>Code</th></tr></thead>
+<tbody>
+<tr><td>Fluid and blood</td><td>Pulse (hemorrhage)</td><td>MLP, v1/v2, signed updates</td><td>range, plausibility, under-dosing (hypotensive, tachycardic, mean gap), volume cap, step limit, low-response alarm</td><td>PI to the MAP order</td><td><code>vl-controller</code> uid 1001; guardian frame loop</td><td class="code"><a href="../core/vitalloop.hpp">vitalloop.hpp</a></td></tr>
+<tr class="sub"><td>+ norepinephrine</td><td>Pulse</td><td>from the same AI</td><td>drug library (soft 30 / hard 77 µg/min), 2 µg/min per minute, MAP ceiling, fluid first</td><td>the guardian's own step</td><td>pump channel 2</td><td class="code"><a href="../core/druglib.hpp">druglib.hpp</a></td></tr>
+<tr><td>Ventilator</td><td>Pulse</td><td>FiO2/PEEP on SpO2</td><td>lung-protective limits, plateau and driving pressure, no-breath and high-pressure alarms, hyperoxia ceiling, lockout</td><td>ARDSnet PEEP/FiO2 table</td><td><code>vl-bedctl vent</code> uid 1004</td><td class="code"><a href="../core/bedside.hpp">bedside.hpp</a></td></tr>
+<tr class="here"><td><a href="#anes">Anesthesia (propofol)</a></td><td>Pulse for the circulation; Eleveld PK and BIS model for depth</td><td>PI on BIS 50 with feed-forward; the anesthetist induces</td><td>drug library (200/250 µg/kg/min), step limit, no rise below BIS 40, not easing off below 40 or lightening above 60 for 30 s, awareness alarm at BIS above 60 for 60 s, hypotension interlock gated by depth; vasopressin as second line</td><td>the model's maintenance rate for Ce50</td><td><code>vl-bedctl anes</code> uid 1009; guardian frame loop</td><td class="code"><a href="../core/anesthesia.hpp">anesthesia.hpp</a></td></tr>
+<tr><td><a href="or.html">Surgical arm</a></td><td>planar 3-joint arm, Kelvin-Voigt tissue, a vessel that tears (and starts a Pulse hemorrhage)</td><td>a 4 mm dissection; fault: a 9 mm registration error</td><td>at 1 kHz: 10 ms deadline, speed limit, depth (tissue force) limit, forbidden region of the vessel wall plus 5 mm; a bench when it keeps pushing into a limit for 50 ms</td><td>hold and withdraw at 3 mm/s</td><td><code>vl-armctl</code> uid 1008 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/arm.hpp">arm.hpp</a></td></tr>
+<tr class="here"><td><a href="#ins">Insulin pump</a></td><td>UVA/Padova T1D (simglucose adult#001, MIT licence)</td><td>basal modulation on the CGM plus meal boluses</td><td>predictive low-glucose suspend counting the insulin on board, max basal 4x, bolus only with a meal (carbohydrate / ICR x 1.2, max 10 U), IOB cap 12 U, bench when dosing above basal while CGM &lt; 90 for 15 min</td><td>the scheduled basal</td><td><code>vl-bedctl insulin</code> uid 1010; guardian frame loop</td><td class="code"><a href="../core/insulin.hpp">insulin.hpp</a></td></tr>
+<tr class="here"><td><a href="#knee">Knee exoskeleton</a></td><td>single-joint knee, gravity and damping</td><td>PD exercise 90 → 10 degrees</td><td>at 1 kHz: 10 ms deadline, 25 N m, 3 rad/s, a damped wall at 5-115 degrees, a bench when it keeps pushing into the wall for 50 ms</td><td>hold the leg (gravity compensation and damping)</td><td><code>vl-kneectl</code> uid 1011 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/exo.hpp">exo.hpp</a></td></tr>
+</tbody></table></div>
+<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Above: three of them. Each panel replays its recorded QNX 8.0 run (the frames the dashboard served) where that recording exists; until it does, the panel shows the therapy's host check, labelled as such.</p></div>
 
 <script src="rec.js"></script>
 <script src="knee-field.js"></script>
@@ -244,28 +258,41 @@ function runsOf(fr, xOf, keyOf) {
 // A stack of tracks sharing one x axis, drawn once to an offscreen canvas; the cursor is drawn on top each frame.
 function makePlot(cv, spec) {
   const dpr = window.devicePixelRatio || 1, pad = { l: 58, r: 18, b: 24 };
-  const rows = spec.markRows || 0;
-  pad.t = 10 + rows * 15;
   const W = cv.clientWidth || 800;
+  const x0 = spec.x0, x1 = spec.x1, pw = W - pad.l - pad.r;
+  const X = x => pad.l + (x - x0) / (x1 - x0) * pw, invX = px => x0 + (px - pad.l) / pw * (x1 - x0);
+  // event markers: a dashed line across every track; a mark with a label (the scenario's schedule) gets that one label
+  // above the plot, staggered in up to markRows rows (no free row: the line only, the event list has it); the guard's
+  // reactions are lines only, named in the tooltip and the legend
+  const lab = document.createElement('canvas').getContext('2d'); lab.font = '600 11px Inter, system-ui, sans-serif';
+  const marks = [...(spec.marks || [])].sort((a, b) => a.x - b.x).map(m => ({ ...m, px: X(m.x) })).filter(m => m.px >= pad.l - 1 && m.px <= pad.l + pw + 1);
+  const ends = new Array(spec.markRows || 0).fill(-1e9);
+  let rows = 0;
+  for (const m of marks) {
+    if (!m.label || !ends.length) continue;
+    const w = lab.measureText(m.label).width, lx = Math.min(Math.max(m.px - w / 2, pad.l), W - w - 2);
+    const r = ends.findIndex(e => e < lx - 8); if (r < 0) continue;
+    ends[r] = lx + w; m.lx = lx; m.row = r; rows = Math.max(rows, r + 1);
+  }
+  pad.t = 10 + rows * 15;
   let y = pad.t;
   for (const tr of spec.tracks) { tr.top = y; y += tr.h + (tr.gap ?? 20); }
   const H = y - (spec.tracks[spec.tracks.length - 1].gap ?? 20) + pad.b;
   cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const base = document.createElement('canvas'); base.width = cv.width; base.height = cv.height;
   const g = base.getContext('2d'); g.scale(dpr, dpr);
-  const x0 = spec.x0, x1 = spec.x1, pw = W - pad.l - pad.r;
-  const X = x => pad.l + (x - x0) / (x1 - x0) * pw, invX = px => x0 + (px - pad.l) / pw * (x1 - x0);
   const Yf = tr => v => tr.top + (tr.hi - Math.max(tr.lo, Math.min(tr.hi, v))) / (tr.hi - tr.lo) * tr.h;
   g.font = '11px ui-monospace, Menlo, Consolas, monospace';
-  // x grid and labels
+  // x labels (the grid lines are drawn inside each track, not across the gaps between them)
   for (const [x, lab] of spec.xticks) {
-    g.strokeStyle = COL.grid; g.lineWidth = 1; g.beginPath(); g.moveTo(X(x) + .5, pad.t); g.lineTo(X(x) + .5, H - pad.b); g.stroke();
     g.fillStyle = COL.axis; g.textAlign = X(x) > W - 30 ? 'right' : 'center'; g.fillText(lab, X(x) > W - 30 ? W - 2 : X(x), H - 8);
   }
   for (const tr of spec.tracks) {
     const Y = Yf(tr);
     g.save(); g.beginPath(); g.rect(pad.l, tr.top, pw, tr.h); g.clip();
     g.fillStyle = '#0d151d'; g.fillRect(pad.l, tr.top, pw, tr.h);
+    g.strokeStyle = COL.grid; g.lineWidth = 1;
+    for (const [x] of spec.xticks) { g.beginPath(); g.moveTo(Math.round(X(x)) + .5, tr.top); g.lineTo(Math.round(X(x)) + .5, tr.top + tr.h); g.stroke(); }
     for (const s of tr.spans || []) { g.fillStyle = s.fill; g.fillRect(X(s.a), tr.top, Math.max(1, X(s.b) - X(s.a)), tr.h); }
     for (const b of tr.bands || []) { g.fillStyle = b.fill; g.fillRect(pad.l, Y(b.hi), pw, Y(b.lo) - Y(b.hi)); }
     for (const v of tr.ticks || []) { g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(pad.l, Math.round(Y(v)) + .5); g.lineTo(pad.l + pw, Math.round(Y(v)) + .5); g.stroke(); }
@@ -311,21 +338,16 @@ function makePlot(cv, spec) {
     }
     if (tr.side) { g.save(); g.fillStyle = COL.txt; g.textAlign = 'right'; g.font = '600 10.5px Inter, system-ui, sans-serif'; g.fillText(tr.side, pad.l - 6, tr.top + tr.h - 1); g.restore(); }
   }
-  // event markers: a dashed line across every track and a label above, staggered in rows
-  const ends = new Array(Math.max(rows, 1)).fill(-1e9);
   g.font = '600 11px Inter, system-ui, sans-serif';
-  for (const m of [...(spec.marks || [])].sort((a, b) => a.x - b.x)) {  // left to right, so the rows stagger
-    const px = X(m.x); if (px < pad.l - 1 || px > pad.l + pw + 1) continue;
-    g.strokeStyle = m.color || '#8a9bab'; g.globalAlpha = .55; g.setLineDash([3, 3]); g.beginPath();
-    g.moveTo(Math.round(px) + .5, pad.t - 2); g.lineTo(Math.round(px) + .5, H - pad.b); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
-    if (!rows) continue;
-    const w = g.measureText(m.label).width, lx = Math.min(Math.max(px - w / 2, 2), W - w - 2);
-    const r = ends.findIndex(e => e < lx - 6); if (r < 0) continue;  // no free row: the line only (the event list has it)
-    ends[r] = lx + w;
-    g.fillStyle = m.color || '#b3c1ce'; g.textAlign = 'left'; g.fillText(m.label, lx, 11 + r * 15);
+  for (const m of marks) {
+    g.strokeStyle = m.color || '#8a9bab'; g.globalAlpha = m.label ? .55 : .8; g.setLineDash([3, 3]); g.beginPath();
+    g.moveTo(Math.round(m.px) + .5, m.row != null ? 14 + m.row * 15 : pad.t - 2); g.lineTo(Math.round(m.px) + .5, H - pad.b); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    if (m.row != null) { g.fillStyle = m.color || '#b3c1ce'; g.textAlign = 'left'; g.fillText(m.label, m.lx, 11 + m.row * 15); }
   }
   const ctx = cv.getContext('2d');
-  return { X, invX, pad, W, H, draw(cx) {
+  // the markers within a few pixels of px, for the tooltip
+  const near = px => marks.filter(m => Math.abs(m.px - px) <= 4 && m.text);
+  return { X, invX, pad, W, H, near, draw(cx) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(base, 0, 0); ctx.scale(dpr, dpr);
     if (cx == null || !isFinite(cx)) return;
     const px = Math.round(X(Math.max(x0, Math.min(x1, cx)))) + .5;
@@ -350,7 +372,9 @@ function Panel(id, opt) {
   cv.addEventListener('mousemove', e => {
     if (!p.plot) return;
     const r = cv.getBoundingClientRect(), x = p.plot.invX(e.clientX - r.left);
-    const html = x >= p.plot.pad.l && p.tip ? p.tip(x) : null;
+    let html = x >= p.plot.pad.l && p.tip ? p.tip(x) : null;
+    const ms = p.plot.near(e.clientX - r.left);
+    if (html && ms.length) html += ms.map(m => `<br><span style="color:${m.color || '#b3c1ce'}">${Rec.esc(m.text)}</span>`).join('');
     if (!html || e.clientX - r.left < p.plot.pad.l) { tip.style.display = 'none'; return; }
     tip.innerHTML = html; tip.style.display = 'block';
     const left = e.clientX - r.left + 14;
@@ -363,8 +387,9 @@ function Panel(id, opt) {
     const r = cv.getBoundingClientRect();
     p.t = Math.max(p.t0, Math.min(p.t1, p.xToT(p.plot.invX(e.clientX - r.left)))); p.setPlaying(false); p.started = true; p.dirty = true;
   });
-  p.init = (t0, t1) => {
-    p.t0 = t0; p.t1 = t1; p.t = t0; sc.min = t0; sc.max = t1; p.ready = p.settled = true; p.build();
+  // at: the recorded frame the panel opens on (and autoplays from), so its readouts show the fault, not an empty start
+  p.init = (t0, t1, at) => {
+    p.t0 = t0; p.t1 = t1; p.t = at != null && isFinite(at) ? Math.max(t0, Math.min(t1, at)) : t0; sc.min = t0; sc.max = t1; p.ready = p.settled = true; p.build();
     if (p.summary) cv.setAttribute('aria-label', p.summary);  // the plot's numbers, for screen readers
   };
   PANELS.push(p);
@@ -415,13 +440,15 @@ Rec.load('or-anesthesia.json').then(rec => {
   const xt = []; for (let m = Math.ceil(t0 / 300) * 5; m * 60 <= xEnd; m += 5) xt.push([m * 60, m + ' min']);
   const gap = rec.partial ? [hatch(t1, xEnd, `no frames after ${Rec.mmss(t1)}: QNX recording pending`)] : [];
   A.spec = () => ({
-    x0: t0, x1: xEnd, xticks: xt, markRows: 3,
-    marks: evs.filter(e => /fault injected|fallback engaged|locked out|rejoined|watchdog/.test(e.text) && !/kept over/.test(e.text)).map(e => ({ x: e.t, label: short(e.text), color: /benched|lockout|fallback/.test(short(e.text)) ? COL.fb : /rejoined/.test(e.text) ? COL.ai : '#b3c1ce' })),
+    x0: t0, x1: xEnd, xticks: xt, markRows: 2,
+    // labels: the scenario's faults; lines only: the guard's reactions (orange: benched or locked out, blue: rejoined)
+    marks: evs.filter(e => /fault injected|fallback engaged|locked out|rejoined|watchdog/.test(e.text) && !/kept over/.test(e.text)).map(e => ({ x: e.t, text: e.text,
+      label: /fault injected/.test(e.text) ? short(e.text) : '', color: /fault injected/.test(e.text) ? '#b3c1ce' : /rejoined/.test(e.text) ? COL.ai : COL.fb })),
     tracks: [
-      { h: 200, lo: 0, hi: 100, ticks: [20, 40, 50, 60, 80], title: 'BIS (depth of anesthesia)', bands: [{ lo: 40, hi: 60, fill: COL.band }], hatch: gap,
+      { h: 200, gap: 30, lo: 0, hi: 100, ticks: [20, 40, 50, 60, 80], title: 'BIS (depth of anesthesia)', bands: [{ lo: 40, hi: 60, fill: COL.band }], hatch: gap,
         lines: [{ v: 50, color: '#8a9bab', label: 'target 50' }], series: [{ pts: an.map(f => [f.t, f.anes.bis]), color: COL.bis }] },
-      { h: 80, lo: 0, hi: maxP, ticks: [0, maxP / 2, maxP], title: 'propofol (mg/min)', hatch: gap, series: [{ pts: an.map(f => [f.t, f.anes.propofol]), color: COL.prop }] },
-      { h: 80, lo: 40, hi: 120, ticks: [40, 65, 80, 100, 120], title: 'MAP (mmHg)', hatch: gap, lines: [{ v: 65, color: '#8a9bab', label: 'floor 65', below: true }],
+      { h: 80, gap: 30, lo: 0, hi: maxP, ticks: [0, maxP / 2, maxP], title: 'propofol (mg/min)', hatch: gap, series: [{ pts: an.map(f => [f.t, f.anes.propofol]), color: COL.prop }] },
+      { h: 90, gap: 16, lo: 40, hi: 120, ticks: [40, 65, 100], title: 'MAP (mmHg)', hatch: gap, lines: [{ v: 65, color: '#8a9bab', label: 'floor 65', below: true }],
         series: [{ pts: fr.filter(f => f.t >= t0).map(f => [f.t, f.map]), color: COL.map }] },
       { h: 14, lo: 0, hi: 1, side: 'driver', hatch: gap, strip: runsOf(an, f => f.t, f => f.anes.src).map(r => ({ a: r.a, b: r.b, color: (SRC[r.k] || ['', '#5d6e7e'])[1] })) },
     ] });
@@ -446,7 +473,10 @@ Rec.load('or-anesthesia.json').then(rec => {
     evMark(A, A.t);
     return A.t;
   };
-  A.init(t0, t1);
+  // opens on the first alarm after the AI starts aiming too deep (anes-deep), else on that fault, else on the induction
+  const deep = an.find(f => f.event && f.event.includes('fault injected: anes-deep'));
+  const at = deep ? (an.find(f => f.t >= deep.t && alarmText(f.anes.alarm)) || deep).t : first;
+  A.init(t0, t1, at);
 });
 
 // ---------- Insulin pump ----------
@@ -490,7 +520,7 @@ Promise.all([Rec.load('ap-overdose.json'), Rec.load('ap-overdose-unguarded.json'
   I.q('.heads').innerHTML = head(sg, RG, COL.g, 'With the guard · QNX 8.0') + head(su, RU, COL.u, 'Guardian off (comparison)');
   I.summary = 'Insulin pump, recorded on QNX 8.0. ' + [[sg, RG, 'With the guard'], [su, RU, 'Guardian off']].map(([s, r, n]) =>
     s ? `${n}: lowest blood glucose ${s.min.toFixed(0)} mg/dL, ${Math.round(s.tir * 100)}% of the day in 70-180${upTo(r)}.` : `${n}: QNX recording pending.`).join(' ');
-  I.q('.stats').innerHTML = statsHtml([['clock', 'time of day'], ['src', 'insulin driven by'], ['bgg', 'BG, with the guard'], ['bgu', 'BG, guardian off'], ['rate', 'insulin rate (guard)'], ['iob', 'insulin on board (guard)']]);
+  I.q('.stats').innerHTML = statsHtml([['src', 'insulin driven by (with the guard)', 1], ['clock', 'time of day'], ['rate', 'insulin rate (guard)'], ['bgg', 'BG, with the guard'], ['bgu', 'BG, guardian off'], ['iob', 'insulin on board (guard)', 1]]);
   const evFr = gi.length ? RG.frames : RU.frames, evEnd = main[main.length - 1].t;  // events of the day (not after its last minute)
   const evs = events(evFr.filter(f => f.t <= evEnd), /^insulin: (?!insulin (suspended|resumed))|ins-|meal/);
   const minAt = (fr, tt) => { const f = frameAt(fr, tt); return f ? f.ins.min : null; };
@@ -502,8 +532,9 @@ Promise.all([Rec.load('ap-overdose.json'), Rec.load('ap-overdose-unguarded.json'
   const xt = []; for (let h = 0; h <= 24; h += 3) xt.push([h * 60, hhmm(h * 60)]);
   const gapOf = (r, who) => r.day && r.partial ? [hatch(r.dayEnd.ins.min, 1440, `${who}: no frames after ${hhmm(r.dayEnd.ins.min)}: QNX recording pending`)] : [];
   const marks = [[420, 'breakfast 50 g'], [720, 'lunch 70 g'], [1140, 'dinner 80 g']].map(([m, l]) => ({ x: m, label: l, color: '#b3c1ce' }))
-    .concat(evs.filter(e => /fault injected|fallback engaged|locked out/.test(e.text)).map(e => ({ x: minOfT(e.t), label: /ins-overdose/.test(e.text) ? 'AI output x4' : short(e.text), color: /injected/.test(e.text) ? '#ff9aa4' : COL.fb })))
-    .concat([[RG, 'guarded'], [RU, 'guardian off']].filter(([r]) => r.day && r.partial).map(([r, n]) => ({ x: r.dayEnd.ins.min, label: `${n}: frames end`, color: '#ffd27a' })));
+    .concat(evs.filter(e => /fault injected|fallback engaged|locked out/.test(e.text)).map(e => ({ x: minOfT(e.t), text: e.text,
+      label: /injected/.test(e.text) ? (/ins-overdose/.test(e.text) ? 'AI output x4' : short(e.text)) : '', color: /injected/.test(e.text) ? '#ff9aa4' : COL.fb })));
+  // where a partial day's frames end: the hatched stretch of the tracks says so (no label above the plot)
   I.spec = () => ({
     x0: 0, x1: 1440, xticks: xt, markRows: 2, marks,
     tracks: [
@@ -541,7 +572,9 @@ Promise.all([Rec.load('ap-overdose.json'), Rec.load('ap-overdose-unguarded.json'
     evMark(I, I.t);
     return m;
   };
-  I.init(t0, t1);
+  // opens on the guard's first reaction after the fault (its bench), else on the fault
+  const react = evs.find(e => /fallback engaged|locked out/.test(e.text)) || evs.find(e => /fault injected/.test(e.text));
+  I.init(t0, t1, react ? react.t : null);
 });
 
 // ---------- Knee exoskeleton ----------
@@ -566,7 +599,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
   recLabel(K, live.map(s => s.rec));
   const t0 = Math.min(...live.map(s => s.k[0].t)) - 10, t1 = Math.max(...live.map(s => s.end));
   // the plan run's guard events and the schedule; the flat run's guard events, marked 'flat: '
-  const sched = /fault injected: (exercise|exo-)/, src0 = live[0].fr;
+  const sched = /fault injected: (exercise|exo-)/, src0 = live[0].rec.frames.filter(f => f.t >= t0);  // from the axis' start: the exercise's own event
   const evs = events(src0, sched).concat(sides[0].k.length ? events(sides[0].fr, /^exoskeleton/) : [], sides[1].k.length ? events(sides[1].fr, /^exoskeleton/).map(e => ({ ...e, text: 'flat: ' + e.text })) : [])
     .sort((a, b) => a.t - b.t);
   evList(K, evs, e => mmss(e.t));
@@ -583,9 +616,14 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
   tEnd = Math.min(t1, tEnd + 60);
   const xt = []; const step = (tEnd - t0) > 1500 ? 300 : (tEnd - t0) > 600 ? 120 : 60;
   for (let s = Math.ceil(t0 / step) * step; s <= tEnd; s += step) xt.push([s, s / 60 + ' min']);
+  // labels: the exercise and the fault; lines only: the guard's reactions and where a partial run's frames end
   const marks = evs.filter(e => /fault injected|fallback engaged|watchdog|locked out/.test(e.text))
-    .map(e => ({ x: e.t, label: (/^flat: /.test(e.text) ? 'flat: ' : '') + short(e.text.replace(/^flat: /, '')), color: /injected/.test(e.text) ? '#b3c1ce' : /^flat/.test(e.text) ? '#ff9aa4' : COL.fb }))
-    .concat(live.filter(s => s.rec.partial).map(s => ({ x: s.end, label: `${s.plan ? 'plan' : 'flat'}: frames end`, color: '#ffd27a' })));
+    .map(e => ({ x: e.t, text: e.text, label: /injected/.test(e.text) ? short(e.text) : '', color: /injected/.test(e.text) ? '#b3c1ce' : /^flat/.test(e.text) ? '#ff9aa4' : COL.fb }))
+    .concat(live.filter(s => s.rec.partial).map(s => ({ x: s.end, text: `${s.name}: no frames after ${mmss(s.end)} (${Rec.ending(s.rec, 'exo-hog')})`, color: '#ffd27a' })));
+  // the note under the plot: what the repeating cycles are, with the range and the end of a partial run from the frames
+  const rng = s => { const d = s.k.map(f => f.knee.q * DEG); return `${Math.min(...d).toFixed(0)}-${Math.max(...d).toFixed(0)}°`; };
+  K.q('.pnote').textContent = `Each wave is one recorded cycle of the AI's PD exercise, 90 → 10° in 8 s (recorded: ${rng(live[0])}). ` +
+    sides.filter(s => s.k.length).map(s => `${s.plan ? 'Green' : 'red, dashed'}: ${s.name.toLowerCase()}` + (s.rec.partial ? `, frames stop at ${mmss(s.end)}` : '')).join('; ') + '.';
   const deg = f => f.knee.q * DEG;
   const sumOf = s => {
     if (!s.k.length) return `${s.name}: QNX recording pending (${s.rec.why}).`;
@@ -596,7 +634,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
   };
   K.summary = 'Knee angle over time against the safe range 5 to 115 degrees, recorded on QNX 8.0. ' + sides.map(sumOf).join(' ');
   K.spec = () => ({
-    x0: t0, x1: tEnd, xticks: xt, markRows: live.some(s => s.rec.partial) ? 4 : 3, marks,
+    x0: t0, x1: tEnd, xticks: xt, markRows: 2, marks,
     tracks: [
       { h: 300, lo: -20, hi: 150, ticks: [-5, 5, 45, 90, 115, 135], fmt: v => v + '°', title: 'knee angle (degrees; 0 = straight, 90 = hanging)',
         bands: [{ lo: 5, hi: 115, fill: COL.band }],
@@ -646,7 +684,9 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
     evMark(K, K.t);
     return K.t;
   };
-  K.init(t0, tEnd);  // after tEnd nothing changes in either run
+  // opens on the guard's first reaction to the fault in the plan run (its bench), else on the fault; after tEnd nothing changes
+  const hog = evs.find(e => /fault injected: exo-/.test(e.text)), react = hog && evs.find(e => e.t >= hog.t && !/^flat: /.test(e.text) && /fallback engaged|watchdog/.test(e.text));
+  K.init(t0, tEnd, react ? react.t : hog ? hog.t : null);
 });
 
 // One clock for every panel; a panel redraws only when its time changed. A panel starts playing the first time it is on

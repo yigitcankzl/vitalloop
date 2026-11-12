@@ -11,8 +11,9 @@
     if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    // one scale for x and y: the whole cut (18 cm) or 3 cm of depth, whichever is tighter
-    const k = Math.min(W / 0.18, H / 0.03), X = x => W / 2 + k * (x - G.vx), Y = y => H / 2 - k * (y + 0.0055);
+    // one scale for x and y: the whole cut (18 cm) or 3 cm of depth below the surface, whichever is tighter; the tissue
+    // surface sits a quarter of the way down (above it there is only the tool's shaft)
+    const k = Math.min(W / 0.18, H * 0.75 / 0.03), X = x => W / 2 + k * (x - G.vx), Y = y => H * 0.25 - k * y;
     const en = o.enforced !== false, fs = o.compact ? 10 : 12, lab = !o.compact;
     c.font = `${fs}px ui-monospace, Menlo, monospace`; c.textBaseline = 'middle';
     // tissue
@@ -20,7 +21,8 @@
     gr.addColorStop(0, '#3a1c23'); gr.addColorStop(1, '#14090c');
     c.fillStyle = gr; c.fillRect(0, ys, W, H - ys);
     c.strokeStyle = '#b8737e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, ys); c.lineTo(W, ys); c.stroke();
-    if (lab) { c.fillStyle = '#b8737e'; c.fillText('tissue surface', 8, ys - 9); }
+    // its label right of the cut's entry line (the line at x0 would cross it at the left edge)
+    if (lab) { c.fillStyle = '#b8737e'; c.textAlign = 'left'; c.fillText('tissue surface', X(G.x0) + 10, ys - 9); }
     // depth limit
     const lim = en ? '#ffb020' : '#8a9bab';  // grey when not enforced (kept at 4.5:1 on the tissue for its label)
     c.strokeStyle = lim; c.lineWidth = 1.2; c.setLineDash([7, 5]);
@@ -42,9 +44,13 @@
     c.beginPath(); c.moveTo(X(G.x0), Y(G.start)); c.lineTo(X(G.x0), Y(-G.cut)); c.lineTo(X(G.x1), Y(-G.cut)); c.stroke(); c.setLineDash([]);
     if (lab) {
       c.fillStyle = 'rgba(159,231,251,.8)'; c.textAlign = 'right'; c.fillText('planned cut · 4 mm deep', X(G.x1), Y(-G.cut) - 9);
-      c.fillStyle = lim; c.fillText('depth limit · 8 mm' + (en ? '' : ' · not enforced'), W - 8, Y(-G.depth) + 10);
-      c.textAlign = 'left'; c.fillText('forbidden region · wall + 5 mm' + (en ? '' : ' · not enforced'), X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4);
-      c.fillStyle = '#ff8f9b'; c.fillText('vessel', X(G.vx) + k * (G.vr + G.margin) + 8, Y(G.vy) + 4 + fs + 4);
+      // the depth limit's label at the left, under its line (the region's label is on the right)
+      c.fillStyle = lim; c.textAlign = 'left'; c.fillText('depth limit · 8 mm' + (en ? '' : ' · not enforced'), 8, Y(-G.depth) + 11);
+      // right of the region, one short line each, never past the canvas's right edge; the vessel's own label on the left
+      const fl = ['forbidden region', 'wall + 5 mm' + (en ? '' : ' · not enforced')], lh = fs + 4;
+      const fx = Math.min(X(G.vx) + k * (G.vr + G.margin) + 8, W - 8 - Math.max(...fl.map(t => c.measureText(t).width)));
+      c.textAlign = 'left'; fl.forEach((t, i) => c.fillText(t, fx, Y(G.vy) + (i - .5) * lh));
+      c.fillStyle = '#ff8f9b'; c.textAlign = 'right'; c.fillText('vessel', X(G.vx) - k * (G.vr + G.margin) - 8, Y(G.vy));
     }
     // trail of the recorded tip positions, coloured by who drove the arm
     c.lineWidth = o.compact ? 1.6 : 2.2; c.lineCap = 'round';
