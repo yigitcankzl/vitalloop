@@ -17,26 +17,26 @@ Physiology Engine), before any hardware exists.
 
 The network is untrusted. A guardian checks every command once a second, and a simpler fallback takes over on any
 fault (a "Simplex" architecture). QNX enforces the isolation that makes the guardian trustworthy: a security policy, a
-priority plan, SLM restarts and kernel timeouts. The patient's pressure moves over seconds, so a 1 Hz loop is enough;
+priority plan, restarts by SLM (QNX's System Launch and Monitor) and kernel timeouts. The patient's pressure moves over seconds, so a 1 Hz loop is enough;
 what must be deterministic is that the safety layer always gets its turn, whatever the AI does.
 
 > **Not a medical device.** The controllers and thresholds are illustrative and not clinically validated. Patient
 > physiology comes from Pulse (Kitware, Apache-2.0). Everything ran in QEMU; no hardware.
 
-**Start here:** [`docs/codelab.md`](docs/codelab.md) (about an hour: boot the secured target, break the AI, watch the
+**Start here:** the [2-minute replay](#try-it-in-2-minutes-no-qnx-needed) (no QNX needed) · [`docs/codelab.md`](docs/codelab.md) (about an hour: boot the secured target, break the AI, watch the
 kernel refuse it) · [`docs/clinical-review.md`](docs/clinical-review.md) (an AI-assisted review written from the roles
 of an ICU anaesthesiologist and a biomedical engineer. No clinician has reviewed VitalLoop yet; answered point by
 point) · [`docs/ifu.md`](docs/ifu.md) (instructions for use) · [`docs/features.md`](docs/features.md) (all the detail)
-· [`docs/known-gaps.md`](docs/known-gaps.md).
+· [`docs/devices.md`](docs/devices.md) (the same guardian pattern on six therapies) · [`docs/known-gaps.md`](docs/known-gaps.md).
 
 ## The story in four QNX runs
 1. **The AI fails.** A patient arrives in shock at 15:00, a state the network never saw in training, and it keeps
    under-dosing. The guardian sees it asking for far less than the fallback while the patient is hypotensive, benches
-   it 14 s after arrival, and the fallback treats ([log](docs/qnx-runs/secure-shock-v1.txt)).
+   it (takes it out of the loop) 14 s after arrival, and the fallback treats ([log](docs/qnx-runs/secure-shock-v1.txt)).
 2. **A fix is retrained.** v2 adds 9 shock runs to its training. On a held-out case it is hypotensive 5.3% of the
    time, where v1 was 34.1% ([`docs/mlp-eval.txt`](docs/mlp-eval.txt)).
-3. **The update is gated on the device.** The file must carry a valid ed25519 signature, then runs in shadow in its own
-   unprivileged process that never touches the pump: a tampered v2 is refused; a validly signed but broken v3 is
+3. **The update is gated on the device.** The file must carry a valid ed25519 signature, then runs in shadow (its doses are compared with
+   the applied rate, never applied) in its own unprivileged process that never touches the pump: a tampered v2 is refused; a validly signed but broken v3 is
    rejected after 5 frames; v2 passes after 120 frames and goes live only when a clinician confirms it on the console
    ([log](docs/qnx-runs/secure-model-update.txt)). A promoted model then serves a 300-frame probation; one that fails
    in use is rolled back in the same frame ([log](docs/qnx-runs/secure-rollback.txt)).
@@ -58,7 +58,8 @@ after 6 frames, SLM restarts it, and the patient is hypotensive 1% and ends at M
 scripts/demo.sh        # serves the repo and opens web/home.html (or: python3 -m http.server 8000, then /web/home.html)
 scripts/demo.sh qnx    # live: boots the secured QNX 8.0 image in QEMU, deploys with Pulse, opens the dashboard
 ```
-The pages replay the frames the QNX dashboard served during the recorded runs: the [landing page](web/home.html), the
+The pages replay the frames the QNX dashboard served during the recorded runs (open them through that server; on
+GitHub the `.html` links show source): the [landing page](web/home.html), the
 [bedside monitor](web/monitor.html?run=secure-bed-icu&from=1840), and [Try to break it](web/attack.html), nine
 attacks by the AI, each recorded with and without the protection. Screenshots, the attack table and replay notes are
 in [`docs/features.md`](docs/features.md#product-tour).
@@ -84,7 +85,7 @@ evidence are in the [run index](docs/qnx-runs/); full notes per row are in
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "low response to fluid" alarm after 86 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 5,782 requests served (631 MB), 1,365 refused by the cap of 4 concurrent `/history` replies (503, by design), 0 failed; no missed deadline and no frame missing in the whole run |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
-| Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt)) | bed 2's AI attacks bed 1: every open refused, bed 1 never hypotensive |
+| Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt)) | bed 2's AI attacks bed 1: every `open()` of bed 1's devices refused (`EPERM`), bed 1 never hypotensive |
 | No treatment ([log](docs/qnx-runs/plain-no-treatment.txt)) | dies at 24:00 |
 
 Beyond QNX: a C++ port of the FDA's virtual cohort for fluid controllers, a held-out evaluation, a falsification

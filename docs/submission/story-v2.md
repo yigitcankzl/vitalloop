@@ -28,7 +28,7 @@ arm, run an insulin pump and move a knee exoskeleton. A bedside monitor, IEC 606
 sit on top. In the operating room four AIs share one patient. When the arm tears a vessel, the Pulse patient bleeds and the fluid AI must answer.
 
 No AI is trusted. Each therapy has a guardian and a simple fallback on one shared Simplex
-([`core/simplex.hpp`](core/simplex.hpp), [six therapies](docs/devices.md)). QNX gives every AI its own security type
+([`core/simplex.hpp`](../../core/simplex.hpp), [six therapies](../devices.md)). QNX gives every AI its own security type
 and uid, keeps it below the guardian's priority, and refuses every path to the actuators with `EPERM`. SLM restarts what
 fails. Guardian threads at priority 44 judge the arm and the knee at 1 kHz, and the simulated patient runs alone
 on a second CPU.
@@ -39,7 +39,7 @@ clinician, then serve a probation with rollback. CI checks the headline numbers 
 cite (`tests/claims_check.py`).
 
 > **Not a medical device.** Thresholds are illustrative and not clinically validated. Everything ran in QEMU, with no
-> hardware. The clinical review is AI-assisted ([`docs/clinical-review.md`](docs/clinical-review.md)),
+> hardware. The clinical review is AI-assisted ([`docs/clinical-review.md`](../clinical-review.md)),
 > and no clinician has reviewed VitalLoop yet.
 
 ---
