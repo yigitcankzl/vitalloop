@@ -1,0 +1,55 @@
+# A 10-minute code tour
+
+## Where to start
+
+Open [`architecture.svg`](architecture.svg) first: every process, its security type, uid and priority, and every
+channel it may connect to. Then read the six files below in order.
+
+## The six files that matter most
+
+1. **`core/simplex.hpp`**: `Simplex::step()`. This is the arbitration the six guards share: deadline, bench,
+   rejoin, lockout, envelope and takeover. It has no OS calls, so the host tests run the same code.
+2. **`core/vitalloop.hpp`**: `Guardian::judge()` and `Guardian::bound()`. This is the fluid therapy's guard. It
+   checks the AI's command (finite, in range, plausible, on time), then caps the rate and the volume.
+3. **`core/arm.hpp`**: `ArmGuard::limit()`. This is the surgical arm's envelope (speed, depth, and the vessel's
+   forbidden region), applied at 1 kHz to whatever drives the arm.
+4. **`qnx/vl_guardian.cpp`**: `arm_loop()`. This is the 1 kHz guard thread at priority 44. It shows the whole loop in
+   about 90 lines: read the arm's state, judge, bound, write `/dev/arm0`, and SIGKILL an AI that has been silent for
+   200 ms. `judge_frames()` is the 1 Hz version for the drug therapies.
+5. **`policy/vitalloop.pol`**: the header comment (lines 1-46) and the `vl_*` rule blocks. Each process gets its own
+   type, and `channel_connect` lists the only channels it may open. Any other open is refused by the kernel with EPERM.
+6. **`tests/qnx_fault_run.py`**: drives a full scenario on the QNX target through the dashboard API. It injects the
+   faults on a schedule and times each reaction against a budget.
+
+## How a command flows from an AI to an actuator
+
+Take the fluid therapy as the example:
+
+1. `vl-controller primary` (uid 1001, priority 10) reads a frame from `/dev/vitals` and writes `"<t> <rate>"` to
+   `/dev/infusion/primary`. That is its only writable channel.
+2. The guardian's `io_write()` stores the command. On the next frame, `judge_frames()` calls `g.judge()`, and
+   `Simplex::step()` decides whether the primary or the fallback (uid 1002, priority 39) drives.
+3. `g.bound()` caps the chosen rate. Then `pump_write()` sends one line to `/dev/pump0`, carrying the fluid,
+   pressor, ventilator, PCA and anesthesia channels.
+4. `vl-pump` (uid 1007, priority 45) applies the line. It stops by itself after 2 s without a command, and
+   server-monitor kills it if it hangs. The bench patient reads the pump's rates.
+
+The arm, the knee and insulin follow the same path. Their actuators are `/dev/arm0`, `/dev/knee0` and
+`/dev/insulin0`. Only the guardian's type may connect to them.
+
+## Run the host checks
+
+```sh
+cmake -B build && cmake --build build && cd build && ctest
+```
+
+These checks cover the guards, the policy, the fault matrix and falsification runs. No QNX target is needed.
+QNX builds: [`BUILD.md`](BUILD.md).
+
+## Where the recordings are
+
+The recordings are in [`qnx-runs/`](qnx-runs/), from QNX 8.0 in QEMU. Each run has a `.txt` file (event log,
+reaction-time table and summary) and a `.json` file (the recorded frames). [`qnx-runs/README.md`](qnx-runs/README.md)
+says which build recorded each run. To replay any `.json` without a target, open `web/replay.html`. Kernel evidence
+(secpol denials, server-monitor, traces) is in `secure-kernel-evidence.txt`, `secpolmonitor.txt` and
+`qnx-os-evidence.txt`.

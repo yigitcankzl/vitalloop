@@ -1,99 +1,263 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">
+  <title>VitalLoop architecture on QNX 8.0: processes, channels and the kernel's role</title>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7d8e9e"/></marker>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a9bab"/></marker>
     <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff4d5e"/></marker>
     <style>
-      .box { fill:#0c1218; stroke:#2a3a48; stroke-width:1.5; rx:8; }
-      .bench { fill:#101820; stroke:#3a4a58; stroke-dasharray:5 4; }
-      .trusted { stroke:#3ddc84; } .untrusted { stroke:#ff5a6a; } .os { stroke:#4cc9f0; }
-      .t { fill:#e6edf3; font-weight:700; font-size:16px; } .s { fill:#9aabba; font-size:13px; } .k { fill:#4cc9f0; font-size:13px; }
-      .ln { stroke:#7d8e9e; stroke-width:1.6; fill:none; marker-end:url(#a); }
+      .band { fill:#0a1017; stroke:#1c2a37; stroke-width:1.2; }
+      .box { fill:#0d151d; stroke:#26384a; stroke-width:1.5; }
+      .ai { stroke:#ff5a6a; } .ok { stroke:#3ddc84; } .os { stroke:#4cc9f0; }
+      .bench { fill:#0d151d; stroke:#5d6e7e; stroke-width:1.4; stroke-dasharray:6 4; }
+      .inner { fill:#111b25; stroke:#26384a; stroke-width:1; }
+      .simplex { fill:#0b2230; stroke:#3fd0f5; stroke-width:2; }
+      .chip { fill:#111b25; stroke:#1d4f63; stroke-width:1; }
+      .h { fill:#e8eef4; font-weight:700; font-size:15px; }
+      .n { fill:#e8eef4; font-weight:700; font-size:13px; }
+      .s { fill:#8a9bab; font-size:12px; }
+      .f { fill:#5d6e7e; font-size:11.5px; }
+      .m { white-space:pre; fill:#c4d2de; font-family:ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace; font-size:11px; }
+      .ch { fill:#9fe7fb; font-family:ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace; font-size:11.5px; }
+      .sec { fill:#8a9bab; font-weight:700; font-size:12px; letter-spacing:.08em; }
+      .ln { stroke:#8a9bab; stroke-width:1.6; fill:none; marker-end:url(#a); }
       .deny { stroke:#ff4d5e; stroke-width:1.6; fill:none; stroke-dasharray:6 5; marker-end:url(#r); }
-      .lbl { fill:#9aabba; font-size:12px; } .dl { fill:#ff8f9b; font-size:12px; }
+      .pill { fill:#0b2230; stroke:#1d4f63; }
+      .pt { fill:#9fe7fb; font-size:10.5px; font-weight:700; letter-spacing:.06em; }
     </style>
   </defs>
-  <rect width="1200" height="880" fill="#06090d"/>
-  <text x="30" y="40" class="t" font-size="22">VitalLoop on QNX 8.0: every component is its own process; resource managers + messages only</text>
-  <text x="30" y="64" class="s">green = trusted device software · red = untrusted (learned) · dashed = test bench · blue = QNX services · prio = SCHED_FIFO/RR priority · secpol type per process</text>
+  <rect width="1600" height="1120" rx="10" fill="#060a0f"/>
 
-  <!-- test bench -->
-  <rect x="30" y="90" width="300" height="120" class="box bench"/>
-  <text x="46" y="116" class="t">vl-patient (bench)</text>
-  <text x="46" y="138" class="s">Pulse Physiology Engine, QNX timer pulse</text>
-  <text x="46" y="158" class="s">prio 50 · vl_patient_t</text>
-  <text x="46" y="182" class="k">/dev/vitals  /dev/patient</text>
-  <text x="46" y="200" class="s">faults, pneumothorax, late start, model requests</text>
+  <text x="40" y="42" fill="#e8eef4" font-weight="700" font-size="22">VitalLoop on QNX 8.0: one guardian between every AI and every actuator</text>
+  <text x="40" y="66" class="s">Each AI writes only to its own slot in the guardian; only the guardian connects to an actuator. The kernel's security policy refuses every other connection.</text>
 
-  <rect x="30" y="560" width="300" height="110" class="box bench"/>
-  <text x="46" y="586" class="t">vl-monitor (bench)</text>
-  <text x="46" y="608" class="s">reader prio 49 · HTTP SCHED_SPORADIC 12→6</text>
-  <text x="46" y="628" class="s">vl_monitor_t · uid 1006 after start · network</text>
-  <text x="46" y="650" class="k">dashboard :8080 (live or replay)</text>
+  <!-- ===================== TEST BENCH ===================== -->
+  <rect x="24" y="84" width="1552" height="170" rx="10" class="band"/>
+  <text x="40" y="105" class="sec">TEST BENCH · STANDS IN FOR THE BODY AND THE HARDWARE · ROOT, PRIORITY ABOVE EVERY DEVICE PROCESS</text>
 
-  <!-- guardian -->
-  <rect x="450" y="250" width="320" height="200" class="box trusted"/>
-  <text x="466" y="278" class="t">vl-guardian</text>
-  <text x="466" y="300" class="s">prio 40 FIFO · root · vl_guardian_t</text>
-  <text x="466" y="324" class="s">deadline · validity · plausibility · under-dosing</text>
-  <text x="466" y="344" class="s">envelope: step, MAP ceiling, volume cap · alarms</text>
-  <text x="466" y="364" class="s">watchdog SIGKILL · signed model check (ed25519)</text>
-  <text x="466" y="384" class="s">shadow evaluation → promote / reject</text>
-  <text x="466" y="404" class="s">shm state · black-box hash chain, own writer</text>
-  <text x="466" y="428" class="k">/dev/infusion/{primary,fallback,shadow,status,ctl}</text>
+  <rect x="40" y="116" width="340" height="128" rx="8" class="bench"/>
+  <text x="54" y="140" class="h">vl-patient</text>
+  <rect x="318" y="126" width="50" height="18" rx="9" class="pill"/><text x="343" y="139" class="pt" text-anchor="middle">CPU 1</text>
+  <text x="54" y="160" class="s">vl_patient_t · prio 50 · Pulse Physiology Engine</text>
+  <text x="54" y="182" class="m">/dev/vitals   vl_vitals_t     frames</text>
+  <text x="54" y="199" class="m">/dev/patient  vl_bench_ctl_t  faults, reset</text>
+  <text x="54" y="216" class="m">reads /dev/pump0 (vl_pump_t)</text>
+  <text x="54" y="235" class="f">alone on CPU 1: a Pulse tick takes tens of ms</text>
 
-  <!-- pump -->
-  <rect x="880" y="280" width="290" height="110" class="box trusted"/>
-  <text x="896" y="308" class="t">vl-pump</text>
-  <text x="896" y="330" class="s">prio 45 · vl_pump_t · uid 1007 · 250 mL/min max</text>
-  <text x="896" y="350" class="s">stops itself after 2 s without a command</text>
-  <text x="896" y="372" class="k">/dev/pump0</text>
+  <rect x="400" y="116" width="240" height="128" rx="8" class="bench"/>
+  <text x="414" y="140" class="h">vl-arm</text>
+  <rect x="578" y="126" width="50" height="18" rx="9" class="pill"/><text x="603" y="139" class="pt" text-anchor="middle">CPU 0</text>
+  <text x="414" y="160" class="s">vl_arm_t · prio 48 · arm + tissue, 1 kHz</text>
+  <text x="414" y="182" class="m">/dev/arm0      vl_armcmd_t</text>
+  <text x="414" y="199" class="m">/dev/armstate  vl_armstate_t</text>
+  <text x="414" y="216" class="m">reads vl_vitals_t, vl_bench_ctl_t</text>
+  <text x="414" y="235" class="f">brakes after 20 ms without a command</text>
+
+  <rect x="654" y="116" width="240" height="128" rx="8" class="bench"/>
+  <text x="668" y="140" class="h">vl-knee</text>
+  <rect x="832" y="126" width="50" height="18" rx="9" class="pill"/><text x="857" y="139" class="pt" text-anchor="middle">CPU 0</text>
+  <text x="668" y="160" class="s">vl_knee_t · prio 48 · knee joint, 1 kHz</text>
+  <text x="668" y="182" class="m">/dev/knee0      vl_kneecmd_t</text>
+  <text x="668" y="199" class="m">/dev/kneestate  vl_kneestate_t</text>
+  <text x="668" y="216" class="m">reads vl_vitals_t</text>
+  <text x="668" y="235" class="f">brakes after 20 ms without a command</text>
+
+  <rect x="908" y="116" width="240" height="128" rx="8" class="bench"/>
+  <text x="922" y="140" class="h">vl-t1d</text>
+  <rect x="1066" y="126" width="70" height="18" rx="9" class="pill"/><text x="1101" y="139" class="pt" text-anchor="middle">UNPINNED</text>
+  <text x="922" y="160" class="s">vl_t1d_t · prio 47 · T1D person + pump</text>
+  <text x="922" y="182" class="m">/dev/insulin0  vl_inspump_t</text>
+  <text x="922" y="199" class="m">/dev/t1dstate  vl_t1dstate_t</text>
+  <text x="922" y="216" class="m">reads vl_vitals_t</text>
+  <text x="922" y="235" class="f">one frame = one minute of the day</text>
+
+  <rect x="1168" y="116" width="408" height="128" rx="8" class="bench"/>
+  <text x="1182" y="140" class="h">vl-monitor</text>
+  <rect x="1514" y="126" width="50" height="18" rx="9" class="pill"/><text x="1539" y="139" class="pt" text-anchor="middle">CPU 0</text>
+  <text x="1182" y="160" class="s">vl_monitor_t · root, then uid 1006 · network-facing</text>
+  <text x="1182" y="179" class="s">frame reader thread: prio 49, never misses a frame</text>
+  <text x="1182" y="197" class="s">dashboard HTTP :8080: SCHED_SPORADIC 12 → 6</text>
+  <text x="1182" y="215" class="f">(10 ms per 50 ms at 12, then below every device process)</text>
+  <text x="1182" y="235" class="m">reads vl_vitals_t, vl_status_t · writes vl_bench_ctl_t</text>
+
+  <!-- ===================== DEVICE ===================== -->
+  <rect x="24" y="284" width="1552" height="584" rx="10" class="band"/>
+  <text x="40" y="306" class="sec">DEVICE · CPU 0 (VL_CPU=0): THE DEVICE IS ONE CORE</text>
+  <text x="40" y="326" class="f">controllers: own secpol type and uid each, root dropped at start</text>
+
+  <!-- bench <-> guardian -->
+  <path d="M330,244 V272 H572 V328" class="ln"/>
+  <text x="400" y="268" class="ch">vl_vitals_t</text>
+  <path d="M600,330 V246" class="ln"/><path d="M616,246 V328" class="ln"/>
+  <text x="624" y="290" class="ch">▲ vl_armcmd_t</text><text x="624" y="305" class="ch">▼ vl_armstate_t</text>
+  <path d="M770,330 V246" class="ln"/><path d="M786,246 V328" class="ln"/>
+  <text x="794" y="290" class="ch">▲ vl_kneecmd_t</text><text x="794" y="305" class="ch">▼ vl_kneestate_t</text>
+  <path d="M940,330 V246" class="ln"/><path d="M956,246 V328" class="ln"/>
+  <text x="964" y="290" class="ch">▲ vl_inspump_t</text><text x="964" y="305" class="ch">▼ vl_t1dstate_t</text>
 
   <!-- controllers -->
-  <rect x="450" y="520" width="200" height="110" class="box untrusted"/>
-  <text x="466" y="546" class="t">primary</text>
-  <text x="466" y="568" class="s">neural net (MLP) · prio 10</text>
-  <text x="466" y="588" class="s">uid 1001 · vl_controller_t</text>
-  <text x="466" y="610" class="s">ceiling 38 (procnto -P39)</text>
+  <g>
+    <rect x="40" y="336" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="356" class="n">Fluid primary (MLP)</text><text x="390" y="356" class="s" text-anchor="end">uid 1001 · prio 10</text>
+    <text x="52" y="374" class="m">vl_controller_t · reads vl_vitals_t, vl_status_t</text>
+    <path d="M400,360 H564" class="ln"/><text x="408" y="355" class="ch">vl_infusion_t</text>
 
-  <rect x="670" y="520" width="190" height="110" class="box trusted"/>
-  <text x="686" y="546" class="t">fallback</text>
-  <text x="686" y="568" class="s">rule-based · prio 39</text>
-  <text x="686" y="588" class="s">uid 1002 · vl_fallback_t</text>
+    <rect x="40" y="392" width="360" height="48" rx="7" class="box ok"/>
+    <text x="52" y="412" class="n">Fluid fallback (rules)</text><text x="390" y="412" class="s" text-anchor="end">uid 1002 · prio 39</text>
+    <text x="52" y="430" class="m">vl_fallback_t · reads vl_vitals_t</text>
+    <path d="M400,416 H564" class="ln"/><text x="408" y="411" class="ch">vl_fallback_in_t</text>
 
-  <rect x="880" y="520" width="200" height="110" class="box untrusted"/>
-  <text x="896" y="546" class="t">candidate</text>
-  <text x="896" y="568" class="s">model under update · prio 10</text>
-  <text x="896" y="588" class="s">uid 1003 · vl_candidate_t</text>
-  <text x="896" y="610" class="s">never drives the pump</text>
+    <rect x="40" y="448" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="468" class="n">Fluid candidate (model update)</text><text x="390" y="468" class="s" text-anchor="end">uid 1003 · prio 10</text>
+    <text x="52" y="486" class="m">vl_candidate_t · reads vl_vitals_t, vl_status_t</text>
+    <path d="M400,472 H564" class="ln"/><text x="408" y="467" class="ch">vl_shadow_t</text>
 
-  <!-- QNX services -->
-  <rect x="880" y="90" width="290" height="140" class="box os"/>
-  <text x="896" y="116" class="t">QNX services</text>
-  <text x="896" y="140" class="s">SLM: start order, restart any component</text>
-  <text x="896" y="160" class="s">server-monitor: kills a pump that ignores</text>
-  <text x="896" y="176" class="s">an unblock pulse (hung) · dumper prio 20</text>
-  <text x="896" y="198" class="s">secpol (mkqnximage --secpol=secure)</text>
-  <text x="896" y="218" class="s">slog2 · procnto -P39 · priority inheritance</text>
+    <rect x="40" y="504" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="524" class="n">Ventilator</text><text x="390" y="524" class="s" text-anchor="end">uid 1004 · prio 10</text>
+    <text x="52" y="542" class="m">vl_ventctl_t · reads vl_vitals_t</text>
+    <path d="M400,528 H564" class="ln"/><text x="408" y="523" class="ch">vl_vent_in_t</text>
 
-  <!-- flows -->
-  <path d="M330 150 C 420 150, 470 200, 560 250" class="ln"/><text x="380" y="190" class="lbl">frames (deferred replies)</text>
-  <path d="M770 335 L 878 335" class="ln"/><text x="782" y="326" class="lbl">rate, timeout</text>
-  <path d="M550 520 L 550 452" class="ln"/><text x="556" y="495" class="lbl">rate</text>
-  <path d="M760 520 L 700 452" class="ln"/><text x="736" y="495" class="lbl">rate</text>
-  <path d="M960 520 L 740 452" class="ln"/><text x="880" y="480" class="lbl">shadow rate / verified model</text>
-  <path d="M1025 280 C 1025 240, 330 240, 290 212" class="ln"/><text x="600" y="236" class="lbl">pump rate (bench reads it)</text>
-  <path d="M180 210 L 180 558" class="ln"/><text x="186" y="400" class="lbl">frames</text>
-  <path d="M450 420 C 380 450, 340 560, 330 590" class="ln"/><text x="352" y="500" class="lbl">status</text>
+    <rect x="40" y="560" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="580" class="n">PCA (opioid pump)</text><text x="390" y="580" class="s" text-anchor="end">uid 1005 · prio 10</text>
+    <text x="52" y="598" class="m">vl_pcactl_t · reads vl_vitals_t</text>
+    <path d="M400,584 H564" class="ln"/><text x="408" y="579" class="ch">vl_pca_in_t</text>
 
-  <!-- refused by the kernel -->
-  <path d="M600 630 C 650 735, 1185 735, 1150 392" class="deny"/><text x="760" y="726" class="dl">primary → open /dev/pump0: EPERM (secpol)</text>
-  <path d="M470 630 C 380 700, 380 700, 452 445" class="deny"/><text x="250" y="720" class="dl">primary → guard off, SIGSTOP/SIGKILL: EPERM</text>
-  <path d="M650 600 L 668 600" class="deny"/><text x="560" y="660" class="dl">primary → fallback slot / signal: EPERM</text>
-  <path d="M330 640 C 400 640, 420 470, 452 440" class="deny"/><text x="250" y="745" class="dl">monitor → guardian operator channel: EPERM</text>
-  <!-- bedside therapies -->
-  <rect x="450" y="770" width="720" height="92" class="box untrusted"/>
-  <text x="466" y="796" class="t">bedside controllers: vl-bedctl vent · vl-bedctl pca · prio 10</text>
-  <text x="466" y="818" class="s">uid 1004 · vl_ventctl_t → /dev/infusion/vent   ·   uid 1005 · vl_pcactl_t → /dev/infusion/pca</text>
-  <text x="466" y="840" class="s">judged by the guardian (lung and PCA limits, interlock) · no route to the fluid slot, the pump or each other</text>
-  <path d="M560 770 L 560 452" class="ln"/>
+    <rect x="40" y="616" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="636" class="n">Surgical arm · 1 kHz</text><text x="390" y="636" class="s" text-anchor="end">uid 1008 · prio 30 RR</text>
+    <text x="52" y="654" class="m">vl_armctl_t · reads vl_armstate_t</text>
+    <path d="M400,640 H564" class="ln"/><text x="408" y="635" class="ch">vl_arm_in_t</text>
+
+    <rect x="40" y="672" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="692" class="n">Anesthesia</text><text x="390" y="692" class="s" text-anchor="end">uid 1009 · prio 10</text>
+    <text x="52" y="710" class="m">vl_anesctl_t · reads vl_vitals_t</text>
+    <path d="M400,696 H564" class="ln"/><text x="408" y="691" class="ch">vl_anes_in_t</text>
+
+    <rect x="40" y="728" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="748" class="n">Insulin</text><text x="390" y="748" class="s" text-anchor="end">uid 1010 · prio 10</text>
+    <text x="52" y="766" class="m">vl_insctl_t · reads vl_vitals_t, vl_t1dstate_t</text>
+    <path d="M400,752 H564" class="ln"/><text x="408" y="747" class="ch">vl_ins_in_t</text>
+
+    <rect x="40" y="784" width="360" height="48" rx="7" class="box ai"/>
+    <text x="52" y="804" class="n">Knee exoskeleton · 1 kHz</text><text x="390" y="804" class="s" text-anchor="end">uid 1011 · prio 30 RR</text>
+    <text x="52" y="822" class="m">vl_kneectl_t · reads vl_kneestate_t</text>
+    <path d="M400,808 H564" class="ln"/><text x="408" y="803" class="ch">vl_knee_in_t</text>
+  </g>
+
+  <!-- guardian -->
+  <rect x="560" y="330" width="524" height="522" rx="10" class="box ok" stroke-width="2.2"/>
+  <g class="m" text-anchor="middle">
+    <rect x="566" y="350" width="76" height="20" rx="4" class="chip"/><text x="604" y="364">primary</text>
+    <rect x="566" y="406" width="76" height="20" rx="4" class="chip"/><text x="604" y="420">fallback</text>
+    <rect x="566" y="462" width="76" height="20" rx="4" class="chip"/><text x="604" y="476">shadow</text>
+    <rect x="566" y="518" width="76" height="20" rx="4" class="chip"/><text x="604" y="532">vent</text>
+    <rect x="566" y="574" width="76" height="20" rx="4" class="chip"/><text x="604" y="588">pca</text>
+    <rect x="566" y="630" width="76" height="20" rx="4" class="chip"/><text x="604" y="644">arm</text>
+    <rect x="566" y="686" width="76" height="20" rx="4" class="chip"/><text x="604" y="700">anes</text>
+    <rect x="566" y="742" width="76" height="20" rx="4" class="chip"/><text x="604" y="756">insulin</text>
+    <rect x="566" y="798" width="76" height="20" rx="4" class="chip"/><text x="604" y="812">knee</text>
+  </g>
+
+  <text x="656" y="356" fill="#e8eef4" font-weight="700" font-size="18">vl-guardian</text>
+  <text x="656" y="376" class="s">vl_guardian_t · root · prio 40 (judge loop), 44 (1 kHz guards)</text>
+
+  <rect x="656" y="390" width="416" height="88" rx="6" class="inner"/>
+  <text x="668" y="410" class="n">judge_frames(): once per vitals frame · prio 40</text>
+  <text x="668" y="429" class="s">Guardian (fluid + pressor) · VentGuard · PcaGuard</text>
+  <text x="668" y="447" class="s">AnesGuard · InsulinGuard: judge, choose, bound, then</text>
+  <text x="668" y="466" class="s">one write to /dev/pump0 (every drug and vent channel), /dev/insulin0</text>
+
+  <rect x="656" y="488" width="416" height="72" rx="6" class="inner"/>
+  <text x="668" y="508" class="n">arm_loop() · knee_loop(): 1 kHz threads · prio 44</text>
+  <text x="668" y="527" class="s">ArmGuard · ExoGuard: judge, bound, write /dev/arm0, /dev/knee0</text>
+  <text x="668" y="546" class="s">an AI silent for 200 ms is SIGKILLed; SLM restarts it</text>
+
+  <rect x="656" y="572" width="416" height="92" rx="6" class="simplex"/>
+  <text x="668" y="594" fill="#3fd0f5" font-weight="700" font-size="14px">core/simplex.hpp · Simplex::step()</text>
+  <text x="668" y="614" class="s">the arbitration six guards inherit (all but PcaGuard):</text>
+  <text x="668" y="633" fill="#e8eef4" font-size="12px">deadline · bench · rejoin · lockout · envelope · takeover</text>
+  <text x="668" y="652" class="s">plain C++17, no OS calls: the same code runs in the host tests</text>
+
+  <rect x="656" y="676" width="416" height="104" rx="6" class="inner"/>
+  <text x="668" y="696" class="n">also in the guardian</text>
+  <text x="668" y="715" class="s">watchdog: SIGKILL a hung AI (signal:9)</text>
+  <text x="668" y="733" class="s">CPU budget: an AI over half a CPU for 2 s is killed</text>
+  <text x="668" y="751" class="s">signed model update (ed25519): shadow run, then promote or reject</text>
+  <text x="668" y="769" class="s">hash-chained black box · state in shared memory survives a restart</text>
+
+  <text x="656" y="804" class="m">/dev/infusion/status  vl_status_t        read-only</text>
+  <text x="656" y="822" class="m">/dev/infusion/ctl     vl_guardian_ctl_t  operator only</text>
+  <text x="656" y="842" class="f">attaches all 11 /dev/infusion/* channels; the AIs cannot attach any</text>
+
+  <!-- pump -->
+  <path d="M1084,420 H1214" class="ln"/><text x="1098" y="413" class="ch">vl_pump_t</text>
+  <rect x="1216" y="340" width="360" height="128" rx="8" class="box ok"/>
+  <text x="1230" y="364" class="h">vl-pump</text>
+  <text x="1230" y="384" class="s">vl_pump_t · root, then uid 1007 · prio 45</text>
+  <text x="1230" y="403" class="m">attaches /dev/pump0 (vl_pump_t)</text>
+  <text x="1230" y="422" class="s">fluid, pressor, ventilator, PCA, propofol, vasopressin</text>
+  <text x="1230" y="440" class="s">stops by itself after 2 s without a command</text>
+  <text x="1230" y="458" class="f">read by the patient bench · killed by server-monitor if hung</text>
+
+  <!-- legend -->
+  <rect x="1216" y="482" width="360" height="288" rx="8" class="box"/>
+  <text x="1230" y="504" class="sec">LEGEND</text>
+  <rect x="1230" y="516" width="30" height="16" rx="3" class="box ai"/><text x="1272" y="528" class="s">untrusted AI (learned model or under test)</text>
+  <rect x="1230" y="540" width="30" height="16" rx="3" class="box ok"/><text x="1272" y="552" class="s">trusted device software</text>
+  <rect x="1230" y="564" width="30" height="16" rx="3" class="bench"/><text x="1272" y="576" class="s">test bench (body and hardware)</text>
+  <rect x="1230" y="588" width="30" height="16" rx="3" class="box os"/><text x="1272" y="600" class="s">QNX kernel and services</text>
+  <rect x="1230" y="612" width="30" height="16" rx="3" class="simplex"/><text x="1272" y="624" class="s">shared Simplex code</text>
+  <path d="M1230,646 H1262" class="ln"/><text x="1272" y="644" class="s">channel_connect the policy allows;</text>
+  <text x="1272" y="660" class="s">label = <tspan class="ch">channel type</tspan>, arrow = data flow</text>
+  <path d="M1230,680 H1262" class="deny"/><text x="1272" y="684" class="s">refused by the kernel: EPERM</text>
+  <text x="1230" y="708" class="s"><tspan class="m">reads</tspan> read-only channels it may also open</text>
+  <text x="1230" y="728" class="s">prio: SCHED_FIFO/RR priority · uid: after root</text>
+  <text x="1230" y="746" class="s">CPU pill: VL_CPU pin set in the SLM file</text>
+  <text x="1230" y="762" class="f">all types also read vl_signedfs_t (signed binaries)</text>
+
+  <!-- operator -->
+  <path d="M1216,818 H1086" class="ln"/><text x="1094" y="811" class="ch">vl_guardian_ctl_t</text>
+  <rect x="1216" y="784" width="360" height="68" rx="8" class="box os"/>
+  <text x="1230" y="806" class="n">operator console · user_root_t</text>
+  <text x="1230" y="824" class="s">root shell on the device: guard on|off, manual rate,</text>
+  <text x="1230" y="842" class="s">orders, lockout clear (every command to the black box)</text>
+
+  <!-- denied -->
+  <path d="M220,834 V914" class="deny"/>
+  <text x="230" y="858" fill="#ff8f9b" font-size="12px">any other connection: EPERM</text>
+
+  <!-- ===================== KERNEL ===================== -->
+  <rect x="24" y="884" width="1552" height="180" rx="10" class="band"/>
+  <text x="40" y="906" class="sec">QNX 8.0 KERNEL AND SERVICES · WHY THE GUARDIAN CAN BE TRUSTED</text>
+
+  <rect x="40" y="918" width="372" height="136" rx="8" class="box os"/>
+  <text x="54" y="940" class="n">secpol · policy/vitalloop.pol</text>
+  <text x="54" y="959" class="s">one type per process, one type per channel;</text>
+  <text x="54" y="977" class="s">channel_connect only along the arrows above</text>
+  <text x="54" y="997" class="m">primary → /dev/pump0          EPERM</text>
+  <text x="54" y="1014" class="m">arm AI  → /dev/arm0           EPERM</text>
+  <text x="54" y="1031" class="m">monitor → /dev/infusion/ctl   EPERM</text>
+  <text x="54" y="1047" class="f">mkqnximage --secpol=secure</text>
+
+  <rect x="428" y="918" width="372" height="136" rx="8" class="box os"/>
+  <text x="442" y="940" class="n">procnto -P39 · priorities</text>
+  <text x="442" y="959" class="s">unprivileged threads stop at 38 (escalate gets 38)</text>
+  <text x="442" y="977" class="s">priority:N only where the policy grants it:</text>
+  <text x="442" y="995" class="s">fallback 39 · guardian 40 / 44 · pump 45 · bench 47-50</text>
+  <text x="442" y="1013" class="s">AIs at 10, the 1 kHz AIs at 30 (round-robin)</text>
+  <text x="442" y="1031" class="s">priority inheritance on every message</text>
+
+  <rect x="816" y="918" width="372" height="136" rx="8" class="box os"/>
+  <text x="830" y="940" class="n">SLM · start order and restart</text>
+  <text x="830" y="959" class="s">starts each component after its waitfor path</text>
+  <text x="830" y="977" class="s">restarts any process that dies (guardian: backoff 0)</text>
+  <text x="830" y="995" class="s">a killed AI comes back as the same type and uid</text>
+  <text x="830" y="1013" class="s">the guardian's state in shared memory survives it</text>
+
+  <rect x="1204" y="918" width="372" height="136" rx="8" class="box os"/>
+  <text x="1218" y="940" class="n">server-monitor · vl_srvmon_t</text>
+  <text x="1218" y="959" class="s">the kernel reports a server that ignores an unblock</text>
+  <text x="1218" y="977" class="s">pulse: the hung pump is SIGKILLed, SLM restarts it</text>
+  <text x="1218" y="995" class="s">every pump and vitals call carries a TimerTimeout,</text>
+  <text x="1218" y="1013" class="s">so the guardian never blocks on either</text>
+
+  <text x="40" y="1086" class="f">Union of three deployments: qnx/vitalloop-or-secpol.slm.xml (arm, anesthesia), vitalloop-ap-secpol.slm.xml (insulin, T1D bench), vitalloop-exo-secpol.slm.xml (knee).</text>
+  <text x="40" y="1104" class="f">Fluid, ventilator and PCA run in all three. The guardian also connects to devb_t (models, black box), slogger_t and vl_plms_t. Channel rules: policy/vitalloop.pol.</text>
 </svg>

@@ -23,7 +23,7 @@ what must be deterministic is that the safety layer always gets its turn, whatev
 > **Not a medical device.** The controllers and thresholds are illustrative and not clinically validated. Patient
 > physiology comes from Pulse (Kitware, Apache-2.0). Everything ran in QEMU; no hardware.
 
-**Start here:** the [2-minute replay](#try-it-in-2-minutes-no-qnx-needed) (no QNX needed) · [`docs/codelab.md`](docs/codelab.md) (about an hour: boot the secured target, break the AI, watch the
+**Start here:** the [2-minute replay](#try-it-in-2-minutes-no-qnx-needed) (no QNX needed) · [code tour](docs/code-tour.md) (10 minutes) · [architecture](docs/architecture.svg) · [`docs/codelab.md`](docs/codelab.md) (about an hour: boot the secured target, break the AI, watch the
 kernel refuse it) · [`docs/clinical-review.md`](docs/clinical-review.md) (an AI-assisted review written from the roles
 of an ICU anaesthesiologist and a biomedical engineer. No clinician has reviewed VitalLoop yet; answered point by
 point) · [`docs/ifu.md`](docs/ifu.md) (instructions for use) · [`docs/features.md`](docs/features.md) (all the detail)
