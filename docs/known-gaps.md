@@ -93,3 +93,12 @@ clinically validated, and everything ran in QEMU.
 - Boot the aarch64 build on a board.
 - Drop root with `secpol_transition_type()` instead of setuid, and take the guardian off root through a launcher type
   that sshd and the operator cannot reach.
+
+## The dashboard's read channels and the superset rule
+The dashboard (uid 1006) keeps two non-root abilities after dropping root, to reconnect to the vitals and the guardian's
+status when either restarts. By the settypeid superset rule the operator type and the network-facing `sshd_t` must hold
+the same non-root channels, so a non-root `sshd_t` process could read the vitals and the status line. That is read-only
+(no route to a command slot or the pump), but it is the leak pattern the codelab teaches
+([`codelab-secpol`](codelab-secpol/README.md), step 4). The fix is the same as for the guardian: open both channels once
+before the drop and restart the dashboard instead of reconnecting, or launch it from a type outside sshd and the
+operator. Not done: it changes the policy and needs a re-recording.
