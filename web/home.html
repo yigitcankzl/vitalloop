@@ -28,45 +28,52 @@
   .ctas span { color:var(--dim); font-size:14px; line-height:1.4; }
 
   .device { position:relative; }
-  .bezel { background:linear-gradient(180deg, #1a232c, #0e141a); border-radius:18px; padding:14px; border:1px solid #2a3846;
-           box-shadow:0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05); }
-  .screen { position:relative; width:100%; aspect-ratio:16 / 9; border-radius:8px; overflow:hidden; background:#000; }
+  /* the embedded monitor: a plain 1px frame */
+  .bezel { border:1px solid var(--line2); border-radius:6px; overflow:hidden; background:#000; }
+  .screen { position:relative; width:100%; aspect-ratio:16 / 9; overflow:hidden; background:#000; }
   .screen iframe { position:absolute; left:0; top:0; width:1600px; height:900px; border:0; transform-origin:0 0; pointer-events:none; }
-  .devbar { display:flex; align-items:center; gap:10px; padding:10px 6px 0; color:var(--dim); font-size:12.5px; }
-  .devbar .led { width:8px; height:8px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
-  .devbar a { margin-left:auto; color:var(--brand); text-decoration:none; font-weight:600; }
+  .devbar { padding:8px 12px; border-top:1px solid var(--line); background:var(--bg); color:var(--dim); font-size:12.5px; }
   .devbar code { font:12px var(--mono); color:#b3c1ce; }
 
-  /* sections */
-  section.blk { padding:88px 0; border-top:1px solid var(--line); }
-  h2 { font-size:clamp(30px, 2.3vw, 40px); letter-spacing:-.02em; margin:0 0 10px; line-height:1.15; }
-  .kicker { font:700 12.5px var(--sans); letter-spacing:.16em; text-transform:uppercase; color:var(--dim); margin-bottom:12px; }
-  .sub { color:#b3c1ce; max-width:900px; font-size:17px; margin:0 0 36px; }
-  .diagram { background:var(--bg2); border:1px solid var(--line); border-radius:14px; padding:28px; }
+  /* sections: plain headings, text on the page background, hairlines only where a frame is needed */
+  section.blk { padding:80px 0; border-top:1px solid var(--line); }
+  h2 { font-size:clamp(30px, 2.3vw, 40px); letter-spacing:-.02em; margin:0 0 10px; line-height:1.15; max-width:1200px; text-wrap:balance; }
+  .sub { color:#b3c1ce; max-width:900px; font-size:17px; margin:0 0 32px; }
+  .sub code, .tx code, .dl code, .who-list code { font:.88em var(--mono); color:#d7e2ec; }
+  .diagram { background:var(--bg2); border:1px solid var(--line); border-radius:8px; padding:28px; }
   .diagram svg { width:100%; height:auto; display:block; }
-  .cols { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; margin-top:24px; }
-  .col { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px 24px; }
-  .col h3 { margin:0 0 8px; font-size:19px; display:flex; align-items:center; gap:10px; }
-  .col h3 i { font-style:normal; font:700 12px var(--mono); width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; }
-  .col p, .col li { color:#b3c1ce; font-size:15px; margin:0; }
-  .col ul { margin:10px 0 0; padding-left:18px; } .col li { margin:4px 0; }
-  .col code { font:13px var(--mono); color:#d7e2ec; background:#16212b; padding:1px 5px; border-radius:3px; }
 
-  .nums { display:grid; grid-template-columns:repeat(6, 1fr); gap:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--bg2); }
-  .nums a { display:block; padding:26px 22px; border-right:1px solid var(--line); text-decoration:none; color:var(--txt); transition:background .15s; }
-  .nums a:last-child { border-right:0; } .nums a:hover { background:#0f1820; }
-  .nums .n { font:800 44px/1 var(--mono); letter-spacing:-.03em; display:block; margin-bottom:10px; }
-  .nums .t { display:block; font-size:14.5px; color:#c9d5df; line-height:1.4; }
-  .nums .d { display:block; font-size:12.5px; color:var(--dim); margin-top:8px; }
-  .src { color:var(--faint); font-size:13px; margin-top:14px; }
+  /* borderless definition lists (how it works, the ward bed, clinician in charge) */
+  .dl { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:28px 56px; margin:36px 0 0; }
+  .dl.four { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:24px 44px; margin-top:8px; }
+  .dl > div { min-width:0; }
+  .dl dt { font-weight:700; font-size:18px; margin:0 0 6px; color:var(--txt); }
+  .dl dd { margin:0; color:#b3c1ce; font-size:15px; line-height:1.5; }
+  .dl dd + dd { margin-top:8px; }
+  .dl ul { margin:0; padding-left:18px; } .dl li { margin:5px 0; }
+  .clin .dl li { margin:7px 0; } .clin .dl li code { white-space:nowrap; }
 
-  .ther { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; }
-  .ther div { border:1px solid var(--line); border-radius:12px; padding:18px 20px; background:var(--panel); border-top:3px solid var(--c); }
-  .ther b { display:block; font-size:16px; margin-bottom:4px; } .ther span { color:#b3c1ce; font-size:14px; }
+  /* one simplex.hpp, six therapies: a table */
+  .tx { width:100%; border-collapse:collapse; font-size:15px; line-height:1.45; }
+  .tx th { text-align:left; font:500 12.5px var(--sans); color:var(--faint); padding:0 24px 10px 0; border-bottom:1px solid var(--line2); }
+  .tx td { padding:13px 24px 13px 0; border-bottom:1px solid var(--line); vertical-align:baseline; color:#b3c1ce; }
+  .tx th:last-child, .tx td:last-child { padding-right:0; }
+  .tx td.th a { color:var(--txt); font-weight:700; text-decoration:none; white-space:nowrap; }
+  .tx td.th a:hover, .tx td.th a:focus-visible { color:var(--brand); text-decoration:underline; text-underline-offset:3px; }
+  .tx td.run a { font:13px var(--mono); color:#8fb9c9; white-space:nowrap; }
+  .tx-foot { margin-top:16px; color:var(--faint); font-size:13px; } .tx-foot a { font-weight:700; }
 
-  .clin .col h3 { font-size:18px; } .clin .col li { margin:7px 0; }
-  .clin .col li code { white-space:nowrap; }
-  .clin .note { color:var(--faint); font-size:13px; margin-top:14px; }
+  /* measured, not claimed: numbers in the text colour, each a link to its source */
+  .nums { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0 56px; }
+  .nums > div { border-top:1px solid var(--line); padding:20px 0 28px; min-width:0; }
+  .nums .n { display:inline-block; margin-bottom:10px; font:700 40px/1.1 var(--mono); letter-spacing:-.03em; color:var(--txt);
+             text-decoration:underline; text-decoration-color:var(--line2); text-decoration-thickness:1px; text-underline-offset:7px; }
+  .nums .n:hover, .nums .n:focus-visible { text-decoration-color:currentColor; }
+  .nums .t { display:block; font-size:15px; color:#c9d5df; line-height:1.4; }
+  .nums .d { display:block; font-size:13px; color:var(--dim); margin-top:6px; }
+  .src { color:var(--faint); font-size:13px; margin-top:4px; }
+
+  .clin .note { color:var(--faint); font-size:13px; margin-top:28px; }
   .clin .note a { color:#8fb9c9; }
 
   footer { border-top:1px solid var(--line); padding:36px 0 48px; color:var(--dim); font-size:14px; background:#05080b; }
@@ -74,9 +81,9 @@
   footer .nmd b { color:#ffd27a; white-space:nowrap; }
   footer .links { display:flex; gap:22px; flex-wrap:wrap; } footer .links a { color:var(--dim); }
 
-  @media (max-width:1400px) { .wrap { padding:0 36px; } .hero { gap:36px; grid-template-columns:minmax(420px, 5fr) 7fr; } .nums { grid-template-columns:repeat(3, 1fr); } .nums a:nth-child(3) { border-right:0; } .nums a:nth-child(-n+3) { border-bottom:1px solid var(--line); } }
+  @media (max-width:1400px) { .wrap { padding:0 36px; } .hero { gap:36px; grid-template-columns:minmax(420px, 5fr) 7fr; } }
   @media (max-height:800px) { .hero { padding-top:22px; padding-bottom:22px; } h1 { margin:12px 0 10px; } .lede { margin-bottom:18px; font-size:15.5px; } .ctas li { padding:8px 0; } .vp { margin-bottom:12px; } }
-  @media (max-width:1100px) { .hero { grid-template-columns:1fr; } .cols, .ther { grid-template-columns:1fr 1fr; } }
+  @media (max-width:1100px) { .hero { grid-template-columns:1fr; } .dl.four { grid-template-columns:1fr 1fr; } }
 
   /* hero: same signal, two patients */
   .hero { grid-template-columns:minmax(440px, 9fr) 14fr; gap:56px; }
@@ -85,7 +92,7 @@
   .duo { margin:0; background:linear-gradient(180deg, #0c141b, #080d12); border:1px solid var(--line2); border-radius:16px; padding:16px 18px 12px;
          box-shadow:0 30px 80px rgba(0,0,0,.5); display:flex; flex-direction:column; gap:10px; min-width:0; }
   .duo-hd { display:flex; align-items:center; gap:14px; }
-  .duo-hd b { font-size:15px; letter-spacing:.12em; text-transform:uppercase; color:#c9d5df; }
+  .duo-hd b { font-size:16px; color:#c9d5df; }
   .duo-hd .mono { color:var(--dim); font:600 15px var(--mono); margin-left:auto; }
   .duo-hd button { background:#0f2a36; color:#9fe7fb; border:1px solid #1d4f63; border-radius:6px; padding:6px 12px; font:600 13.5px var(--sans); cursor:pointer; }
   .duo-hd button:hover { border-color:var(--brand); }
@@ -100,7 +107,8 @@
   .pt .v.low { color:#ff5a6a; animation:dblink 1s steps(2) infinite; } @keyframes dblink { 50% { opacity:.45; } }
   .pt .v2 { font:700 clamp(18px, 1.6vw, 28px)/1.1 var(--mono); color:#d7e2ec; }
   .pt .v2.alarm { color:#ff5a6a; }
-  .pt .ev { margin-top:6px; font-size:12.5px; color:#b3c1ce; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:18px; }
+  /* the latest event: up to two lines, room for both kept so the cards do not jump */
+  .pt .ev { margin-top:6px; font-size:12.5px; line-height:1.4; color:#b3c1ce; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; line-clamp:2; -webkit-box-orient:vertical; min-height:2.8em; }
   .pt .ev .tm { color:var(--dim); margin-right:6px; }
   /* chart annotation at the attack line: what the kernel refused on the secured target (placed by draw()) */
   .stamp { position:absolute; left:60px; right:14px; top:30px; z-index:2; padding:0 0 0 16px; font:12px/1.5 var(--mono); color:#b3c1ce; pointer-events:none; text-wrap:balance; }
@@ -112,48 +120,33 @@
   .duo figcaption { color:var(--faint); font-size:12.5px; line-height:1.45; }
   .duo figcaption a { color:#8fb9c9; } .duo figcaption a.more { color:var(--brand); font-weight:700; white-space:nowrap; }
 
-  /* one simplex.hpp, six therapies */
-  section.six { padding:64px 0; }
-  .sx { display:grid; grid-template-columns:1fr minmax(300px, 340px) 1fr; gap:14px 44px; align-items:stretch; }
-  .sx-l, .sx-r { display:grid; gap:12px; }
-  .sx a.th { position:relative; display:block; padding:12px 16px; border:1px solid var(--line); border-left:3px solid var(--c); border-radius:10px;
-             background:var(--panel); color:var(--txt); text-decoration:none; transition:border-color .15s, background .15s; }
-  .sx a.th:hover, .sx a.th:focus-visible { border-color:var(--c); background:#0f1d27; }
-  .sx a.th b { font-size:16px; } .sx a.th em { font-style:normal; float:right; font:600 11px var(--sans); letter-spacing:.06em; color:var(--faint); margin-top:4px; }
-  .sx a.th em.rec { color:#7fd6a6; }
-  .sx a.th span { display:block; color:#b3c1ce; font-size:13.5px; line-height:1.4; margin-top:2px; }
-  .sx-l a.th::after, .sx-r a.th::before { content:''; position:absolute; top:50%; width:44px; border-top:1.5px dashed #2f4a5c; }
-  .sx-l a.th::after { left:100%; } .sx-r a.th::before { right:100%; }
-  .sx-c { display:flex; flex-direction:column; justify-content:center; text-align:center; padding:20px 22px; border:1.5px solid #1d4f63; border-radius:14px;
-          background:radial-gradient(260px 180px at 50% 40%, rgba(63,208,245,.12), transparent 70%), #0c1a22; }
-  .sx-c small { font:700 11.5px var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--brand); }
-  .sx-c code { display:block; font:800 24px var(--mono); color:#fff; margin:6px 0 10px; }
-  .sx-c p { margin:0; color:#b3c1ce; font-size:14px; line-height:1.45; }
-  .sx-c p.dec { font:600 13px var(--mono); color:#9fe7fb; margin-bottom:10px; }
-  .sx-foot { margin-top:16px; color:var(--faint); font-size:13px; } .sx-foot a { font-weight:700; }
-
-  /* who this is for */
-  .who-grid { display:grid; grid-template-columns:5fr 7fr; gap:56px; align-items:start; }
-  .who-list { margin:0; padding:0; list-style:none; display:grid; gap:14px; }
-  .who-list li { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 20px; color:#b3c1ce; font-size:15.5px; }
-  .who-list b { color:var(--txt); display:block; font-size:16.5px; margin-bottom:2px; }
+  /* who this is for: a compact list, a hairline between items */
+  .who-list { margin:28px 0 0; padding:0; list-style:none; max-width:1040px; }
+  .who-list li { padding:12px 0; border-top:1px solid var(--line); color:#b3c1ce; font-size:16px; }
+  .who-list li:last-child { border-bottom:1px solid var(--line); }
+  .who-list b { color:var(--txt); }
   .mon-grid { display:grid; grid-template-columns:4fr 7fr; gap:56px; align-items:center; }
   #live-gif { display:none; width:100%; height:100%; object-fit:cover; object-position:top left; }
   .cap-small { display:none; }
 
-  @media (max-width:1100px) { .hero { display:flex; flex-direction:column; align-items:stretch; min-height:0; } .pitch { display:contents; } .duo { order:2; } .ctas { order:3; max-width:none; } .hero h1, .lede { margin-bottom:0; } .who-grid, .mon-grid { grid-template-columns:1fr; gap:20px; } }
+  @media (max-width:1100px) { .hero { display:flex; flex-direction:column; align-items:stretch; min-height:0; } .pitch { display:contents; } .duo { order:2; } .ctas { order:3; max-width:none; } .hero h1, .lede { margin-bottom:0; } .mon-grid { grid-template-columns:1fr; gap:20px; }
+    .dl { grid-template-columns:1fr 1fr; } }
   @media (max-width:900px) {
-    .sx { grid-template-columns:1fr; } .sx-c { order:-1; } .sx-l a.th::after, .sx-r a.th::before { display:none; } section.six { padding:44px 0; }
     .wrap { padding:0 16px; } .hero { padding-top:18px; gap:22px; } .ctas li { grid-template-columns:1fr; }
     #live { display:none; } #live-gif { display:block; } .cap-big { display:none; } .cap-small { display:inline; }
-    section.blk { padding:52px 0; } .nums { grid-template-columns:1fr 1fr; } .nums a { border-bottom:1px solid var(--line); }
-    .cols, .ther { grid-template-columns:1fr; } .diagram { padding:10px; overflow-x:auto; } .diagram svg { min-width:760px; }
+    section.blk { padding:52px 0; } .nums { grid-template-columns:1fr 1fr; gap:0 28px; } .nums .n { font-size:34px; }
+    .dl, .dl.four { grid-template-columns:1fr; gap:22px; } .diagram { padding:10px; overflow-x:auto; } .diagram svg { min-width:760px; }
+    /* the therapy table as stacked rows */
+    .tx thead { display:none; } .tx, .tx tbody, .tx tr, .tx td { display:block; }
+    .tx tr { padding:12px 0; border-bottom:1px solid var(--line); } .tx tr:first-child { border-top:1px solid var(--line2); }
+    .tx td { border:0; padding:2px 0; } .tx td[data-h]::before { content:attr(data-h) ': '; color:var(--faint); }
   }
+  @media (max-width:560px) { .nums { grid-template-columns:1fr; } }
   @media (max-width:560px) { .duo-hd { flex-wrap:wrap; gap:6px 10px; } .duo-hd b { font-size:12.5px; flex-basis:100%; } .duo-hd .mono { margin-left:0; font-size:13px; } .duo-hd button { margin-left:auto; }
     .duo { padding:12px 10px 10px; } .pts { gap:8px; } .pt { padding:8px 9px 6px; } .pt .vals { gap:10px; flex-wrap:wrap; }
     .pt .who { font-size:10.5px; letter-spacing:.06em; } .pt .ev { font-size:11px; } .pt .v2 { font-size:16px; }
     .stamp { font-size:11px; } .stamp #st-l { display:none; }
-    .duo-hd b { font-size:12px; letter-spacing:.06em; } .plot { height:240px; }
+    .duo-hd b { font-size:13px; } .plot { height:240px; }
   }
   /* home.html?still=<s>&solo=1: the two-patients panel alone, filling the window (scripts/render-media.sh renders the README GIF from it) */
   body.solo > :not(#duo) { display:none !important; }
@@ -203,32 +196,35 @@
 
 <section class="blk six" id="six">
   <div class="wrap">
-    <div class="kicker">One guardian pattern</div>
     <h2>One simplex.hpp, six therapies.</h2>
-    <p class="sub">Every therapy pairs an untrusted AI with a simple fallback. The switching between them is one file; each therapy adds only its own rules.</p>
-    <div class="sx">
-      <div class="sx-l">
-        <a class="th" href="devices.html" style="--c:var(--pump)"><em class="rec">QNX recorded</em><b>Fluid + pressor</b><span>No under-dosing a hypotensive patient; volume cap; norepinephrine within the drug library.</span></a>
-        <a class="th" href="devices.html" style="--c:var(--spo2)"><em class="rec">QNX recorded</em><b>Ventilator</b><span>Plateau and driving-pressure limits; the AI is locked out after repeated benches.</span></a>
-        <a class="th" href="devices.html#anes" style="--c:#ffb020"><em class="rec">QNX recorded</em><b>Anesthesia</b><span>No dose increase below BIS 40; hypotension interlock.</span></a>
-      </div>
-      <div class="sx-c"><small>The shared switch</small><code>core/simplex.hpp</code>
-        <p class="dec">deadline · bench · rejoin<br>lockout · envelope<br>clinician takeover</p>
-        <p>The same <code style="display:inline;font:600 13px var(--mono);color:#d7e2ec;margin:0">vl::Simplex</code> decides who drives each actuator: the AI or its fallback.</p></div>
-      <div class="sx-r">
-        <a class="th" href="or.html" style="--c:#ff5a6a"><em class="rec">QNX recorded</em><b>Surgical arm</b><span>At 1 kHz: depth limit and a forbidden zone around the vessel.</span></a>
-        <a class="th" href="devices.html#ins" style="--c:#3ddc84"><em class="rec">QNX recorded</em><b>Insulin pump</b><span>Predictive low-glucose suspend; bolus only with a meal.</span></a>
-        <a class="th" href="devices.html#knee" style="--c:#c79bff"><em class="rec">QNX recorded</em><b>Knee exoskeleton</b><span>At 1 kHz: 25 N m, 3 rad/s and a damped wall at 5-115°.</span></a>
-      </div>
-    </div>
-    <p class="sx-foot">Thresholds and models are illustrative. <a href="devices.html">All six therapies and their guards →</a> &nbsp; <a href="or.html">The surgical arm, two recorded runs →</a></p>
+    <p class="sub">Every therapy pairs an untrusted AI with a simple fallback. The switching between them is one file, <code>core/simplex.hpp</code>: the same
+      <code>vl::Simplex</code> decides who drives each actuator, the AI or its fallback (deadline, bench, rejoin, lockout, envelope, clinician takeover).
+      Each therapy adds only its own rules.</p>
+    <table class="tx">
+      <colgroup><col style="width:17%"><col><col style="width:24%"><col style="width:17%"></colgroup>
+      <thead><tr><th scope="col">Therapy</th><th scope="col">What the guard enforces</th><th scope="col">Fallback</th><th scope="col">Recorded on QNX</th></tr></thead>
+      <tbody>
+        <tr><td class="th"><a href="devices.html">Fluid + pressor</a></td><td>No under-dosing a hypotensive patient; volume cap; norepinephrine within the drug library.</td>
+          <td data-h="Fallback">PI to the ordered MAP</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/secure-1cpu-all-faults.txt">secure-1cpu-all-faults</a></td></tr>
+        <tr><td class="th"><a href="devices.html">Ventilator</a></td><td>Plateau and driving-pressure limits; the AI is locked out after repeated benches.</td>
+          <td data-h="Fallback">ARDSnet PEEP/FiO2 table</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/secure-bed-icu.txt">secure-bed-icu</a></td></tr>
+        <tr><td class="th"><a href="devices.html#anes">Anesthesia</a></td><td>No dose increase below BIS 40; hypotension interlock.</td>
+          <td data-h="Fallback">The model's maintenance rate</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/or-anesthesia.txt">or-anesthesia</a></td></tr>
+        <tr><td class="th"><a href="or.html">Surgical arm</a></td><td>At 1 kHz: depth limit and a forbidden zone around the vessel.</td>
+          <td data-h="Fallback">Hold and withdraw at 3 mm/s</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/or-arm-guarded.txt">or-arm-guarded</a></td></tr>
+        <tr><td class="th"><a href="devices.html#ins">Insulin pump</a></td><td>Predictive low-glucose suspend; bolus only with a meal.</td>
+          <td data-h="Fallback">The scheduled basal</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/ap-overdose.txt">ap-overdose</a></td></tr>
+        <tr><td class="th"><a href="devices.html#knee">Knee exoskeleton</a></td><td>At 1 kHz: 25 N m, 3 rad/s and a damped wall at 5-115°.</td>
+          <td data-h="Fallback">Hold the leg (gravity compensation, damping)</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/exo-faults.txt">exo-faults</a></td></tr>
+      </tbody>
+    </table>
+    <p class="tx-foot">Thresholds and models are illustrative. <a href="devices.html">All six therapies and their guards →</a> &nbsp; <a href="or.html">The surgical arm, two recorded runs →</a></p>
   </div>
 </section>
 
 <section class="blk" id="who">
-  <div class="wrap who-grid">
-    <div><div class="kicker">Who this is for</div>
-      <h2>Teams building closed-loop infusion pumps and ventilators with a learned controller.</h2></div>
+  <div class="wrap">
+    <h2>For teams building closed-loop infusion pumps and ventilators with a learned controller.</h2>
     <ul class="who-list">
       <li><b>Prove the AI cannot override the safety layer.</b> Each attack runs against the device software on the RTOS it would ship on,
         with and without the protection, and leaves a log a reviewer can read.</li>
@@ -242,7 +238,7 @@
 
 <section class="blk" id="monitor">
   <div class="wrap mon-grid">
-    <div><div class="kicker">The bedside monitor</div>
+    <div>
       <h2><span class="cap-big">One patient, 14 faults and attacks, one QNX run.</span><span class="cap-small">A ward patient stops breathing, one QNX run.</span></h2>
       <p class="sub">The same recordings drive a full bedside monitor: 1 Hz trends of the recorded values, every therapy, the QNX processes and IEC 60601-1-8 alarms.</p>
       <p><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=1255&amp;x=5">Open the monitor →</a></p></div>
@@ -251,7 +247,7 @@
         <iframe id="live" title="Bedside monitor replaying the secured all-faults run recorded on QNX 8.0" tabindex="-1"
                 data-src="monitor.html?run=secure-1cpu-all-faults&amp;from=1255&amp;x=5&amp;embed=1"></iframe>
         <img id="live-gif" src="../docs/media/apnea.gif" alt="The bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing and the interlock holds the opioid" loading="lazy"></div>
-        <div class="devbar"><span class="led"></span><span class="cap-big">Replaying <code>secure-1cpu-all-faults</code>, recorded on QNX 8.0 in QEMU · recorded 1 Hz trends, no waveforms synthesised</span>
+        <div class="devbar"><span class="cap-big">Replaying <code>secure-1cpu-all-faults</code>, recorded on QNX 8.0 in QEMU · recorded 1 Hz trends, no waveforms synthesised</span>
           <span class="cap-small">Replaying <code>secure-bed-apnea</code>, recorded on QNX 8.0 in QEMU</span></div>
       </div>
     </div>
@@ -260,7 +256,6 @@
 
 <section class="blk" id="how">
   <div class="wrap">
-    <div class="kicker">How it works</div>
     <h2>The AI is treated as untrusted. QNX makes the guardian trustworthy.</h2>
     <p class="sub">The dosing brain is a learned controller: nothing inside it guarantees a sane dose. Every command passes a guardian, and a simpler
       fallback takes over on any fault (a Simplex architecture). QNX 8.0 enforces the isolation that this depends on.</p>
@@ -322,31 +317,30 @@
         <text x="710" y="71" text-anchor="middle" fill="#ffb3bb" style="font:700 13.5px ui-monospace, Menlo, monospace">open /dev/pump0, signals, prio 63: EPERM</text>
       </svg>
     </div>
-    <div class="cols">
-      <div class="col"><h3><i style="background:#2a1d3d;color:#c79bff">1</i>Untrusted AI</h3>
-        <p>Each controller is its own process with its own security type and uid. It can read the vitals and write its own command slot, nothing else.</p>
-        <ul><li>Priority capped at 38 by <code>procnto -P39</code></li><li>Model updates need an ed25519 signature, then run in shadow before promotion</li></ul></div>
-      <div class="col"><h3><i style="background:#0f2c1d;color:#3ddc84">2</i>Guardian</h3>
-        <p>Judges every command against the patient's state and the therapy limits, and hands over to the fallback on any fault: crash, hang, NaN, implausible dose.</p>
-        <ul><li>Fresh commands only: a stale or replayed dose is ignored</li><li>Restarted by SLM with its state restored from shared memory</li></ul></div>
-      <div class="col"><h3><i style="background:#0d2a36;color:#3fd0f5">3</i>QNX isolation</h3>
-        <p>What makes the guardian trustworthy. The AI's pump access, guardian switch, signals, priority 63 and sockets are refused by the kernel with <code>EPERM</code>.</p>
-        <ul><li>SCHED_FIFO priority plan with priority inheritance</li><li>TimerTimeout on every vitals read and pump command</li></ul></div>
-    </div>
+    <dl class="dl">
+      <div><dt>Untrusted AI</dt>
+        <dd>Each controller is its own process with its own security type and uid. It can read the vitals and write its own command slot, nothing else.</dd>
+        <dd><ul><li>Priority capped at 38 by <code>procnto -P39</code></li><li>Model updates need an ed25519 signature, then run in shadow before promotion</li></ul></dd></div>
+      <div><dt>Guardian</dt>
+        <dd>Judges every command against the patient's state and the therapy limits, and hands over to the fallback on any fault: crash, hang, NaN, implausible dose.</dd>
+        <dd><ul><li>Fresh commands only: a stale or replayed dose is ignored</li><li>Restarted by SLM with its state restored from shared memory</li></ul></dd></div>
+      <div><dt>QNX isolation</dt>
+        <dd>What makes the guardian trustworthy. The AI's pump access, guardian switch, signals, priority 63 and sockets are refused by the kernel with <code>EPERM</code>.</dd>
+        <dd><ul><li>SCHED_FIFO priority plan with priority inheritance</li><li>TimerTimeout on every vitals read and pump command</li></ul></dd></div>
+    </dl>
   </div>
 </section>
 
 <section class="blk" id="numbers">
   <div class="wrap">
-    <div class="kicker">Recorded on QNX 8.0</div>
     <h2>Measured, not claimed.</h2>
-    <p class="sub">QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. Each number links to its recorded log; the model tile is an offline evaluation on the host.</p>
+    <p class="sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. Each number links to its recorded log; the model figure is an offline evaluation on the host.</p>
     <div class="nums">
-      <a href="../docs/qnx-runs/secure-1cpu-all-faults.txt"><span class="n" style="color:var(--hr)">14</span><span class="t">faults and attacks in one secured run</span><span class="d">survives, 0% hypotension, every reaction within budget</span></a>
-      <a href="../docs/qnx-runs/twin-cpu-hog.txt"><span class="n" style="color:var(--map)">6</span><span class="t">frames to kill a runaway CPU hog with the priority plan</span><span class="d">flat priorities: 62% hypotensive, ends at MAP 38</span></a>
-      <a href="attack.html"><span class="n" style="color:var(--resp)">9</span><span class="t">attacks by the AI, each recorded twice on QNX</span><span class="d">with and without the protection</span></a>
-      <a href="../docs/mlp-eval.txt"><span class="n" style="color:var(--pump)">5.3%</span><span class="t">hypotension of the retrained model v2 on a held-out case</span><span class="d">offline evaluation on the host (Pulse, no QNX) · v1: 34.1%</span></a>
-      <a href="../docs/qnx-runs/secure-http-flood.txt"><span class="n" style="color:var(--txt)">5,782</span><span class="t">dashboard requests served in a network flood</span><span class="d">none failed (1,365 refused by design), no missed deadline</span></a>
+      <div><a class="n" href="../docs/qnx-runs/secure-1cpu-all-faults.txt">14</a><span class="t">faults and attacks in one secured run</span><span class="d">survives, 0% hypotension, every reaction within budget</span></div>
+      <div><a class="n" href="../docs/qnx-runs/twin-cpu-hog.txt">6</a><span class="t">frames to kill a runaway CPU hog with the priority plan</span><span class="d">flat priorities: 62% hypotensive, ends at MAP 38</span></div>
+      <div><a class="n" href="attack.html">9</a><span class="t">attacks by the AI, each recorded twice on QNX</span><span class="d">with and without the protection</span></div>
+      <div><a class="n" href="../docs/mlp-eval.txt">5.3%</a><span class="t">hypotension of the retrained model v2 on a held-out case</span><span class="d">offline evaluation on the host (Pulse, no QNX) · v1: 34.1%</span></div>
+      <div><a class="n" href="../docs/qnx-runs/secure-http-flood.txt">5,782</a><span class="t">dashboard requests served in a network flood</span><span class="d">none failed (1,365 refused by design), no missed deadline</span></div>
     </div>
     <div class="src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</div>
   </div>
@@ -354,41 +348,39 @@
 
 <section class="blk" id="bedside">
   <div class="wrap">
-    <div class="kicker">The whole bedside</div>
     <h2>The ward bed: four therapies, one guardian, and the rules between them.</h2>
     <p class="sub">One QNX target runs every therapy, each with its own untrusted controller process. The ventilator's AI cannot reach the fluid pump or the PCA: on QNX the kernel refuses all three attempts.</p>
-    <div class="ther">
-      <div style="--c:var(--pump)"><b>Fluid pump</b><span>Whole blood titrated to the ordered MAP; volume cap sized to the patient's weight; fallback on any fault.</span></div>
-      <div style="--c:var(--map)"><b>Vasopressor</b><span>Norepinephrine held while fluid comes first (unless ordered early), within the drug library's limits.</span></div>
-      <div style="--c:var(--spo2)"><b>Ventilator</b><span>Lung-protective limits: Vt 4-8 mL/kg, plateau 30, driving pressure 15; ARDSnet fallback.</span></div>
-      <div style="--c:var(--resp)"><b>Opioid PCA</b><span>Basal never above the order; a respiratory interlock holds opioid and sedative.</span></div>
-    </div>
+    <dl class="dl four">
+      <div><dt>Fluid pump</dt><dd>Whole blood titrated to the ordered MAP; volume cap sized to the patient's weight; fallback on any fault.</dd></div>
+      <div><dt>Vasopressor</dt><dd>Norepinephrine held while fluid comes first (unless ordered early), within the drug library's limits.</dd></div>
+      <div><dt>Ventilator</dt><dd>Lung-protective limits: Vt 4-8 mL/kg, plateau 30, driving pressure 15; ARDSnet fallback.</dd></div>
+      <div><dt>Opioid PCA</dt><dd>Basal never above the order; a respiratory interlock holds opioid and sedative.</dd></div>
+    </dl>
   </div>
 </section>
 
 <section class="blk clin" id="clinician">
   <div class="wrap">
-    <div class="kicker">Clinician in charge</div>
     <h2>The AI proposes, the guardian bounds, the clinician orders.</h2>
     <p class="sub">Orders go in on the device console, an operator channel that neither the AI nor the network dashboard can open. Every command and every
       refusal is written to the black box. Most of what follows was added in answer to a <a href="../docs/clinical-review.md">clinical review</a>: checked on the host and recorded on QNX.</p>
-    <div class="cols">
-      <div class="col"><h3><i style="background:#0d2a36;color:#3fd0f5">1</i>Orders on the console</h3>
-        <ul><li><code>target permissive</code>: the MAP target (default 74, permissive 60, head-injury 85); the guardian and the fallback follow it, the dashboard shows it</li>
+    <dl class="dl">
+      <div><dt>Orders on the console</dt>
+        <dd><ul><li><code>target permissive</code>: the MAP target (default 74, permissive 60, head-injury 85); the guardian and the fallback follow it, the dashboard shows it</li>
           <li><code>pressor early</code>: lifts the fluid-first and tachycardia gates on norepinephrine, for vasoplegia</li>
           <li><code>model confirm</code>: a model update goes live only on this</li>
-          <li><code>lockout clear</code>, <code>dose confirm nor|pca|midazolam</code>, <code>new patient KG</code>, <code>pca bolus N</code>, <code>pca resume REASON</code></li></ul></div>
-      <div class="col"><h3><i style="background:#0f2c1d;color:#3ddc84">2</i>Guardian rules</h3>
-        <ul><li>Decides every alarm and its IEC 60601-1-8 priority; the dashboard only shows them</li>
+          <li><code>lockout clear</code>, <code>dose confirm nor|pca|midazolam</code>, <code>new patient KG</code>, <code>pca bolus N</code>, <code>pca resume REASON</code></li></ul></dd></div>
+      <div><dt>Guardian rules</dt>
+        <dd><ul><li>Decides every alarm and its IEC 60601-1-8 priority; the dashboard only shows them</li>
           <li>Volume cap sized to the weight; drug library with soft and hard limits</li>
           <li>Air in the line and occlusion; locks out an AI benched 3 times in 10 min</li>
           <li>Under-dosing on tachycardia and on the mean gap to the fallback: a hole our own falsification search found</li>
-          <li>Massive-transfusion and low-Hb advisories; a medium alarm unacknowledged for 5 min becomes high</li></ul></div>
-      <div class="col"><h3><i style="background:#2a1d3d;color:#c79bff">3</i>Ventilator, privileges, risk</h3>
-        <ul><li>High airway pressure and no-breath alarms, a hyperoxia ceiling on FiO2, tidal volume raised in small steps</li>
+          <li>Massive-transfusion and low-Hb advisories; a medium alarm unacknowledged for 5 min becomes high</li></ul></dd></div>
+      <div><dt>Ventilator, privileges, risk</dt>
+        <dd><ul><li>High airway pressure and no-breath alarms, a hyperoxia ceiling on FiO2, tidal volume raised in small steps</li>
           <li>Every device process under its own security type; all but the guardian drop root (uids 1001-1007)</li>
-          <li>ISO 14971 residual risk per hazard; the overall residual risk is graded not acceptable yet</li></ul></div>
-    </div>
+          <li>ISO 14971 residual risk per hazard; the overall residual risk is graded not acceptable yet</li></ul></dd></div>
+    </dl>
     <div class="note">Sources: <a href="../docs/ifu.md#console-commands">console commands (IFU)</a> · <a href="../docs/clinical-review.md">clinical review, point by point</a> ·
       <a href="../docs/falsification.md#around-a-given-model">falsification around a given model</a> · <a href="../docs/risk.md">risk file</a> · <a href="../docs/codelab.md">codelab: try it in an hour</a></div>
   </div>
@@ -425,7 +417,7 @@ const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // neve
     const v = q('map'); v.textContent = mapTxt(f.map); v.classList.toggle('low', f.map < HYPO);
     const p = q('pump'); p.textContent = f.pump.toFixed(0); p.classList.toggle('alarm', f.pump < 1 && f.map < HYPO);
     const lag = f.guardianLag || 0, g = q('guard');
-    g.textContent = lag > 5 ? 'SILENT ' + fmt(lag) : 'RUNNING'; g.classList.toggle('alarm', lag > 5);
+    g.textContent = lag > 5 ? 'silent for ' + fmt(lag) : 'running'; g.classList.toggle('alarm', lag > 5);
     const e = [...fs].reverse().find(x => x.t > T0 && x.event);
     q('ev').innerHTML = e ? `<span class="tm">${fmt(e.t)}</span>` : '&nbsp;';
     if (e) q('ev').append(e.event + (lag > 5 && /pump answering again/.test(e.event) ? ' (no guardian to command it: pump at 0)' : ''));
