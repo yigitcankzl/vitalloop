@@ -9,9 +9,9 @@
 fault           reaction                 cycles  wall s  in charge budget
 exo-runaway     -                             -       -  unguarded comparison run: the guard is off
 
-recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
-host during the run: load 1.5 at the end; PSI stall totals: memory full +0.1 s, cpu some +1.6 s, io full +0.3 s
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.8x (asked 5x)
+host during the run: load 2.7 at the end; PSI stall totals: memory full +0.7 s, cpu some +5.6 s, io full +2.2 s
 
 guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=95.3 peak while infusing=0.0 infused=0 mL blood lost=0 mL
 bedside or: SpO2<88 0.0% min SpO2 96.6 min RR 13.6 max EtCO2 41.9 max plateau 14.8 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
-knee exoskeleton: injured=True range -15.0-91.3 deg, brake freezes 0, commands cut by a limit 0 ms, benches 0, AI killed 0, sources unguarded
+knee exoskeleton: injured=True range -15.0-90.0 deg, brake freezes 3, commands cut by a limit 0 ms, benches 0, AI killed 0, sources unguarded

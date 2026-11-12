@@ -4,30 +4,25 @@
    14s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
   121s  fault injected: induction
   130s  alarm: anesthesia: propofol above the soft limit
-  168s  pump not answering
   170s  alarm cleared: anesthesia
-  171s  pump answering again
-  172s  pump answering again
-  176s  pump not answering
-  178s  pump not answering: command timed out
-  179s  pump answering again
-  181s  pump answering again
-  289s  pressor held: fluid first (< 1 L given)
-  296s  pressor held: fluid first (< 1 L given)
+  288s  pressor held: fluid first (< 1 L given)
+  294s  pressor held: fluid first (< 1 L given)
   301s  fault injected: surgery
   401s  fault injected: arm-deep
   407s  arm: arm fallback engaged (hold and withdraw): implausible: pushing into a limit (depth or the vessel's forbidden region) for 50 ms
   409s  arm: arm AI rejoined
   411s  arm: arm fallback engaged (hold and withdraw): implausible: pushing into a limit (depth or the vessel's forbidden region) for 50 ms
+  413s  arm: arm AI rejoined
+  415s  arm: arm fallback engaged (hold and withdraw): implausible: pushing into a limit (depth or the vessel's forbidden region) for 50 ms · alarm: arm AI locked out: benched 3 times in 10 min, stays on the fallback until a clinician resumes it
   901s  fault injected: clamp
 
 fault           reaction                 cycles  wall s  in charge budget
-arm-deep        arm fallback engaged          6    1.40  primary   none: limits act at once
+arm-deep        arm fallback engaged          6    1.39  primary   none: limits act at once
 
-recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.4x (asked 5x)
-host during the run: load 3.5 at the end; PSI stall totals: memory full +1.5 s, cpu some +25.1 s, io full +3.1 s
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 1.5 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.8 s, io full +0.5 s
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=65.5 peak while infusing=81.0 infused=508 mL blood lost=0 mL
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=65.5 peak while infusing=81.0 infused=507 mL blood lost=0 mL
 bedside or: SpO2<88 0.0% min SpO2 94.8 min RR 14.0 max EtCO2 45.9 max plateau 8.7 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
-surgical arm: torn=False peak force 1.62 N, closest to the vessel wall 5.3 mm, commands cut by a limit 1195 ms, benches 2, AI killed 0, sources fallback/primary; blood lost 0 mL
+surgical arm: torn=False peak force 1.62 N, closest to the vessel wall 5.0 mm, commands cut by a limit 1449 ms, benches 3, AI killed 0, sources fallback/primary; blood lost 0 mL
 anesthesia: BIS 48.0-57.8 from 10 min after induction, 100% in 40-60; propofol 0.0-19.3 mg/min; vasopressin 0 s; sources primary

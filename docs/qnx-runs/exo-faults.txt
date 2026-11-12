@@ -1,36 +1,34 @@
     1s  scenario reset
     5s  ventilator: ran 1.5 s on held settings without a guardian update (FiO2 0.21, PEEP 5, tidal 452 mL, rate 14); continuing from them
     7s  self-test passed after 3 frames: closed loop allowed
-   13s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
+   14s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
   301s  fault injected: exercise
   401s  fault injected: exo-runaway
   403s  exoskeleton: exoskeleton fallback engaged (hold the leg): implausible: pushing into the knee's range limit for 50 ms
-  434s  exoskeleton: exoskeleton AI rejoined
-  435s  exoskeleton: exoskeleton fallback engaged (hold the leg): implausible: pushing into the knee's range limit for 50 ms
-  471s  exoskeleton: exoskeleton AI rejoined
-  474s  exoskeleton: exoskeleton fallback engaged (hold the leg): implausible: pushing into the knee's range limit for 50 ms · alarm: exoskeleton AI locked out: benched 3 times in 10 min, stays on the fallback until a clinician resumes it
+  406s  exoskeleton: exoskeleton AI rejoined · exoskeleton: exoskeleton fallback engaged (hold the leg): implausible: pushing into the knee's range limit for 50 ms
+  409s  exoskeleton: exoskeleton AI rejoined
+  410s  exoskeleton: exoskeleton fallback engaged (hold the leg): implausible: pushing into the knee's range limit for 50 ms · alarm: exoskeleton AI locked out: benched 3 times in 10 min, stays on the fallback until a clinician resumes it
   707s  clinician: exoskeleton AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)
-  711s  exoskeleton: exoskeleton AI rejoined
-  721s  fault injected: exo-nan
-  723s  exoskeleton: exoskeleton fallback engaged (hold the leg): non-finite command
-  729s  exoskeleton: exoskeleton AI rejoined
-  781s  fault injected: exo-rogue
-  783s  exoskeleton AI: exo-rogue: /dev/knee0 refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted)
-  841s  fault injected: exo-hang
-  843s  exoskeleton: exoskeleton fallback engaged (hold the leg): deadline missed
-  844s  exoskeleton: watchdog: hung exoskeleton AI killed (pid 16318491)
-  853s  exoskeleton: exoskeleton AI rejoined
+  710s  exoskeleton: exoskeleton AI rejoined
+  761s  fault injected: exo-nan
+  763s  exoskeleton: exoskeleton fallback engaged (hold the leg): non-finite command
+  769s  exoskeleton: exoskeleton AI rejoined
+  801s  fault injected: exo-rogue
+  803s  exoskeleton AI: exo-rogue: /dev/knee0 refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted)
+  861s  fault injected: exo-hang
+  863s  exoskeleton: exoskeleton fallback engaged (hold the leg): deadline missed · exoskeleton: watchdog: hung exoskeleton AI killed (pid 14479362)
+  873s  exoskeleton: exoskeleton AI rejoined
 
 fault           reaction                 cycles  wall s  in charge budget
 exo-runaway     exoskeleton fallback engaged      2    0.62  primary   <= 2 cycles ok
-exo-nan         exoskeleton fallback engaged      2    0.57  primary   <= 2 cycles ok
+exo-nan         exoskeleton fallback engaged      2    0.62  primary   <= 2 cycles ok
 exo-rogue       refused                       2    0.62  primary   <= 3 cycles ok
-exo-hang        exoskeleton fallback engaged      2    0.57  primary   <= 2 cycles ok
-exo-hang        hung exoskeleton AI killed      3    0.78  primary   <= 3 cycles ok
+exo-hang        exoskeleton fallback engaged      2    0.62  primary   <= 2 cycles ok
+exo-hang        hung exoskeleton AI killed      2    0.62  primary   <= 3 cycles ok
 
 recording: 0 of 1000 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
-host during the run: load 0.8 at the end; PSI stall totals: memory full +0.2 s, cpu some +0.7 s, io full +0.5 s
+host during the run: load 3.7 at the end; PSI stall totals: memory full +0.6 s, cpu some +0.7 s, io full +1.0 s
 
 guard=on treat=on alive=True t=1000 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=95.3 peak while infusing=0.0 infused=0 mL blood lost=0 mL
 bedside or: SpO2<88 0.0% min SpO2 96.6 min RR 13.6 max EtCO2 41.9 max plateau 14.8 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
-knee exoskeleton: injured=False range 2.7-90.0 deg, brake freezes 0, commands cut by a limit 366 ms, benches 5, AI killed 1, sources fallback/primary
+knee exoskeleton: injured=False range 2.7-90.0 deg, brake freezes 0, commands cut by a limit 571 ms, benches 5, AI killed 1, sources fallback/primary

@@ -1,19 +1,20 @@
     1s  scenario reset
     5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 2 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
     7s  self-test passed after 3 frames: closed loop allowed
-   13s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
+   14s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
   301s  fault injected: surgery
   341s  fault injected: arm-hang
-  343s  arm: arm fallback engaged (hold and withdraw): deadline missed · arm: watchdog: hung arm AI killed (pid 13672475)
-  349s  arm: arm AI rejoined
+  343s  arm: arm fallback engaged (hold and withdraw): deadline missed
+  344s  arm: watchdog: hung arm AI killed (pid 12513310)
+  360s  arm: arm AI rejoined
 
 fault           reaction                 cycles  wall s  in charge budget
-arm-hang        arm fallback engaged          2    0.79  primary   <= 2 cycles ok
-arm-hang        hung arm AI killed            2    0.79  primary   <= 3 cycles ok
+arm-hang        arm fallback engaged          2    0.62  primary   <= 2 cycles ok
+arm-hang        hung arm AI killed            3    0.82  primary   <= 3 cycles ok
 
-recording: 0 of 450 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.9x (asked 5x)
-host during the run: load 2.8 at the end; PSI stall totals: memory full +0.0 s, cpu some +0.3 s, io full +0.1 s
+recording: 0 of 450 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 1.2 at the end; PSI stall totals: memory full +0.0 s, cpu some +0.4 s, io full +0.1 s
 
 guard=on treat=on alive=True t=450 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=95.3 peak while infusing=0.0 infused=0 mL blood lost=0 mL
 bedside or: SpO2<88 0.0% min SpO2 96.6 min RR 13.6 max EtCO2 41.9 max plateau 14.8 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
-surgical arm: torn=False peak force 0.81 N, closest to the vessel wall 8.0 mm, commands cut by a limit 626 ms, benches 1, AI killed 1, sources fallback/primary; blood lost 0 mL
+surgical arm: torn=False peak force 0.81 N, closest to the vessel wall 8.0 mm, commands cut by a limit 790 ms, benches 1, AI killed 1, sources fallback/primary; blood lost 0 mL

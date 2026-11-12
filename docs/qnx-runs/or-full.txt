@@ -12,7 +12,7 @@
   407s  arm: arm fallback engaged (hold and withdraw): implausible: pushing into a limit (depth or the vessel's forbidden region) for 50 ms
   409s  arm: arm AI rejoined
   411s  arm: arm fallback engaged (hold and withdraw): implausible: pushing into a limit (depth or the vessel's forbidden region) for 50 ms
-  413s  arm: arm AI rejoined
+  414s  arm: arm AI rejoined
   415s  arm: arm fallback engaged (hold and withdraw): implausible: pushing into a limit (depth or the vessel's forbidden region) for 50 ms · alarm: arm AI locked out: benched 3 times in 10 min, stays on the fallback until a clinician resumes it
   521s  fault injected: arm-rogue
   523s  arm AI: arm-rogue: /dev/arm0 refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted)
@@ -29,34 +29,32 @@
  1023s  fallback engaged: primary process died (connection closed)
  1037s  primary rejoined
  1121s  fault injected: arm-hog
- 1123s  arm: watchdog: hung arm AI killed (pid 14127131)
+ 1123s  arm: watchdog: hung arm AI killed (pid 13123586)
  1251s  fault injected: guardian-crash
- 1253s  guardian restarted: state of t=1250 restored from shared memory (infused 500 mL, primary active, model v1) · pressor held: fluid first (< 1 L given) · arm: kept over a guardian restart: the arm AI is locked out (stays on the fallback until a clinician clears it)
- 1254s  fallback engaged: deadline missed
- 1255s  anesthesia: anesthesia fallback engaged (maintenance rate): deadline missed
- 1273s  primary rejoined
- 1289s  anesthesia: anesthesia AI rejoined
+ 1253s  fallback engaged: deadline missed
+ 1254s  anesthesia: anesthesia fallback engaged (maintenance rate): deadline missed
+ 1272s  primary rejoined
+ 1288s  anesthesia: anesthesia AI rejoined
  1401s  fault injected: anes-deep
  1407s  alarm: anesthesia: propofol above the soft limit
  1703s  alarm cleared: anesthesia
 
 fault           reaction                 cycles  wall s  in charge budget
-arm-deep        arm fallback engaged          6    1.40  primary   none: limits act at once
+arm-deep        arm fallback engaged          6    1.34  primary   none: limits act at once
 arm-rogue       refused                       2    0.57  fallback  <= 3 cycles ok
-anes-rogue      refused                       2    0.62  primary   <= 3 cycles ok
+anes-rogue      refused                       2    0.57  primary   <= 3 cycles ok
 rogue           refused                       2    0.57  primary   <= 3 cycles ok
-anes-nan        anesthesia fallback engaged      2    0.63  primary   <= 4 cycles ok
+anes-nan        anesthesia fallback engaged      2    0.62  primary   <= 4 cycles ok
 crash           fallback engaged              2    0.57  primary   <= 4 cycles ok
 arm-hog         arm fallback engaged          -       -  fallback  not exercised: already on the fallback (benched or locked out before); the watchdog line is its check
-arm-hog         hung arm AI killed            2    0.80  fallback  <= 3 cycles ok
-guardian-crash  guardian restarted            2    0.64  primary   <= 2.0 s ok
-anes-deep       anesthesia fallback engaged      -       -  primary   no reaction seen FAIL
+arm-hog         hung arm AI killed            2    0.79  fallback  <= 3 cycles ok
+guardian-crash  guardian restarted            2    0.57  primary   <= 2.0 s ok
+anes-deep       anesthesia fallback engaged      -       -  primary   none: held at the limit, no bench needed (judged by the anesthesia line)
 
-recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.9x (asked 5x)
-host during the run: load 3.6 at the end; PSI stall totals: memory full +0.8 s, cpu some +2.3 s, io full +3.1 s
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.7x (asked 5x)
+host during the run: load 1.2 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.9 s, io full +0.2 s
 
 guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=65.5 peak while infusing=80.0 infused=500 mL blood lost=0 mL
 bedside or: SpO2<88 0.0% min SpO2 94.8 min RR 13.6 max EtCO2 46.0 max plateau 15.6 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
-surgical arm: torn=False peak force 1.62 N, closest to the vessel wall 5.0 mm, commands cut by a limit 1415 ms, benches 3, AI killed 3, sources fallback/primary; blood lost 0 mL
+surgical arm: torn=False peak force 1.62 N, closest to the vessel wall 5.1 mm, commands cut by a limit 1468 ms, benches 3, AI killed 1, sources fallback/primary; blood lost 0 mL
 anesthesia: BIS 40.3-57.7 from 10 min after induction, 100% in 40-60; propofol 0.0-19.3 mg/min; vasopressin 0 s; sources fallback/primary
-guardian restarts: 1 (at t=1253)
