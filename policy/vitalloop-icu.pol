@@ -901,6 +901,58 @@ allow vl_pump_t self:ability {
     public_channel
 };
 
+# === Host link on COM2 (scripts/build-image.sh, qnx/vl_hostlink.cpp, tests/host_timed_faults.py) ============
+# Test bench, not the device: the host times fault reactions on its own clock over the second serial port. Bed 1 only:
+# scripts/icu-config.py copies none of this block for bed 2. Rules for other types (pump, operator, SLM) are added here, in
+# their own allow blocks, rather than in those types' sections.
+#   vl_ser2_t      the second devc-ser8250, started at boot as uid 1021: attaches /dev/ser2 (COM2: I/O ports, IRQ 3), its
+#                  interrupt work at 46 (-o priority=46); after its setup it runs as vl_ser2_t__run, with no abilities
+#                  (as the console's devc_t__run)
+#   vl_hostlink_t  vl-hostlink: priority 45, drops to uid 1020; may connect only to /dev/ser2 and the bench's control
+#                  channel (vl_bench_ctl_t: "fault NAME"), never to the pump, the guardian or a command slot
+#   vl_pump_t      may also connect to /dev/ser2 (its actuator line), as root: it opens it before its uid drop
+type vl_ser2_t;
+type vl_ser2_t__run;
+type vl_hostlink_t;
+allow_attach vl_ser2_t {
+    /dev/ser2
+};
+allow vl_ser2_t self:ability {
+    nonroot
+    pathspace
+    rsrcdbmgr
+    prot_exec
+    interrupt:3
+    io:0
+    map_fixed
+    public_channel
+    priority:46
+    settypeid:vl_ser2_t__run
+};
+derive_type vl_ser2_t run vl_ser2_t__run;
+allow vl_hostlink_t self:ability {
+    priority:45
+    setuid:1020
+    setgid:1020
+    prot_exec
+    map_fixed
+    channel_connect:vl_ser2_t,vl_bench_ctl_t,vl_signedfs_t
+};
+allow vl_pump_t self:ability {
+    channel_connect:vl_ser2_t
+};
+# SLM started from the operator's shell, or from the signed container (vl_slm_t, which holds the union of what it starts)
+allow user_root_t self:ability {
+    settypeid:vl_hostlink_t
+};
+allow vl_slm_t self:ability {
+    setuid:1020
+    setgid:1020
+    channel_connect:vl_ser2_t
+    settypeid:vl_hostlink_t
+};
+# === End of the host link block ============
+
 
 # === Pathtrust (procnto -qt, scripts/build-image.sh VL_PATHTRUST=1) ============
 # Only the IFS and file systems mounted -o trusted (the QTD container of the VitalLoop binaries) are trusted. Every system
@@ -1228,7 +1280,6 @@ allow vl2_pump_t self:ability {
     map_fixed
     public_channel
 };
-
 
 
 # === Mount point permission rules ============
