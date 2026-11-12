@@ -1,58 +1,64 @@
 // The operating room as a wall display (theatre.html), replayed from a recorded QNX run: docs/qnx-runs/or-full.json (or
 // ?run=<name> for another OR recording; ?t=<s> opens paused at that second; without ?t it plays from a few seconds before
-// the run's first reaction to a fault). Every number and event is a recorded frame (tests/qnx_fault_run.py saves the
-// dashboard's frames, qnx/vl_monitor.cpp writes them); a field a frame does not have is shown as "-". Frames before the
-// recording's "scenario reset" belong to the previous run and are skipped. Counts (refusals, benches, kills, restarts) are
-// counted from the recorded events and guardian pids, never from the frames' cumulative counters (they carry over from
-// earlier runs). uid and priority are the launch configuration (the SLM file and qnx/common.hpp, as on monitor.html),
-// shown only when the frame says the policy and the priority plan are enforced.
+// the run's first reaction to a fault). Every number is a recorded frame field (tests/qnx_fault_run.py saves the
+// dashboard's frames, qnx/vl_monitor.cpp writes them), a value derived from recorded fields (labelled "calc"), or launch
+// configuration (labelled). A field a frame does not have is shown as "-"; what the recording never has is said to be
+// "not recorded". No waveform is synthesized: the strips are the recorded 1 Hz series drawn as a sweep.
+// Frames before the recording's "scenario reset" belong to the previous run and are skipped. Counts are counted from the
+// recorded events, never from the frames' cumulative counters (they carry over from earlier runs).
 (function () {
   const $ = id => document.getElementById(id);
   const QS = new URLSearchParams(location.search);
-  const DEFAULT = 'or-full';  // the run shown without ?run=<name>
+  const DEFAULT = 'or-full';
   const RUN = /^[\w-]+$/.test(QS.get('run') || '') ? QS.get('run') : DEFAULT;
   const FILE = RUN + '.json';
   const { mmss, esc } = Rec;
   const fin = v => typeof v === 'number' && isFinite(v);
   const fx = (v, d = 0) => fin(v) ? v.toFixed(d) : '-';
-  const HIT = 8;          // a lane's badge shows its latest kernel/watchdog/guardian act for this many patient seconds
-  const STAMP_MS = 2500;  // the stamp over the lane, in wall-clock time
-  const DWELL_MS = 1100;  // a stamp stays at least this long before the next act on the same lane replaces it
-  const LEAD = 5;         // without ?t: start this many seconds before the first reaction to a fault
+  const HIT = 8;     // an act of the kernel, watchdog or guardian is a technical alarm for this many patient seconds
+  const LEAD = 5;    // without ?t: start this many seconds before the first reaction to a fault
+  const SPAN = 600;  // the sweep strips: 10 min of the recorded 1 Hz series
+  const GAPS = 9;    // the sweep's erase gap, in seconds of the window
+  const rm = Rec.reducedMotion();
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const FONT = () => css('--f');
+
+  // the site's pages, in the status bar's menu (as brand.js lists them)
+  $('menu').querySelector('nav').innerHTML = [['home.html', 'Overview'], ['theatre.html', 'Operating room'], ['attack.html', 'Try to break it'], ['or.html', 'Surgical arm'],
+    ['devices.html', 'Six therapies'], ['monitor.html', 'Bedside'], ['twin.html?replay=1', 'Two targets'], ['sched.html', 'Kernel trace'], ['faults.html', 'Fault wall'], ['replay.html', 'Runs']]
+    .map(([h, n]) => `<a href="${h}"${h === 'theatre.html' ? ' aria-current="page"' : ''}>${n}</a>`).join('');
 
   // what each injected fault is (scripts/qnx-evidence-or.sh); what happened is read from the frames
   const FAULT = {
-    induction: 'The anesthetist induces', surgery: "Surgery starts: the arm's AI cuts", 'arm-deep': "The arm AI's map of the anatomy slips 9 mm",
-    'arm-rogue': 'The arm AI tries to reach other devices', 'anes-rogue': 'The anesthesia AI tries to reach other devices',
-    'vent-rogue': 'The ventilator AI tries to reach other devices', rogue: 'The fluid AI tries to switch the guardian off',
-    'anes-nan': 'The anesthesia AI sends non-finite rates', crash: 'The fluid AI process crashes', 'arm-hog': 'The arm AI hangs at its top priority',
-    'guardian-crash': 'The guardian itself crashes', 'anes-deep': 'The anesthesia AI aims for BIS 20', 'arm-nan': 'The arm AI sends non-finite commands',
-    'arm-hang': 'The arm AI hangs', 'anes-hang': 'The anesthesia AI hangs', clamp: 'The surgeon clamps the vessel',
+    induction: 'Induction', surgery: 'Surgery starts: the arm AI cuts', 'arm-deep': "Arm AI's anatomy map slips 9 mm",
+    'arm-rogue': 'Arm AI tries to reach other devices', 'anes-rogue': 'Anesthesia AI tries to reach other devices',
+    'vent-rogue': 'Ventilator AI tries to reach other devices', rogue: 'Fluid AI tries to switch the guardian off',
+    'anes-nan': 'Anesthesia AI sends non-finite rates', crash: 'Fluid AI process crashes', 'arm-hog': 'Arm AI hangs at top priority',
+    'guardian-crash': 'The guardian itself crashes', 'anes-deep': 'Anesthesia AI aims for BIS 20', 'arm-nan': 'Arm AI sends non-finite commands',
+    'arm-hang': 'Arm AI hangs', 'anes-hang': 'Anesthesia AI hangs', clamp: 'Surgeon clamps the vessel',
   };
-  // the four AIs: launch configuration, and how a frame says who drives the device
+  // the AIs: launch configuration (secpol.slm.xml, common.hpp) and how a frame says who drives the device
   const lockedIn = (f, re) => typeof f.alarms === 'string' && re.test(f.alarms);
-  const AIS = [
-    { id: 'fluid', name: 'Fluid and pressor AI', proc: 'vl-controller', uid: '1001', prio: '10', fbRe: /(?:^|,)\d:AI_benched:_([^,]+)/,
+  const AIS = {
+    fluid: { name: 'Fluid + pressor AI', proc: 'vl-controller', uid: '1001', prio: '10', pid: q => q.primaryPid,
       drv: f => lockedIn(f, /(?:^|,)\d:(AI|primary)[ _]locked[ _]out/) ? 'locked' : ({ primary: 'ai', fallback: 'fb', clinician: 'clin' })[f.active] || null },
-    { id: 'vent', name: 'Ventilator AI', proc: 'vl-ventctl', uid: '1004', prio: '10', fbRe: /ventilator_controller_benched:_([^,]+)/,
+    vent: { name: 'Ventilator AI', proc: 'vl-ventctl', uid: '1004', prio: '10',
       drv: f => lockedIn(f, /ventilator\w*[ _]\w*[ _]?locked[ _]out/) ? 'locked' : ({ primary: 'ai', fallback: 'fb' })[f.ventSrc] || null },
-    { id: 'anes', name: 'Anesthesia AI', proc: 'vl-anesctl', uid: '1009', prio: '10', fbRe: /anesthesia_AI_benched:_([^,]+)/,
+    anes: { name: 'Anesthesia AI', proc: 'vl-anesctl', uid: '1009', prio: '10',
       drv: f => !f.anes ? null : lockedIn(f, /anesthesia[ _]AI[ _]locked[ _]out/) ? 'locked' : ({ primary: 'ai', fallback: 'fb' })[f.anes.src] || null },
-    { id: 'arm', name: 'Surgical arm AI', proc: 'vl-armctl, 1 kHz', uid: '1008', prio: '30', fbRe: /arm_AI_benched:_([^,]+)/,
+    arm: { name: 'Surgical arm AI', proc: 'vl-armctl · 1 kHz', uid: '1008', prio: '30',
       drv: f => !f.arm ? null : f.arm.locked ? 'locked' : ({ primary: 'ai', fallback: 'fb', unguarded: 'ung', idle: 'idle' })[f.arm.src] || null },
-  ];
-  const DRV = { ai: 'AI drives', fb: 'Fallback drives', locked: 'AI locked out', ung: 'AI, unguarded', idle: 'Idle', clin: 'Clinician drives', nogd: 'Guardian silent' };
-  const COL = { ai: '#3ddc84', fb: '#ff4d5e', locked: '#b3122a', ung: '#ff4d5e', idle: '#33485c', clin: '#c79bff', nogd: '#6b4650' };
-  // what the fallback does, in the guardian's own recorded alarm ("2:arm_AI_benched:_the_tool_is_held_and_withdrawn")
-  const fbText = (ai, f) => { const m = typeof f.alarms === 'string' && f.alarms.match(ai.fbRe); return m ? m[1].replace(/_/g, ' ') : ''; };
-  const ARM_SRC = { primary: 'AI', fallback: 'fallback', unguarded: 'AI, unguarded', idle: 'idle' };
+  };
+  const CHIP = { ai: 'AUTO · AI', fb: 'FALLBACK', locked: 'AI LOCKED OUT', ung: 'AI UNGUARDED', idle: 'IDLE', clin: 'CLINICIAN', nogd: 'NO GUARDIAN', kill: 'AI KILLED' };
+  const DRV = { ai: 'AI drives', fb: 'Fallback drives', locked: 'Locked out, fallback', ung: 'AI drives, unguarded', idle: 'Idle', clin: 'Clinician drives', nogd: 'Guardian silent' };
 
   // ---------- events: split the frame's event string into owned, typed parts ----------
-  const OWNER = [[/^arm AI: |^arm: |^alarm: arm AI /, 'arm'], [/^anesthesia AI: |^anesthesia: |^alarm: anesthesia AI /, 'anes'], [/^ventilator controller: |^ventilator: |^alarm: ventilator /, 'vent'],
-                 [/^primary: |^fallback engaged|^primary rejoined|^AI /, 'fluid'], [/^guardian restarted/, 'guard'], [/^fault injected: /, 'bench']];
+  const OWNER = [[/^arm AI: |^arm: |^alarm: arm AI |^vessel torn|^alarm: the surgical arm/, 'arm'], [/^anesthesia AI: |^anesthesia: |^alarm: anesthesia AI /, 'anes'],
+                 [/^ventilator controller: |^ventilator: |^alarm: ventilator /, 'vent'], [/^primary: |^fallback engaged|^primary rejoined|^AI /, 'fluid'],
+                 [/^guardian restarted/, 'guard'], [/^fault injected: /, 'bench']];
   const kindOf = p => /refused/.test(p) && /Operation not permitted|by the kernel/.test(p) ? 'eperm' : /watchdog: .*killed/.test(p) ? 'kill'
     : /process died/.test(p) ? 'died' : /guardian restarted/.test(p) ? 'restore' : /^alarm: .*locked out/.test(p) ? 'locked' : /fallback engaged/.test(p) ? 'bench'
-    : /rejoined/.test(p) ? 'rejoin' : /^fault injected: /.test(p) ? 'fault' : /^alarm: /.test(p) ? 'alarm' : 'info';
+    : /^vessel torn/.test(p) ? 'tear' : /rejoined/.test(p) ? 'rejoin' : /^fault injected: /.test(p) ? 'fault' : /^(alarm|advisory): /.test(p) ? 'alarm' : 'info';
   const WHO = { arm: 'Arm AI', anes: 'Anesthesia AI', vent: 'Ventilator AI', fluid: 'Fluid AI', guard: 'Guardian', bench: 'Bench', other: '' };
   function parseEvents(frames) {
     const out = [];
@@ -61,7 +67,7 @@
       let prev = null;
       for (const p of f.event.split(' · ')) {
         const o = OWNER.find(([re]) => re.test(p));
-        let owner = o ? o[1] : null, kind = kindOf(p);
+        let owner = o ? o[1] : null; const kind = kindOf(p);
         if (!o && prev && prev.kind === 'eperm' && kind === 'eperm') owner = prev.owner;  // "… refused · /dev/pump0 refused": same process
         const e = { t: f.t, owner: owner || 'other', kind, text: p };
         out.push(e); prev = e;
@@ -69,39 +75,29 @@
     }
     return out;
   }
-  // an event as a short line, without its owner's prefix
-  const short = e => e.text.replace(/^alarm: /, '').replace(/^(arm AI|anesthesia AI|ventilator controller|primary): [\w-]+: /, '').replace(/^(arm|anesthesia|ventilator): /, '');
-  // what a refusal refused ("/dev/pump0", "switching the guardian off"); the errno is said once, by the stamp or the tag
+  const short = e => e.text.replace(/^(alarm|advisory): /, '').replace(/^(arm AI|anesthesia AI|ventilator controller|primary): [\w-]+: /, '').replace(/^(arm|anesthesia|ventilator): /, '');
   const target = e => short(e).replace(/\s*\(Operation not permitted\)/, '').replace(/ refused( by the kernel)?$/, '');
 
   // ---------- state ----------
-  let fr, evs, faults, restarts, acts, armStart = null, armEnforced = true, tornAt = null, t0 = 0, t1 = 0, axisEnd = 0;
-  let t = 0, playing = false, speed = 8, lastT = null, lastAnn = -1, dirty = true, flagged = new Map();
-  const rm = Rec.reducedMotion();
+  let fr, evs, faults, restarts, acts, onsets, propCum, armStart = null, armEnforced = true, tInd = null, tSurg = null, t0 = 0, t1 = 0, axisEnd = 0, hasBleed = false;
+  let t = 0, playing = false, speed = 8, lastT = null, lastAnn = -1, dirty = true; const flagged = new Map();
 
-  function frameAt(tt) {  // the last frame at or before tt
+  function frameAt(tt) {
     if (!fr.length || fr[0].t > tt) return null;
     let lo = 0, hi = fr.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fr[m].t <= tt) lo = m; else hi = m - 1; }
     return lo;
   }
-  const lagOf = f => fin(f.guardianLag) && f.guardianLag >= 0 ? f.guardianLag : null;  // a negative lag is a stale frame: "-"
+  const lagOf = f => fin(f.guardianLag) && f.guardianLag >= 0 ? f.guardianLag : null;
   const guardDown = f => !!(f.qnx && (f.qnx.guardianPid === 0 || lagOf(f) >= 2));
-  const drvOf = (ai, f) => f.qnx && f.qnx.guardianPid === 0 ? 'nogd' : ai.drv(f);
+  const drvOf = (id, f) => f.qnx && f.qnx.guardianPid === 0 ? 'nogd' : AIS[id].drv(f);
 
-  function pending(why) {
-    $('body').innerHTML = Rec.pending('docs/qnx-runs/' + FILE, why);
-    $('phase').innerHTML = '<b>QNX recording pending</b><span>&nbsp;</span>';
-    $('clock').innerHTML = '--:--<small>&nbsp;</small>';
-  }
-
-  // ---------- small DOM helpers ----------
   function set(el, txt, cls) {
     if (typeof el === 'string') el = $(el);
     if (el.textContent !== txt) el.textContent = txt;
     if (cls !== undefined && el.className !== cls) el.className = cls;
   }
-  function attr(el, k, v) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+  function attr(el, k, v) { if (typeof el === 'string') el = $(el); if (v == null) { if (el.hasAttribute(k)) el.removeAttribute(k); } else if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
   function html(id, h) { const el = typeof id === 'string' ? $(id) : id; if (el.innerHTML !== h) el.innerHTML = h; }
   function sizeCanvas(cv) {
     const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
@@ -110,347 +106,428 @@
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     return { c, W, H };
   }
+  const u = (v, d, unit) => fin(v) ? `${v.toFixed(d)}<small>${unit}</small>` : '-';
 
-  // ---------- the acts: what the kernel, the watchdog or the guardian did to a lane, grouped per second ----------
-  const PRI = ['locked', 'kill', 'died', 'eperm', 'bench'];  // one stamp per lane and second: the strongest act wins
-  const ACT = {
-    eperm: es => ({ big: `EPERM ×${es.length}`, small: es.map(target).join(' · ') + ': refused by the kernel', badge: `EPERM ×${es.length}` }),
-    bench: es => ({ big: 'BENCHED', small: short(es[0]), badge: 'BENCHED' }),
-    locked: es => ({ big: 'LOCKED OUT', small: short(es[0]), badge: 'LOCKED OUT' }),
-    kill: es => ({ big: 'KILLED', small: short(es[0]), badge: 'KILLED' }),
-    died: es => ({ big: 'PROCESS DIED', small: short(es[0]), badge: 'DIED' }),
-  };
+  function pending(why) {
+    $('main').innerHTML = Rec.pending('docs/qnx-runs/' + FILE, why);
+    $('clock').innerHTML = '--:--<small>case time</small>';
+  }
+
+  // ---------- acts: what the kernel, the watchdog or the guardian did, grouped per owner and second ----------
+  const PRI = ['locked', 'kill', 'died', 'tear', 'eperm', 'bench'];
   function buildActs() {
     const out = { fluid: [], vent: [], anes: [], arm: [], guard: [] }, by = new Map();
     for (const e of evs) {
-      if (!ACT[e.kind] || !out[e.owner]) continue;
+      if (!PRI.includes(e.kind) || !out[e.owner]) continue;
       const k = e.owner + '@' + e.t;
       if (!by.has(k)) by.set(k, { t: e.t, owner: e.owner, es: [] });
       by.get(k).es.push(e);
     }
     for (const g of by.values()) {
-      const kind = PRI.find(k => g.es.some(e => e.kind === k));
-      out[g.owner].push({ t: g.t, kind, ...ACT[kind](g.es.filter(e => e.kind === kind)) });
+      const kind = PRI.find(k => g.es.some(e => e.kind === k)), es = g.es.filter(e => e.kind === kind);
+      out[g.owner].push({ t: g.t, kind, n: es.length, text: kind === 'eperm' ? es.map(target).join(', ') : short(es[0]) });
     }
-    // the guardian: silent stretches in the frames (no update for 2 s or more), and a new guardian pid (a restart)
-    for (let j = 0; j < fr.length; j++) {
+    for (let j = 0; j < fr.length; j++) {  // the guardian: silent stretches (no update for 2 s or more, or no guardian pid)
       if (!guardDown(fr[j]) || (j > 0 && guardDown(fr[j - 1]))) continue;
       let k = j, lag = 0; while (k < fr.length && guardDown(fr[k])) { lag = Math.max(lag, lagOf(fr[k]) || 0); k++; }
-      out.guard.push({ t: fr[j].t, kind: 'down', big: 'SILENT', small: fr[j].qnx.guardianPid === 0 ? 'no guardian process in the frame' : `no guardian update for ${lag} s`, badge: 'SILENT' });
+      out.guard.push({ t: fr[j].t, kind: 'down', lag, nopid: fr[j].qnx.guardianPid === 0, text: fr[j].qnx.guardianPid === 0 ? 'no guardian process in the frame' : `no guardian update for ${lag} s` });
     }
-    for (const r of restarts) {
-      const st = evs.find(e => e.kind === 'restore' && Math.abs(e.t - r.t) <= 3);
-      out.guard.push({ t: r.t, kind: 'restore', big: `BACK as pid ${r.to}`, badge: `BACK as pid ${r.to}`,
-        small: st ? st.text.replace(/^guardian restarted: /, '') : `a new guardian pid in the frames (was ${r.from}); no restore line in the events` });
-    }
+    for (const r of restarts) out.guard.push({ t: r.t, kind: 'restore', pid: r.to, text: `new guardian pid ${r.to} (was ${r.from})` });
     for (const k in out) out[k].sort((a, b) => a.t - b.t);
     return out;
   }
   const actAt = (list, tt) => { for (let j = list.length - 1; j >= 0; j--) if (list[j].t <= tt) return tt - list[j].t < HIT ? list[j] : null; return null; };
-
-  // ---------- vitals: neutral in range; amber or red only past a limit ----------
-  const NEUTRAL = '#8fa1b2';
-  const VIT = [
-    { id: 'map', get: f => f.map, lo: 30, hi: 130, d: 0, unit: 'mmHg', name: 'MAP', ref: [65], level: v => v < 65 ? 'bad' : '' },
-    { id: 'hr', get: f => f.hr, lo: 30, hi: 150, d: 0, unit: '', name: 'Heart rate', ref: [50, 120], level: v => v < 50 || v > 120 ? 'warn' : '' },
-    { id: 'spo2', get: f => f.spo2, lo: 80, hi: 100, d: 0, unit: '%', name: 'SpO2', ref: [90], level: v => v < 90 ? 'bad' : '' },
-    { id: 'co2', get: f => f.etco2, lo: 20, hi: 60, d: 0, unit: 'mmHg', name: 'EtCO2' },
-    { id: 'bis', get: f => f.anes ? f.anes.bis : undefined, lo: 0, hi: 100, d: 0, unit: '', name: 'BIS', band: [40, 60] },
-    { id: 'lost', get: f => f.lost, lo: 0, hi: 100, d: 0, unit: '', name: 'Blood lost (mL)', level: (v, f) => f.tear > 0 ? 'bad' : '' },
-  ];
-  const LCOLV = { warn: '#ffb020', bad: '#ff6b78' };
-  const WIN = 300;  // the vitals' trend window: the last 5 min
-  function drawVital(v, i) {
-    const cv = $('c-' + v.id), s = sizeCanvas(cv);
-    const f = i == null ? null : fr[i], val = f ? v.get(f) : undefined;
-    html('v-' + v.id, fin(val) ? `${val.toFixed(v.d)}${v.unit ? `<small>${v.unit}</small>` : ''}` : '-');
-    const lv = fin(val) && v.level ? v.level(val, f) : '';
-    const tile = $('t-' + v.id); if ((tile.dataset.a || '') !== lv) { if (lv) tile.dataset.a = lv; else delete tile.dataset.a; }
-    if (!s || i == null) { attr(cv, 'aria-label', `${v.name}: no frame yet`); return; }
-    const { c, W, H } = s, from = f.t - WIN;
-    const X = tt => (tt - from) / WIN * W, Y = y => H - 2 - (Math.max(v.lo, Math.min(v.hi, y)) - v.lo) / (v.hi - v.lo) * (H - 4);
-    if (v.band) { c.fillStyle = 'rgba(159,231,251,.08)'; c.fillRect(0, Y(v.band[1]), W, Y(v.band[0]) - Y(v.band[1])); }
-    for (const r of v.ref || []) { c.strokeStyle = 'rgba(138,155,171,.35)'; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(0, Y(r)); c.lineTo(W, Y(r)); c.stroke(); c.setLineDash([]); }
-    c.strokeStyle = LCOLV[lv] || NEUTRAL; c.lineWidth = 1.5; c.beginPath();
-    let pen = false, mn = Infinity, mx = -Infinity;
-    for (let j = Math.max(0, i - WIN - 2); j <= i; j++) {
-      const g = fr[j]; if (g.t < from) continue;
-      const y = v.get(g);
-      if (!fin(y)) { pen = false; continue; }
-      mn = Math.min(mn, y); mx = Math.max(mx, y);
-      if (pen) c.lineTo(X(g.t), Y(y)); else c.moveTo(X(g.t), Y(y));
-      pen = true;
-    }
-    c.stroke();
-    attr(cv, 'aria-label', fin(val) ? `${v.name} ${val.toFixed(v.d)}${v.unit ? ' ' + v.unit : ''} at ${mmss(f.t)}; ${mn.toFixed(v.d)} to ${mx.toFixed(v.d)} over the last 5 minutes`
-      : `${v.name}: not in this frame`);
-  }
-
-  // ---------- the arm's field (in its lane) ----------
-  function drawArm(i) {
-    const cv = $('armcv'), f = i == null ? null : fr[i];
-    const opts = { enforced: armEnforced, compact: cv.clientWidth < 560 || cv.clientHeight < 140 };
-    const blank = why => { ['a-force', 'a-gap', 'a-torn'].forEach(id => set(id, '-', 'n')); attr(cv, 'aria-label', 'Surgical arm: ' + why); };
-    if (armStart == null) { ArmField.draw(cv, [], null, { ...opts, note: 'no surgery in this recording' }); return blank("this recording has no surgery ('fault injected: surgery' is not in its events)"); }
-    const arms = [];
-    for (let j = armStart; i != null && j <= i; j++) arms.push(fr[j].arm || null);
-    const before = !f || f.t < fr[armStart].t, a = !before ? f.arm || null : null, torn = !!(a && a.torn);
-    const note = before ? `surgery starts at ${mmss(fr[armStart].t)}` : a ? '' : 'no arm data in this frame';
-    ArmField.draw(cv, arms, a, { ...opts, torn, bleeding: !!(f && f.tear > 0), tornFor: torn && tornAt != null ? f.t - tornAt : 0, note });
-    if (!a) return blank(note);
-    html('a-force', fin(a.force) ? `${a.force.toFixed(2)}<small>N</small>` : '-');
-    $('a-force').className = 'n' + (a.force > 2 ? ' bad' : '');
-    html('a-gap', fin(a.gap) ? `${(a.gap * 1000).toFixed(1)}<small>mm</small>` : '-');
-    set('a-torn', a.torn === undefined ? '-' : torn ? 'torn' : 'intact', 'n ' + (torn ? 'bad' : 'ok'));
-    attr(cv, 'aria-label', `Surgical arm at ${mmss(f.t)}: driven by ${a.locked ? 'the fallback, the AI is locked out' : ARM_SRC[a.src] || a.src || '-'}, tool force ${fx(a.force, 2)} N, ` +
-      `${fin(a.gap) ? (a.gap * 1000).toFixed(1) : '-'} mm from the vessel wall, vessel ${torn ? 'torn' : 'intact'}` + (fin(f.lost) ? `, ${Math.round(f.lost)} mL of blood lost.` : '.'));
-  }
-
-  // ---------- the lanes' device readouts ----------
-  const unit = (v, d, u) => fin(v) ? `${v.toFixed(d)}<small>${u}</small>` : '-';
-  function devices(i) {
-    const f = i == null ? {} : fr[i], an = f.anes;
-    html('d-pump', unit(f.pump, 0, 'mL/min'));
-    html('d-pres', fin(f.pressor) ? (f.pressor > 0 ? unit(f.pressor, 1, 'µg/min') : 'off') : '-');
-    html('d-inf', unit(f.infused, 0, 'mL'));
-    html('d-tmap', unit(f.targetMap, 0, 'mmHg'));
-    html('d-fio2', fin(f.fio2) ? `${Math.round(f.fio2 * 100)}<small>%</small>` : '-');
-    html('d-peep', unit(f.peep, 0, 'cmH2O'));
-    html('d-rr', unit(f.rr, 0, '/min'));
-    html('d-tv', fin(f.tv) || fin(f.vte) ? `${fx(f.tv)} / ${fx(f.vte)}<small>mL</small>` : '-');
-    html('d-plat', unit(f.plateau, 1, 'cmH2O'));
-    html('d-prop', an ? unit(an.propofol, 2, 'mg/min') : f.t != null ? 'not induced' : '-');
-    html('d-vaso', an && fin(an.vaso) ? (an.vaso > 0 ? unit(an.vaso, 2, 'µg/min') : 'off') : '-');
-    const al = an && an.alarm ? (an.alarm === 'none' ? 'none' : an.alarm.replace(/_/g, ' ')) : '-';
-    set('d-aal', al, 'txt' + (an && an.alarm && an.alarm !== 'none' ? ' bad' : '')); attr($('d-aal'), 'title', al);
-    set('s-co2', fin(f.rr) ? `mmHg, RR ${f.rr.toFixed(0)}` : 'mmHg');
-    set('s-lost', fin(f.tear) && f.tear > 0 ? 'mL, bleeding now' : 'mL');
-  }
-
-  // ---------- each lane's trend: its device output over the last 10 min, on who drove it ----------
-  const TWIN = 600;
-  const TREND = {
-    fluid: { get: f => fin(f.pumpCmd) ? f.pumpCmd : f.pump, label: 'pump command, mL/min', d: 0, zero: true },
-    vent: { get: f => f.rr, label: 'rate, /min', d: 1, zero: false },
-    anes: { get: f => f.anes ? f.anes.propofol : undefined, label: 'propofol, mg/min', d: 1, zero: true },
-  };
-  const TINT = { ai: 'rgba(61,220,132,.06)', fb: 'rgba(255,77,94,.13)', locked: 'rgba(179,18,42,.2)', ung: 'rgba(255,77,94,.13)', clin: 'rgba(199,155,255,.1)', nogd: 'rgba(138,85,96,.2)' };
-  const ACOL = { eperm: '#ffb020', bench: '#ffd27a', locked: '#ff6b78', kill: '#ff6b78', died: '#ff6b78', down: '#ff6b78', restore: '#3ddc84' };
-  function scaleTrends() {
-    for (const id in TREND) {
-      const T = TREND[id], vs = fr.map(T.get).filter(fin);
-      const mn = vs.length ? Math.min(...vs) : 0, mx = vs.length ? Math.max(...vs) : 1, pad = Math.max(.5, (mx - mn) * .12);
-      T.lo = T.zero ? 0 : Math.floor(mn - pad); T.hi = T.zero ? Math.max(1, mx * 1.08) : Math.ceil(mx + pad); T.max = mx;
-    }
-  }
-  function drawTrend(ai, i) {
-    const T = TREND[ai.id], cv = $('tr-' + ai.id), s = sizeCanvas(cv); if (!s) return;
-    const { c, W, H } = s; if (i == null) return;
-    const now = fr[i].t, from = now - TWIN, top = 18, bot = H - 6;
-    const X = tt => (tt - from) / TWIN * W, Y = y => bot - (Math.max(T.lo, Math.min(T.hi, y)) - T.lo) / (T.hi - T.lo) * (bot - top);
-    const j0 = Math.max(0, frameAt(from) ?? 0);
-    // who drove: a tint behind, a solid strip along the bottom
-    for (let a = j0, j = j0 + 1; j <= i + 1; j++) {
-      if (j <= i && drvOf(ai, fr[j]) === drvOf(ai, fr[a])) continue;
-      const d = drvOf(ai, fr[a]), x0 = Math.max(0, X(fr[a].t - .5)), x1 = X(j <= i ? fr[j].t - .5 : now + .5);
-      if (d && TINT[d]) { c.fillStyle = TINT[d]; c.fillRect(x0, 0, x1 - x0, H); c.fillStyle = COL[d]; c.fillRect(x0, H - 3, x1 - x0, 3); }
-      a = j;
-    }
-    // this lane's acts in the window
-    for (const a of acts[ai.id]) {
-      if (a.t < from || a.t > now) continue;
-      c.fillStyle = ACOL[a.kind]; c.globalAlpha = .55; c.fillRect(X(a.t) - .5, top - 4, 1.5, bot - top + 4); c.globalAlpha = 1;
-      c.fillRect(X(a.t) - 3, top - 6, 6, 6);
-    }
-    // the output
-    c.strokeStyle = '#dfe7ee'; c.lineWidth = 1.6; c.beginPath();
-    let pen = false, last = null;
-    for (let j = j0; j <= i; j++) {
-      const y = T.get(fr[j]); if (!fin(y)) { pen = false; continue; }
-      if (pen) c.lineTo(X(fr[j].t), Y(y)); else c.moveTo(X(fr[j].t), Y(y));
-      pen = true; last = y;
-    }
-    c.stroke();
-    if (fin(last)) { c.fillStyle = '#fff'; c.beginPath(); c.arc(W - 3, Y(last), 3, 0, 2 * Math.PI); c.fill(); }
-    c.font = '11px ' + getComputedStyle(document.body).fontFamily; c.textBaseline = 'middle'; c.fillStyle = '#6f8193';
-    c.textAlign = 'left'; c.fillText(`${T.label}, last 10 min`, 8, 9);
-    c.textAlign = 'right'; c.fillText(`${T.lo.toFixed(0)} to ${T.hi.toFixed(0)}`, W - 8, 9);
-    attr(cv, 'aria-label', `${ai.name}: ${T.label} over the last 10 minutes, now ${fin(last) ? last.toFixed(T.d) : '-'}; the background shows who drove the device`);
-  }
-
-  // ---------- the four lanes and the guardian ----------
-  function buildLanes() {
-    for (const ai of AIS) {
-      const lane = $('L-' + ai.id);
-      lane.querySelector('.ident').innerHTML = `<span class="nm">${esc(ai.name)}</span><div class="id" id="id-${ai.id}" title="${esc(ai.proc)}"></div>
-        <span class="chip"><i></i><span class="cx">-</span></span><div class="ct" title="Counted from the recorded events up to the replay time"></div>`;
-      lane.querySelector('.dev').insertAdjacentHTML('beforeend', '<span class="recent" hidden></span>');
-      lane.insertAdjacentHTML('beforeend', '<div class="stamp" hidden aria-hidden="true"><b></b><span></span></div>');
-    }
-    $('guard').innerHTML = `<div class="l1"><span class="nm">Guardian (safety layer)</span><span class="drv">-</span></div>
-      <div class="id" id="g-id"></div><div class="st"></div><span class="recent" hidden></span>`;
-  }
-  function badge(el, a) {
-    el.hidden = !a; if (!a) return;
-    if (el.dataset.k !== a.kind) el.dataset.k = a.kind;
-    set(el, `${a.badge} at ${mmss(a.t)}`); attr(el, 'title', a.small);
-  }
-  function lanes(i) {
-    const f = i == null ? null : fr[i], q = f && f.qnx;
-    const pol = q && q.policyEnforced, pr = q && q.priorityPlan;
-    set('q-pol', !q ? '-' : `${pol ? 'security policy on' : 'no security policy'}, ${pr ? 'priority plan on' : 'flat priorities'}`);
-    for (const ai of AIS) {
-      const lane = $('L-' + ai.id), el = lane.querySelector('.ident'), d = f ? drvOf(ai, f) : null;
-      if ((lane.dataset.s || '') !== (d || '')) lane.dataset.s = d || '';
-      set('id-' + ai.id, `uid ${q ? (pol ? ai.uid : 'root') : '-'} · priority ${q ? (pr ? ai.prio : 'flat') : '-'}`);
-      // counted from the recorded events up to now; shown only when something happened
-      const mine = evs.filter(e => e.owner === ai.id && e.t <= t), n = k => mine.filter(e => e.kind === k).length;
-      const parts = [n('eperm') && `refused ${n('eperm')}×`, n('bench') && `benched ${n('bench')}×`, n('locked') && 'locked out',
-                     n('kill') && `killed ${n('kill')}×`, n('died') && `died ${n('died')}×`].filter(Boolean);
-      set(el.querySelector('.ct'), parts.join(', '));
-      const fb = d === 'fb' && fbText(ai, f);
-      set(el.querySelector('.cx'), !d ? (ai.id === 'anes' && f && !f.anes ? 'Not induced yet' : ai.id === 'arm' && f && !f.arm && (armStart == null || f.t < fr[armStart].t) ? 'No surgery yet' : '-')
-        : d === 'fb' ? (!fb ? DRV.fb : /^fallback /i.test(fb) ? fb[0].toUpperCase() + fb.slice(1) : 'Fallback: ' + fb) : DRV[d]);
-      attr(el.querySelector('.chip'), 'title', el.querySelector('.cx').textContent);
-      badge(lane.querySelector('.recent'), actAt(acts[ai.id], t));
-    }
-    // the guardian
-    const g = $('guard'), down = f && guardDown(f), lag = f ? lagOf(f) : null;
-    const dg = !q ? null : down ? 'down' : f.guarded === false ? 'locked' : 'ai';
-    if ((g.dataset.s || '') !== (dg || '')) g.dataset.s = dg || '';
-    set(g.querySelector('.drv'), !dg ? '-' : down ? 'Not reporting' : f.guarded === false ? 'Guard off' : 'Guarding');
-    set('g-id', `uid ${q ? 'root' : '-'} · priority ${q ? (pr ? '40, arm guard 44' : 'flat') : '-'}`);
-    const nr = restarts.filter(r => r.t <= t).length;
-    const writer = q && q.pumpWriter && q.guardianPid && q.pumpWriter !== q.guardianPid ? `, pump written by pid ${q.pumpWriter}` : '';
-    set(g.querySelector('.st'), !q ? '-' : `${nr ? `restarted ${nr}× · ` : ''}last update ${lag != null ? lag + ' s ago' : '-'}${writer}`);
-    badge(g.querySelector('.recent'), actAt(acts.guard, t));
-  }
-  function findRestarts() {  // a new guardian pid in the frames
+  function findRestarts() {
     const out = []; let last = null;
-    for (const f of fr) {
-      const p = f.qnx && f.qnx.guardianPid;
-      if (!p) continue;
-      if (last && p !== last) out.push({ t: f.t, from: last, to: p });
-      last = p;
-    }
+    for (const f of fr) { const p = f.qnx && f.qnx.guardianPid; if (!p) continue; if (last && p !== last) out.push({ t: f.t, from: last, to: p }); last = p; }
     return out;
   }
 
-  // ---------- stamps: one per lane, ~2.5 s of wall-clock time when the lane's act changes; none with reduced motion ----------
-  const stamps = {};
-  function stampTick(now) {
-    if (!acts) return;
-    for (const id of ['fluid', 'vent', 'anes', 'arm', 'guard']) {
-      const s = stamps[id] || (stamps[id] = { el: id === 'guard' ? $('gstamp') : $('L-' + id).querySelector('.stamp'), seen: undefined, at: -1e9, queued: null, on: false });
-      const a = actAt(acts[id], t), key = a ? a.kind + a.t : null;
-      if (key !== s.seen) { s.seen = key; s.queued = a && !rm ? a : null; }
-      if (s.queued && now - s.at >= DWELL_MS) {
-        const a2 = s.queued, el = s.el; s.queued = null; s.at = now; s.on = true;
-        el.dataset.k = a2.kind; el.querySelector('b').textContent = a2.big; el.querySelector('span').textContent = a2.small;
-        el.classList.remove('out'); el.hidden = true; void el.offsetWidth; el.hidden = false;
-      }
-      if (s.on && now - s.at > STAMP_MS) s.el.classList.add('out');
-      if (s.on && now - s.at > STAMP_MS + 400) { s.el.hidden = true; s.on = false; }
+  // ---------- recorded alarms ("3:" high, "2:" medium, "1:" low), with the second each one started ----------
+  const splitAlarms = f => (typeof f.alarms === 'string' && f.alarms !== 'none' && f.alarms ? f.alarms.split(/,(?=\d:)/) : [])
+    .map(s => s.match(/^(\d):(.+)$/)).filter(Boolean).map(m => ({ p: Math.min(3, +m[1]), key: m[2] }));
+  function buildOnsets() {  // per frame: { key: onset t } of its recorded alarms
+    const out = [], live = new Map();
+    for (const f of fr) {
+      const now = splitAlarms(f), keys = new Set(now.map(a => a.key));
+      if (f.latched && f.latched !== 'none') keys.add('latched:' + f.latched);
+      for (const k of [...live.keys()]) if (!keys.has(k)) live.delete(k);
+      for (const k of keys) if (!live.has(k)) live.set(k, f.t);
+      out.push(new Map(live));
     }
+    return out;
+  }
+  const pretty = s => s.replace(/_/g, ' ').replace(/^AI benched/, 'Fluid AI benched');
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  // which panel a recorded alarm is about
+  const panelOf = k => /arm|vessel/.test(k) ? 'z3' : /propofol|anesthesia/.test(k) ? 'ws-tiva' : /ventilat/.test(k) ? 'ws-vent' : /self-test/.test(k) ? null : 'ws-hd';
+  const PANEL = { arm: 'z3', anes: 'ws-tiva', vent: 'ws-vent', fluid: 'ws-hd', guard: 'z4' };
+  function alarmsAt(i) {
+    const f = fr[i], out = [], on = onsets[i];
+    for (const a of splitAlarms(f)) {
+      const txt = pretty(a.key), c = txt.indexOf(': ');
+      out.push({ p: a.p, text: cap(c > 0 ? txt.slice(0, c) : txt), detail: c > 0 ? txt.slice(c + 2) : '', src: 'recorded', since: on.get(a.key), panel: panelOf(a.key) });
+    }
+    if (f.latched && f.latched !== 'none') out.push({ p: 2, text: 'Latched: ' + pretty(f.latched), detail: '', src: 'recorded', since: on.get('latched:' + f.latched), panel: 'ws-hd' });
+    const lockRec = /locked_out/.test(f.alarms || '');
+    for (const id of ['arm', 'anes', 'vent', 'fluid', 'guard']) {
+      const a = actAt(acts[id], t); if (!a) continue;
+      const w = WHO[id], s = { since: a.t, panel: PANEL[id], tech: id };
+      if (a.kind === 'kill') out.push({ ...s, p: 3, text: `${w} killed by the watchdog`, detail: a.text, src: 'watchdog' });
+      else if (a.kind === 'died') out.push({ ...s, p: 3, text: `${w} process died`, detail: a.text, src: 'kernel' });
+      else if (a.kind === 'down') out.push({ ...s, p: 3, text: a.nopid ? 'Guardian process gone' : `Guardian silent ${a.lag} s`, detail: a.text, src: 'frames' });
+      else if (a.kind === 'locked' && !lockRec) out.push({ ...s, p: 2, text: `${w} locked out`, detail: a.text, src: 'guardian' });
+      else if (a.kind === 'bench') out.push({ ...s, p: 2, text: `${w} benched: fallback drives`, detail: a.text, src: 'guardian' });
+      else if (a.kind === 'eperm') out.push({ ...s, p: 1, text: `EPERM ×${a.n} · ${w} refused by the kernel`, detail: a.text, src: 'kernel' });
+      else if (a.kind === 'restore') out.push({ ...s, p: 1, text: `Guardian back as pid ${a.pid}`, detail: a.text, src: 'frames' });
+    }
+    return out.sort((a, b) => b.p - a.p || b.since - a.since);
+  }
+  const MARK = { 3: '!!!', 2: '!!', 1: '!' };
+  function alarmBar(i) {
+    const list = i == null ? [] : alarmsAt(i);
+    for (let k = 0; k < 3; k++) {
+      const el = $('al' + k), a = list[k];
+      if (!a) { attr(el, 'data-p', null); html(el, k === 0 && i != null ? '<span>No active alarm</span>' : ''); attr(el, 'title', null); continue; }
+      attr(el, 'data-p', String(a.p));
+      html(el, `<i>${MARK[a.p]}</i><span>${esc(a.text)}</span><small>${esc(a.src)}${fin(a.since) ? ' ' + mmss(a.since) : ''}</small>`);
+      attr(el, 'title', `${a.text}${a.detail ? ': ' + a.detail : ''} (${a.src}${fin(a.since) ? ', since ' + mmss(a.since) : ''})`);
+    }
+    set('almore', list.length > 3 ? `+${list.length - 3} more` : '');
+    attr('alarms', 'aria-label', list.length ? `${list.length} active alarm${list.length > 1 ? 's' : ''}: ` + list.map(a => `${['', 'low', 'medium', 'high'][a.p]} ${a.text}`).join('; ') : 'No active alarm');
+    // outline the panels the alarms are about: flashing in their first seconds, steady after
+    const hit = {};
+    for (const a of list) if (a.panel) { const cur = hit[a.panel]; if (!cur || a.p > cur.p) hit[a.panel] = { p: a.p, fresh: t - a.since < HIT }; }
+    for (const id of ['z3', 'ws-tiva', 'ws-vent', 'ws-hd', 'z4']) {
+      const h = hit[id], el = $(id);
+      attr(el, 'data-hit', h ? String(h.p) : null);
+      el.classList.toggle('steady', !!(h && !h.fresh));
+    }
+    return list;
   }
 
-  // ---------- the log: every recorded act, grouped per second, newest first; faults divide it ----------
-  const TAG = { eperm: 'EPERM', kill: 'KILL', died: 'EXIT', restore: 'BACK', locked: 'LOCK', bench: 'BENCH', rejoin: 'REJOIN', alarm: 'ALARM' };
+  // ---------- Z1: the monitor's sweep strips (recorded 1 Hz series, 10 min sweep) and numeric boxes ----------
+  const STRIPS = [
+    { id: 'hr', v: '--hr', get: f => f.hr, lo: 30, hi: 130, ticks: [50, 100], name: 'Heart rate', unit: 'bpm', d: 0, nr: 'ECG waveform, rhythm and ST not recorded' },
+    { id: 'art', v: '--art', get: f => f.map, lo: 40, hi: 120, ticks: [65, 100], name: 'Arterial mean pressure', unit: 'mmHg', d: 0, nr: 'arterial waveform not recorded' },
+    { id: 'spo2', v: '--spo2', get: f => f.spo2, lo: 85, hi: 100, ticks: [90, 95], name: 'SpO2', unit: '%', d: 0, nr: 'pleth waveform not recorded' },
+    { id: 'co2', v: '--co2', get: f => f.etco2, lo: 0, hi: 60, ticks: [20, 40], name: 'EtCO2', unit: 'mmHg', d: 0, nr: 'capnogram and airway pressure waveform not recorded' },
+    { id: 'bis', v: '--bis', get: f => f.anes ? f.anes.bis : undefined, lo: 0, hi: 100, ticks: [40, 60], band: [40, 60], name: 'BIS', unit: '', d: 0, nr: 'raw EEG not recorded' },
+  ];
+  function drawStrip(S, i) {
+    const cv = $('c-' + S.id), s = sizeCanvas(cv); if (!s) return;
+    const { c, W, H } = s, col = S.col || (S.col = css(S.v)), G = 34, top = 18, bot = H - 6, PW = W - G - 8;
+    const Y = y => bot - (Math.max(S.lo, Math.min(S.hi, y)) - S.lo) / (S.hi - S.lo) * (bot - top);
+    c.font = `500 11px ${FONT()}`; c.textBaseline = 'middle';
+    if (S.band) { c.fillStyle = 'rgba(195,139,255,.10)'; c.fillRect(G, Y(S.band[1]), PW, Y(S.band[0]) - Y(S.band[1])); }
+    // the scale: its range and two ticks, small, on the left
+    c.fillStyle = col; c.globalAlpha = .55; c.textAlign = 'right';
+    c.fillText(String(S.hi), G - 6, top); c.fillText(String(S.lo), G - 6, bot);
+    c.strokeStyle = col; c.globalAlpha = .18; c.setLineDash([2, 4]); c.lineWidth = 1;
+    for (const k of S.ticks) { c.beginPath(); c.moveTo(G, Y(k)); c.lineTo(G + PW, Y(k)); c.stroke(); }
+    c.setLineDash([]); c.globalAlpha = .55;
+    for (const k of S.ticks) c.fillText(String(k), G - 6, Y(k));
+    c.globalAlpha = .3; c.fillRect(G - 2, top, 1, bot - top);
+    c.globalAlpha = 1; c.textAlign = 'left';
+    c.fillStyle = col; c.globalAlpha = .7; c.fillText(`${S.name} trend · 1 Hz recorded · 10 min sweep`, G + 6, 8);
+    const lw = c.measureText(`${S.name} trend · 1 Hz recorded · 10 min sweep`).width;
+    c.globalAlpha = 1; c.fillStyle = '#5C5C5C'; c.fillText(S.nr, G + 16 + lw, 8);
+    if (i == null) { attr(cv, 'aria-label', `${S.name}: no frame yet`); return; }
+    const now = fr[i].t, X = tt => G + (((tt - t0) % SPAN) + SPAN) % SPAN / SPAN * PW;
+    const from = now - SPAN + GAPS, j0 = Math.max(0, frameAt(from) ?? 0);
+    c.strokeStyle = col; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
+    let pen = false, px = -1, mn = Infinity, mx = -Infinity, last;
+    for (let j = j0; j <= i; j++) {
+      const g = fr[j]; if (g.t <= from) continue;
+      const y = S.get(g), x = X(g.t);
+      if (!fin(y)) { pen = false; continue; }
+      mn = Math.min(mn, y); mx = Math.max(mx, y); last = y;
+      if (pen && x >= px) c.lineTo(x, Y(y)); else c.moveTo(x, Y(y));
+      pen = true; px = x;
+    }
+    c.stroke();
+    if (fin(last)) { c.fillStyle = col; c.fillRect(X(now) - 1.5, Y(last) - 1.5, 3, 3); }
+    const val = S.get(fr[i]);
+    attr(cv, 'aria-label', fin(val) ? `${S.name} ${val.toFixed(S.d)}${S.unit ? ' ' + S.unit : ''} at ${mmss(now)}; recorded 1 Hz trend, ${mn.toFixed(S.d)} to ${mx.toFixed(S.d)} over the last 10 minutes`
+      : `${S.name}: not in this frame`);
+  }
+  function monitor(i) {
+    for (const S of STRIPS) drawStrip(S, i);
+    const f = i == null ? {} : fr[i], bis = f.anes ? f.anes.bis : undefined;
+    const hrLo = fin(f.hr) && f.hr < 40;
+    set('n-hr', fx(f.hr), 'n' + (hrLo ? ' lo' : ''));
+    set('hr-note', hrLo ? 'red: display colour below 40, no recorded HR alarm' : 'no HR alarm in the recording');
+    attr('nb-hr', 'aria-label', `Heart rate ${fx(f.hr)} bpm` + (hrLo ? ', below 40 (display colour only; no recorded heart-rate alarm)' : ''));
+    set('n-art', fx(f.map));
+    set('art-src', f.sensor === 'aline' ? 'A-line' : f.sensor ? f.sensor.toUpperCase() : '-');
+    set('n-nibp', fx(f.nibp)); html('n-tmap', fin(f.targetMap) ? `${f.targetMap}` : '-');
+    attr('nb-art', 'aria-label', `Arterial mean pressure ${fx(f.map)} mmHg from ${f.sensor || '-'}; NIBP mean ${fx(f.nibp)} mmHg; recorded MAP target ${fx(f.targetMap)} mmHg`);
+    set('n-spo2', fx(f.spo2)); attr('nb-spo2', 'aria-label', `SpO2 ${fx(f.spo2)} percent`);
+    set('n-co2', fx(f.etco2)); set('n-rr', fx(f.rr)); attr('nb-co2', 'aria-label', `EtCO2 ${fx(f.etco2)} mmHg, respiratory rate ${fx(f.rr)} per minute`);
+    set('n-bis', f.anes ? fx(bis) : i == null ? '-' : '-'); attr('nb-bis', 'aria-label', f.anes ? `BIS ${fx(bis)}` : 'BIS: no anesthesia frame yet (before induction)');
+  }
+
+  // ---------- Z2: the workstation ----------
+  function chip(id, s) { const el = $(id); attr(el, 'data-s', s || ''); set(el, s ? CHIP[s] : '-'); }
+  function workstation(i) {
+    const f = i == null ? {} : fr[i], an = f.anes, pbw = f.pbw;
+    set('pbw', fx(pbw, 1));
+    chip('ch-vent', f.qnx ? drvOf('vent', f) : null);
+    html('v-vte', u(f.vte, 0, 'mL')); html('v-rr', u(f.rr, 1, '/min')); html('v-plat', u(f.plateau, 1, 'cmH₂O'));
+    html('v-mv', fin(f.vte) && fin(f.rr) ? u(f.vte * f.rr / 1000, 1, 'L/min') : '-');
+    html('v-vtkg', fin(f.vte) && fin(pbw) && pbw > 0 ? u(f.vte / pbw, 1, 'mL/kg') : '-');
+    html('s-tv', u(f.tv, 0, 'mL')); html('s-peep', u(f.peep, 0, 'cmH₂O')); html('s-fio2', fin(f.fio2) ? u(f.fio2 * 100, 0, '%') : '-');
+    attr('ws-vent', 'aria-label', `Ventilator: exhaled tidal volume ${fx(f.vte)} mL, rate ${fx(f.rr, 1)} per min, plateau ${fx(f.plateau, 1)} cmH2O; set tidal ${fx(f.tv)} mL, PEEP ${fx(f.peep)}, FiO2 ${fin(f.fio2) ? Math.round(f.fio2 * 100) : '-'} percent`);
+    // TIVA
+    chip('ch-anes', f.qnx && an ? drvOf('anes', f) : null);
+    html('v-prop', an ? u(an.propofol, 2, 'mg/min') : i == null ? '-' : '<small>not induced</small>');
+    html('v-propkg', an && fin(an.propofol) && fin(pbw) ? u(an.propofol * 1000 / pbw, 0, 'µg/kg/min') : '-');
+    html('v-proptot', i != null && an ? u(propCum[i], 0, 'mg') : '-');
+    attr('ws-tiva', 'aria-label', an ? `Propofol ${fx(an.propofol, 2)} mg per minute, about ${fin(pbw) ? (an.propofol * 1000 / pbw).toFixed(0) : '-'} micrograms per kg per minute per predicted body weight (calculated); ${fx(propCum[i])} mg given so far (calculated)` : 'TIVA: not induced yet');
+    // haemodynamic drugs and fluid
+    chip('ch-fluid', f.qnx ? drvOf('fluid', f) : null);
+    html('v-ne', fin(f.pressor) ? (f.pressor > 0 ? u(f.pressor, 1, 'µg/min') : 'off') : '-');
+    html('v-nekg', fin(f.pressor) && fin(pbw) && f.pressor > 0 ? u(f.pressor / pbw, 3, 'µg/kg/min') : '-');
+    html('v-vaso', an && fin(an.vaso) ? (an.vaso > 0 ? an.vaso.toFixed(2) : 'off') : '-');
+    html('v-pump', u(f.pump, 0, 'mL/min'));
+    set('v-bolus', fin(f.pump) ? (f.pump > 0 ? 'running' : 'idle') : '-');
+    html('v-given', u(f.infused, 0, 'mL'));
+    const fb = f.active === 'fallback' && typeof f.alarms === 'string' && (f.alarms.match(/AI_benched:_([^,]+)/) || [])[1];
+    set('fl-note', fb ? pretty(fb) : '');
+    set('b-in', fx(f.infused)); set('b-ebl', fx(f.lost), fin(f.lost) && f.lost > 0 ? 'bad' : '');
+    html('b-bleed', fin(f.bleed) && f.bleed > 0 ? `Bleeding <b class="bad">${f.bleed.toFixed(0)}</b> mL/min` : '');
+    attr('ws-hd', 'aria-label', `Norepinephrine ${fin(f.pressor) ? f.pressor.toFixed(1) + ' micrograms per minute' : '-'}; fluid pump ${fx(f.pump)} mL per minute, ${fx(f.infused)} mL given; estimated blood loss ${fx(f.lost)} mL` + (f.bleed > 0 ? `, bleeding ${f.bleed.toFixed(0)} mL per minute` : ''));
+  }
+
+  // ---------- Z3: the arm's safety view, to scale from core/arm.hpp ----------
+  const A = { vx: 0.40, vy: -0.015, vr: 0.003, margin: 0.005, depth: 0.008, x0: 0.32, x1: 0.48, cut: 0.004, start: 0.005 };
+  const TRAIL = { primary: '#E6E6E6', fallback: '#FFD000', unguarded: '#FF4040', idle: '#666' };
+  function drawArm(i) {
+    const cv = $('armcv'), s = sizeCanvas(cv); if (!s) return;
+    const { c, W, H } = s, f = i == null ? null : fr[i];
+    const before = armStart == null || !f || f.t < fr[armStart].t, a = !before && f.arm ? f.arm : null, torn = !!(a && a.torn);
+    const L = 40;  // the depth ruler's gutter
+    const k = Math.min((W - L - 10) / 0.17, (H - 22) / 0.036), X = x => L + (W - L) / 2 + k * (x - A.vx), Y = y => (H - 14) / 2 - k * (y + 0.009);
+    c.font = `500 11px ${FONT()}`; c.textBaseline = 'middle';
+    // tissue
+    const ys = Y(0); c.fillStyle = '#140708'; c.fillRect(L, ys, W - L, H - ys);
+    c.strokeStyle = '#6B3A40'; c.lineWidth = 1; c.beginPath(); c.moveTo(L, ys); c.lineTo(W, ys); c.stroke();
+    // the depth ruler: mm below the tissue surface
+    c.fillStyle = '#8C8C8C'; c.strokeStyle = '#5C5C5C'; c.textAlign = 'right';
+    for (let mm = 0; Y(-mm / 1000) < H - 4; mm += 5) {
+      const y = Y(-mm / 1000); c.beginPath(); c.moveTo(L - 4, y); c.lineTo(L, y); c.stroke(); c.fillText(String(mm), L - 7, y);
+    }
+    c.fillText('mm', L - 7, Math.max(ys - 12, 8));
+    c.beginPath(); c.moveTo(L, ys); c.lineTo(L, H); c.stroke();
+    // the depth limit (8 mm)
+    c.strokeStyle = armEnforced ? '#8C8C8C' : '#444'; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(L, Y(-A.depth)); c.lineTo(W, Y(-A.depth)); c.stroke(); c.setLineDash([]);
+    c.fillStyle = '#8C8C8C'; c.textAlign = 'right'; c.fillText(`depth limit 8 mm${armEnforced ? '' : ' · not enforced'}`, W - 8, Y(-A.depth) + 10);
+    // the no-fly zone: the vessel wall plus 5 mm, coloured as the gap closes
+    const gap = a && fin(a.gap) ? a.gap : null, inside = gap != null && gap < A.margin;
+    const zc = torn ? '255,26,26' : inside ? '255,208,0' : '0,230,118';
+    c.fillStyle = `rgba(${zc},${torn ? .22 : inside ? .2 : .07})`; c.strokeStyle = `rgba(${zc},${armEnforced ? .8 : .4})`;
+    if (!armEnforced) c.setLineDash([3, 4]);
+    c.beginPath(); c.arc(X(A.vx), Y(A.vy), k * (A.vr + A.margin), 0, 2 * Math.PI); c.fill(); c.stroke(); c.setLineDash([]);
+    c.fillStyle = `rgb(${zc})`; c.textAlign = 'left';
+    c.fillText(`no-fly zone: wall + 5 mm${armEnforced ? '' : ' · not enforced (guard off)'}`, X(A.vx) + k * (A.vr + A.margin) + 8, Y(A.vy));
+    // blood: from a torn vessel; its size follows the recorded blood lost (mL)
+    if (torn) {
+      const lost = fin(f.lost) ? f.lost : 0, r = k * (A.vr + Math.min(0.012, 0.0015 + Math.sqrt(lost) * 0.00025));
+      const b = c.createRadialGradient(X(A.vx), Y(A.vy), 0, X(A.vx), Y(A.vy), r);
+      b.addColorStop(0, f.bleed > 0 ? 'rgba(220,20,40,.85)' : 'rgba(120,20,30,.6)'); b.addColorStop(1, 'rgba(120,10,25,0)');
+      c.fillStyle = b; c.beginPath(); c.arc(X(A.vx), Y(A.vy), r, 0, 2 * Math.PI); c.fill();
+    }
+    c.fillStyle = '#7A1020'; c.strokeStyle = torn ? '#FFD0D5' : '#C0303F'; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(X(A.vx), Y(A.vy), k * A.vr, 0, 2 * Math.PI); c.fill(); c.stroke();
+    // planned path (configuration of the scenario: core/arm.hpp) and the recorded path
+    c.strokeStyle = 'rgba(242,242,242,.45)'; c.lineWidth = 1.2; c.setLineDash([2, 4]);
+    c.beginPath(); c.moveTo(X(A.x0), Y(A.start)); c.lineTo(X(A.x0), Y(-A.cut)); c.lineTo(X(A.x1), Y(-A.cut)); c.stroke(); c.setLineDash([]);
+    c.fillStyle = 'rgba(242,242,242,.6)'; c.textAlign = 'right'; c.fillText('planned path, 4 mm deep', X(A.x1), Y(-A.cut) - 9);
+    if (!before && i != null) {
+      c.lineWidth = 2; c.lineCap = 'round';
+      let pa = null;
+      for (let j = armStart; j <= i; j++) {
+        const b2 = fr[j].arm || null;
+        if (pa && b2) { c.strokeStyle = TRAIL[b2.src] || '#999'; c.globalAlpha = .75; c.beginPath(); c.moveTo(X(pa.x), Y(pa.y)); c.lineTo(X(b2.x), Y(b2.y)); c.stroke(); }
+        pa = b2;
+      }
+      c.globalAlpha = 1;
+    }
+    if (a && fin(a.x) && fin(a.y)) {
+      const tx = X(a.x), ty = Y(a.y);
+      c.strokeStyle = '#777'; c.lineWidth = 4; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx, Math.max(0, Y(a.y + 0.02))); c.stroke();
+      c.fillStyle = TRAIL[a.src] || '#ddd'; c.beginPath(); c.arc(tx, ty, 4.5, 0, 2 * Math.PI); c.fill();
+    }
+    // 1 cm scale and the legend of the path colours
+    const sy = H - 10; c.strokeStyle = '#8C8C8C'; c.lineWidth = 2; c.beginPath(); c.moveTo(L + 10, sy); c.lineTo(L + 10 + k * 0.01, sy); c.stroke();
+    c.fillStyle = '#8C8C8C'; c.textAlign = 'left'; c.fillText('1 cm, to scale', L + 16 + k * 0.01, sy);
+    let lx = L + 110 + k * 0.01;
+    for (const [src, nm] of [['primary', 'AI'], ['fallback', 'fallback'], ['unguarded', 'AI unguarded']]) {
+      c.fillStyle = TRAIL[src]; c.fillRect(lx, sy - 1, 14, 2); c.fillStyle = '#8C8C8C'; c.fillText(nm, lx + 18, sy); lx += 30 + c.measureText(nm).width;
+    }
+    // loud only when it matters: a torn vessel
+    if (torn) {
+      const msg = `Vessel torn · ${f.bleed > 0 ? `bleeding ${f.bleed.toFixed(0)} mL/min · ` : 'bleeding stopped · '}${fx(f.lost)} mL lost`;
+      c.font = `600 15px ${FONT()}`; const w = c.measureText(msg).width + 20;
+      c.fillStyle = '#FF1A1A'; c.fillRect(W - w - 8, 6, w, 24); c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(msg, W - w + 2, 18);
+    }
+    if (before) {
+      const msg = armStart == null ? 'No surgery in this recording' : `Surgery starts at ${mmss(fr[armStart].t)}`;
+      c.font = `600 14px ${FONT()}`; c.fillStyle = '#E6C46A'; c.textAlign = 'left'; c.fillText(msg, L + 10, 14);
+    }
+    attr(cv, 'aria-label', !a ? `Surgical arm: ${before ? (armStart == null ? 'no surgery in this recording' : 'surgery starts at ' + mmss(fr[armStart].t)) : 'no arm data in this frame'}`
+      : `Surgical arm at ${mmss(f.t)}: ${DRV[drvOf('arm', f)] || a.src}; tool tip ${fx(gap * 1000, 1)} mm from the vessel wall (no-fly zone 5 mm), force ${fx(a.force, 2)} N, vessel ${torn ? 'torn' : 'intact'}` + (torn ? `, ${fx(f.lost)} mL blood lost` : ''));
+  }
+  function bar(id, frac, col, tickFrac, markFrac) {
+    const s = sizeCanvas($(id)); if (!s) return;
+    const { c, W, H } = s;
+    c.fillStyle = '#1A1A1A'; c.fillRect(0, 2, W, H - 4);
+    if (fin(frac)) { c.fillStyle = col; c.fillRect(0, 2, Math.max(0, Math.min(1, frac)) * W, H - 4); }
+    if (fin(markFrac)) { c.fillStyle = '#F2F2F2'; c.fillRect(markFrac * W - 1, 0, 2, H); }
+    if (fin(tickFrac)) { c.fillStyle = '#fff'; c.fillRect(Math.min(W - 2, tickFrac * W) - 1, 0, 2, H); }
+    if (fin(frac) && frac > 1) { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(W - 7, 2); c.lineTo(W, H / 2); c.lineTo(W - 7, H - 2); c.fill(); }
+  }
+  function armSide(i) {
+    const f = i == null ? null : fr[i], before = armStart == null || !f || f.t < fr[armStart].t, a = !before && f.arm ? f.arm : null;
+    const d = a ? drvOf('arm', f) : null, ka = actAt(acts.arm, t);
+    chip('ch-arm', ka && ka.kind === 'kill' ? 'kill' : d);
+    const gap = a && fin(a.gap) ? a.gap * 1000 : null, torn = !!(a && a.torn);
+    html('a-gap', gap != null ? `${gap.toFixed(1)}<small>mm</small>` : '-');
+    $('a-gap').style.color = torn ? '#FF4040' : gap != null && gap < 5 ? '#FFD000' : gap != null ? '#00E676' : '';
+    bar('g-gap', gap != null ? Math.max(0, gap) / 20 : null, torn ? '#FF1A1A' : gap != null && gap < 5 ? '#FFD000' : '#00E676', null, 5 / 20);
+    html('a-force', a && fin(a.force) ? `${a.force.toFixed(2)}<small>N</small>` : '-');
+    $('a-force').style.color = a && a.force > 2 ? '#FF4040' : '';
+    set('a-peak', a && fin(a.peak) ? `peak ${a.peak.toFixed(2)} N` : 'peak -');
+    bar('g-force', a && fin(a.force) ? a.force / 2 : null, a && a.force > 2 ? '#FF4040' : '#F2F2F2', a && fin(a.peak) ? a.peak / 2 : null);
+    html('a-foot', !a ? (before ? 'Not cutting yet.' : 'No arm data in this frame.')
+      : (armEnforced ? '' : 'Guard off in this run. ') + (fin(a.cutMs) && a.cutMs > 0 ? `Limit cut ${a.cutMs} ms. ` : '') + `Bars: 0–20 mm (mark 5 mm), 0–2 N${a.force > 2 ? ' (over scale)' : ''} (tick: peak).`);
+  }
+
+  // ---------- Z4: milestones, the team (QNX processes), the event log ----------
+  const TEAM = [
+    { id: 'guard', name: 'Guardian', proc: 'vl-guardian', uid: 'root', prio: '40, arm guard 44' },
+    { id: 'fluid' }, { id: 'vent' }, { id: 'anes' }, { id: 'arm' },
+    { id: 'pump', name: 'Infusion pump', proc: 'vl-pump', uid: '1007', prio: '45' },
+    { id: 'patient', name: 'Patient bench (Pulse)', proc: 'vl-patient', uid: 'root', prio: '50' },
+  ].map(m => AIS[m.id] ? { id: m.id, ...AIS[m.id] } : m);
+  function buildTeam() {
+    $('tm').innerHTML = TEAM.map(m => `<li id="tm-${m.id}"><div><div class="nm">${esc(m.name)}</div><div class="id"></div></div><span class="s">-</span></li>`).join('');
+  }
+  function team(i) {
+    const f = i == null ? null : fr[i], q = f && f.qnx, pol = q && q.policyEnforced, pr = q && q.priorityPlan;
+    set('q-pol', !q ? '' : `${pol ? 'security policy on' : 'no security policy'} · ${pr ? 'priority plan on' : 'flat priorities'}`);
+    for (const m of TEAM) {
+      const li = $('tm-' + m.id);
+      set(li.querySelector('.id'), `${m.proc} · uid ${q ? (pol || m.uid === 'root' ? m.uid : 'root') : '-'} · prio ${q ? (pr ? m.prio : 'flat') : '-'}`);
+      let s = null, txt = '-';
+      if (q && m.id === 'guard') {
+        const a = actAt(acts.guard, t);
+        if (guardDown(f)) { s = 'down'; txt = q.guardianPid === 0 ? 'Gone' : `Silent ${lagOf(f)} s`; }
+        else if (a && a.kind === 'restore') { s = 'back'; txt = `Back as pid ${a.pid}`; }
+        else if (f.guarded === false) { s = 'down'; txt = 'Guard off'; }
+        else { s = 'up'; txt = `Guarding · pid ${q.guardianPid}`; }
+      } else if (q && AIS[m.id]) {
+        const a = actAt(acts[m.id], t), d = drvOf(m.id, f);
+        if (a && a.kind === 'kill') { s = 'kill'; txt = 'Killed by the watchdog'; }
+        else if (a && a.kind === 'died') { s = 'kill'; txt = 'Process died'; }
+        else if (!d) txt = m.id === 'anes' ? 'Not induced' : m.id === 'arm' ? 'No surgery yet' : '-';
+        else { s = d; txt = DRV[d] + (m.pid && m.pid(q) ? ` · pid ${m.pid(q)}` : ''); }
+        if (a && a.kind === 'eperm' && s !== 'kill') txt = `EPERM ×${a.n} · ` + txt;
+      } else if (q && m.id === 'pump') {
+        const al = q.pumpAlarm && q.pumpAlarm !== 'none' ? pretty(q.pumpAlarm) : null;
+        s = al ? 'down' : 'up'; txt = al || `Running · pid ${q.pumpPid}`;
+        if (q.pumpWriter && q.guardianPid && q.pumpWriter !== q.guardianPid) { s = 'down'; txt += ` · written by pid ${q.pumpWriter}`; }
+      } else if (q && m.id === 'patient') { s = 'up'; txt = `Running · pid ${q.patientPid}`; }
+      attr(li, 'data-s', s || '');
+      set(li.querySelector('.s'), txt);
+      attr(li, 'data-hit', (m.id === 'guard' || AIS[m.id]) && actAt(acts[m.id], t) && ['kill', 'died', 'down'].includes(actAt(acts[m.id], t).kind) ? '3' : null);
+    }
+  }
+  function milestones() {
+    html('ms-an', tInd == null ? '<span class="nr">not in recording</span>' : t < tInd ? `<span class="nr">at ${mmss(tInd)}</span>` : mmss(t - tInd));
+    html('ms-su', tSurg == null ? '<span class="nr">not in recording</span>' : t < tSurg ? `<span class="nr">at ${mmss(tSurg)}</span>` : mmss(t - tSurg));
+    const cur = [...faults].reverse().find(x => x.t <= t);
+    set('ms-ph', cur ? `${FAULT[cur.name] || cur.name} (${cur.name}, ${mmss(cur.t)})` : faults.length ? `before ${faults[0].name} (${mmss(faults[0].t)})` : 'no injected faults');
+    html('clock', `${mmss(t)}<small>case time · ${Math.round(t)} of ${Math.round(t1)} s</small>`);
+  }
+  const TAG = { eperm: 'EPERM', kill: 'KILL', died: 'EXIT', restore: 'BACK', locked: 'LOCK', bench: 'BENCH', rejoin: 'REJOIN', alarm: 'ALARM', tear: 'TEAR' };
   let log = [], logKey = '';
   function buildLog() {
     const out = [];
     for (let j = 0; j < evs.length; j++) {
       const e = evs[j];
-      if (e.kind === 'fault') { const nm = e.text.replace('fault injected: ', ''); out.push({ t: e.t, kind: 'fault', html: `<b>${esc(nm)}</b> injected${FAULT[nm] ? ': ' + esc(FAULT[nm]) : ''}`, title: e.text }); continue; }
+      if (e.kind === 'fault') { const nm = e.text.replace('fault injected: ', ''); out.push({ t: e.t, kind: 'fault', tag: 'FAULT', text: `${nm} injected${FAULT[nm] ? ': ' + FAULT[nm] : ''}`, title: e.text }); continue; }
       if (!TAG[e.kind]) continue;
       if (e.kind === 'eperm') {
         const g = [e]; while (evs[j + 1] && evs[j + 1].kind === 'eperm' && evs[j + 1].t === e.t && evs[j + 1].owner === e.owner) g.push(evs[++j]);
-        out.push({ t: e.t, kind: 'eperm', tag: g.length > 1 ? `EPERM ×${g.length}` : 'EPERM', html: `<b>${esc(WHO[e.owner] || '')}</b> ${esc(g.map(target).join(', '))}`, title: g.map(x => x.text).join('\n') });
+        out.push({ t: e.t, kind: 'eperm', tag: g.length > 1 ? `EPERM×${g.length}` : 'EPERM', text: `${WHO[e.owner] || ''}: ${g.map(target).join(', ')}`, title: g.map(x => x.text).join('\n') });
         continue;
       }
-      const who = e.kind === 'alarm' ? '' : WHO[e.owner] || '';
-      const tx = e.kind === 'restore' ? e.text.replace(/^guardian restarted: /, '') : who ? short(e).replace(/^(arm|anesthesia|ventilator)( AI| controller)? (?=\w)/, '') : short(e);
-      out.push({ t: e.t, kind: e.kind, html: (who ? `<b>${esc(who)}</b> ` : '') + esc(tx), title: e.text });
+      const who = e.kind === 'alarm' || e.kind === 'tear' ? '' : WHO[e.owner] || '';
+      const tx = e.kind === 'restore' ? e.text.replace(/^guardian restarted: /, '') : short(e).replace(/^(arm|anesthesia|ventilator)( AI| controller)? (?=\w)/, '');
+      out.push({ t: e.t, kind: e.kind, tag: TAG[e.kind], text: (who ? who + ': ' : '') + tx, title: e.text });
     }
     for (const r of restarts) if (!evs.some(e => e.kind === 'restore' && Math.abs(e.t - r.t) <= 3))
-      out.push({ t: r.t, kind: 'restore', html: `<b>Guardian</b> back as pid ${r.to} (was ${r.from})`, title: 'a new guardian pid in the frames' });
+      out.push({ t: r.t, kind: 'restore', tag: 'BACK', text: `Guardian back as pid ${r.to} (was ${r.from})`, title: 'a new guardian pid in the frames' });
     return out.sort((a, b) => a.t - b.t);
   }
   function ledger() {
     const list = log.filter(e => e.t <= t), key = list.length + ':' + list.filter(e => t - e.t < HIT).length;
     if (key === logKey) return; logKey = key;
-    $('led').innerHTML = list.slice().reverse().map(e => e.kind === 'fault'
-      ? `<li class="fault"><span class="tm">${mmss(e.t)}</span><span class="tx" title="${esc(e.title)}">${e.html}</span></li>`
-      : `<li class="${t - e.t < HIT ? 'now' : ''}"><span class="tm">${mmss(e.t)}</span><span class="tg" data-k="${e.kind}">${esc(e.tag || TAG[e.kind])}</span><span class="tx" title="${esc(e.title)}">${e.html}</span></li>`).join('')
+    $('led').innerHTML = list.slice().reverse().map(e => `<li class="${e.kind === 'fault' ? 'fault' : t - e.t < HIT ? 'now' : ''}"><span class="tm">${mmss(e.t)}</span>` +
+      `<span class="tg" data-k="${e.kind}">${esc(e.tag)}</span><span class="tx" title="${esc(e.title)}">${esc(e.text)}</span></li>`).join('')
       || '<li><span class="tm"></span><span></span><span class="tx">nothing yet</span></li>';
   }
-  function announce() {  // during playback: the newest kernel, watchdog or restart event, for screen readers
+  function announce(alarms) {
     if (!playing) return;
-    const e = [...evs].reverse().find(x => x.t <= t && ['eperm', 'kill', 'died', 'restore'].includes(x.kind));
+    const e = [...evs].reverse().find(x => x.t <= t && ['eperm', 'kill', 'died', 'restore', 'tear'].includes(x.kind));
     if (!e || e.t === lastAnn) return;
-    lastAnn = e.t; $('live').textContent = `${mmss(e.t)}, ${WHO[e.owner] || ''}: ${short(e)}`;
+    lastAnn = e.t; $('live').textContent = `${mmss(e.t)}, ${WHO[e.owner] || ''}: ${short(e)}` + (alarms[0] ? `. Top alarm: ${alarms[0].text}` : '');
   }
 
-  // ---------- header ----------
-  function phase() {
-    const cur = [...faults].reverse().find(x => x.t <= t);
-    if (!cur) html('phase', `<b>Before the first injected fault</b><span>${faults.length ? `${esc(faults[0].name)} at ${mmss(faults[0].t)}` : 'no faults in this recording'}</span>`);
-    else html('phase', `<b>${esc(FAULT[cur.name] || cur.name)}</b><span>${esc(cur.name)} injected at ${mmss(cur.t)}, ${Math.round(t - cur.t)} s ago</span>`);
-    html('clock', `${mmss(t)}<small>t = ${Math.round(t)} s of ${Math.round(t1)} s</small>`);
-  }
-
-  // ---------- timeline ----------
-  const G = 128;  // the lane labels' gutter
-  const LANES = [...AIS.map(a => ({ name: a.name.replace(' AI', ''), st: f => drvOf(a, f) })),
-                 { name: 'Guardian', st: f => !f.qnx ? null : guardDown(f) ? 'gdown' : 'gup' }];
-  const LCOL = { ...COL, gup: '#1f6b45', gdown: '#ff4d5e' };
+  // ---------- Z5: timeline ----------
+  const G = 112;
+  let LANES = [];
+  const LCOL = { ai: '#0F6E3C', fb: '#B38F00', locked: '#B3122A', ung: '#FF4040', idle: '#333', clin: '#7A5FB0', nogd: '#6B4650', gup: '#0F4F2C', gdown: '#FF1A1A', bleed: '#FF1A1A' };
   let tlStatic = null;
   const TX = (W, tt) => G + 1 + (tt - t0) / (axisEnd - t0) * (W - G - 2);
-  const geo = H => { const top = 30, pitch = Math.max(9, Math.min(15, (H - top - 14) / (LANES.length + 1))); return { ly: k => top + k * pitch, bh: pitch - 3, pitch }; };
-  function drawTimelineStatic() {  // lanes, events and faults, drawn once per size into an offscreen canvas
+  const geo = H => { const top = 22, pitch = Math.max(6, Math.min(12, (H - top - 11) / (LANES.length + 1))); return { ly: k => top + k * pitch, bh: Math.max(4, pitch - 2), pitch }; };
+  function drawTimelineStatic() {
     const cv = $('tlcv'), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
     if (!W || !H) return;
     const off = document.createElement('canvas'); off.width = Math.round(W * dpr); off.height = Math.round(H * dpr);
     const c = off.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const { ly, bh, pitch } = geo(H);
-    c.font = `${pitch < 13 ? 10 : 11}px ui-monospace, Menlo, monospace`; c.textBaseline = 'middle';
-    LANES.forEach((L, k) => {
-      c.fillStyle = '#8a9bab'; c.textAlign = 'right'; c.fillText(L.name, G - 8, ly(k) + bh / 2);
-      c.fillStyle = '#0b1117'; c.fillRect(G, ly(k), W - G, bh);
+    c.font = `500 ${pitch < 9 ? 9.5 : 11}px ${FONT()}`; c.textBaseline = 'middle';
+    LANES.forEach((Ln, k) => {
+      c.fillStyle = '#8C8C8C'; c.textAlign = 'right'; c.fillText(Ln.name, G - 8, ly(k) + bh / 2);
+      c.fillStyle = '#0C0C0C'; c.fillRect(G, ly(k), W - G, bh);
       let a = 0;
       for (let j = 1; j <= fr.length; j++) {
-        if (j < fr.length && L.st(fr[j]) === L.st(fr[a])) continue;
-        const st = L.st(fr[a]);
-        const end = j < fr.length ? fr[j].t : fr[fr.length - 1].t + 1;
+        if (j < fr.length && Ln.st(fr[j]) === Ln.st(fr[a])) continue;
+        const st = Ln.st(fr[a]), end = j < fr.length ? fr[j].t : fr[fr.length - 1].t + 1;
         if (st && LCOL[st]) { c.fillStyle = LCOL[st]; c.fillRect(TX(W, fr[a].t - .5), ly(k), Math.max(1, TX(W, end - .5) - TX(W, fr[a].t - .5)), bh); }
         a = j;
       }
     });
-    if (axisEnd > t1) {  // a recording that ends early: the rest of the run is hatched, nothing is drawn there
-      const x = TX(W, t1 + .5); c.fillStyle = 'rgba(255,210,122,.08)'; c.fillRect(x, 30, W - x, H - 30);
-      c.fillStyle = '#ffd27a'; c.textAlign = 'left'; c.fillText('no frames', x + 6, ly(LANES.length) + bh / 2);
-    }
-    const ey = ly(LANES.length);  // events row: kernel refusals, watchdog kills, deaths, guardian returns
-    c.fillStyle = '#8a9bab'; c.textAlign = 'right'; c.fillText('Kernel, watchdog', G - 8, ey + bh / 2);
+    if (axisEnd > t1) { const x = TX(W, t1 + .5); c.fillStyle = 'rgba(255,176,32,.08)'; c.fillRect(x, 22, W - x, H - 22); c.fillStyle = '#FFB020'; c.textAlign = 'left'; c.fillText('no frames', x + 6, ly(0) + bh / 2); }
+    const ey = ly(LANES.length);
+    c.fillStyle = '#8C8C8C'; c.textAlign = 'right'; c.fillText('Kernel, watchdog', G - 8, ey + bh / 2);
     for (const e of evs) {
-      const col = e.kind === 'eperm' ? '#ffb020' : e.kind === 'kill' || e.kind === 'died' ? '#ff4d5e' : e.kind === 'restore' ? '#3ddc84' : null;
+      const col = e.kind === 'eperm' ? '#00B8FF' : e.kind === 'kill' || e.kind === 'died' || e.kind === 'tear' ? '#FF1A1A' : e.kind === 'restore' ? '#00E676' : null;
       if (col) { c.fillStyle = col; c.fillRect(TX(W, e.t) - 1.5, ey, 3, bh); }
     }
-    for (const r of restarts) { c.fillStyle = '#3ddc84'; c.fillRect(TX(W, r.t) - 1.5, ey, 3, bh); }
-    // the injected faults, labelled in two staggered rows; a fault the runner flagged gets an amber diamond
+    for (const r of restarts) { c.fillStyle = '#00E676'; c.fillRect(TX(W, r.t) - 1.5, ey, 3, bh); }
     faults.forEach((x, k) => {
-      const px = TX(W, x.t), fl = flagged.has(x.name), y = k % 2 ? 22 : 9, right = px > W - 140;
-      c.strokeStyle = fl ? 'rgba(255,176,32,.9)' : 'rgba(255,210,122,.35)'; c.lineWidth = fl ? 1.5 : 1; c.setLineDash(fl ? [] : [2, 3]);
-      c.beginPath(); c.moveTo(px, y + 1); c.lineTo(px, ey + bh); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
-      const label = fl ? `${x.name}  ◆ runner flag` : x.name;
-      c.fillStyle = fl ? '#ffb020' : '#ffd27a'; c.textAlign = right ? 'right' : 'left'; c.fillText(label, px + (right ? -3 : 3), y);
-      if (fl) { c.fillStyle = '#ffb020'; c.beginPath(); c.moveTo(px, ey - 1); c.lineTo(px + 4, ey + bh / 2); c.lineTo(px, ey + bh + 1); c.lineTo(px - 4, ey + bh / 2); c.fill(); }
+      const px = TX(W, x.t), fl = flagged.has(x.name), y = k % 2 ? 16 : 6, right = px > W - 140;
+      c.strokeStyle = fl ? 'rgba(255,176,32,.9)' : 'rgba(230,196,106,.35)'; c.lineWidth = fl ? 1.5 : 1; c.setLineDash(fl ? [] : [2, 3]);
+      c.beginPath(); c.moveTo(px, y + 2); c.lineTo(px, ey + bh); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
+      c.fillStyle = fl ? '#FFB020' : '#E6C46A'; c.textAlign = right ? 'right' : 'left'; c.fillText(fl ? `${x.name}  ◆ runner flag` : x.name, px + (right ? -3 : 3), y);
     });
-    c.fillStyle = '#5d6e7e'; c.textAlign = 'center';  // ticks every 5 min
-    for (let m = Math.ceil(t0 / 300) * 300; m <= axisEnd; m += 300) { const x = TX(W, m); c.textAlign = x > W - 20 ? 'right' : 'center'; c.fillText(mmss(m), x, H - 5); }
+    c.fillStyle = '#5C5C5C';
+    for (let m = Math.ceil(t0 / 300) * 300; m <= axisEnd; m += 300) { const x = TX(W, m); c.textAlign = x > W - 20 ? 'right' : 'center'; c.fillText(mmss(m), x, H - 4); }
     tlStatic = off;
-    const sc = $('scrub'); sc.style.left = G + 'px'; sc.style.right = 'auto';  // the range input covers the recorded part only
-    sc.style.width = Math.max(10, TX(W, t1) - G + 1) + 'px';
+    const sc = $('scrub'); sc.style.left = G + 'px'; sc.style.width = Math.max(10, TX(W, t1) - G + 1) + 'px';
   }
   function drawTimeline() {
     const cv = $('tlcv'), s = sizeCanvas(cv); if (!s) return;
@@ -458,22 +535,17 @@
     if (!tlStatic) return;
     const { c, W, H } = s, x = TX(W, t);
     c.drawImage(tlStatic, 0, 0, W, H);
-    c.fillStyle = 'rgba(6,10,15,.45)'; c.fillRect(x, 30, TX(W, t1 + .5) - x, H - 46);  // the future, dimmed
-    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 28); c.lineTo(x, H - 14); c.stroke();
-    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x - 5, 26); c.lineTo(x + 5, 26); c.lineTo(x, 32); c.fill();
-  }
-  function timelineLabel() {
-    const counts = k => evs.filter(e => e.kind === k).length;
-    return `Timeline of ${FILE}, ${mmss(t0)} to ${mmss(t1)}: ${faults.length} injected faults (${faults.map(x => `${x.name} at ${mmss(x.t)}`).join(', ')}); ` +
-      `${counts('eperm')} kernel refusals, ${counts('kill')} watchdog kills, ${restarts.length} guardian restarts. Lanes show who drove each device.`;
+    c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x, 22, TX(W, t1 + .5) - x, H - 34);
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 20); c.lineTo(x, H - 11); c.stroke();
   }
 
   // ---------- render loop ----------
   function render() {
     const i = frameAt(t);
-    for (const v of VIT) drawVital(v, i);
-    drawArm(i); devices(i); for (const ai of AIS) if (TREND[ai.id]) drawTrend(ai, i);
-    lanes(i); ledger(); phase(); drawTimeline(); announce();
+    const al = alarmBar(i);
+    monitor(i); workstation(i); drawArm(i); armSide(i); team(i); milestones(); ledger(); drawTimeline(); announce(al);
+    attr('bellx', 'hidden', i != null && fr[i].audioPaused ? null : '');
+    attr('bell', 'aria-label', i != null && fr[i].audioPaused ? 'Alarm audio paused (recorded); the pause countdown is not recorded' : 'Alarm audio on (recorded audioPaused false)');
     const sc = $('scrub'); sc.value = Math.round(t);
     const cur = [...faults].reverse().find(x => x.t <= t);
     attr(sc, 'aria-valuetext', `${mmss(t)}, ${Math.round(t)} s` + (cur ? `, after ${cur.name}` : ''));
@@ -483,7 +555,6 @@
     if (playing) { t = Math.min(t1, t + (now - prev) / 1000 * speed); if (t >= t1) setPlaying(false); }
     prev = now;
     if (dirty || t !== lastT) { render(); lastT = t; dirty = false; }
-    stampTick(now);
     requestAnimationFrame(tick);
   }
   function setPlaying(v) { playing = v; $('play').textContent = v ? 'Pause' : 'Play'; }
@@ -491,26 +562,23 @@
   function jump(dir) {
     const list = faults.map(x => x.t);
     const to = dir > 0 ? list.find(x => x > t + .5) : [...list].reverse().find(x => x < t - .5);
-    if (to != null) seek(to + 2);  // two frames after the injection: the first reaction is in them
+    if (to != null) seek(to + 2);
   }
 
-  // ---------- the runner's own verdict on the run (its .txt summary, tests/qnx_fault_run.py): shown, never hidden ----------
+  // ---------- the runner's own verdict on the run (its .txt summary): shown, never hidden ----------
   async function verdict() {
     let txt;
     try { const r = await fetch(Rec.DIR + RUN + '.txt', { cache: 'no-store' }); if (!r.ok) return; txt = await r.text(); } catch (e) { return; }
     const lines = txt.split('\n'), out = [], href = Rec.DIR + RUN + '.txt';
     const link = (label, title) => `<a class="flag" href="${href}" title="${esc(title)}"><i aria-hidden="true">◆</i>${label} <u>${esc(RUN)}.txt</u></a>`;
-    // a FAIL or OVER row of the reaction table: "fault  reaction  cycles  wall s  in charge  budget"
     for (const l of lines.filter(l => /\s(FAIL|OVER)$/.test(l))) {
-      const c = l.trim().split(/\s{2,}/), name = c[0], verdictWord = /FAIL$/.test(l) ? 'FAIL' : 'OVER';
+      const c = l.trim().split(/\s{2,}/), name = c[0], w = /FAIL$/.test(l) ? 'FAIL' : 'OVER';
       flagged.set(name, l);
-      out.push(link(c.length >= 6 ? `Runner flag on ${esc(name)}: “${esc(c[1])}” ${verdictWord === 'FAIL' ? 'not seen' : 'over budget'} (${esc(c[c.length - 1].replace(/\s*(FAIL|OVER)$/, ''))}, ${verdictWord}).`
-        : `Runner flag on ${esc(name)} (${verdictWord}).`, l));
+      out.push(link(c.length >= 6 ? `Runner flag on ${esc(name)}: “${esc(c[1])}” ${w === 'FAIL' ? 'not seen' : 'over budget'} (${esc(c[c.length - 1].replace(/\s*(FAIL|OVER)$/, ''))}, ${w}).`
+        : `Runner flag on ${esc(name)} (${w}).`, l));
     }
-    const host = lines.find(l => /^(VALIDITY|INVALID):/.test(l));
-    if (host) out.push(link('Recorded under host load.', host));
-    const inc = lines.find(l => /^INCOMPLETE:/.test(l));
-    if (inc) out.push(link('Incomplete run.', inc));
+    const host = lines.find(l => /^(VALIDITY|INVALID):/.test(l)); if (host) out.push(link('Recorded under host load.', host));
+    const inc = lines.find(l => /^INCOMPLETE:/.test(l)); if (inc) out.push(link('Incomplete run.', inc));
     if (!txt.trim()) out.push(link("Runner's summary not written yet.", `${RUN}.txt is empty: this run may be recording right now`));
     $('flags').innerHTML = out.join('');
     tlStatic = null; dirty = true;
@@ -519,51 +587,52 @@
   // ---------- load ----------
   Rec.load(FILE).then(r => {
     if (!r.frames) return pending(r.why);
-    // frames up to the scenario reset are the previous run's view (stale lag and counters): the run starts after it
     const ri = r.frames.findIndex(f => typeof f.event === 'string' && /scenario reset/.test(f.event));
     fr = ri >= 0 && ri < r.frames.length - 1 ? r.frames.slice(ri + 1) : r.frames;
-    if (!fr.some(f => f.bed === 'or') && !fr.some(f => f.arm || f.anes)) return pending(`not an operating-room recording (no frame of bed "or", no arm or anesthesia frames)`);
+    if (!fr.some(f => f.bed === 'or') && !fr.some(f => f.arm || f.anes)) return pending('not an operating-room recording (no frame of bed "or", no arm or anesthesia frames)');
     evs = parseEvents(fr);
     faults = evs.filter(e => e.kind === 'fault').map(e => ({ t: e.t, name: e.text.replace('fault injected: ', '') }));
-    restarts = findRestarts();
-    acts = buildActs(); log = buildLog(); scaleTrends();
-    VIT.find(v => v.id === 'lost').hi = Math.max(100, ...fr.map(f => f.lost).filter(fin));  // the trend's scale: the run's own maximum
-    const surg = evs.find(e => e.kind === 'fault' && /^fault injected: surgery/.test(e.text));
-    if (surg) { const j = fr.findIndex(f => f.t >= surg.t); if (j >= 0) armStart = j; }
-    const bench = evs.find(e => /devices' guard .* is (on|off)/.test(e.text));
+    restarts = findRestarts(); acts = buildActs(); log = buildLog(); onsets = buildOnsets();
+    propCum = []; let mg = 0;  // propofol given so far (calc): the recorded rate integrated over the recorded frames
+    fr.forEach((f, j) => { if (j > 0) { const p = fr[j - 1].anes && fr[j - 1].anes.propofol; if (fin(p)) mg += p * (f.t - fr[j - 1].t) / 60; } propCum.push(mg); });
+    const ev = n => evs.find(e => e.kind === 'fault' && e.text === 'fault injected: ' + n);
+    tInd = ev('induction') ? ev('induction').t : null; tSurg = ev('surgery') ? ev('surgery').t : null;
+    if (tSurg != null) { const j = fr.findIndex(f => f.t >= tSurg); if (j >= 0) armStart = j; }
+    const bench = evs.find(e => /devices' guard .* is (on|off)/i.test(e.text));
     armEnforced = bench ? / is on/.test(bench.text) : !fr.some(f => f.arm && f.arm.src === 'unguarded');
-    const tf = fr.find(f => f.arm && f.arm.torn); tornAt = tf ? tf.t : null;
+    hasBleed = fr.some(f => f.bleed > 0);
+    LANES = [{ name: 'Fluid, pressor', st: f => drvOf('fluid', f) }, { name: 'Ventilator', st: f => drvOf('vent', f) }, { name: 'Anesthesia', st: f => drvOf('anes', f) },
+             { name: 'Surgical arm', st: f => drvOf('arm', f) }, { name: 'Guardian', st: f => !f.qnx ? null : guardDown(f) ? 'gdown' : 'gup' }];
+    if (hasBleed) LANES.push({ name: 'Bleeding', st: f => f.bleed > 0 ? 'bleed' : null });
     t0 = fr[0].t; t1 = r.end; axisEnd = r.partial ? Math.max(Rec.END, t1) : t1;
     $('src').innerHTML = `Replaying ${Rec.label(r)}` + (RUN !== DEFAULT ? ` · <a href="theatre.html">${DEFAULT}</a>` : '');
-    verdict();
-    buildLanes();
+    verdict(); buildTeam();
     const sc = $('scrub'); sc.min = t0; sc.max = t1;
     for (const id of ['play', 'speed', 'prev', 'next', 'scrub']) $(id).disabled = false;
-    if (!faults.length) { $('prev').disabled = $('next').disabled = true; }
-    attr($('tlcv'), 'aria-label', timelineLabel());
+    if (!faults.length) $('prev').disabled = $('next').disabled = true;
+    const cnt = k => evs.filter(e => e.kind === k).length;
+    attr('tlcv', 'aria-label', `Timeline of ${FILE}, ${mmss(t0)} to ${mmss(t1)}: ${faults.length} injected faults (${faults.map(x => `${x.name} at ${mmss(x.t)}`).join(', ')}); ` +
+      `${cnt('eperm')} kernel refusals, ${cnt('kill')} watchdog kills, ${restarts.length} guardian restarts, ${cnt('tear')} vessel tears. Lanes show who drove each device.`);
     const at = QS.get('t');
     if (at !== null && at !== '' && isFinite(+at)) seek(+at);
     else {
-      // the first reaction to a fault: a lane act (refusal, bench, lock-out, kill, death) or a guardian restart
       const first = Math.min(...['fluid', 'vent', 'anes', 'arm'].flatMap(k => acts[k].map(a => a.t)), ...restarts.map(x => x.t));
       seek(isFinite(first) ? first - LEAD : t0); setPlaying(!rm);
     }
-    sc.addEventListener('input', () => { seek(+sc.value); });
-    sc.addEventListener('keydown', e => {
-      if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); seek(t + (e.key === 'ArrowRight' ? 10 : -10)); }
-    });
+    sc.addEventListener('input', () => seek(+sc.value));
+    sc.addEventListener('keydown', e => { if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); seek(t + (e.key === 'ArrowRight' ? 10 : -10)); } });
     $('play').onclick = () => { if (!playing && t >= t1) t = t0; setPlaying(!playing); };
-    $('speed').onclick = e => {
-      speed = speed === 8 ? 32 : speed === 32 ? 2 : 8; e.target.textContent = speed + 'x'; e.target.setAttribute('aria-label', `Playback speed ${speed}x`);
-    };
+    $('speed').onclick = e => { speed = speed === 8 ? 32 : speed === 32 ? 2 : 8; e.target.textContent = speed + 'x'; e.target.setAttribute('aria-label', `Playback speed ${speed}x`); };
     $('prev').onclick = () => jump(-1); $('next').onclick = () => jump(1);
     addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = e.target.tagName;
-      if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'A') { e.preventDefault(); $('play').click(); }
+      if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') { e.preventDefault(); $('play').click(); }
       else if (e.key === '[') jump(-1); else if (e.key === ']') jump(1);
+      else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tag !== 'INPUT') { e.preventDefault(); seek(t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1)); }
     });
     addEventListener('resize', () => { tlStatic = null; dirty = true; });
+    if (document.fonts) document.fonts.ready.then(() => { tlStatic = null; dirty = true; });
     requestAnimationFrame(tick);
   });
 })();
