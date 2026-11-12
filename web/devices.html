@@ -75,6 +75,14 @@
   .badge.info { color:#9fe7fb; border-color:#1d4f63; }
   .miss { padding:28px 24px; color:#ff9aa4; font:600 15px var(--sans); }
   .miss + .miss { padding-top:0; }
+  .hc { padding:16px 24px 20px; max-width:1100px; }
+  .hc-sc { margin:0 0 12px; color:#c9d5df; font-size:14px; }
+  .hc-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .hc-row div { background:var(--bg2); border:1px solid var(--line); border-left:3px solid var(--c); border-radius:6px; padding:10px 14px; }
+  .hc-row small { display:block; font:800 11.5px var(--sans); letter-spacing:.1em; color:var(--c); text-transform:uppercase; }
+  .hc-row b { display:block; font:700 20px var(--mono); color:#fff; margin-top:2px; }
+  .hc-row span { display:block; color:var(--dim); font-size:13px; margin-top:2px; }
+  .hc-note { margin-top:10px; color:var(--faint); font-size:12.5px; }
   a.card { display:flex; gap:24px; align-items:center; margin:18px 24px 28px; padding:16px 20px; border:1px solid var(--line2); border-left:3px solid var(--brand);
            border-radius:8px; background:var(--panel); color:var(--txt); text-decoration:none; max-width:1100px; }
   a.card:hover { border-color:var(--brand); background:var(--panel2); }
@@ -108,7 +116,7 @@ everything but its inputs and its own command slot. Thresholds and models are il
 <tr class="here"><td><a href="#ins">Insulin pump</a></td><td>UVA/Padova T1D (simglucose adult#001, MIT licence)</td><td>basal modulation on the CGM plus meal boluses</td><td>predictive low-glucose suspend counting the insulin on board, max basal 4x, bolus only with a meal (carbohydrate / ICR x 1.2, max 10 U), IOB cap 12 U, bench when dosing above basal while CGM &lt; 90 for 15 min</td><td>the scheduled basal</td><td><code>vl-bedctl insulin</code> uid 1010; guardian frame loop</td><td class="code"><a href="../core/insulin.hpp">insulin.hpp</a></td></tr>
 <tr class="here"><td><a href="#knee">Knee exoskeleton</a></td><td>single-joint knee, gravity and damping</td><td>PD exercise 90 → 10 degrees</td><td>at 1 kHz: 10 ms deadline, 25 N m, 3 rad/s, a damped wall at 5-115 degrees, a bench when it keeps pushing into the wall for 50 ms</td><td>hold the leg (gravity compensation and damping)</td><td><code>vl-kneectl</code> uid 1011 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/exo.hpp">exo.hpp</a></td></tr>
 </tbody></table></div>
-<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Below: three of them replayed from recorded QNX 8.0 runs (the frames the dashboard served, one per patient second).</p></div>
+<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Below: three of them. Each panel replays its recorded QNX 8.0 run (the frames the dashboard served) where that recording exists; until it does, the panel shows the therapy's host check, labelled as such.</p></div>
 
 <section class="panel" id="anes" style="--c:#3fd0f5">
   <div class="tag"><small>Recorded on QNX 8.0 · <a href="../docs/qnx-runs/or-anesthesia.json">or-anesthesia.json</a></small><b class="out">Anesthesia: an AI titrates propofol to BIS 50</b>
@@ -125,9 +133,9 @@ everything but its inputs and its own command slot. Thresholds and models are il
 </section>
 
 <section class="panel" id="ins" style="--c:#3ddc84">
-  <div class="tag"><small>Recorded on QNX 8.0 · <a href="../docs/qnx-runs/ap-overdose.json">ap-overdose.json</a> · <a href="../docs/qnx-runs/ap-overdose-unguarded.json">ap-overdose-unguarded.json</a></small>
+  <div class="tag"><small class="src">host-checked (<a href="../tests/insulin_checks.cpp">tests/insulin_checks.cpp</a>) · QNX recording pending</small>
   <b class="out">Insulin pump: the AI's output x4 through lunch</b>
-  <p>One frame is one minute of the person's day (UVA/Padova adult#001; meals of 50, 70 and 80 g at 7:00, 12:00 and 19:00). From 10:00 the AI's
+  <p>The QNX run: one frame is one minute of the person's day (UVA/Padova adult#001; meals of 50, 70 and 80 g at 7:00, 12:00 and 19:00). From 10:00 the AI's
   output is multiplied by 4, a units confusion. Green: with the guard. Red, dashed: the same day with the whole guardian switched off for the comparison.</p></div>
   <div class="ctl"><button class="play">Play</button><button class="speed">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="time"><span class="t"></span></div>
   <div class="heads"></div>
@@ -139,9 +147,9 @@ everything but its inputs and its own command slot. Thresholds and models are il
 </section>
 
 <section class="panel" id="knee" style="--c:#c79bff">
-  <div class="tag"><small>Recorded on QNX 8.0 · <a href="../docs/qnx-runs/exo-plan.json">exo-plan.json</a> · <a href="../docs/qnx-runs/exo-flat.json">exo-flat.json</a></small>
+  <div class="tag"><small class="src">host-checked (<a href="../tests/exo_checks.cpp">tests/exo_checks.cpp</a>) · QNX recording pending</small>
   <b class="out">Knee exoskeleton: the AI hogs the CPU mid-exercise</b>
-  <p>A seated leg-extension exercise (90 → 10 degrees, 8 s a cycle) starts at 300 s; at 400 s the AI spins at the highest priority it may
+  <p>The QNX run: a seated leg-extension exercise (90 → 10 degrees, 8 s a cycle) starts at 300 s; at 400 s the AI spins at the highest priority it may
   have and sends nothing. Green: the priority plan, where the guard is a guardian thread at 44. Red, dashed: the same target with flat priorities,
   where the guard runs below the spinning AI. The knee runs in wall time and the patient at 5x, so one frame is 0.2 s of the exercise.</p></div>
   <div class="ctl"><button class="play">Play</button><button class="speed">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="time"><span class="t"></span></div>
@@ -168,6 +176,18 @@ const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.
 const DEG = 180 / Math.PI;
 const load = f => fetch(RUNS + f).then(r => r.ok ? r.json() : null).then(j => Array.isArray(j) && j.length ? j : null).catch(() => null);
 const miss = f => `<div class="miss">recording not available: ${f}</div>`;
+// a recording exists: label the panel with its files
+const recLabel = (p, files) => { p.q('.tag small').innerHTML = 'Recorded on QNX 8.0 · ' + files.map(f => `<a href="${RUNS + f}">${f}</a>`).join(' · '); };
+// no recording yet: show the host check (numbers from docs/devices.md, "Host checks"), never QNX numbers
+function hostCheck(p, h) {
+  for (const s of ['.ctl', '.heads']) { const e = p.q(s); if (e) e.style.display = 'none'; }
+  const b = p.q('.body'); b.style.display = 'block';
+  b.innerHTML = `<div class="hc"><div class="hc-sc">${h.check}</div>
+    <div class="hc-row"><div style="--c:${COL.u}"><small>Without the guard</small><b>${h.without}</b></div>
+      <div style="--c:${COL.g}"><small>With the guard</small><b>${h.with}</b>${h.also ? `<span>${h.also}</span>` : ''}</div></div>
+    <div class="hc-note">From the host build's <code>ctest</code> run (<a href="../docs/devices.md#host-checks-ctest">docs/devices.md</a>). This panel replays the QNX recording once it exists.</div></div>`;
+  p.disable();
+}
 function frameAt(fr, tt) {  // the last frame at or before tt
   if (!fr || !fr.length || fr[0].t > tt) return null;
   let lo = 0, hi = fr.length - 1;
@@ -388,7 +408,9 @@ load('or-anesthesia.json').then(fr => {
 const I = Panel('ins', {});
 Promise.all([load('ap-overdose.json'), load('ap-overdose-unguarded.json')]).then(([G, U]) => {
   const ok = fr => fr && fr.some(f => f.ins);
-  if (!ok(G) && !ok(U)) { I.q('.body').innerHTML = miss('ap-overdose.json') + miss('ap-overdose-unguarded.json'); I.disable(); return; }
+  if (!ok(G) && !ok(U)) { hostCheck(I, { test: 'tests/insulin_checks.cpp', check: "Check: the AI's output x4 (a units confusion) through lunch.",
+    without: 'BG 0 mg/dL', with: 'BG no lower than 85 mg/dL', also: "the AI's normal day is 100% in 70-180" }); return; }
+  recLabel(I, [ok(G) && 'ap-overdose.json', ok(U) && 'ap-overdose-unguarded.json'].filter(Boolean));
   const gi = ok(G) ? G.filter(f => f.ins) : [], ui = ok(U) ? U.filter(f => f.ins) : [];
   const main = gi.length ? gi : ui, all = gi.concat(ui);
   const t0 = Math.min(...[gi, ui].filter(x => x.length).map(x => x[0].t)), t1 = Math.max(...[gi, ui].filter(x => x.length).map(x => x[x.length - 1].t));
@@ -472,7 +494,9 @@ Promise.all([load('exo-plan.json'), load('exo-flat.json')]).then(([P, F]) => {
   const sides = [{ fr: P, file: 'exo-plan.json', name: 'Priority plan', c: COL.g }, { fr: F, file: 'exo-flat.json', name: 'Flat priorities', c: COL.u }];
   K.q('.legs').innerHTML = sides.map((s, i) => `<div class="leg" style="--c:${s.c}" data-i="${i}"><small>${s.name}</small>` +
     (ok(s.fr) ? `<canvas></canvas><div class="ang">-</div><div class="badges"></div>` : `<div class="miss" style="padding:14px 0">recording not available: ${s.file}</div>`) + '</div>').join('');
-  if (!ok(P) && !ok(F)) { K.q('.plot').innerHTML = miss('exo-plan.json') + miss('exo-flat.json'); K.disable(); return; }
+  if (!ok(P) && !ok(F)) { hostCheck(K, { test: 'tests/exo_checks.cpp', check: 'Check (a different fault from the QNX run above): the AI believes the leg is 40 degrees more flexed than it is.',
+    without: 'hyperextension to -15° (injury)', with: 'no lower than 2.7°, benched in 100 ms', also: 'a silent AI is held, not frozen by the brake' }); return; }
+  recLabel(K, [ok(P) && 'exo-plan.json', ok(F) && 'exo-flat.json'].filter(Boolean));
   for (const s of sides) s.k = ok(s.fr) ? s.fr.filter(f => f.knee) : [];
   const live = sides.filter(s => s.k.length);
   const t0 = Math.min(...live.map(s => s.k[0].t)) - 10, t1 = Math.max(...live.map(s => s.fr[s.fr.length - 1].t));
@@ -554,7 +578,7 @@ const io = 'IntersectionObserver' in window && !QP ? new IntersectionObserver(es
   const p = PANELS.find(x => x.el === e.target);
   if (p && e.isIntersecting && p.ready && !p.started) { p.started = true; p.setPlaying(true); }
 }), { threshold: .4 }) : null;
-const waitReady = () => new Promise(res => { const c = () => PANELS.every(p => p.ready || p.q('.miss')) ? res() : setTimeout(c, 50); c(); });
+const waitReady = () => new Promise(res => { const c = () => PANELS.every(p => p.ready || p.q('.miss') || p.q('.hc')) ? res() : setTimeout(c, 50); c(); });
 waitReady().then(() => {
   if (io) PANELS.forEach(p => io.observe(p.el));
   const p = PANELS.find(x => x.id === QP);

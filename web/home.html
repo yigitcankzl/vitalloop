@@ -118,6 +118,26 @@
   .duo figcaption { color:var(--faint); font-size:12.5px; line-height:1.45; }
   .duo figcaption a { color:#8fb9c9; } .duo figcaption a.more { color:var(--brand); font-weight:700; white-space:nowrap; }
 
+  /* one simplex.hpp, six therapies */
+  section.six { padding:64px 0; }
+  .sx { display:grid; grid-template-columns:1fr minmax(300px, 340px) 1fr; gap:14px 44px; align-items:stretch; }
+  .sx-l, .sx-r { display:grid; gap:12px; }
+  .sx a.th { position:relative; display:block; padding:12px 16px; border:1px solid var(--line); border-left:3px solid var(--c); border-radius:10px;
+             background:var(--panel); color:var(--txt); text-decoration:none; transition:border-color .15s, background .15s; }
+  .sx a.th:hover, .sx a.th:focus-visible { border-color:var(--c); background:#0f1d27; }
+  .sx a.th b { font-size:16px; } .sx a.th em { font-style:normal; float:right; font:600 11px var(--sans); letter-spacing:.06em; color:var(--faint); margin-top:4px; }
+  .sx a.th em.rec { color:#7fd6a6; }
+  .sx a.th span { display:block; color:#b3c1ce; font-size:13.5px; line-height:1.4; margin-top:2px; }
+  .sx-l a.th::after, .sx-r a.th::before { content:''; position:absolute; top:50%; width:44px; border-top:1.5px dashed #2f4a5c; }
+  .sx-l a.th::after { left:100%; } .sx-r a.th::before { right:100%; }
+  .sx-c { display:flex; flex-direction:column; justify-content:center; text-align:center; padding:20px 22px; border:1.5px solid #1d4f63; border-radius:14px;
+          background:radial-gradient(260px 180px at 50% 40%, rgba(63,208,245,.12), transparent 70%), #0c1a22; }
+  .sx-c small { font:700 11.5px var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--brand); }
+  .sx-c code { display:block; font:800 24px var(--mono); color:#fff; margin:6px 0 10px; }
+  .sx-c p { margin:0; color:#b3c1ce; font-size:14px; line-height:1.45; }
+  .sx-c p.dec { font:600 13px var(--mono); color:#9fe7fb; margin-bottom:10px; }
+  .sx-foot { margin-top:16px; color:var(--faint); font-size:13px; } .sx-foot a { font-weight:700; }
+
   /* who this is for */
   .who-grid { display:grid; grid-template-columns:5fr 7fr; gap:56px; align-items:start; }
   .who-list { margin:0; padding:0; list-style:none; display:grid; gap:14px; }
@@ -129,6 +149,7 @@
 
   @media (max-width:1100px) { .hero { display:flex; flex-direction:column; align-items:stretch; min-height:0; } .pitch { display:contents; } .duo { order:2; } .ctas { order:3; max-width:none; } .hero h1, .lede { margin-bottom:0; } .who-grid, .mon-grid { grid-template-columns:1fr; gap:20px; } }
   @media (max-width:900px) {
+    .sx { grid-template-columns:1fr; } .sx-c { order:-1; } .sx-l a.th::after, .sx-r a.th::before { display:none; } section.six { padding:44px 0; }
     .wrap { padding:0 16px; } .hero { padding-top:18px; gap:22px; } .ctas { grid-template-columns:1fr; }
     #live { display:none; } #live-gif { display:block; } .cap-big { display:none; } .cap-small { display:inline; }
     section.blk { padding:52px 0; } .nums { grid-template-columns:1fr 1fr; } .nums a { border-bottom:1px solid var(--line); }
@@ -188,6 +209,30 @@
       <span id="d-speed"></span> <a class="more" href="attack.html#1">Full side-by-side →</a></figcaption>
   </figure>
 </div>
+
+<section class="blk six" id="six">
+  <div class="wrap">
+    <div class="kicker">One guardian pattern</div>
+    <h2>One simplex.hpp, six therapies.</h2>
+    <p class="sub">Every therapy pairs an untrusted AI with a simple fallback. The switching between them is one file; each therapy adds only its own rules.</p>
+    <div class="sx">
+      <div class="sx-l">
+        <a class="th" href="devices.html" style="--c:var(--pump)"><em class="rec">QNX recorded</em><b>Fluid + pressor</b><span>No under-dosing a hypotensive patient; volume cap; norepinephrine within the drug library.</span></a>
+        <a class="th" href="devices.html" style="--c:var(--spo2)"><em class="rec">QNX recorded</em><b>Ventilator</b><span>Plateau and driving-pressure limits; the AI is locked out after repeated benches.</span></a>
+        <a class="th" href="devices.html#anes" style="--c:#ffb020"><em class="rec">QNX recorded</em><b>Anesthesia</b><span>No dose increase below BIS 40; hypotension interlock.</span></a>
+      </div>
+      <div class="sx-c"><small>The shared switch</small><code>core/simplex.hpp</code>
+        <p class="dec">deadline · bench · rejoin<br>lockout · envelope<br>clinician takeover</p>
+        <p>The same <code style="display:inline;font:600 13px var(--mono);color:#d7e2ec;margin:0">vl::Simplex</code> decides who drives each actuator: the AI or its fallback.</p></div>
+      <div class="sx-r">
+        <a class="th" href="or.html" style="--c:#ff5a6a"><em class="rec">QNX recorded</em><b>Surgical arm</b><span>At 1 kHz: depth limit and a forbidden zone around the vessel.</span></a>
+        <a class="th" href="devices.html#ins" style="--c:#3ddc84"><em>host-checked · QNX pending</em><b>Insulin pump</b><span>Predictive low-glucose suspend; bolus only with a meal.</span></a>
+        <a class="th" href="devices.html#knee" style="--c:#c79bff"><em>host-checked · QNX pending</em><b>Knee exoskeleton</b><span>At 1 kHz: 25 N m, 3 rad/s and a damped wall at 5-115°.</span></a>
+      </div>
+    </div>
+    <p class="sx-foot">Thresholds and models are illustrative. <a href="devices.html">All six therapies and their guards →</a> &nbsp; <a href="or.html">The surgical arm, two recorded runs →</a></p>
+  </div>
+</section>
 
 <section class="blk" id="who">
   <div class="wrap who-grid">

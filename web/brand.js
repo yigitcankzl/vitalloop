@@ -13,6 +13,6 @@
         <path d="M5 17h5l2-5 3 10 2.5-7 1.5 2H27" fill="none" stroke="#3ddc84" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
       VitalLoop <small>on QNX 8.0</small></a>
     <nav>${links.map(([k, h, t]) => `<a href="${h}"${k === page ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
-    <div class="vl-right"><span class="vl-pill qnx">QNX 8.0 · recorded runs</span><span class="vl-pill nmd">Not a medical device</span></div>`;
+    <div class="vl-right"><span class="vl-pill qnx">QNX 8.0 · recorded</span><span class="vl-pill nmd">Not a medical device</span></div>`;
   me.replaceWith(bar);
 })();
