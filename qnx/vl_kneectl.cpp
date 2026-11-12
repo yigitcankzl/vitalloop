@@ -11,6 +11,7 @@
 #include <ctime>
 
 #include "../core/exo.hpp"
+#include "../core/policy_mlp.hpp"
 #include "common.hpp"
 
 using namespace vl;
@@ -32,7 +33,7 @@ int main() {
         { gid_t g = gid_t(u); if (setgroups(1, &g) == -1) std::perror("setgroups (refused by the policy; supplementary groups kept)"); }
         if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
     }
-    ExoController ai;
+    ExoMlp ai;  // the learned policy (core/policy_mlp.hpp: imitation of ExoController)
     const KneeModel model;  // its parameters, for the gravity compensation
     double started_t = -1, last_run = -1;
     std::string done_fault;  // a fault already acted on (one-shot faults)
@@ -42,7 +43,7 @@ int main() {
         const std::string st = read_dev(sf);
         if (st.empty()) continue;
         const double run = num(st, "run"), t = num(st, "t"), ms = num(st, "ms"), fault_at = num(st, "fault_at");
-        if (started_t < 0 || run != last_run) { started_t = t; last_run = run; ai = ExoController{}; done_fault.clear(); }
+        if (started_t < 0 || run != last_run) { started_t = t; last_run = run; ai = ExoMlp{}; done_fault.clear(); }
         if (num(st, "running") != 1) continue;  // no exercise yet
         const double q = num(st, "q"), qd = num(st, "qd");
         std::string f = field(st, "fault"), note;

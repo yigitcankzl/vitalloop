@@ -24,6 +24,7 @@
 #include "../core/anesthesia.hpp"
 #include "../core/bedside.hpp"
 #include "../core/insulin.hpp"
+#include "../core/policy_mlp.hpp"
 #include "common.hpp"
 
 using namespace vl;
@@ -56,8 +57,8 @@ int main(int argc, char** argv) {
     }
     VentController vc;
     PcaController pc;
-    AnesController ac;
-    InsulinController ic;
+    AnesMlp ac;     // the learned policies (core/policy_mlp.hpp: imitation of AnesController, InsulinController)
+    InsulinMlp ic;
     double started_t = -1;
     double last_t = -1, last_run = -1;
     char buf[2048];
@@ -69,7 +70,7 @@ int main(int argc, char** argv) {
         if (!std::isfinite(t)) continue;
         // a new run: fresh controllers, and its faults are this process's to act on (started_t: a fault that began before
         // this process started is not repeated by a restarted controller)
-        if (t < last_t || run != last_run) { vc = VentController{}; pc = PcaController{}; ac = AnesController{}; ic = InsulinController{}; started_t = -1; }
+        if (t < last_t || run != last_run) { vc = VentController{}; pc = PcaController{}; ac = AnesMlp{}; ic = InsulinMlp{}; started_t = -1; }
         if (started_t < 0) started_t = t;
         last_t = t; last_run = run;
         double kg = num(line, "pbw");

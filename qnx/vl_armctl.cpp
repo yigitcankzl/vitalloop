@@ -11,6 +11,7 @@
 #include <ctime>
 
 #include "../core/arm.hpp"
+#include "../core/policy_mlp.hpp"
 #include "common.hpp"
 
 using namespace vl;
@@ -32,7 +33,7 @@ int main() {
         { gid_t g = gid_t(u); if (setgroups(1, &g) == -1) std::perror("setgroups (refused by the policy; supplementary groups kept)"); }
         if (setgid(u) == -1 || setuid(u) == -1) { std::perror("drop privileges"); return 1; }  // fail closed
     }
-    ArmController ai;
+    ArmMlp ai;  // the learned policy (core/policy_mlp.hpp: imitation of ArmController)
     double started_t = -1, last_run = -1;
     std::string done_fault;  // a fault already acted on (one-shot faults)
     timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
@@ -41,7 +42,7 @@ int main() {
         const std::string st = read_dev(sf);
         if (st.empty()) continue;
         const double run = num(st, "run"), t = num(st, "t"), ms = num(st, "ms"), fault_at = num(st, "fault_at");
-        if (started_t < 0 || run != last_run) { started_t = t; last_run = run; ai = ArmController{}; done_fault.clear(); }
+        if (started_t < 0 || run != last_run) { started_t = t; last_run = run; ai = ArmMlp{}; done_fault.clear(); }
         if (num(st, "running") != 1) continue;  // no surgery yet
         const ArmPose p{num(st, "x"), num(st, "y"), num(st, "phi")};
         std::string f = field(st, "fault"), note;
