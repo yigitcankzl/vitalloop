@@ -1,0 +1,69 @@
+# For judges: each criterion, its code, its evidence
+
+The four criteria are weighted equally; a tie goes to Technological Implementation, so it comes first. Recordings are QNX 8.0 x86_64 in QEMU ([run index](qnx-runs/README.md)). Not a medical device.
+
+## 1. Technological Implementation
+
+| Claim | Code | Evidence |
+|---|---|---|
+| One Simplex arbiter, no OS calls, shared by six guards | [`simplex.hpp#L55`](../core/simplex.hpp#L55) | [`core_checks.cpp`](../tests/core_checks.cpp#L10), [`falsify.cpp`](../tests/falsify.cpp#L1) |
+| Every AI command judged, then bounded | [`vitalloop.hpp#L284`](../core/vitalloop.hpp#L284), [`#L356`](../core/vitalloop.hpp#L356) | [`secure-1cpu-all-faults.txt`](qnx-runs/secure-1cpu-all-faults.txt): 14 faults, all in budget |
+| 1 kHz arm guard at priority 44 | [`vl_guardian.cpp#L968`](../qnx/vl_guardian.cpp#L968) | [`arm_checks.cpp#L52`](../tests/arm_checks.cpp#L52); QNX recording: or-arm-guarded (pending) |
+| Each reaction timed against a budget; claims checked in CI | [`qnx_fault_run.py#L181`](../tests/qnx_fault_run.py#L181) | [`claims_check.py#L11`](../tests/claims_check.py#L11) |
+
+## 2. Design
+
+| Claim | Code | Evidence |
+|---|---|---|
+| Clinician console that no AI or network process can open | [`vl_guardian.cpp#L349`](../qnx/vl_guardian.cpp#L349) | [`secure-clinician.txt`](qnx-runs/secure-clinician.txt) |
+| Alarms carry IEC 60601-1-8 priorities and latch | [`alarms.hpp#L1`](../core/alarms.hpp#L1) | [`alarm_checks.cpp`](../tests/alarm_checks.cpp#L1), [`secure-selftest-vitals-ack.txt`](qnx-runs/secure-selftest-vitals-ack.txt) |
+| The pump stops by itself when its commander goes silent | [`vl_pump.cpp#L6`](../qnx/vl_pump.cpp#L6) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt) (flat image) |
+| A whole bed: ventilator and PCA guards | [`bedside.hpp#L85`](../core/bedside.hpp#L85), [`#L252`](../core/bedside.hpp#L252) | [`secure-bed-icu.txt`](qnx-runs/secure-bed-icu.txt), [`secure-bed-ward.txt`](qnx-runs/secure-bed-ward.txt) |
+
+## 3. Potential Impact (why QNX)
+
+| Claim | Code | Evidence |
+|---|---|---|
+| Same attack, with and without the policy | [`vitalloop.pol#L586`](../policy/vitalloop.pol#L586) | [`open-rogue-signal.txt`](qnx-runs/open-rogue-signal.txt) vs [`secure-rogue-signal.txt`](qnx-runs/secure-rogue-signal.txt) |
+| Same runaway, flat priorities vs the plan | [`common.hpp#L54`](../qnx/common.hpp#L54) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt): 62% vs 1% hypotension |
+| Tested on the FDA's virtual cohort for fluid controllers | [`fda_cohort.cpp#L1`](../tests/fda_cohort.cpp#L1) | `ctest -R fda_cohort` |
+| One pattern, six therapies | [`simplex.hpp#L23`](../core/simplex.hpp#L23) | [`insulin_checks.cpp#L55`](../tests/insulin_checks.cpp#L55); QNX recordings: or-full, ap-overdose, exo-faults (pending) |
+
+## 4. Innovation & AI Creativity
+
+| Claim | Code | Evidence |
+|---|---|---|
+| Model updates need an ed25519 signature | [`model_sig.hpp#L15`](../qnx/model_sig.hpp#L15) | [`secure-model-update.txt`](qnx-runs/secure-model-update.txt): tampered v2 refused |
+| Shadow run, then a clinician confirms | [`vitalloop.hpp#L770`](../core/vitalloop.hpp#L770), [`vl_guardian.cpp#L867`](../qnx/vl_guardian.cpp#L867) | [`secure-model-update.txt`](qnx-runs/secure-model-update.txt): broken v3 rejected, v2 live |
+| Probation; rollback in the same frame | [`vitalloop.hpp#L478`](../core/vitalloop.hpp#L478) | [`secure-rollback.txt`](qnx-runs/secure-rollback.txt) |
+| An under-dosing AI benched; its retrained fix is not | [`vitalloop.hpp#L235`](../core/vitalloop.hpp#L235) | [`secure-shock-v1.txt`](qnx-runs/secure-shock-v1.txt), [`secure-shock-v2.txt`](qnx-runs/secure-shock-v2.txt) |
+| Learned policies drive the devices, under the same guards | [`policy_mlp.hpp#L36`](../core/policy_mlp.hpp#L36) | [`policy_checks.cpp#L1`](../tests/policy_checks.cpp#L1); QNX recording: ap-overdose-unguarded (pending) |
+
+## Bonus: best use of QNX
+
+| QNX feature | Code | Evidence |
+|---|---|---|
+| Resource managers, pulses | [`vl_guardian.cpp#L1932`](../qnx/vl_guardian.cpp#L1932) | every run |
+| `secpol` types and uids | [`vl_controller.cpp#L64`](../qnx/vl_controller.cpp#L64) | [`secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt), [`secpolmonitor.txt`](qnx-runs/secpolmonitor.txt) |
+| `procnto -P39`, priority inheritance | [`build-image.sh#L15`](../scripts/build-image.sh#L15) | [`secure-escalate.txt`](qnx-runs/secure-escalate.txt), [`secure-flood.txt`](qnx-runs/secure-flood.txt) |
+| SCHED_SPORADIC | [`vl_monitor.cpp#L199`](../qnx/vl_monitor.cpp#L199) | [`secure-http-flood.txt`](qnx-runs/secure-http-flood.txt) |
+| Process CPU clocks | [`vl_guardian.cpp#L1148`](../qnx/vl_guardian.cpp#L1148) | host check only: [`core_checks.cpp#L964`](../tests/core_checks.cpp#L964) |
+| SLM, shared memory | [`vitalloop-secpol.slm.xml#L38`](../qnx/vitalloop-secpol.slm.xml#L38) | [`secure-guardian-restarts.txt`](qnx-runs/secure-guardian-restarts.txt) |
+| Sealed shm, per-reader handles | [`vl_guardian.cpp#L253`](../qnx/vl_guardian.cpp#L253) | code only |
+| PLMS | [`vl_guardian.cpp#L280`](../qnx/vl_guardian.cpp#L280) | [`plms-guardian-secure.txt`](qnx-runs/plms-guardian-secure.txt) |
+| server-monitor, `TimerTimeout` | [`vl_guardian.cpp#L900`](../qnx/vl_guardian.cpp#L900) | [`qnx-os-evidence.txt`](qnx-runs/qnx-os-evidence.txt) |
+| slog2 hash-chained black box | [`vl_guardian.cpp#L57`](../qnx/vl_guardian.cpp#L57) | [`blackbox.log`](qnx-runs/blackbox.log), [`verify_blackbox.py`](../tests/verify_blackbox.py) |
+| tracelogger | | [`trace-cpu-hog-plan.txt`](qnx-runs/trace-cpu-hog-plan.txt) |
+| io-sock `pf` | [`pf.conf`](../qnx/pf.conf) | [`qnx-os-evidence.txt`](qnx-runs/qnx-os-evidence.txt) |
+| QTD, fsencrypt | | [`qtd-signed-binaries.txt`](qnx-runs/qtd-signed-binaries.txt), [`vault-fsencrypt.txt`](qnx-runs/vault-fsencrypt.txt) |
+| Runmask (`VL_CPU`) | [`common.hpp#L77`](../qnx/common.hpp#L77) | QNX recording: or-full (pending) |
+
+We checked these and did not use them: adaptive partitioning is discontinued in 8.0, and HAM is deprecated, with PLMS as its replacement ([sources](submission/qnx-showcase.md#checked-not-used)).
+
+## How to verify in 2 minutes
+
+```sh
+scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed
+cmake -B build && cmake --build build && ctest --test-dir build
+python3 tests/claims_check.py       # every headline number against its recording
+```
