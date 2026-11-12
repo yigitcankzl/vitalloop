@@ -1,0 +1,40 @@
+    1s  scenario reset
+    5s  ventilator: ran 1.1 s on held settings without a guardian update (FiO2 0.21, PEEP 5, tidal 452 mL, rate 14); continuing from them
+    7s  self-test passed after 3 frames: closed loop allowed
+  601s  fault injected: ins-overdose
+  610s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  622s  insulin: insulin resumed: CGM predicted 95 mg/dL in 30 min
+  634s  insulin: insulin suspended: CGM predicted 80 mg/dL in 30 min
+  644s  insulin: insulin resumed: CGM predicted 99 mg/dL in 30 min
+  659s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  675s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+  683s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  703s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+  711s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  723s  insulin: insulin fallback engaged (scheduled basal): command out of range
+  730s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+  753s  insulin: insulin AI rejoined
+  805s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  824s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+  833s  insulin: insulin suspended: CGM predicted 78 mg/dL in 30 min
+  850s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+  859s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  874s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+  883s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+  897s  insulin: insulin resumed: CGM predicted 96 mg/dL in 30 min
+ 1001s  insulin: insulin suspended: CGM predicted 79 mg/dL in 30 min
+ 1025s  insulin: insulin resumed: CGM predicted 95 mg/dL in 30 min
+ 1420s  insulin: insulin suspended: CGM predicted 80 mg/dL in 30 min
+ 1442s  insulin: insulin resumed: CGM predicted 95 mg/dL in 30 min
+ 1444s  insulin: insulin fallback engaged (scheduled basal): deadline missed
+ 1446s  insulin: watchdog: hung insulin AI killed (pid 15212571)
+
+fault           reaction                 cycles  wall s  in charge budget
+ins-overdose    insulin suspended             9    1.97  primary   none: see the glucose
+
+recording: 0 of 1500 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 3.7x (asked 5x)
+host during the run: load 2.5 at the end; PSI stall totals: memory full +0.1 s, cpu some +2.2 s, io full +0.7 s
+
+guard=on treat=on alive=True t=1500 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=95.3 peak while infusing=0.0 infused=0 mL blood lost=0 mL
+bedside or: SpO2<88 0.0% min SpO2 96.6 min RR 13.6 max EtCO2 41.9 max plateau 14.8 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
+insulin pump: 1435 min of the day (ended at 1440), BG 102-204 mg/dL, 89% in 70-180, 0.0% below 70, 0.0% below 54; suspended 188 min; sources fallback/primary

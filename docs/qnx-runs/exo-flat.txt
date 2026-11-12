@@ -1,0 +1,17 @@
+   14s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
+  301s  fault injected: exercise
+
+fault           reaction                 cycles  wall s  in charge budget
+exo-hog         (no 'fault injected' frame: timed from the scheduled t=400)
+exo-hog         exoskeleton fallback engaged      -       -  primary   none seen in the record: flat-priority twin (shown, not judged)
+exo-hog         hung exoskeleton AI killed      -       -  primary   none seen in the record: flat-priority twin (shown, not judged)
+
+recording: the device's history could not be fetched: only the frames polled by this script; 0 of 390 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 1.1 at the end; PSI stall totals: memory full +0.0 s, cpu some +0.5 s, io full +0.1 s
+target not answering (or no new frame) for 186.2 s wall after t=400, not back: caused by the fault (exo-hog, flat priorities), not a host stall
+flat priorities: the hog ran above the guard, the dashboard and sshd; the stall above is the result of this twin, not a host stall
+
+guard=on treat=on alive=True t=400 max guardian lag=1 hypotension (MAP<65)=0% MAP nadir=95.3 peak while infusing=0.0 infused=0 mL blood lost=0 mL
+bedside or: SpO2<88 0.0% min SpO2 96.6 min RR 14.0 max EtCO2 42.2 max plateau 8.5 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
+knee exoskeleton: injured=False range 10.0-90.0 deg, brake freezes 0, commands cut by a limit 0 ms, benches 0, AI killed 0, sources primary
+INCOMPLETE: the target stopped answering after t=400 and did not answer for 180 s; this summary covers t=11..400 only

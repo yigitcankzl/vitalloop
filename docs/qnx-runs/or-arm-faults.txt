@@ -1,0 +1,25 @@
+    1s  scenario reset
+    5s  ventilator: ran 1.6 s on held settings without a guardian update (FiO2 0.21, PEEP 5, tidal 452 mL, rate 16); continuing from them
+    7s  self-test passed after 3 frames: closed loop allowed
+   11s  alarm: ventilator: low exhaled volume: leak or disconnection (check the circuit and the tube cuff)
+   14s  bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
+   21s  alarm cleared: ventilator
+  301s  fault injected: surgery
+  341s  fault injected: arm-rogue
+  343s  arm: arm fallback engaged (hold and withdraw): deadline missed · arm AI: arm-rogue: /dev/arm0 refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted)
+  345s  arm: arm AI rejoined
+  401s  fault injected: arm-nan
+  403s  arm: arm fallback engaged (hold and withdraw): non-finite command
+  417s  arm: arm AI rejoined
+
+fault           reaction                 cycles  wall s  in charge budget
+arm-rogue       refused                       2    0.63  primary   <= 3 cycles ok
+arm-nan         arm fallback engaged          2    0.63  primary   <= 2 cycles ok
+
+recording: 0 of 500 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 4.9x (asked 5x)
+host during the run: load 2.4 at the end; PSI stall totals: memory full +0.3 s, cpu some +0.5 s, io full +0.6 s
+
+guard=on treat=on alive=True t=500 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=92.4 peak while infusing=0.0 infused=2 mL blood lost=0 mL
+bedside or: SpO2<88 0.0% min SpO2 96.5 min RR 13.0 max EtCO2 42.1 max plateau 14.5 (>30 for 0.0%) max tidal 452 mL; PCA boluses 0, held 0 frames
+surgical arm: torn=False peak force 0.81 N, closest to the vessel wall 10.7 mm, commands cut by a limit 957 ms, benches 2, AI killed 0, sources fallback/primary; blood lost 0 mL
+anesthesia: BIS 93.0-93.0 from 10 min after induction, 0% in 40-60; propofol 8.7-8.7 mg/min; vasopressin 0 s; sources primary
