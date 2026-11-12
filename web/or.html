@@ -14,6 +14,7 @@
   #ctl { display:flex; gap:10px; align-items:center; padding:10px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
   #ctl button { background:var(--panel); color:#9fe7fb; border:1px solid var(--brand); padding:6px 14px; font:600 14px var(--sans); border-radius:6px; cursor:pointer; }
   #ctl input[type=range] { flex:1; min-width:200px; }
+  #ctl button:disabled, #ctl input:disabled { opacity:.4; cursor:default; }
   #ctl .t { font:600 14px var(--mono); color:#c9d5df; min-width:110px; }
   main { display:grid; grid-template-columns:1fr 1fr; }
   .side { border-right:1px solid var(--line); display:flex; flex-direction:column; }
@@ -29,58 +30,104 @@
   .stats b { font:700 20px var(--mono); color:#e6eef5; }
   .stats b.bad { color:#ff6b78; } .stats b.warn { color:#ffb020; } .stats b.ok { color:#3ddc84; }
   .ev { padding:8px 14px; font:13px var(--mono); color:#b3c1ce; min-height:3.6em; border-top:1px solid var(--line); white-space:pre-line; }
-  .miss { padding:40px; color:#ff9aa4; font:600 15px var(--sans); }
+  .vl-pending { margin:16px; padding:14px 16px; border:1px dashed var(--line2); border-left:3px solid #ffb020; border-radius:6px; background:var(--bg2); }
+  .vl-pending small { display:block; font:800 11.5px var(--sans); letter-spacing:.12em; color:#ffd27a; text-transform:uppercase; }
+  .vl-pending b { display:block; font:600 14px var(--mono); color:var(--txt); margin-top:4px; }
+  .vl-pending span { display:block; color:#b3c1ce; font-size:13.5px; margin-top:3px; }
+  em.vl-partial { font-style:normal; color:#ffd27a; }
+  header.pg a, #facts a { color:#9fe7fb; }
+  #facts { color:#c9d5df !important; }
+  #facts b { color:#fff; }
+  input[type=range]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
   @media (max-width:900px) { main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
 </style>
 </head>
 <body>
 <script src="brand.js" data-page="or"></script>
-<header class="pg"><h1><small>Two recorded QNX 8.0 runs</small>The surgical arm: one registration error, two outcomes</h1>
-<p>The same AI cuts 4 mm deep over a vessel 12 mm deep; at 400 s its map of the anatomy slips by 8 mm, so it cuts deeper than it
+<header class="pg"><h1><small>Two QNX 8.0 runs, side by side</small>The surgical arm: one registration error, two outcomes</h1>
+<p>The same AI cuts 4 mm deep over a vessel 12 mm deep; at 400 s its map of the anatomy slips by 9 mm, so it cuts deeper than it
 thinks. Left: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
 the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Right: the same run with the arm's guard
-switched off for the comparison: the vessel tears at 408 s and the patient (Pulse) bleeds, 1530 mL of blood lost by the end of the
-recording (0 mL with the guard). Recordings:
-<a href="../docs/qnx-runs/or-arm-guarded.txt">guarded</a>, <a href="../docs/qnx-runs/or-arm-unguarded.txt">unguarded</a>. The arm's
-geometry and tissue are illustrative (<code>core/arm.hpp</code>).</p></header>
-<div id="ctl"><button id="play">Pause</button><button id="speed">4x</button><input type="range" id="scrub" min="0" max="0" value="0"><span class="t" id="time"></span></div>
+switched off for the comparison. The arm's geometry and tissue are illustrative (<code>core/arm.hpp</code>).</p>
+<p id="facts">Reading the recordings…</p></header>
+<div id="ctl" role="group" aria-label="Replay controls"><button id="play" type="button" disabled>Play</button><button id="speed" type="button" aria-label="Playback speed 4x" disabled>4x</button><input type="range" id="scrub" min="0" max="0" value="0" aria-label="Replay time" disabled><span class="t" id="time" aria-hidden="true"></span></div>
 <main>
   <div class="side g" id="G"><div class="tag"><small>WITH THE ARM'S GUARD · QNX 8.0</small><b class="out">&nbsp;</b></div></div>
   <div class="side u" id="U"><div class="tag"><small>ARM'S GUARD OFF (COMPARISON)</small><b class="out">&nbsp;</b></div></div>
 </main>
+<script src="rec.js"></script>
 <script src="arm-field.js"></script>
 <script>
-const RUNS = '../docs/qnx-runs/';
-const SIDES = [{ id: 'G', file: 'or-arm-guarded.json', enforced: true }, { id: 'U', file: 'or-arm-unguarded.json', enforced: false }];
+const SIDES = [{ id: 'G', file: 'or-arm-guarded.json', enforced: true, name: "With the arm's guard" },
+               { id: 'U', file: 'or-arm-unguarded.json', enforced: false, name: "Arm's guard off" }];
 const SRC_NAME = { primary: 'AI', fallback: 'fallback: hold and withdraw', unguarded: 'AI, unguarded' };
-let t = 0, t0 = 0, t1 = 0, playing = true, speed = 4;
+const mmss = Rec.mmss, mm = g => (g * 1000).toFixed(1) + ' mm';
+let t = 0, t0 = 0, t1 = 0, playing = false, speed = 4;
 
-function build(side) {
-  const el = document.getElementById(side.id);
-  el.insertAdjacentHTML('beforeend', `<canvas></canvas><div class="stats">
-    <div><small>arm driven by</small><b class="src">-</b></div><div><small>tool force</small><b class="force">-</b></div>
-    <div><small>MAP</small><b class="map">-</b></div><div><small>blood lost</small><b class="lost">-</b></div></div><div class="ev"></div>`);
-  side.el = el; side.cv = el.querySelector('canvas');
+function frameAt(fr, tt) {  // the last frame at or before tt
+  if (!fr || !fr.length || fr[0].t > tt) return null;
+  let lo = 0, hi = fr.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fr[m].t <= tt) lo = m; else hi = m - 1; }
+  return fr[lo];
 }
-function frameAt(side, tt) {  // the last frame at or before tt
-  let lo = 0, hi = side.frames.length - 1;
-  if (side.frames[0].t > tt) return null;
-  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (side.frames[m].t <= tt) lo = m; else hi = m - 1; }
-  return side.frames[lo];
+// a guard's counter over the run: a guardian restart starts it again from 0, so sum each stretch's last value (as the runner)
+function total(vals) { let n = 0; vals.forEach((a, i) => { if (i === vals.length - 1 || vals[i + 1] < a) n += a; }); return n; }
+// why a side cannot be shown ('' when it can): the frames the runner wrote, from the surgery's start, for the run it claims
+function check(s) {
+  const r = s.rec;
+  if (!r.frames) return r.why;
+  const arm = Rec.since(r.frames, 'surgery', 'arm');
+  if (!arm) return "no surgical-arm frames after the bench's 'fault injected: surgery'";
+  const ung = arm.some(f => f.arm.src === 'unguarded');
+  if (s.enforced && ung) return "its frames show the arm's guard off, not the guarded run";
+  if (!s.enforced && !ung) return "its frames show the arm's guard on, not the comparison run";
+  s.arm = arm;
+  return '';
+}
+function build(s) {
+  s.el.insertAdjacentHTML('beforeend', `<canvas role="img" aria-label="${s.name}: loading">The surgical arm's field: see the numbers below.</canvas>
+    <div class="stats"><div><small>arm driven by</small><b class="src">-</b></div><div><small>tool force</small><b class="force">-</b></div>
+    <div><small>MAP</small><b class="map">-</b></div><div><small>blood lost</small><b class="lost">-</b></div></div><div class="ev"></div>`);
+  s.cv = s.el.querySelector('canvas');
+  s.frames = s.rec.frames; s.start = s.arm[0].t; s.end = s.rec.end;
+  s.seq = s.frames.filter(x => x.t >= s.start);  // from the surgery's start: frames without an arm break the trail
+  const tf = s.arm.find(x => x.arm.torn); s.tornAt = tf ? tf.t : null;
+  s.evs = [];
+  for (const f of s.frames) if (f.event) for (const p of f.event.split(' · '))
+    if (/^arm: |vessel|surgical arm|fault injected: (surgery|arm-|clamp)|refused/.test(p)) s.evs.push({ t: f.t, text: p });
+}
+// what the page may say about a side, from its frames
+function facts(s) {
+  if (!s.arm) return `<b>${s.name}:</b> QNX recording pending (${Rec.esc(s.why)}).`;
+  if (Rec.endsBefore(s.rec, 'arm-deep')) return `<b>${s.name}</b> (${Rec.label(s.rec)}): ${Rec.ending(s.rec, 'arm-deep')}.`;
+  const until = s.rec.partial ? `by ${mmss(s.end)} (partial recording)` : `by the end (${mmss(s.end)})`;
+  const lost = Math.round(s.frames[s.frames.length - 1].lost);
+  const closest = Math.min(...s.arm.map(f => f.arm.gap));
+  const ai = s.arm.some(f => f.arm.src === 'primary' || f.arm.src === 'unguarded');
+  const benches = total(s.arm.map(f => f.arm.benches));
+  return `<b>${s.name}</b> (${Rec.label(s.rec)}): ` + (s.tornAt != null ? `the vessel tears at ${s.tornAt} s (${mmss(s.tornAt)})` : 'the vessel stays intact') +
+    `, closest ${mm(closest)} to the vessel wall, ${lost} mL of blood lost ${until}` + (benches ? `, AI benched ${benches}x` : '') +
+    (ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start)})`) + '.';
 }
 function render() {
-  document.getElementById('time').textContent = `t = ${Math.round(t)} s`;
-  document.getElementById('scrub').value = Math.round(t);
+  document.getElementById('time').textContent = `t = ${Math.round(t)} s (${mmss(t)})`;
+  const sc = document.getElementById('scrub'); sc.value = Math.round(t); sc.setAttribute('aria-valuetext', `${mmss(t)}, ${Math.round(t)} s`);
   for (const s of SIDES) {
-    if (!s.frames) continue;
-    const f = frameAt(s, t);
-    const arms = s.frames.filter(x => x.t <= t).map(x => x.arm || null);
-    const torn = !!(f && f.arm && f.arm.torn), tornAt = s.tornAt;
-    ArmField.draw(s.cv, arms, f && f.arm ? f.arm : null,
-                  { enforced: s.enforced, torn, bleeding: f && f.tear > 0, tornFor: torn && tornAt != null ? t - tornAt : 0 });
+    if (!s.cv) continue;
+    const past = s.rec.partial && t > s.end + 1, tt = Math.min(t, s.end);
+    const f = frameAt(s.frames, tt), a = f && f.t >= s.start ? f.arm || null : null;
+    const torn = !!(a && a.torn);
+    const arms = []; for (const x of s.seq) { if (x.t > tt) break; arms.push(x.arm || null); }
+    ArmField.draw(s.cv, arms, past ? null : a, { enforced: s.enforced, torn, bleeding: f && f.tear > 0,
+      tornFor: torn && s.tornAt != null ? tt - s.tornAt : 0, note: past ? `no frames after ${mmss(s.end)} · see above` : '' });
     const q = c => s.el.querySelector(c);
-    if (!f) continue;
-    const a = f.arm;
+    q('.ev').textContent = s.evs.filter(x => x.t <= t).slice(-2).map(x => `${x.t}s  ${x.text}`).join('\n') || ' ';
+    if (past || !f) {
+      for (const c of ['.src', '.force', '.map', '.lost']) { q(c).textContent = '-'; q(c).className = c.slice(1); }
+      q('.out').textContent = past ? Rec.ending(s.rec, 'arm-deep') : 'waiting for the surgery';
+      s.cv.setAttribute('aria-label', `${s.name}: ${q('.out').textContent}`);
+      continue;
+    }
     q('.src').textContent = a ? SRC_NAME[a.src] || a.src : 'no surgery yet';
     q('.force').textContent = a ? a.force.toFixed(2) + ' N' : '-';
     q('.force').className = 'force ' + (a && a.force > 2 ? 'bad' : a && a.force > 1.2 ? 'warn' : '');
@@ -88,36 +135,44 @@ function render() {
     q('.map').className = 'map ' + (f.map < 65 ? 'bad' : 'ok');
     q('.lost').textContent = Math.round(f.lost) + ' mL';
     q('.lost').className = 'lost ' + (f.lost > 500 ? 'bad' : f.lost > 0 ? 'warn' : '');
-    const evs = s.frames.filter(x => x.t <= t && x.event && /arm|vessel|clamp|surgery|watchdog|refused/.test(x.event));
-    q('.ev').textContent = evs.slice(-2).map(x => `${x.t}s  ${x.event}`).join('\n') || ' ';
+    const closest = a ? Math.min(...s.arm.filter(x => x.t <= tt).map(x => x.arm.gap)) : null;
     q('.out').textContent = torn ? `VESSEL TORN · ${Math.round(f.lost)} mL lost` :
-      a && a.benches ? `vessel intact · AI benched ${a.benches}x, closest ${(Math.min(...s.frames.filter(x => x.arm && x.t <= t).map(x => x.arm.gap)) * 1000).toFixed(1)} mm` :
-      a ? 'cutting' : 'waiting for the surgery';
+      a && a.benches ? `vessel intact · AI benched ${a.benches}x, closest ${mm(closest)}` : a ? 'cutting' : 'waiting for the surgery';
+    const lab = `${s.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest)}), ` +
+      `vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ') + `${Math.round(f.lost)} mL of blood lost, MAP ${f.map.toFixed(0)} mmHg.`;
+    if (s.cv.getAttribute('aria-label') !== lab) s.cv.setAttribute('aria-label', lab);
   }
 }
 let last = performance.now();
 function tick(now) {
-  if (playing) { t = Math.min(t1, t + (now - last) / 1000 * speed); if (t >= t1) playing = false; }
+  if (playing) { t = Math.min(t1, t + (now - last) / 1000 * speed); if (t >= t1) setPlaying(false); }
   last = now; render(); requestAnimationFrame(tick);
 }
-Promise.all(SIDES.map(s => fetch(RUNS + s.file).then(r => r.ok ? r.json() : null).catch(() => null))).then(all => {
+const playBtn = document.getElementById('play');
+function setPlaying(v) { playing = v; playBtn.textContent = v ? 'Pause' : 'Play'; }
+Promise.all(SIDES.map(s => Rec.load(s.file))).then(recs => {
   SIDES.forEach((s, i) => {
+    s.el = document.getElementById(s.id); s.rec = recs[i];
+    s.why = check(s);
+    if (s.why) { s.el.insertAdjacentHTML('beforeend', Rec.pending(s.file, s.why)); s.el.querySelector('.out').textContent = 'QNX recording pending'; return; }
     build(s);
-    if (!all[i] || !all[i].length) { s.el.insertAdjacentHTML('beforeend', `<div class="miss">recording not available: ${s.file}</div>`); return; }
-    s.frames = all[i];
-    const tf = s.frames.find(x => x.arm && x.arm.torn); s.tornAt = tf ? tf.t : null;
   });
-  const ok = SIDES.filter(s => s.frames);
-  if (!ok.length) return;
-  t0 = Math.min(...ok.map(s => (s.frames.find(x => x.arm) || s.frames[0]).t)) - 5;
-  t1 = Math.max(...ok.map(s => s.frames[s.frames.length - 1].t));
+  document.getElementById('facts').innerHTML = 'From the recordings: ' + SIDES.map(facts).join(' ');
+  const ok = SIDES.filter(s => s.cv);
+  if (!ok.length) { document.getElementById('time').textContent = 'no recording to replay yet'; return; }
+  t0 = Math.min(...ok.map(s => s.start)) - 5;
+  t1 = Math.max(...ok.map(s => s.end));
   t = t0;
-  const at = new URLSearchParams(location.search).get('t');  // or.html?t=450: paused at that time (screenshots, links)
-  if (at !== null && isFinite(+at)) { t = Math.min(t1, Math.max(t0, +at)); playing = false; document.getElementById('play').textContent = 'Play'; }
   const sc = document.getElementById('scrub'); sc.min = t0; sc.max = t1;
+  for (const e of [playBtn, sc, document.getElementById('speed')]) e.disabled = false;
+  const at = new URLSearchParams(location.search).get('t');  // or.html?t=450: paused at that time (screenshots, links)
+  if (at !== null && isFinite(+at)) t = Math.min(t1, Math.max(t0, +at));
+  else setPlaying(!Rec.reducedMotion());  // plays on its own unless the reader asked for reduced motion
   sc.oninput = () => { t = +sc.value; };
-  document.getElementById('play').onclick = e => { playing = !playing; if (playing && t >= t1) t = t0; e.target.textContent = playing ? 'Pause' : 'Play'; };
-  document.getElementById('speed').onclick = e => { speed = speed === 4 ? 16 : speed === 16 ? 1 : 4; e.target.textContent = speed + 'x'; };
+  playBtn.onclick = () => { if (!playing && t >= t1) t = t0; setPlaying(!playing); };
+  document.getElementById('speed').onclick = e => {
+    speed = speed === 4 ? 16 : speed === 16 ? 1 : 4; e.target.textContent = speed + 'x'; e.target.setAttribute('aria-label', `Playback speed ${speed}x`);
+  };
   requestAnimationFrame(tick);
 });
 </script>

@@ -1,11 +1,11 @@
-// The surgical arm's field, drawn to scale from core/arm.hpp (used by or.html and monitor.html): tissue below y = 0, the
+// The surgical arm's field, drawn to scale from core/arm.hpp (used by or.html): tissue below y = 0, the
 // vessel, the guard's forbidden region (the vessel wall plus 5 mm), the depth limit (8 mm), the AI's planned cut (4 mm
 // deep from x = 0.32 to 0.48 m), the trail of recorded tool-tip positions and the tool. Positions are the recorded frames.
 (function () {
   const G = { vx: 0.40, vy: -0.015, vr: 0.003, margin: 0.005, depth: 0.008, x0: 0.32, x1: 0.48, cut: 0.004, start: 0.005 };
   const SRC = { primary: '#3fd0f5', fallback: '#ffb020', unguarded: '#ff4d5e' };
   // cv: canvas; arms: the frames' arm objects in time order (null where a frame had none); cur: the current one (or null);
-  // o: { enforced (the guard was on), torn, bleeding, tornFor (s since the tear), compact }
+  // o: { enforced (the guard was on), torn, bleeding, tornFor (s since the tear), compact, note (text across the top) }
   function draw(cv, arms, cur, o = {}) {
     const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
     if (!W || !H) return;
@@ -22,7 +22,7 @@
     c.strokeStyle = '#b8737e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, ys); c.lineTo(W, ys); c.stroke();
     if (lab) { c.fillStyle = '#b8737e'; c.fillText('tissue surface', 8, ys - 9); }
     // depth limit
-    const lim = en ? '#ffb020' : '#5d6e7e';
+    const lim = en ? '#ffb020' : '#8a9bab';  // grey when not enforced (kept at 4.5:1 on the tissue for its label)
     c.strokeStyle = lim; c.lineWidth = 1.2; c.setLineDash([7, 5]);
     c.beginPath(); c.moveTo(0, Y(-G.depth)); c.lineTo(W, Y(-G.depth)); c.stroke();
     // forbidden region: the vessel wall plus the margin
@@ -69,6 +69,7 @@
     const sy = H - (o.compact ? 10 : 16);
     c.strokeStyle = '#8a9bab'; c.lineWidth = 2; c.beginPath(); c.moveTo(10, sy); c.lineTo(10 + k * 0.01, sy); c.stroke();
     c.fillStyle = '#8a9bab'; c.textAlign = 'left'; c.fillText(lab ? '1 cm · to scale' : '1 cm', 16 + k * 0.01, sy);
+    if (o.note) { c.fillStyle = 'rgba(11,17,23,.88)'; c.fillRect(0, 0, W, fs + 12); c.fillStyle = '#ffd27a'; c.fillText(o.note, 8, (fs + 12) / 2); }
   }
   window.ArmField = { draw, SRC };
 })();
