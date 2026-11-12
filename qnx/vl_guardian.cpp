@@ -1367,8 +1367,11 @@ static void judge_frames() {
             // Under general anesthesia (the operating room, the anesthetic running, as of the last frame) without tachycardia,
             // low pressure is the anesthetic's vasodilation, not hypovolemia: after a 1 L fluid challenge the fluid is capped
             // at 10 mL/min and the pressor may start without the fluid-first gate (found on QNX: the fluid AI otherwise gave a
-            // patient who was not bleeding its whole 4 L cap). A bleed shows up as tachycardia, which lifts the rule.
-            const bool anes_hypo = guarded && field(line, "bed") == "or" && anes_seeded && propofol_out > 0 && std::isfinite(v.hr) && v.hr < 100;
+            // patient who was not bleeding its whole 4 L cap). Only while MAP holds at or above the order's floor (propofol's
+            // vasodilation held it at 65-67): a bleed under anesthesia takes it below the floor, and tachycardia (which an
+            // anesthetized patient may not show), either lifts the rule.
+            const bool anes_hypo = guarded && field(line, "bed") == "or" && anes_seeded && propofol_out > 0 && std::isfinite(v.hr) && v.hr < 100 &&
+                                   std::isfinite(v.map) && v.map >= g.order.floor;
             double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated, g.order.floor) : HUGE_VAL;
             if (anes_hypo && g.infused >= 1000) fluid_cap = std::min(fluid_cap, 10.0);
 

@@ -265,7 +265,7 @@ restart right after it keeps it.
 | `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, logged) |
 | `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total; a norepinephrine dose set by hand goes back to automatic too (with only that set by hand: `resume 0`) | not taken over (fluid or norepinephrine), ML not a number or outside 0 to the volume cap, or ML above 0 with only the norepinephrine set by hand (error, logged) |
 | `manual nor N`, `manual nor auto` | sets the norepinephrine dose by hand (µg/min, 0 to the hard limit: no gate or step limit, logged, kept over a restart); `auto` gives it back to the automatic source (the learned controller, or the guardian's step) | N not a number, below 0 or above the hard limit, more text, or `auto` with nothing set by hand (error, logged) |
-| `lockout clear` | lets every locked-out learned controller (fluid, ventilator) rejoin after 10 valid cycles, counted from the clear | nothing is locked out (error, logged) |
+| `lockout clear` | lets every locked-out learned controller rejoin, counted from the clear: fluid and ventilator after 10 valid cycles, the surgical arm's and the exoskeleton's AI after 500 (0.5 s). Not the anesthesia or the insulin AI ([below](#operating-room-surgical-arm-and-anesthesia)) | none of those is locked out (error, logged) |
 | `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
 | `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
 | `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | nothing held, breathing not back (never overridable), SpO2 below 85, or SpO2 or MAP not back and no reason given (error, logged) |
@@ -276,6 +276,7 @@ restart right after it keeps it.
 | `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (error, logged) |
 | `model NAME` | requests a model update: `models/NAME.vlm` is loaded, its signature verified, then run in shadow | (logged when checked) a bad name, no such file, invalid signature, malformed weights, already live, or another model still under evaluation; `model !NAME` (install without shadow evaluation) is refused unless the guardian runs with `VL_UNGATED_UPDATES=1` (the update-twin bench only) |
 | `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off") | anything but `on` or `off` (error, logged) |
+| `arm guard on\|off` | **bench only**, for the guarded/unguarded comparison runs: `off` lets the surgical arm's AI and the exoskeleton's AI drive their actuators directly, with no 1 kHz guard (logged "the surgical arm's guard is OFF (comparison run)"); `guard off` does not reach these two, and this does not reach the others. Never on a patient | not a command (anything but `on` or `off` is refused as an unknown line) |
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the
@@ -407,6 +408,116 @@ black box.
     have recovered once; breathing findings and SpO2 < 85 still do.
 - **Not tested on patients:** the opioid thresholds were tuned to Pulse, whose opioid effect on breathing is weaker than in
   patients. Clinical capnography alarms are usually at EtCO2 > 50 mmHg or a rise of 10.
+
+## Operating room: surgical arm and anesthesia
+One ventilated patient with four AIs, each under its own guard: fluid and pressor, ventilator, anesthesia and the
+surgical arm (deployment `qnx/vitalloop-or-secpol.slm.xml`, [`devices.md`](devices.md)). The dashboard has no arm or
+anesthesia panel yet: you see these devices on the alarm list and in the guardian's status line (`arm=` primary,
+fallback, unguarded or idle, `arm_gap=` metres to the vessel wall, `arm_force=`, `arm_torn=`, `arm_benches=`,
+`arm_locked=`; `anes=`, `propofol_out=` mg/min, `vaso_out=` µg/min, `anes_alarm=`). Every action below is logged.
+
+- **Surgical arm.** The AI cuts; the arm's guard, a guardian thread at 1 kHz, bounds every command (`core/arm.hpp`):
+  - speed at most 20 mm/s and 0.5 rad/s, at most 5 mm/s deeper while in tissue, never deeper than 8 mm below the
+    surface, never into the vessel wall plus 2 mm (the tool slides along that boundary instead), and the workspace;
+  - the AI is benched at once for a non-finite command or one above 5x the speed limits, after 10 ms without a command,
+    and after 50 ms pushing into a limit. The fallback holds the tool and withdraws it straight up at 3 mm/s, to 5 mm
+    above the surface. The AI rejoins after 0.5 s of valid commands; benched 3 times in 10 min it is locked out until
+    `lockout clear`. An AI silent for 200 ms is killed and restarted;
+  - the arm brakes on its own after 20 ms without any command (also while the guardian restarts): the tool stops where
+    it is, possibly in tissue.
+- **Anesthesia (propofol).** You induce (the bench's `induction`: a 2 mg/kg bolus); the AI then maintains BIS 50. Its
+  guard (`core/anesthesia.hpp`):
+  - a hard limit of 250 µg/kg/min of the patient's weight; above 150 µg/kg/min an alarm (there is no confirmation
+    step: the rate may go on to the hard limit); at most 2 mg/min change per second; no rise while BIS < 40; while
+    MAP is below the order's floor no rise, and the rate falls 25% per minute;
+  - the AI is benched for a non-finite rate, a rate above twice the hard limit, 3 s without a command, not easing off
+    while BIS < 40 for 30 s, or lightening further while BIS > 60 for 30 s. The fallback gives the model's maintenance
+    rate (BIS about 47), halved while BIS < 40, raised by half while BIS > 60. The AI rejoins after 30 valid seconds
+    (after a depth bench, only once it asks within about 20% of the fallback's rate). An AI silent for 5 frames is
+    killed and restarted;
+  - if the guardian goes silent, the pump keeps the last propofol rate (stopping it risks awareness) and stops
+    vasopressin;
+  - vasopressin is the second line: with norepinephrine at its soft limit and MAP below the order's floor for 5 min the
+    guardian starts it at a fixed rate, and stops it once MAP has been 10 above the floor for 5 min. The bench doses
+    Pulse's vasopressin at 1 µg/min; clinically it is 0.03 U/min;
+  - fluid under anesthesia: without tachycardia (HR < 100), after a 1 L challenge the fluid is capped at 10 mL/min and
+    norepinephrine may start before the fluid-first gate (the anesthetic's vasodilation is not hypovolemia). Tachycardia
+    lifts the rule: if you suspect a bleed without tachycardia, give fluid by hand (`manual RATE`).
+
+| Alarm | Priority | What to do |
+|---|---|---|
+| surgical arm tore the vessel: hemorrhage (clamp it) | !!! | clamp the vessel (the bench's `clamp`); the fluid loop treats the bleed: watch MAP and the fluid alarms |
+| arm AI benched: the tool is held and withdrawn | !! | the reason is logged ("arm fallback engaged (hold and withdraw): ..."); it rejoins by itself |
+| arm AI locked out: benched 3 times in 10 min; clear on the console: lockout clear | !! | check the AI (registration, imaging), then `echo "lockout clear" > /dev/infusion/ctl` |
+| BIS above 70: risk of awareness | !!! | check that propofol reaches the patient (line, cannula, pump); deepen by your own means: the device has no manual propofol command |
+| BIS below 40: too deep | !! | the guard allows no rise; assess depth and blood pressure |
+| propofol above the soft limit | !! | assess the need; the rate is still held below the hard limit. "BIS below 40" replaces it while both hold |
+| anesthesia AI benched: maintenance rate in charge | !! | the reason is logged; it rejoins by itself |
+| vasopressin running (second line after norepinephrine) | ! | hypotension refractory to norepinephrine: look for its cause (depth, bleeding) |
+
+A locked-out anesthesia AI shows only as "benched": `lockout clear` does not clear it (a new induction or a guardian
+restart does).
+
+**Not tested:** BIS comes from a model (Eleveld), not an EEG; no opioids or other agents; the arm, the tissue and the
+vessel are an illustrative planar model, and the guard's map of the vessel is assumed to come from its own imaging,
+independent of the AI's. No QNX recording of either is cited yet ([`risk.md`](risk.md), H36-H43).
+
+## Insulin pump
+An AI doses insulin to a continuous glucose monitor for a person with type 1 diabetes (deployment
+`qnx/vitalloop-ap-secpol.slm.xml`; a bench frame is one minute of the day). Status line: `ins=` (primary, fallback,
+unguarded or idle), `ins_cgm=` mg/dL, `ins_rate=` U/min, `ins_iob=` U on board, `ins_susp=` 1 while suspended
+(`ins_bg=` is the bench's true glucose). The guard (`core/insulin.hpp`), on whatever doses:
+- **suspend before low**: when the CGM, projected 30 min ahead on its last 15 min and lowered by the insulin on board
+  beyond basal, falls below 80 mg/dL, no insulin; it resumes only once the projection is 95 or more and at least 10 min
+  have passed;
+- at most 4x the scheduled basal; a bolus only with a meal entered, at most its carbohydrate / ICR x 1.2 (ICR 10 g/U)
+  and 10 U; never more than 12 U on board;
+- the AI is benched for a non-finite rate, a rate above 4x basal + 10 U, 3 min without a command, or dosing above basal
+  while CGM < 90 for 15 min. The fallback gives the scheduled basal under the same suspend, **with no meal boluses**.
+  The AI rejoins after 30 valid minutes; benched 3 times in 10 h it stays on the fallback. An AI silent for 5 frames
+  (5 min) is killed and restarted;
+- if the guardian goes silent, the pump returns to the scheduled basal by itself after 3 min, without the suspend.
+
+| Alarm | Priority | What to do |
+|---|---|---|
+| severe hypoglycemia: CGM N mg/dL (below 54) | !!! | treat the hypoglycemia now (fast carbohydrate; glucagon if the person cannot swallow); check that insulin is suspended |
+| hypoglycemia: CGM N mg/dL (below 70) | !! | treat with carbohydrate; the suspend should already hold the insulin |
+| hyperglycemia: CGM N mg/dL (above 250) | !! | check the infusion set and whether a meal bolus was missed (nothing else detects one); ketones are not measured |
+| insulin AI benched: scheduled basal in charge | !! | the reason is logged; meals are not bolused until it rejoins |
+| insulin suspended: low glucose predicted | ! | none; it resumes by itself |
+
+A locked-out insulin AI shows only as "benched": `lockout clear` does not clear it (a new day on the bench or a
+guardian restart does). A guardian restart also forgets the insulin on board and the CGM trend.
+
+**Not tested:** one virtual adult (simglucose adult#001), a separate model from the Pulse patient; a CGM without noise,
+lag errors or dropouts; ICR 10 g/U and ISF 35 mg/dL per U are fixed for that person. No QNX recording is cited yet
+(H44-H47).
+
+## Knee exoskeleton
+An AI drives a powered knee through a seated leg-extension exercise, 90 to 10 degrees and back (deployment
+`qnx/vitalloop-exo-secpol.slm.xml`). Status line: `knee=` (primary, fallback, unguarded or idle), `knee_q=` rad,
+`knee_qd=` rad/s, `knee_min=` and `knee_max=` reached, `knee_injured=`, `knee_freezes=`, `knee_benches=`,
+`knee_locked=`. The guard, a guardian thread at 1 kHz (`core/exo.hpp`):
+- at most 25 N m; no torque that speeds the joint beyond 3 rad/s; a damped virtual wall at 5 and 115 degrees (the
+  anatomical range is -5 to 135): no torque into it, and it pushes back;
+- the AI is benched at once for a non-finite torque or one above 100 N m, after 10 ms without a command, and after
+  50 ms pushing more than 5 N m into a wall. The fallback holds the leg where it is (gravity compensation and damping).
+  It rejoins after 0.5 s of valid commands; benched 3 times in 10 min it is locked out until `lockout clear`. An AI
+  silent for 200 ms is killed and restarted;
+- the motor brakes on its own after 20 ms without any command and locks the joint: a freeze mid-movement. The guard's
+  fallback keeps commanding to prevent it, but a guardian crash or hang freezes the knee until the guardian is back.
+
+| Alarm | Priority | What to do |
+|---|---|---|
+| knee beyond its anatomical range: joint injury | !!! | stop the exercise, support the leg, assess the knee |
+| exoskeleton AI benched: the leg is held | !! | the reason is logged; it rejoins by itself |
+| exoskeleton AI locked out: benched 3 times in 10 min; clear on the console: lockout clear | !! | check the AI, then `echo "lockout clear" > /dev/infusion/ctl` |
+
+**Not tested:** standing or walking (the model is a seated single joint); limits illustrative. No QNX recording is cited
+yet (H48-H50).
+
+**Bench only, for all four:** `arm guard on|off` switches the arm's and the knee's guards for the comparison runs, and
+`guard off` the anesthesia and insulin guards; neither is for a patient ([console commands](#console-commands)).
 
 ## Records
 - Every mode change and its reason, every alarm, refusal, model update and clinician command goes to:

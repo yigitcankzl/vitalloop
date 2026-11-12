@@ -82,6 +82,33 @@ clinically validated, and everything ran in QEMU.
 - **Pulse limits.** Pulse caps the opioid effect on breathing: the PCA limits work (30 µg instead of 328 in a runaway),
   but the harm they prevent cannot be shown; insulin was left out because Pulse shows no hypoglycemia
   ([`bedside.md`](bedside.md)).
+- **The other devices** ([`devices.md`](devices.md); hazards H36-H51 in [`risk.md`](risk.md)):
+  - The models are illustrative: a planar three-joint arm in Kelvin-Voigt tissue with a circular vessel, a seated
+    single-joint knee, and one virtual adult with type 1 diabetes (UVA/Padova, simglucose adult#001). The anesthesia
+    depth comes from the Eleveld propofol model, not an EEG.
+  - The AIs are stand-ins, not learned models: the arm follows a scripted dissection path, anesthesia is a PI loop on
+    BIS, the insulin AI a basal modulation with meal boluses, the knee a PD controller. Only the fluid therapy's MLP is
+    learned. The guards are tested against faults injected into these stand-ins, not against a trained policy's errors.
+  - QEMU is not a real-time platform: the arm and knee loops run at 1 kHz in wall time inside QEMU, with a 10 ms
+    1 kHz real-time claim for a device.
+  - The 1 kHz devices need two CPUs (`CPUS=2`): the Pulse bench shares the target, and on one vCPU a Pulse tick (priority
+    50, tens of ms) blocked the arm's loop for its whole length. The bench runs alone on CPU 1 and the device on CPU 0;
+    on a real device the patient would be a separate machine ([finding](findings.md)).
+  - Vasopressin, the anesthesia's second-line pressor, is dosed in Pulse's units (1 µg/min, its maximal effect there,
+    about +9 mmHg), not the clinical 0.03 U/min.
+  - The person with type 1 diabetes is a separate model from the Pulse patient: the insulin pump's deployment runs a
+    Pulse trauma patient who is not bleeding and plays no part; the two models are not coupled.
+  - `lockout clear` does not reach the anesthesia and insulin AIs, and their lockout raises no alarm of its own (they
+    show as benched); a new induction or day, or a guardian restart, resets it. The anesthesia and insulin guards, and
+    the arm's and knee's, are not persisted: a guardian restart forgets a lockout and the insulin on board.
+  - The dashboard has no arm, anesthesia, insulin or knee panel: these devices show on the alarm list and in the
+    status line only.
+  - Host stalls during recordings: on a loaded or swapping host QEMU pauses for seconds. The guardian's own watchdog
+    discounts such pauses ([finding](findings.md)), and each run's log records its validity (missing frames, freezes,
+    effective speed, host load), but the arm's and knee's 200 ms watchdogs measure wall time without that discount, so
+    a pause of the whole VM can look like a silent AI.
+  - The recordings (`scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`) are not
+    all made yet; the risk file cites none of their results.
 - **Residual risk.** [`risk.md`](risk.md) grades a number of hazards not yet acceptable and the OPEN ones
   (no verification yet) not acceptable, so the overall residual risk is not acceptable, even on the bench.
 
@@ -90,6 +117,8 @@ clinically validated, and everything ran in QEMU.
   ventilator alarms, the mean-gap rule), and repeat the fault-free Pulse runs with the mean-gap rule.
 - Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
   settings). The ventilator controller now has the same lockout as the fluid one (shared `core/simplex.hpp`); not yet recorded on QNX.
+- Record the operating-room, insulin-pump and exoskeleton runs; let `lockout clear` and the alarm list cover the
+  anesthesia and insulin lockouts.
 - Boot the aarch64 build on a board.
 - Drop root with `secpol_transition_type()` instead of setuid, and take the guardian off root through a launcher type
   that sshd and the operator cannot reach.
