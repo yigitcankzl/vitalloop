@@ -6,7 +6,7 @@
 //             Ce50 = 3.08 exp(-0.00635 (age - 35)) ug/mL, g 1.89 below Ce50 and 1.47 above. The bench (qnx/vl_patient.cpp)
 //             computes BIS from the propofol actually delivered; Pulse gets the same infusion for the circulation
 //             (propofol lowers MAP and HR there).
-//   AI        AnesController: a stand-in for a learned policy, a PI loop on the BIS error (target 50) with a feed-forward
+//   AI        AnesController: the teacher of the learned policy (core/policy_mlp.hpp AnesMlp, which the QNX AI runs), a PI loop on the BIS error (target 50) with a feed-forward
 //             maintenance rate. It maintains; the anesthetist induces (a bolus of 2 mg/kg, the bench event `induction`). Its faults (bench) are those of vl::Simplex's other controllers plus "too deep" (it aims
 //             for BIS 20).
 //   guard     AnesGuard on the shared vl::Simplex: the drug library's propofol limits (core/druglib.hpp kPropofol, soft
@@ -65,7 +65,7 @@ struct EleveldPK {
     double maintenance(double target_ce) const { return cl() * target_ce; }  // mg/min that holds Cp = target at steady state
 };
 
-struct AnesController {  // the AI (stand-in): PI on BIS with feed-forward
+struct AnesController {  // the teacher: PI on BIS with feed-forward
     double target = 50, kp = 0.6, ki = 0.004, ff = 6;  // mg/min per BIS point, per BIS point s, mg/min (tuned on EleveldPK)
     double integ = 0;
     double command(double bis, double dt) {

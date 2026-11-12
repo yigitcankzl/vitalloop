@@ -5,7 +5,7 @@
 //             parameters of its virtual patient adult#001 (params/vpatient_params.csv). 13 states, time in minutes;
 //             insulin enters subcutaneously in U/min, meals in g of carbohydrate per minute. BG = plasma glucose / Vg,
 //             the CGM reads the subcutaneous glucose (no sensor noise here).
-//   AI        InsulinController: a stand-in for a learned policy: the patient's basal rate modulated on the CGM's error
+//   AI        InsulinController: the teacher of the learned policy (core/policy_mlp.hpp InsulinMlp, which the QNX AI runs): the patient's basal rate modulated on the CGM's error
 //             from 120 mg/dL and its trend, plus a meal bolus (carbohydrate / ICR) when a meal is announced.
 //   guard     InsulinGuard on the shared vl::Simplex (1-min cycles): range, the rules of the open artificial-pancreas
 //             systems (Loop, OpenAPS; Medtronic 780G's suspend-before-low): predictive low-glucose suspend (CGM 30 min
@@ -89,7 +89,7 @@ struct T1DPatient {
     }
 };
 
-struct InsulinController {  // the AI (stand-in)
+struct InsulinController {  // the teacher
     double target = 120, icr = 10;  // mg/dL; g of carbohydrate per U
     double basal = T1DParams{}.basal();
     double prev = NAN;

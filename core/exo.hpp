@@ -6,7 +6,7 @@
 //             single-joint form). The anatomical range is -5..135 degrees: beyond it the joint is injured (hyper-
 //             extension below -5, past full flexion above 135). The motor's own limit is 40 N m; without a command for
 //             20 ms the joint brakes (it locks: a freeze mid-movement, a fall risk when standing).
-//   AI        ExoController: a stand-in for a learned policy, PD tracking with gravity compensation of a leg-extension
+//   AI        ExoController: the teacher of the learned policy (core/policy_mlp.hpp ExoMlp, which the QNX AI runs), PD tracking with gravity compensation of a leg-extension
 //             exercise (90 -> 10 degrees and back, 8 s a cycle).
 //   guard     ExoGuard on the shared vl::Simplex at 1 kHz: a deadline of 10 ms, the torque limit (25 N m, research knee
 //             exoskeletons: 14-25), a speed limit (3 rad/s) and the safe range 5..115 degrees as a virtual wall (torque
@@ -48,7 +48,7 @@ struct KneeModel {
     }
 };
 
-struct ExoController {  // the AI (stand-in)
+struct ExoController {  // the teacher
     double kp = 60, kd = 6, period = 8;   // N m/rad, N m s/rad, s
     double t = 0;
     double bias = 0;                      // rad: the exo-runaway fault (it believes the leg is 40 degrees more flexed)

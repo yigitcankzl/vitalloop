@@ -5,7 +5,7 @@
 //   tissue    Tissue: the surface is y = 0, tissue below; a Kelvin-Voigt spring-damper pushes back on the tip (F = k d +
 //             b d', d the depth). A vessel runs across the field (a circle in this plane); the tip entering its wall
 //             tears it, and the bench then starts a hemorrhage in the patient (Pulse) that the fluid therapy must treat.
-//   AI        ArmController: follows a dissection path at 4 mm depth over the vessel (12 mm deep). The fault that matters
+//   AI        ArmController (the teacher of core/policy_mlp.hpp ArmMlp, which the QNX AI runs): follows a dissection path at 4 mm depth over the vessel (12 mm deep). The fault that matters
 //             is a registration error: its idea of where the tissue surface is drifts, so it cuts deeper than it thinks.
 //   guard     ArmGuard: on the shared vl::Simplex (core/simplex.hpp) at 1 kHz: a deadline of 10 ms, a speed limit, a
 //             depth (tissue force) limit and a forbidden region around the vessel (a virtual fixture, Abbott & Okamura):

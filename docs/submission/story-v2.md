@@ -44,7 +44,7 @@ cite (`tests/claims_check.py`).
 
 ---
 
-## (c) Devpost story (889 words by `wc -w`)
+## (c) Devpost story (924 words by `wc -w`)
 
 ### Inspiration
 Surgical robots, ventilators and infusion pumps are all getting learned controllers, and in an operating room they
@@ -77,6 +77,8 @@ only on a clinician's `model confirm`. It then serves a 300-frame probation, wit
 ### How we built it
 C++17 on QNX SDP 8.0.0, x86_64 in QEMU, against the open Pulse Physiology Engine and the UVA/Padova T1D model.
 - **Message passing:** every component is a resource manager process; each AI writes only its own command slot.
+- **The AIs:** the fluid AI is a trained MLP. The arm, anesthesia, insulin and knee AIs are small MLPs learned by
+  imitation (behaviour cloning plus DAgger) of hand-written controllers, not trained on clinical data.
 - **secpol:** each AI has its own type and uid (fluid 1001, ventilator 1004, arm 1008, anesthesia 1009, insulin 1010,
   knee 1011). The kernel refuses it the actuators, the other slots and signals to the guardian.
 - **Priority plan:** `procnto -P39` caps unprivileged threads at 38. The guardian runs at 40, and its 1 kHz guard
@@ -184,6 +186,7 @@ in claims_check yet. **host** = host check (`ctest`). **cfg** = configuration fa
 | 25 | Falsification hole: a primary sending 0 in a third to half of the frames never benched | c | `docs/falsification.md#around-a-given-model`; `docs/known-gaps.md` | host (no QNX recording has the mean-gap rule) |
 | 27 | UVA/Padova adult#001 | c | `core/insulin.hpp` (simglucose, MIT) | cfg |
 | 28 | `claims_check` prints N/N | d | `tests/claims_check.py` output at cut time | run it on the day of the cut, after adding rows 5, 7, 11-14 |
+| 29 | Arm, anesthesia, insulin and knee AIs: MLPs learned by imitation of hand-written controllers, not clinical data | c | `core/policy_mlp.hpp`, `tests/train_policies.py`, `tests/policy_checks.cpp`; `qnx/vl_armctl.cpp`, `qnx/vl_bedctl.cpp`, `qnx/vl_kneectl.cpp` (since commit 3bae0f6) | cfg + host. QNX recordings made before 3bae0f6 ran the hand-written controllers: cite only re-records for the learned AIs |
 
 **Not to say until backed.** "Ties every published number to a recording": claims_check covers the headline numbers on
 three pages, not every number. Also avoid "one target runs all six" (see row 1) and "the fluid AI treats the tear"

@@ -120,3 +120,35 @@
     the judge loop's 1.5 s watchdog; it now skips them (`next_tick`).
   - **SLM's waitfor.** SLM's waitfor on `/dev/armstate` timed out because SLM's type may not connect to that channel,
     and SLM killed the arm every 30 s; the waitfor was removed.
+- **An adversarial review of the four new device AIs.** A review that played each new AI (arm, anesthesia, insulin,
+  knee) as an attacker or a broken process confirmed six bugs. All are fixed and checked on the host; none is in a QNX
+  recording yet.
+  - **The insulin bolus repeated on missed frames.** The bench pump held the last command until 3 frames passed without
+    a new one, so a meal bolus was given again on every missed frame: in the reviewer's simulation an 8 U bolus given
+    four times took BG to 3 mg/dL. The pump now delivers a command for its own minute only, the scheduled basal when
+    no fresh one came, and reports silence after 3 minutes (`vl::PumpCommand`, `qnx/vl_t1d.cpp`;
+    `tests/insulin_checks.cpp`: 8 U plus 4 basal minutes, not 32 U).
+  - **A NaN sequence number disabled the arm's and knee's deadline and watchdog.** Their 1 kHz loops take
+    `seq != last_seq` as a new command, and NaN never equals itself, so an AI writing `nan` as its sequence number was
+    "new" on every cycle: never benched for silence, never killed. A non-finite sequence number is now refused with
+    `EINVAL` (`vl::valid_seq`; `tests/core_checks.cpp`: the deadline fires on the 10th cycle).
+  - **A guardian restart forgot the new guards.** The anesthesia, insulin, arm and knee guards were rebuilt from
+    nothing, so a restart cleared a lockout and a bench, and the insulin guard's insulin on board and suspension. They
+    are now persisted with the guardian's state (layout `VLSC`) and restored when the guard is created in the same run
+    (`vl::Simplex::restore`; `tests/core_checks.cpp`: a restored bench rejoins normally, a restored lockout stays until
+    cleared).
+  - **`lockout clear` did not reach the anesthesia and insulin AIs,** and their lockout showed only as a bench. It now
+    clears them, and each has its own lockout alarm (`core/alarms.hpp`; `tests/alarm_checks.cpp`).
+  - **An AI could flood the black box and stall the 1 kHz guards.** The arm's and knee's notes were queued without a
+    limit for the judge loop to write out. The loops now queue at most 20 events a second, the AI's notes at most 10
+    and cut to 300 characters, and count the ones dropped (`vl::EventBudget`; `tests/arm_checks.cpp`: a 1000-character
+    note every millisecond for 2 s, with the bench and the torn vessel still logged).
+  - **The new AIs had no CPU budget.** Only the fluid primary was killed above half a CPU over 2 s; a new AI that kept
+    commanding from one thread while others spun was never silent, so never killed. The same budget now covers the arm,
+    knee, anesthesia and insulin AIs (`vl::CpuBudget`, `CpuWatch`; root-only `xprocess_query:1001-1011` in the policy;
+    `tests/core_checks.cpp`). Not yet shown on QNX, like the primary's.
+
+  Also fixed with them: a lost BIS benches the anesthesia AI and its fallback is then not capped at the AI's last rate;
+  a lost CGM benches the insulin AI and no suspend or resume is decided on stale readings; the anesthesia fluid rule
+  (`anes_hypo`) is off while the arm reports a torn vessel; propofol's limits moved into the drug library
+  (`core/druglib.hpp`).
