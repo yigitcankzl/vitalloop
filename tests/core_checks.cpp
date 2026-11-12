@@ -978,5 +978,35 @@ int main() {
         assert(share > 0.9 && burst.over(share));
         std::printf("Simplex restore, NaN seq refused (deadline after 10 cycles), CPU budget 60%% over 2 s: over, 40%%: not\n");
     }
+    {  // vl::StallWatch: the guardian's watchdog aborts a blocked judge loop, never a starved one
+        auto first_abort = [](StallWatch& w, double beat, const std::vector<double>& wakes) {
+            for (double n : wakes) if (w.check(n, beat)) return n;
+            return -1.0;
+        };
+        std::vector<double> on_time;
+        for (int i = 1; i <= 20; ++i) on_time.push_back(0.25 * i);
+        StallWatch dead;  // deadlock at 0: the watchdog wakes on time, abort on the first wake past 1.5 s
+        dead.start(0, 0);
+        assert(std::fabs(first_abort(dead, 0, on_time) - 1.75) < 1e-9);
+        // starved in slices (ap-day on a loaded host): every wake 0.25 s late, never one sleep overrun by 1 s (the old
+        // pause check), the loop's next beat 2.5 s after its last: not stuck
+        StallWatch starved;
+        starved.start(0, 0);
+        std::vector<double> late;
+        for (int i = 1; i <= 5; ++i) late.push_back(0.5 * i);
+        assert(first_abort(starved, 0, late) < 0);
+        assert(!starved.check(2.75, 2.5));  // it beat again: a fresh count
+        // starved, then deadlocked: the late time is credited once, the on-time watching after it still aborts
+        StallWatch then_dead;
+        then_dead.start(0, 0);
+        std::vector<double> mix{2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0};
+        assert(std::fabs(first_abort(then_dead, 0, mix) - 3.5) < 1e-9);  // 3.5 - 1.75 late = 1.75 > 1.5 (3.25: 1.5, not yet)
+        // only the late part after the last beat counts: a beat at 1.0 inside a late wake (0.25 -> 2.0)
+        StallWatch mid;
+        mid.start(0, 0);
+        assert(!mid.check(0.25, 0) && !mid.check(2.0, 1.0));
+        assert(std::fabs(mid.late - 1.0) < 1e-9);  // 1.0 -> 2.0, not the whole 0.5 -> 2.0
+        std::printf("StallWatch: deadlock aborted at 1.75 s, starved loop (2.5 s between beats, every wake late) kept\n");
+    }
     std::puts("core checks passed");
 }

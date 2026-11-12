@@ -60,6 +60,7 @@ constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
 constexpr int kPrioFastAI = 30;    // device: the 1 kHz untrusted AIs (surgical arm, knee exoskeleton; round-robin): above the 1 Hz controllers
 constexpr int kPrioArmGuard = 44;  // device: the 1 kHz guards (surgical arm, knee exoskeleton; threads of the guardian)
 constexpr int kPrioGuardian = 40;  // device: safety layer
+constexpr int kPrioWatchdog = 39;  // device: the guardian's watchdog thread, one below its judge loop (vl::StallWatch)
 constexpr int kPrioFallback = 39;  // device: simple backup controller (round-robin): above 38, the most an unprivileged
                                    // (escalating) primary can take on the secured image (procnto -P39), below the guardian
 constexpr int kPrioPrimary = 10;   // device: untrusted primary controller (round-robin, the default priority)

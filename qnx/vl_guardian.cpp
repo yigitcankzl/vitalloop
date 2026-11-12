@@ -2023,17 +2023,20 @@ int main() {
     // Watchdog for the guardian itself: the judge loop runs at least once per second (its vitals read times out after
     // 1 s), so 1.5 s without an iteration means it is stuck (a deadlock): abort, SLM restarts us and the state comes
     // back from shared memory. Below the pump's 2 s silence alarm. It takes no lock, so a held mutex cannot stop it.
+    // It runs one priority below the judge loop (kPrioWatchdog), so it cannot run while the loop waits for the CPU: time
+    // the loop was starved (a paused or throttled target, the bench and the 1 kHz guards above it) delays this thread
+    // too and is not counted as stuck (vl::StallWatch). Restarting a starved guardian only adds load: on a loaded host
+    // that cascaded (a restart every 3-4 s, docs/qnx-runs/ap-day.txt).
     open_plms();
     if (!plms_hdl) std::thread([] {  // (under PLMS, PLMS watches the heartbeat instead)
-        for (double last = progress = now();;) {
-            usleep(250000);
-            double n = now();
-            // This thread overslept as well: the whole target was paused (seen on a swapping host, where QEMU stalls for
-            // seconds), or this thread (priority 10) was preempted by a runaway that the judge loop is about to kill.
-            // Either way not a stuck judge loop: give it a fresh 1.5 s instead of aborting a healthy guardian.
-            if (n - last > 1.0) progress = n;
-            last = n;
-            if (n - progress > 1.5) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
+        set_prio(kPrioWatchdog, true);
+        StallWatch w;
+        const double t0 = now();
+        progress = t0;
+        w.start(t0, t0);
+        for (;;) {
+            usleep(useconds_t(w.period * 1e6));
+            if (w.check(now(), progress)) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
         }
     }).detach();
     // With VL_UID set, give up root once every slot is attached, the persisted state and the black box are open and the

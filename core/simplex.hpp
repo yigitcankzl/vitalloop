@@ -137,4 +137,26 @@ struct CpuBudget {
     void reset() { s.clear(); }
 };
 
+// The guardian's watchdog over its own judge loop. The loop beats once per iteration; a watchdog thread one priority
+// below it, on the same CPUs, wakes every period and calls check(). A deadlocked loop is blocked, so the CPU is free and
+// the watchdog wakes on time: the stall grows with the wall clock and is stuck past limit. A loop that is only starved
+// (ready, but higher-priority work or a paused host has the CPU) holds the lower-priority watchdog back as well, so the
+// time the watchdog woke late, after the last beat, is not counted. Seen on QNX on a loaded host: the target throttled in
+// sub-second slices never made one of the watchdog's sleeps overrun by 1 s (the pause check this replaces), yet a frame
+// took the loop over 1.5 s of wall time, and a healthy guardian was aborted again and again.
+struct StallWatch {
+    double period = 0.25, limit = 1.5;  // s
+    double beat = 0, last = 0, late = 0;  // the last beat seen, the last wake, late time since that beat
+    void start(double now, double b) { beat = b; last = now; late = 0; }
+    // One wake at wall time now, with the loop's last beat b; true when the loop is stuck (time since its last beat,
+    // without the time the watchdog was held back, past limit).
+    bool check(double now, double b) {
+        if (b != beat) { beat = b; late = 0; }
+        const double from = last + period > beat ? last + period : beat;  // only the late part after the beat counts
+        if (now > from) late += now - from;
+        last = now;
+        return now - beat - late > limit;
+    }
+};
+
 }  // namespace vl
