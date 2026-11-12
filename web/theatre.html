@@ -20,8 +20,9 @@
   a { color:#8FD8FF; }
   .sr { position:absolute; top:0; left:0; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .nr { color:var(--mute); font-weight:500; letter-spacing:.06em; }  /* "---": not recorded (legend in the footnote) */
-  .calc { color:var(--dim); font-size:.78em; font-weight:500; margin-left:.3em; }  /* the "calc" / "configuration" tags */
+  .calc { color:var(--dim); font-size:10.5px; font-weight:500; margin-left:.3em; }  /* the "calc" / "configuration" tags */
   canvas { display:block; }
+  sub { font-size:max(10.5px, .75em); line-height:0; }
 
   /* one wall: the page never scrolls on a desktop screen */
   body { height:100vh; overflow:hidden; display:grid; grid-template-rows:44px minmax(0, 1fr) auto; }
@@ -83,13 +84,12 @@
   .nb .lab em { font-style:normal; font-size:11px; color:var(--dim); line-height:1.2; }
   .nb .n { font:600 var(--num)/.86 var(--f); font-variant-numeric:tabular-nums; text-align:right; letter-spacing:-.01em; white-space:nowrap; }
   .nb .n small { font-size:.36em; font-weight:500; margin-left:.12em; vertical-align:top; }
-  .nb .n.lo { color:var(--a2); }
-  .nb .sub { grid-column:1 / -1; display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; margin-top:-2px; }
+    .nb .sub { grid-column:1 / -1; display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--dim); white-space:nowrap; overflow:hidden; margin-top:-2px; }
   .nb .sub b { font:600 var(--snum)/1 var(--f); font-variant-numeric:tabular-nums; }
   .nb .tag { font:600 11px/1 var(--f); border:1px solid currentColor; padding:2px 4px; margin-left:4px; }
   #r-hr { --c:var(--hr); } #r-art { --c:var(--art); } #r-spo2 { --c:var(--spo2); } #r-co2 { --c:var(--co2); } #r-bis { --c:var(--bis); }
 
-  /* ---------- Z2: the anaesthesia workstation ---------- */
+  /* ---------- Z2: the anesthesia workstation ---------- */
   .ws { padding:6px 14px 6px; border-bottom:1px solid var(--rule); min-width:0; position:relative; }
   .ws:last-child { border-bottom:0; }
   .ws h2 { margin:0 0 3px; display:flex; align-items:center; gap:10px; font:600 15px/1.2 var(--f); color:var(--txt); }
@@ -101,13 +101,13 @@
   .m { min-width:0; }
   .m .k { display:block; font-size:12px; color:var(--dim); white-space:nowrap; }
   .m .v { display:block; font:600 var(--mnum)/1 var(--f); font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .m .v small { font-size:.4em; font-weight:500; color:var(--dim); margin-left:.15em; }
+  .m .v small { font-size:max(11px, .4em); font-weight:500; color:var(--dim); margin-left:.15em; }
   .m.s .v { font-size:var(--snum); }
   .sets { display:flex; gap:6px; margin-top:5px; align-items:stretch; flex-wrap:nowrap; min-width:0; }
   .set { background:var(--setbg); color:var(--set); padding:3px 9px 4px; min-width:0; }
   .set .k { display:block; font-size:11px; white-space:nowrap; }
   .set .v { font:600 var(--snum)/1 var(--f); font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .set .v small { font-size:.5em; margin-left:.15em; }
+  .set .v small { font-size:max(11px, .5em); margin-left:.15em; }
   .ws .foot { font-size:11.5px; color:var(--mute); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #ws-tiva .v, #ws-tiva .k b { color:var(--txt); }
   .pumpc .v { color:var(--pump); }
@@ -175,10 +175,7 @@
   #src { margin-left:auto; font-size:12px; color:var(--dim); white-space:nowrap; flex:0 0 auto; }
   #src a { color:var(--dim); }
   #keys { font-size:11.5px; color:var(--mute); white-space:nowrap; flex:0 0 auto; }
-  #fnote { display:flex; gap:22px; font-size:11.5px; color:var(--mute); white-space:nowrap; overflow:hidden; margin-top:1px; min-width:0; }
-  #fnote > span { overflow:hidden; text-overflow:ellipsis; min-width:0; } #rnote:empty { display:none; }
   #legend { font-size:11.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; margin-left:8px; }
-  #fnote a { color:var(--dim); }
   .al:empty { display:none; }
   .nb .lab { min-width:0; } #hr-note { display:block; white-space:nowrap; font-size:11.5px; }
   #strip { position:relative; margin-top:3px; overflow:hidden; }
@@ -196,15 +193,15 @@
   em.vl-partial { font-style:normal; color:#FFB020; }
 
   @media (max-height:860px) {
-    .nb .lab b { font-size:16px; } .nb .lab em:not(#hr-note) { display:none; } .nb .sub { font-size:11px; }
+    .nb .lab b { font-size:16px; } .nb .sub { font-size:11px; }
     .ws { padding:4px 12px; } .ws h2 { font-size:14px; margin-bottom:1px; } .ws .foot { margin-top:2px; } .sets { margin-top:3px; }
-    #tlcv { height:78px; } #fnote { font-size:11px; }
+    #tlcv { height:88px; }
     #keys { display:none; } #pt .who { font-size:12px; } #clock { font-size:26px; }
-    #led li { padding:2px 0; font-size:11.5px; line-height:1.2; } #team li .nm { font-size:12.5px; } #team li .id { font-size:10.5px; }
+    #led li { padding:2px 0; font-size:11.5px; line-height:1.2; } #team li .nm { font-size:12.5px; }
     .set .k, .m .k { font-size:11px; }
     #main { grid-template-rows:minmax(0, 1.5fr) minmax(0, 1fr); }
     #ms { padding:3px 12px; } #ms .m { display:flex; align-items:baseline; gap:6px; } #ms .m .v { font-size:17px; }
-    #team li .nm { font-size:12.5px; line-height:1.05; } #team li .id { font-size:10px; line-height:1.1; } #team li { padding:1px 12px; }
+    #team li .nm { font-size:12.5px; line-height:1.05; } #team li .id { font-size:10.5px; line-height:1.1; } #team li { padding:1px 12px; }
     #team h3, #logw h3 { padding:3px 12px 1px; }
   }
   @media (max-width:1500px) { #board { grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); } #st .rr { display:none; } .al small { display:none; } #pt .who .x { display:none; } #pt .who .xs { display:inline; } }
@@ -223,7 +220,7 @@
     #z0 { grid-template-columns:1fr; } #alarms { grid-template-columns:1fr; } .al { min-height:30px; }
     #main { grid-template-columns:1fr; grid-template-rows:none; }
     #z1 { grid-template-rows:repeat(5, 110px); } #z3 { min-height:300px; } #board { grid-template-columns:1fr; } #led { max-height:260px; }
-    #z5 .bar { flex-wrap:wrap; } #flags { display:block; } .flag { white-space:normal; } #fnote > span { white-space:normal; }
+    #z5 .bar { flex-wrap:wrap; } #flags { display:block; } .flag { white-space:normal; }
   }
 </style>
 </head>
@@ -248,22 +245,22 @@
 <div id="main">
   <section id="z1" aria-label="Patient monitor: recorded 1 Hz trends">
     <div class="row" id="r-hr"><canvas id="c-hr" role="img" aria-label="Heart rate trend"></canvas>
-      <div class="nb" id="nb-hr" role="group" aria-label="Heart rate"><div class="lab"><b>HR</b><span>bpm</span><em id="hr-note">no HR alarm recorded</em></div><div class="n" id="n-hr">-</div></div></div>
+      <div class="nb" id="nb-hr" role="group" aria-label="Heart rate"><div class="lab"><b>HR</b><span>bpm</span><em id="hr-note" title="The recorded alarm system makes no heart-rate check, so no HR limits are shown and HR keeps its colour">no HR alarm recorded</em></div><div class="n" id="n-hr">-</div></div></div>
     <div class="row" id="r-art"><canvas id="c-art" role="img" aria-label="Arterial mean pressure trend"></canvas>
       <div class="nb" id="nb-art" role="group" aria-label="Arterial pressure"><div class="lab"><b>ART <span class="tag" id="art-src">-</span></b><span>mean · mmHg</span><em>Sys / Dia <span class="nr">---</span></em></div><div class="n" id="n-art">-</div>
         <div class="sub"><span>NIBP mean <b id="n-nibp" style="color:var(--nibp)">-</b></span><span>MAP target <b id="n-tmap">-</b></span></div></div></div>
     <div class="row" id="r-spo2"><canvas id="c-spo2" role="img" aria-label="SpO2 trend"></canvas>
-      <div class="nb" id="nb-spo2" role="group" aria-label="SpO2"><div class="lab"><b>SpO<sub>2</sub></b><span>%</span><em>Pulse rate <span class="nr">---</span></em></div><div class="n" id="n-spo2">-</div></div></div>
+      <div class="nb" id="nb-spo2" role="group" aria-label="SpO2"><div class="lab"><b>SpO<sub>2</sub></b><span>%</span></div><div class="n" id="n-spo2">-</div></div></div>
     <div class="row" id="r-co2"><canvas id="c-co2" role="img" aria-label="EtCO2 trend"></canvas>
       <div class="nb" id="nb-co2" role="group" aria-label="EtCO2"><div class="lab"><b>EtCO<sub>2</sub></b><span>mmHg</span></div><div class="n" id="n-co2">-</div>
-        <div class="sub"><span>RR <b id="n-rr">-</b> /min</span><span>FiCO<sub>2</sub> <span class="nr">---</span></span></div></div></div>
+        <div class="sub"><span>RR <b id="n-rr">-</b> /min</span></div></div></div>
     <div class="row" id="r-bis"><canvas id="c-bis" role="img" aria-label="BIS trend"></canvas>
-      <div class="nb" id="nb-bis" role="group" aria-label="BIS"><div class="lab"><b>BIS</b><span>40–60 band shaded</span><em>SQI <span class="nr">---</span> · EMG <span class="nr">---</span> · SR <span class="nr">---</span></em></div><div class="n" id="n-bis">-</div></div></div>
+      <div class="nb" id="nb-bis" role="group" aria-label="BIS"><div class="lab"><b>BIS</b><span>40–60 band shaded</span></div><div class="n" id="n-bis">-</div></div></div>
   </section>
 
-  <section id="z2" aria-label="Anaesthesia workstation">
+  <section id="z2" aria-label="Anesthesia workstation">
     <div class="ws" id="ws-vent">
-      <h2>Ventilator <span class="chip" id="ch-vent" data-s="">-</span><span class="note">Mode <span class="nr">---</span> · Ppeak <span class="nr">---</span> · I:E <span class="nr">---</span></span></h2>
+      <h2>Ventilator <span class="chip" id="ch-vent" data-s="">-</span></h2>
       <div class="meas">
         <div class="m"><span class="k">VTe exhaled</span><span class="v" id="v-vte">-</span></div>
         <div class="m"><span class="k">RR</span><span class="v" id="v-rr">-</span></div>
@@ -285,7 +282,6 @@
         <div class="m s"><span class="k">per PBW <span class="calc">calc</span></span><span class="v" id="v-propkg">-</span></div>
         <div class="m s"><span class="k">Given so far <span class="calc">calc</span></span><span class="v" id="v-proptot">-</span></div>
       </div>
-      <div class="foot">Plasma conc. <span class="nr">---</span> · effect-site conc. <span class="nr">---</span> · TCI target <span class="nr">---</span></div>
     </div>
     <div class="ws" id="ws-hd">
       <h2>Haemodynamic drugs and fluid <span class="chip" id="ch-fluid" data-s="">-</span><span class="note" id="fl-note"></span></h2>
@@ -293,7 +289,7 @@
         <div class="m pumpc"><span class="k">Norepinephrine</span><span class="v" id="v-ne">-</span></div>
         <div class="m s pumpc"><span class="k">per PBW <span class="calc">calc</span></span><span class="v" id="v-nekg">-</span></div>
         <div class="m s pumpc"><span class="k">Vasopressin <span class="calc">bench unit</span></span><span class="v" id="v-vaso">-</span></div>
-        <div class="m pumpc"><span class="k">Fluid pump <span class="calc">type <span class="nr">---</span></span></span><span class="v" id="v-pump">-</span></div>
+        <div class="m pumpc"><span class="k">Fluid pump</span><span class="v" id="v-pump">-</span></div>
         <div class="m s pumpc"><span class="k">Bolus</span><span class="v" id="v-bolus">-</span></div>
         <div class="m s pumpc"><span class="k">Given</span><span class="v" id="v-given">-</span></div>
       </div>
@@ -313,7 +309,7 @@
 
   <section id="z4" aria-label="OR board">
     <div id="ms">
-      <div class="m"><span class="k">Anaesthesia</span><span class="v" id="ms-an">-</span></div>
+      <div class="m"><span class="k">Anesthesia</span><span class="v" id="ms-an">-</span></div>
       <div class="m"><span class="k">Surgery</span><span class="v" id="ms-su">-</span></div>
       <div class="m"><span class="k">Now</span><span class="v" id="ms-ph" style="font-size:clamp(13px,1.7vh,17px);font-weight:600;color:#E6C46A">-</span></div>
     </div>
@@ -331,13 +327,12 @@
     <button id="prev" type="button" disabled>Previous fault</button>
     <button id="next" type="button" disabled>Next fault</button>
     <div id="flags"></div>
-    <span id="legend"><span class="nr">---</span> not recorded in this run; trends are the recorded 1 Hz values, not waveforms; calc = derived from recorded values</span>
+    <span id="legend" title="Never recorded in any run, so not shown: ECG, pleth, capnogram and airway-pressure waveforms, rhythm and ST, temperature, SpO2 pulse rate, ventilator mode, Ppeak and I:E, FiCO2, BIS SQI / EMG / SR, propofol plasma and effect-site concentration and TCI target, fluid type, patient identity, staff, checklist, time of day.">Fields never recorded are omitted (<span class="nr">---</span>: not recorded) · trends are the recorded 1 Hz values, not waveforms · calc = derived from recorded values</span>
     <span id="keys">Arrows 1 s (shift 10 s) · space plays · [ ] faults</span>
     <span id="src">-</span>
   </div>
   <div id="strip"><canvas id="tlcv" role="img" aria-label="Timeline">Who drove each device over the run, with the injected faults.</canvas>
     <input type="range" id="scrub" min="0" max="0" step="1" value="0" aria-label="Replay time" disabled></div>
-  <div id="fnote"><span id="rnote"></span></div>
 </footer>
 <div id="live" class="sr" aria-live="polite"></div>
 <script src="rec.js"></script>

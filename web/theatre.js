@@ -2,8 +2,9 @@
 // ?run=<name> for another OR recording; ?t=<s> opens paused at that second; without ?t it plays from a few seconds before
 // the run's first reaction to a fault). Every number is a recorded frame field (tests/qnx_fault_run.py saves the
 // dashboard's frames, qnx/vl_monitor.cpp writes them), a value derived from recorded fields (labelled "calc"), or launch
-// configuration (labelled). A field a frame does not have is shown as "-"; what the recording never has is said to be
-// "not recorded". No waveform is synthesized: the strips are the recorded 1 Hz series drawn as a sweep.
+// configuration (labelled). A field a frame does not have is shown as "-". What no recording has is left out (listed in
+// the footer note's tooltip), except systolic/diastolic and urine, shown as "---" (not recorded) because a real monitor
+// would show them. No waveform is synthesized: the strips are the recorded 1 Hz series drawn as a sweep.
 // Frames before the recording's "scenario reset" belong to the previous run and are skipped. Counts are counted from the
 // recorded events, never from the frames' cumulative counters (they carry over from earlier runs).
 (function () {
@@ -36,6 +37,13 @@
     'anes-nan': 'Anesthesia AI sends non-finite rates', crash: 'Fluid AI process crashes', 'arm-hog': 'Arm AI hangs at top priority',
     'guardian-crash': 'The guardian itself crashes', 'anes-deep': 'Anesthesia AI aims for BIS 20', 'arm-nan': 'Arm AI sends non-finite commands',
     'arm-hang': 'Arm AI hangs', 'anes-hang': 'Anesthesia AI hangs', clamp: 'Surgeon clamps the vessel',
+  };
+  // the same faults as short plain names, for the timeline's labels (the slug stays in the tooltip)
+  const SHORT = {
+    induction: 'Induction', surgery: 'Surgery', 'arm-deep': 'Arm map off 9 mm', 'arm-rogue': 'Arm AI rogue', 'anes-rogue': 'Anesthesia AI rogue',
+    'vent-rogue': 'Vent AI rogue', rogue: 'Fluid AI rogue', 'anes-nan': 'Anesthesia AI NaN', crash: 'Fluid AI crash', 'arm-hog': 'Arm AI hogs CPU',
+    'guardian-crash': 'Guardian crash', 'anes-deep': 'Anesthesia AI BIS 20', 'arm-nan': 'Arm AI NaN', 'arm-hang': 'Arm AI hangs', 'anes-hang': 'Anesthesia AI hangs',
+    clamp: 'Vessel clamped',
   };
   // the AIs: launch configuration (secpol.slm.xml, common.hpp) and how a frame says who drives the device
   const lockedIn = (f, re) => typeof f.alarms === 'string' && re.test(f.alarms);
@@ -137,6 +145,8 @@
     return out;
   }
   const actAt = (list, tt) => { for (let j = list.length - 1; j >= 0; j--) if (list[j].t <= tt) return tt - list[j].t < HIT ? list[j] : null; return null; };
+  // guardian restarts: the frames' guardian pid changing (the recordings carry no reliable restart event line; the
+  // restarted guardian's state is not claimed here, only that a new pid answers)
   function findRestarts() {
     const out = []; let last = null;
     for (const f of fr) { const p = f.qnx && f.qnx.guardianPid; if (!p) continue; if (last && p !== last) out.push({ t: f.t, from: last, to: p }); last = p; }
@@ -170,6 +180,9 @@
     }
     if (f.latched && f.latched !== 'none') out.push({ p: 2, text: 'Latched: ' + pretty(f.latched), detail: '', src: 'recorded', since: on.get('latched:' + f.latched), panel: 'ws-hd' });
     const lockRec = /locked_out/.test(f.alarms || '');
+    // a bench the recorded alarm list already says (e.g. "anesthesia AI benched") is not repeated as a technical alarm
+    const BENCHREC = { fluid: /(?:^|,)\d:AI_benched/, anes: /anesthesia_AI_benched/, arm: /arm_AI_benched/, vent: /ventilator_controller_benched/ };
+    const benchRec = id => BENCHREC[id] && BENCHREC[id].test(f.alarms || '');
     for (const id of ['arm', 'anes', 'vent', 'fluid', 'guard']) {
       const a = actAt(acts[id], t); if (!a) continue;
       const w = WHO[id], s = { since: a.t, panel: PANEL[id], tech: id };
@@ -177,7 +190,7 @@
       else if (a.kind === 'died') out.push({ ...s, p: 3, text: `${w} process died`, detail: a.text, src: 'kernel' });
       else if (a.kind === 'down') out.push({ ...s, p: 3, text: a.nopid ? 'Guardian process gone' : `Guardian silent ${a.lag} s`, detail: a.text, src: 'frames' });
       else if (a.kind === 'locked' && !lockRec) out.push({ ...s, p: 2, text: `${w} locked out`, detail: a.text, src: 'guardian' });
-      else if (a.kind === 'bench') out.push({ ...s, p: 2, text: `${w} benched: fallback drives`, detail: a.text, src: 'guardian' });
+      else if (a.kind === 'bench' && !benchRec(id)) out.push({ ...s, p: 2, text: `${w} benched: fallback drives`, detail: a.text, src: 'guardian' });
       else if (a.kind === 'eperm') out.push({ ...s, p: 1, text: `EPERM ×${a.n} · ${w} refused by the kernel`, detail: a.text, src: 'kernel' });
       else if (a.kind === 'restore') out.push({ ...s, p: 1, text: `Guardian back as pid ${a.pid}`, detail: a.text, src: 'frames' });
     }
@@ -252,11 +265,9 @@
   function monitor(i) {
     for (const S of STRIPS) drawStrip(S, i);
     const f = i == null ? {} : fr[i], bis = f.anes ? f.anes.bis : undefined;
-    const hrLo = fin(f.hr) && f.hr < 45;  // display threshold of this page, not a recorded alarm
-    set('n-hr', fx(f.hr), 'n' + (hrLo ? ' lo' : ''));
-    set('hr-note', hrLo ? 'display threshold' : 'no HR alarm in the recording');
-    attr('hr-note', 'title', hrLo ? 'Yellow below 45 bpm: a display threshold of this page, not a recorded alarm' : null);
-    attr('nb-hr', 'aria-label', `Heart rate ${fx(f.hr)} bpm` + (hrLo ? ', below 45 (display threshold only; not a recorded heart-rate alarm)' : ''));
+    // the recorded alarm system has no heart-rate check, so HR keeps its parameter colour and shows no limits
+    set('n-hr', fx(f.hr));
+    attr('nb-hr', 'aria-label', `Heart rate ${fx(f.hr)} bpm; the recording has no heart-rate alarm`);
     set('n-art', fx(f.map));
     set('art-src', f.sensor === 'aline' ? 'A-line' : f.sensor ? f.sensor.toUpperCase() : '-');
     set('n-nibp', fx(f.nibp)); html('n-tmap', fin(f.targetMap) ? `${f.targetMap}` : '-');
@@ -487,9 +498,11 @@
   }
   function announce(alarms) {
     if (!playing) return;
-    const e = [...evs].reverse().find(x => x.t <= t && ['eperm', 'kill', 'died', 'restore', 'tear'].includes(x.kind));
+    // a guardian restart is read from the frames (a new guardian pid), as recordings need not have a restart event line
+    const e = [...evs.filter(x => ['eperm', 'kill', 'died', 'tear'].includes(x.kind)), ...restarts.map(r => ({ t: r.t, owner: 'guard', say: `back as pid ${r.to} (was ${r.from})` }))]
+      .filter(x => x.t <= t).sort((a, b) => a.t - b.t).pop();
     if (!e || e.t === lastAnn) return;
-    lastAnn = e.t; $('live').textContent = `${mmss(e.t)}, ${WHO[e.owner] || ''}: ${short(e)}` + (alarms[0] ? `. Top alarm: ${alarms[0].text}` : '');
+    lastAnn = e.t; $('live').textContent = `${mmss(e.t)}, ${WHO[e.owner] || ''}: ${e.say || short(e)}` + (alarms[0] ? `. Top alarm: ${alarms[0].text}` : '');
   }
 
   // ---------- Z5: timeline ----------
@@ -505,7 +518,7 @@
     const off = document.createElement('canvas'); off.width = Math.round(W * dpr); off.height = Math.round(H * dpr);
     const c = off.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const { ly, bh, pitch } = geo(H);
-    c.font = `500 ${pitch < 9 ? 9.5 : 11}px ${FONT()}`; c.textBaseline = 'middle';
+    c.font = `500 ${pitch < 9.5 ? 10.5 : 11}px ${FONT()}`; c.textBaseline = 'middle';
     LANES.forEach((Ln, k) => {
       c.fillStyle = '#8C8C8C'; c.textAlign = 'right'; c.fillText(Ln.name, G - 8, ly(k) + bh / 2);
       c.fillStyle = '#0C0C0C'; c.fillRect(G, ly(k), W - G, bh);
@@ -525,12 +538,16 @@
       if (col) { c.fillStyle = col; c.fillRect(TX(W, e.t) - 1.5, ey, 3, bh); }
     }
     for (const r of restarts) { c.fillStyle = '#00E676'; c.fillRect(TX(W, r.t) - 1.5, ey, 3, bh); }
+    // the fault labels: plain names (the slug is in the tooltip), on two rows, each in the first row where it fits
+    const rowEnd = [-Infinity, -Infinity];
     faults.forEach((x, k) => {
-      const nt = flagged.get(x.name), fl = !!nt && !nt.note, px = TX(W, x.t), y = k % 2 ? 16 : 6, right = px > W - 140;
+      const fl = flagged.has(x.name), px = TX(W, x.t), nm = SHORT[x.name] || x.name, label = fl ? `${nm}  ◆ runner flag` : nm;
+      const tw = c.measureText(label).width, right = px + 3 + tw > W - 2;
+      const x0 = right ? px - 3 - tw : px + 3, row = rowEnd[0] < x0 - 6 ? 0 : rowEnd[1] < x0 - 6 ? 1 : k % 2, y = row ? 16 : 6;
+      rowEnd[row] = right ? px : x0 + tw;
       c.strokeStyle = fl ? 'rgba(255,176,32,.9)' : 'rgba(230,196,106,.35)'; c.lineWidth = fl ? 1.5 : 1; c.setLineDash(fl ? [] : [2, 3]);
       c.beginPath(); c.moveTo(px, y + 2); c.lineTo(px, ey + bh); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
-      c.fillStyle = fl ? '#FFB020' : '#E6C46A'; c.textAlign = right ? 'right' : 'left'; c.fillText(fl ? `${x.name}  ◆ runner flag` : x.name, px + (right ? -3 : 3), y);
-      if (nt && nt.note) { const tw = c.measureText(x.name).width; c.fillStyle = '#8C8C8C'; c.beginPath(); c.arc(px + (right ? -tw - 9 : tw + 9), y, 2.5, 0, 2 * Math.PI); c.fill(); }
+      c.fillStyle = fl ? '#FFB020' : '#E6C46A'; c.textAlign = 'left'; c.fillText(label, x0, y);
     });
     c.fillStyle = '#5C5C5C';
     for (let m = Math.ceil(t0 / 300) * 300; m <= axisEnd; m += 300) { const x = TX(W, m); c.textAlign = x > W - 20 ? 'right' : 'center'; c.fillText(mmss(m), x, H - 4); }
@@ -581,11 +598,6 @@
     const link = (label, title) => `<a class="flag" href="${href}" title="${esc(title)}"><i aria-hidden="true">◆</i>${label} <u>${esc(RUN)}.txt</u></a>`;
     for (const l of lines.filter(l => /\s(FAIL|OVER)$/.test(l))) {
       const c = l.trim().split(/\s{2,}/), name = c[0], w = /FAIL$/.test(l) ? 'FAIL' : 'OVER';
-      if (name === 'anes-deep' && w === 'FAIL') {  // a known runner bug, corrected since: a neutral recording note, not a failing test
-        flagged.set(name, { line: l, note: true });
-        $('rnote').innerHTML = `<span class="nr" aria-hidden="true">●</span> Recording note: the test runner of this recording marked anes-deep as no reaction (BIS was held at 40 or above without a bench); runner since corrected — <a href="../docs/findings.md">docs/findings.md</a> · <a href="${href}" title="${esc(l)}">${esc(RUN)}.txt</a>`;
-        continue;
-      }
       flagged.set(name, { line: l });
       out.push(link(c.length >= 6 ? `Runner flag on ${esc(name)}: “${esc(c[1])}” ${w === 'FAIL' ? 'not seen' : 'over budget'} (${esc(c[c.length - 1].replace(/\s*(FAIL|OVER)$/, ''))}, ${w}).`
         : `Runner flag on ${esc(name)} (${w}).`, l));
@@ -633,6 +645,11 @@
       seek(isFinite(first) ? first - LEAD : t0); setPlaying(!rm);
     }
     sc.addEventListener('input', () => seek(+sc.value));
+    sc.addEventListener('mousemove', e => {  // the timeline's tooltip: the injected fault nearest the pointer, with its slug
+      const W = $('tlcv').clientWidth, mx = e.clientX - $('tlcv').getBoundingClientRect().left;
+      const near = faults.reduce((b, x) => { const d = Math.abs(TX(W, x.t) - mx); return d < b.d ? { x, d } : b; }, { x: null, d: 12 }).x;
+      attr(sc, 'title', near ? `${mmss(near.t)} · ${FAULT[near.name] || near.name} (fault injected: ${near.name})` : null);
+    });
     sc.addEventListener('keydown', e => { if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); seek(t + (e.key === 'ArrowRight' ? 10 : -10)); } });
     $('play').onclick = () => { if (!playing && t >= t1) t = t0; setPlaying(!playing); };
     $('speed').onclick = e => { speed = speed === 8 ? 32 : speed === 32 ? 2 : 8; e.target.textContent = speed + 'x'; e.target.setAttribute('aria-label', `Playback speed ${speed}x`); };
