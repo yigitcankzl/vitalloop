@@ -77,5 +77,32 @@ int main() {
     }
     const Day nan_day = day(true, -1, 300);
     assert(nan_day.benches == 1 && nan_day.below70 == 0);
+    {  // the pump (qnx/vl_t1d.cpp, vl::PumpCommand): an 8 U meal bolus, then 3 missed frames: delivered once, never again
+        PumpCommand p;
+        const double bolus = 8 + p.basal;
+        p.write(bolus);
+        double total = 0, d[4];
+        for (double& x : d) total += x = p.step();
+        assert(d[0] == bolus && d[1] == p.basal && d[2] == p.basal && d[3] == p.basal);
+        assert(p.silence() && std::fabs(total - (8 + 4 * p.basal)) < 1e-12);  // silence: no fresh command for 3 steps
+        p.write(p.basal * 2); assert(p.step() == p.basal * 2 && !p.silence());  // a fresh command ends the silence
+        PumpCommand q; q.step(); q.step(); assert(!q.silence()); q.step(); assert(q.silence());
+        std::printf("pump: an 8 U bolus followed by 3 missed frames delivers %.2f U in 4 min (held, it delivered %.2f U)\n", total, 4 * bolus);
+    }
+    {  // CGM lost (non-finite) while the AI doses: benched; the scheduled basal, no suspend decision on stale data
+        InsulinGuard g;
+        for (int i = 0; i < 10; ++i) { g.see(140 - 2 * i); g.judge(true, g.basal, 140 - 2 * i); }  // falling: low predicted
+        g.see(NAN); g.judge(true, g.basal, NAN);
+        assert(g.benched() && g.event == "insulin fallback engaged (scheduled basal): CGM lost");
+        assert(g.bound(InsulinFallback{}.command()) == g.basal && !g.suspended);  // no suspend on the stale trend
+        InsulinGuard s;
+        for (int i = 0; i < 10; ++i) s.see(140 - 2 * i);
+        assert(s.bound(0.5) == 0 && s.suspended);
+        for (int i = 0; i < 20; ++i) { s.see(NAN); assert(s.bound(s.basal) == 0 && s.suspended); }  // nor a resume on it
+        s.see(150); s.see(150); s.see(150);
+        for (int i = 0; i < 3; ++i) s.bound(s.basal);
+        assert(!s.suspended);  // back: decided on fresh readings
+        std::printf("CGM lost: benched, scheduled basal, no suspend or resume until it reads again\n");
+    }
     std::printf("insulin checks passed\n");
 }

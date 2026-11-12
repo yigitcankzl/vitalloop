@@ -9,14 +9,15 @@
 //   AI        AnesController: a stand-in for a learned policy, a PI loop on the BIS error (target 50) with a feed-forward
 //             maintenance rate. It maintains; the anesthetist induces (a bolus of 2 mg/kg, the bench event `induction`). Its faults (bench) are those of vl::Simplex's other controllers plus "too deep" (it aims
 //             for BIS 20).
-//   guard     AnesGuard on the shared vl::Simplex: the drug library's limits (rate and step), two plausibility rules
-//             (not easing off while BIS < 40, lightening further while BIS > 60, each 30 s in a row), and the hypotension
-//             interlock: while
+//   guard     AnesGuard on the shared vl::Simplex: the drug library's propofol limits (core/druglib.hpp kPropofol, soft
+//             150 / hard 250 ug/kg/min: an alarm above the soft limit, never past the hard limit), a step limit, two
+//             plausibility rules (not easing off while BIS < 40, lightening further while BIS > 60, each 30 s in a row),
+//             a lost BIS (non-finite while the AI doses: benched), and the hypotension interlock: while
 //             MAP is below the order's floor the propofol rate may not rise and is cut by 25 % per minute.
 //   fallback  AnesFallback: the maintenance rate the model gives for Ce50 at steady state (CL x Ce50), halved while BIS
-//             < 40 and raised by half while BIS > 60, and not above the AI's last accepted rate + 20 % unless BIS > 60
-//             (found on QNX: capped low after a restart it let the patient lighten to BIS 87): verifiable, and it neither
-//             wakes the patient nor deepens fast.
+//             < 40 and raised by half while BIS > 60, and not above the AI's last accepted rate + 20 % unless BIS > 60 or
+//             lost (found on QNX: capped low after a restart it let the patient lighten to BIS 87): verifiable, and it
+//             neither wakes the patient nor deepens fast.
 //   pressor   VasopressinStep: second line after norepinephrine (Surviving Sepsis Campaign 2021; anesthesia
 //             hypotension refractory to norepinephrine): with norepinephrine at its soft limit and MAP below the floor
 //             for 5 min, the guardian adds vasopressin at a fixed rate, and stops it once MAP is 10 above the floor for
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "druglib.hpp"
 #include "simplex.hpp"
 
 namespace vl {
@@ -76,13 +78,14 @@ struct AnesController {  // the AI (stand-in): PI on BIS with feed-forward
 };
 
 struct AnesFallback {
-    // The model's maintenance rate for Ce50 (BIS about 47), halved while BIS < 40 and raised by half while BIS > 60, never
-    // above the AI's last accepted rate + 20 %.
+    // The model's maintenance rate for Ce50 (BIS about 47), halved while BIS < 40 and raised by half while BIS > 60, not
+    // above the AI's last accepted rate + 20 % while BIS is known and at most 60.
     double rate(const EleveldPK& model, double last_ok, double bis) const {
         double r = model.maintenance(model.ce50());
         if (std::isfinite(bis) && bis < 40) r *= 0.5;
         else if (std::isfinite(bis) && bis > 60) r *= 1.5;
-        return std::isfinite(bis) && bis > 60 ? r : std::min(r, std::max(last_ok, 1.0) * 1.2);  // never capped while too light
+        // never capped while too light, nor while BIS is lost (a low cap could let the patient wake unseen)
+        return std::isfinite(bis) && bis <= 60 ? std::min(r, std::max(last_ok, 1.0) * 1.2) : r;
     }
 };
 
@@ -92,15 +95,21 @@ struct AnesGuard : Simplex {
         engaged = "anesthesia fallback engaged (maintenance rate): "; rejoined = "anesthesia AI rejoined"; locked_who = "anesthesia AI";
     }
     double kg = 77;
-    double rate_hard = 250e-3 * 77;   // mg/min: 250 ug/kg/min (illustrative hard limit)
-    double rate_soft = 150e-3 * 77;   // mg/min: 150 ug/kg/min, above it the guardian alarms (a clinician confirms)
+    // mg/min: the drug library's propofol limits (kPropofol, ug/kg/min) for kg: hard 250, soft 150 (above it the guardian
+    // alarms; no confirmation step)
+    double rate_hard = dose_limits(kPropofol, 77).hard / 1000;
+    double rate_soft = dose_limits(kPropofol, 77).soft / 1000;
     double step_max = 2.0;            // mg/min per cycle
     double bis_low = 40, bis_high = 60;
     int implaus_cycles = 30, deep = 0, light = 0;
     double map_floor = 65;
     double last = 0;                  // the rate delivered last cycle
     std::string alarm;
-    void size(double weight) { kg = weight; rate_hard = 0.250 * kg; rate_soft = 0.150 * kg; }
+    void size(double weight) {
+        kg = weight;
+        const DoseLimits l = dose_limits(kPropofol, kg);
+        rate_hard = l.hard / 1000; rate_soft = l.soft / 1000;
+    }
 
     bool trip = false;  // benched for a depth rule: rejoin only once it asks for about what the fallback gives
     // fb: the fallback's rate this cycle (for the rejoin condition after a depth bench)
@@ -109,6 +118,7 @@ struct AnesGuard : Simplex {
         if (got) {
             if (!std::isfinite(r)) why = "non-finite command";
             else if (r < 0 || r > 2 * rate_hard) why = "command out of range";
+            else if (!std::isfinite(bis)) why = "BIS lost";  // dosing blind: the depth rules cannot judge it
             else {
                 // too deep and not easing off, or too light and lightening further, for implaus_cycles cycles in a row
                 // (holding a steady rate while still too light is how an induction looks: not counted)
@@ -120,7 +130,7 @@ struct AnesGuard : Simplex {
         }
         const bool agrees = !(trip && std::isfinite(r) && std::isfinite(fb) && std::fabs(r - fb) > 0.2 * fb + 0.5);
         switch (step(got, why, deep == 0 && light == 0 && agrees)) {
-            case Step::Benched: trip = why.find("BIS") != std::string::npos; break;
+            case Step::Benched: trip = why.rfind("implausible", 0) == 0; break;  // the depth rules (not a lost BIS)
             case Step::Rejoined: trip = false; break;
             default: break;
         }

@@ -4,7 +4,7 @@
      the anesthesia AI (type vl_anesctl_t, uid 1009); the guardian judges it in its frame loop (/dev/infusion/anes).
      Two CPUs (scripts/run-qemu.sh CPUS=2): the bench's patient (Pulse, priority 50, tens of ms per tick) runs alone on
      CPU 1, as a separate machine would; every other VitalLoop process is pinned to CPU 0 (VL_CPU, qnx/common.hpp pin_cpu), so the device is still one core.
-     On one core a Pulse tick would block the arm's 1 kHz loop (2 ms deadline) for its whole length.
+     On one core a Pulse tick would block the arm's 1 kHz loop (10 ms deadline) for its whole length.
      Run on the target with:  slm /data/vitalloop/vitalloop-or-secpol.slm.xml -->
 <SLM:system>
     <SLM:component name="vl-pump">

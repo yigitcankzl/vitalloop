@@ -933,5 +933,50 @@ int main() {
         PressorGuard pc; pc.carry_patient(pw);
         assert(!pc.early && pc.cap == 20 && pc.hard == 50 && !pc.confirmed && !pc.manual);  // sized limits only
     }
+    {  // vl::Simplex::restore: a guard re-created after a guardian restart in the same run (the anesthesia, insulin, arm and
+       // knee guards, seeded from the persisted state)
+        Simplex b; b.restore(false, true);
+        assert(b.benched() && !b.locked && b.benches.empty());  // starts on the fallback, not a new bench
+        for (int i = 0; i < b.rejoin_cycles - 1; ++i) assert(b.step(true, "") == Simplex::Step::None);
+        assert(b.step(true, "") == Simplex::Step::Rejoined && !b.benched());  // rejoins normally
+        Simplex l; l.restore(true, true);
+        for (int i = 0; i < 1000; ++i) l.step(true, "");
+        assert(l.benched() && l.locked);  // a lockout stays until a clinician clears it
+        l.ack_lockout();
+        for (int i = 0; i < l.rejoin_cycles; ++i) l.step(true, "");
+        assert(!l.benched());
+        Simplex n; n.restore(false, false); assert(!n.benched() && !n.locked);  // nothing to restore
+    }
+    {  // vl::valid_seq: a NaN sequence number defeats a "seq != last_seq" deadline (it never equals itself): refused
+        assert(valid_seq(0) && valid_seq(12345) && !valid_seq(NAN) && !valid_seq(INFINITY) && !valid_seq(-INFINITY));
+        double last = -1;
+        Simplex a; a.deadline_cycles = 10;
+        int benched_at = -1;
+        for (int i = 0; i < 20 && benched_at < 0; ++i) {  // an AI writing NaN: every write refused, so nothing arrives
+            const double seq = NAN;
+            const bool got = valid_seq(seq) && seq != last;
+            if (got) last = seq;
+            a.step(got, "");
+            if (a.benched()) benched_at = i + 1;
+        }
+        assert(benched_at == 10);  // the deadline fires (accepted, NaN != last would have been "got" on every cycle)
+    }
+    {  // vl::CpuBudget: more than half a CPU over a trailing 2 s window (one sample per 1 s frame)
+        CpuBudget b;
+        double share = -1;
+        for (int s = 0; s <= 1; ++s) assert(b.sample(s, 0.6 * s) < 0);  // less than a whole window: no verdict
+        share = b.sample(2, 1.2);
+        assert(std::fabs(share - 0.6) < 1e-9 && b.over(share));
+        CpuBudget ok;
+        for (int s = 0; s <= 10; ++s) share = ok.sample(s, 0.4 * s);
+        assert(std::fabs(share - 0.4) < 1e-9 && !ok.over(share));
+        CpuBudget burst;  // idle for 8 s, then a spin: the trailing window sees it within 2 s
+        for (int s = 0; s <= 8; ++s) share = burst.sample(s, 0.05 * s);
+        assert(!burst.over(share));
+        share = burst.sample(9, 0.4 + 1.0);
+        share = burst.sample(10, 0.4 + 2.0);
+        assert(share > 0.9 && burst.over(share));
+        std::printf("Simplex restore, NaN seq refused (deadline after 10 cycles), CPU budget 60%% over 2 s: over, 40%%: not\n");
+    }
     std::puts("core checks passed");
 }

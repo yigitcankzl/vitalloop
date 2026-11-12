@@ -29,7 +29,7 @@ The policy was generated on SDP 8.0.0 build 141. With a different SDP patch leve
 **Console commands (clinician, on the device):** the guardian's operator channel `/dev/infusion/ctl` is reachable only from an operator shell on the target, not from the dashboard. Example: `ssh -p 2222 -i vm-key root@localhost 'echo "lockout clear" > /dev/infusion/ctl'`. Commands:
 - `ack`: acknowledge alarms; audio pauses for 2 min, latches clear.
 - `manual RATE` / `resume ML`: take over at RATE mL/min (the pump's 0-250 only: the guardian does not overrule) / back to closed loop, with ML mL given by hand added to the volume total.
-- `lockout clear`: release a primary benched 3 times in 10 min.
+- `lockout clear`: release every locked-out AI (fluid primary, ventilator, anesthesia, insulin, surgical arm, knee exoskeleton): benched 3 times in 10 min (insulin: 10 h).
 - `target default|permissive|head-injury`, `pressor early|default`: the clinician's MAP and pressor orders.
 - `pca resume [reason]`: release the PCA interlock; with a reason, also over low SpO2 or MAP (logged).
 - `pca bolus|lockout|limit|basal N`, `dose confirm nor|pca|midazolam`: program the PCA against the drug library; confirm one dose waiting beyond a soft limit.

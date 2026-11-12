@@ -4,7 +4,8 @@
 // How the limits act (the shape of a hospital smart-pump drug library):
 //   at or below the soft limit   allowed;
 //   above the soft limit         a medium-priority alarm; allowed only after a clinician confirms on the device console
-//                                ("dose confirm nor|pca|midazolam", one dose each), never past the hard limit;
+//                                ("dose confirm nor|pca|midazolam", one dose each), never past the hard limit (propofol:
+//                                the alarm only, no confirmation step);
 //   above the hard limit         refused, also with a confirmation.
 // For a minimum (a PCA lockout: shorter is riskier) "above" reads "below".
 // Weight-based limits (per kg) are converted with the patient's admission weight (the weight entered with "new patient
@@ -56,9 +57,13 @@ inline constexpr DrugLimit kFentanylBasal{"fentanyl-pca", "basal", "ug/min", "10
 // maintenance range is 0.02-0.1 mg/kg/h (about 1-7 mg/h); soft 7, hard 15 mg/h. The bench orders 2.4 (ICU) and 4.8 mg/h
 // (ward).
 inline constexpr DrugLimit kMidazolam{"midazolam", "infusion", "mg/h", "50 mg in 50 mL (1 mg/mL)", NAN, 7, 15, false, false};
+// Propofol maintenance infusion (the operating room's anesthesia AI, core/anesthesia.hpp AnesGuard): soft 150, hard 250
+// ug/kg/min. The rate is the AI's (or the fallback's): above the soft limit the guardian alarms, it never passes the hard
+// limit; there is no confirmation step (the anesthetist is at the bedside).
+inline constexpr DrugLimit kPropofol{"propofol", "infusion", "ug/kg/min", "10 mg/mL", NAN, 150, 250, true, false};
 
 inline constexpr const DrugLimit* kDrugLibrary[] = {&kNorepinephrine, &kFentanylBolus, &kFentanylLockout, &kFentanylLimit4h,
-                                                    &kFentanylBasal, &kMidazolam};
+                                                    &kFentanylBasal, &kMidazolam, &kPropofol};
 
 // The limits in absolute units for this patient: per kg x weight (unknown: kRefKg), rounded down to a whole unit.
 struct DoseLimits { double soft, hard; };

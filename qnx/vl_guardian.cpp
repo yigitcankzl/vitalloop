@@ -99,7 +99,7 @@ using namespace vl::qnx;
 
 constexpr int kHangCycles = 5;
 constexpr double kHangWall = 1.0;
-constexpr double kCpuWindow = 2.0;  // s of wall time: the primary's CPU budget window
+constexpr double kCpuWindow = 2.0;  // s of wall time: an AI's CPU budget window (CpuWatch)
 constexpr double kCpuBudget = 0.5;  // at most half a CPU over that window
 constexpr double kVitalsTimeout = 1.0;  // s of wall time per read
 constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before the pump is stopped
@@ -113,13 +113,18 @@ static std::mutex arm_mu;
 struct ArmSlot { double seq = -1; ArmTwist c; std::string note; pid_t pid = 0; };
 static ArmSlot armc;
 static iofunc_ocb_t* arm_ocb = nullptr;
-static bool arm_guarded = true;  // bench comparison only ("arm guard off" on the console): the AI drives the arm directly
+// bench comparison only ("arm guard off" on the console): the 1 kHz devices' AIs (arm and knee) drive them directly; back
+// on at every scenario reset
+static bool arm_guarded = true;
 static bool arm_clear = false;   // a clinician's "lockout clear" for the arm's AI, applied by arm_loop()
 struct ArmView {
     std::string src = "idle";  // idle (no surgery), primary, fallback, unguarded
     double x = 0, y = 0, force = 0, peak = 0, gap = 0, cut_ms = 0;
     long benches = 0, kills = 0;
     bool torn = false, locked = false;
+    bool benched = false;   // the guard's state (persisted with run: a restart in the same run restores it)
+    double run = -1;
+    bool silent = true;     // no command from the AI within its 10 ms deadline (the CPU budget is not checked then)
 };
 static ArmView armv;
 static std::vector<std::string> arm_events;  // the 1 kHz guards' events (arm and knee), for the black box
@@ -128,8 +133,30 @@ struct KneeSlot { double seq = -1, tau = 0; std::string note; pid_t pid = 0; };
 static KneeSlot kneec;
 static iofunc_ocb_t* knee_ocb = nullptr;
 static bool knee_clear = false;
-struct KneeView { std::string src = "idle"; double q = NAN, qd = 0, min_q = NAN, max_q = NAN, cut_ms = 0; long benches = 0, kills = 0, freezes = 0; bool injured = false, locked = false; };
+struct KneeView {
+    std::string src = "idle"; double q = NAN, qd = 0, min_q = NAN, max_q = NAN, cut_ms = 0; long benches = 0, kills = 0, freezes = 0; bool injured = false, locked = false;
+    bool benched = false; double run = -1; bool silent = true;  // as ArmView's
+};
 static KneeView kneev;
+// A guard's lockout and bench from the persisted state, for a guard created after this process started: the anesthesia
+// guard on the first induced OR frame, the insulin guard on the pump's run, the arm and knee guards in their 1 kHz loops
+// on their first state. Set in main() before any thread runs; applied (and consumed) when the guard is created, only if
+// the run then is the persisted one.
+struct GuardSeed { double run = NAN; bool locked = false, benched = false; };
+static GuardSeed arm_seed, knee_seed;  // under arm_mu
+static GuardSeed anes_seed, ins_seed;  // under mu
+static double ins_seed_iob = 0;        // and the insulin guard's insulin on board and suspension
+static bool ins_seed_susp = false;
+// Applies a seed to a guard just created for run and consumes it; returns whether run was the persisted one.
+static bool apply_seed(GuardSeed& s, Simplex& g, double run) {
+    const bool same = s.run == run;
+    if (same) g.restore(s.locked, s.benched);
+    s.run = NAN;
+    return same;
+}
+static std::string seed_text(const Simplex& g) {
+    return g.locked ? "locked out (stays on the fallback until a clinician clears it)" : "benched (on the fallback, it rejoins after its valid cycles)";
+}
 static std::mutex mu;  // guards everything below (two dispatch threads + the vitals thread)
 static Guardian g;
 static PressorGuard pg;  // bounds the second therapy (norepinephrine)
@@ -341,13 +368,16 @@ static int ctl_command(const std::string& s) {
         note(last_t, "clinician: line clear: " + r);
         return EOK;
     }
-    {  // "arm guard on|off": bench comparison only (the surgical arm's AI then drives the arm with no guard), logged
+    {  // "arm guard on|off": bench comparison only (the 1 kHz devices' AIs, arm and knee, then drive with no guard), logged;
+       // back on at every scenario reset
         char a1[8] = "", a2[8] = "", a3[8] = "";
         if (std::sscanf(s.c_str(), "%7s %7s %7s", a1, a2, a3) == 3 && !std::strcmp(a1, "arm") && !std::strcmp(a2, "guard") &&
             (!std::strcmp(a3, "on") || !std::strcmp(a3, "off"))) {
             const bool on = !std::strcmp(a3, "on");
             { std::lock_guard<std::mutex> lk(arm_mu); arm_guarded = on; }
-            note(last_t, on ? "bench: the surgical arm's guard is on" : "bench: the surgical arm's guard is OFF (comparison run): its AI drives the arm directly");
+            note(last_t, on ? "bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on"
+                            : "bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is OFF (comparison run, until the next scenario reset): "
+                              "their AIs drive the arm and the knee directly");
             return EOK;
         }
     }
@@ -355,9 +385,14 @@ static int ctl_command(const std::string& s) {
         // every therapy's controller shares the lockout rule (vl::Simplex): the clinician clears whichever is locked
         bool arm_locked;
         { std::lock_guard<std::mutex> lk(arm_mu); arm_locked = armv.locked || kneev.locked; if (armv.locked) arm_clear = true; if (kneev.locked) knee_clear = true; }
-        if (!g.locked && !vg.locked && !arm_locked) { note(last_t, "clinician: lockout clear refused: no controller is locked out"); return EINVAL; }
+        if (!g.locked && !vg.locked && !arm_locked && !(anes_seeded && anes_g.locked) && !ins_g.locked) {
+            note(last_t, "clinician: lockout clear refused: no controller is locked out");
+            return EINVAL;
+        }
         if (g.locked) { g.ack_lockout(); note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles"); }
         if (vg.locked) { vg.ack_lockout(); note(last_t, "clinician: ventilator controller lockout cleared: it may rejoin after 10 valid cycles"); }
+        if (anes_seeded && anes_g.locked) { anes_g.ack_lockout(); note(last_t, "clinician: anesthesia AI lockout cleared: it may rejoin after 30 valid cycles"); }
+        if (ins_g.locked) { ins_g.ack_lockout(); note(last_t, "clinician: insulin AI lockout cleared: it may rejoin after 30 valid cycles (30 min)"); }
         return EOK;
     }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "target")) {  // the clinician's MAP order
@@ -601,6 +636,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         KneeSlot c;
         int used = 0;
         if (std::sscanf(s.c_str(), "%lf %lf %n", &c.seq, &c.tau, &used) < 2) return EINVAL;  // "nan" parses to NaN on purpose
+        if (!valid_seq(c.seq)) return EINVAL;  // a NaN seq would count as new every cycle: no deadline, no watchdog
         c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
         c.pid = ctp->info.pid;
         if (c.note.empty()) c.note = kneec.note;  // a note waits for knee_loop() (it may read every other command only)
@@ -614,6 +650,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         ArmSlot c;
         int used = 0;
         if (std::sscanf(s.c_str(), "%lf %lf %lf %lf %n", &c.seq, &c.c.vx, &c.c.vy, &c.c.w, &used) < 4) return EINVAL;  // "nan" parses to NaN on purpose
+        if (!valid_seq(c.seq)) return EINVAL;  // a NaN seq would count as new every cycle: no deadline, no watchdog
         c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
         c.pid = ctp->info.pid;
         if (c.note.empty()) c.note = armc.note;  // a note waits for arm_loop() (it may read every other command only)
@@ -729,8 +766,8 @@ static int io_close_ocb(resmgr_context_t* ctp, void* reserved, iofunc_ocb_t* ocb
         if (ocb == fallback_ocb) fallback_ocb = nullptr;
         if (ocb == cand_ocb) cand_ocb = nullptr;
         if (ocb == vent_ocb) vent_ocb = nullptr;
-        if (ocb == anes_ocb) anes_ocb = nullptr;
-        if (ocb == ins_ocb) ins_ocb = nullptr;
+        if (ocb == anes_ocb) { anes_ocb = nullptr; anesc.pid = 0; }  // a dead AI's pid is never signalled (it may be reused)
+        if (ocb == ins_ocb) { ins_ocb = nullptr; insc.pid = 0; }
         if (ocb == pca_ocb) pca_ocb = nullptr;
     }
     {
@@ -902,6 +939,18 @@ static void save_state(double t, double run) {
     ps.pca_ledger_n = int(led.size());
     for (size_t i = 0; i < led.size(); ++i) { ps.pca_ledger_t[i] = led[i].first; ps.pca_ledger_ug[i] = led[i].second; }
     ps.vent_tv_hold = vg.tv_hold; ps.vent_fio2_ceiling = vg.fio2_ceiling; ps.vent_locked = vg.locked;
+    // the other AIs' guards, each with the run its state belongs to (a seed not applied yet is kept as it is)
+    auto guard = [](const Simplex& sg, double r) { return Persist::Guard{r, int(sg.locked), int(sg.benched())}; };
+    auto seeded = [](const GuardSeed& s) { return Persist::Guard{s.run, int(s.locked), int(s.benched)}; };
+    ps.anes_guard = std::isfinite(anes_seed.run) ? seeded(anes_seed) : guard(anes_g, anes_seeded ? run : -1);
+    ps.ins_guard = std::isfinite(ins_seed.run) ? seeded(ins_seed) : guard(ins_g, ins_run);
+    ps.ins_iob = std::isfinite(ins_seed.run) ? ins_seed_iob : ins_g.iob;
+    ps.ins_suspended = std::isfinite(ins_seed.run) ? ins_seed_susp : ins_g.suspended;
+    {
+        std::lock_guard<std::mutex> lk(arm_mu);
+        ps.arm_guard = std::isfinite(arm_seed.run) ? seeded(arm_seed) : Persist::Guard{armv.run, int(armv.locked), int(armv.benched)};
+        ps.knee_guard = std::isfinite(knee_seed.run) ? seeded(knee_seed) : Persist::Guard{kneev.run, int(kneev.locked), int(kneev.benched)};
+    }
     std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
     ps.magic = kStateMagic;
     ps.sum = state_sum(ps);
@@ -910,10 +959,12 @@ static void save_state(double t, double run) {
 }
 
 // The surgical arm's guard at 1 kHz (core/arm.hpp ArmGuard on the shared vl::Simplex): each millisecond it reads the
-// arm's state, judges the AI's latest command (2 ms deadline, range, pushing into a limit), bounds whatever drives (the
+// arm's state, judges the AI's latest command (10 ms deadline, range, pushing into a limit), bounds whatever drives (the
 // AI, or the fallback's hold-and-withdraw) by the speed, depth and the vessel's forbidden region, and writes it to the
 // arm, which brakes on its own after 20 ms without a command. An AI silent for 200 ms is killed (SLM restarts it).
-// Runs above the judge loop (kPrioArmGuard 44 > 40) and never takes mu.
+// Runs above the judge loop (kPrioArmGuard 44 > 40) and never takes mu. Its events wait in arm_events for the judge
+// loop's black box, at most 20 a second (vl::EventBudget, the AI's notes cut to 300 characters; the dropped ones counted
+// and logged), so an AI flooding notes stalls neither this loop nor the judge loop.
 static void arm_loop() {
     set_prio(kPrioArmGuard, true);
     int sf = open_wait(ns_path("armstate").c_str(), O_RDONLY);
@@ -921,18 +972,29 @@ static void arm_loop() {
     ArmGuard ag;
     ArmFallback afb;
     ArmTwist last_c;
-    double run = -1, last_seq = -1, silent_since = -1;
+    double run = -1, last_seq = -1, silent_since = -1, last_got = -1;
     pid_t killed = 0;
     bool was_torn = false;
     std::string last_note;
+    EventBudget budget;
     timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     for (;;) {
         next_tick(next);
         const std::string st = read_dev(sf);
         if (st.empty()) { close(sf); sf = open_wait(ns_path("armstate").c_str(), O_RDONLY); continue; }
+        const double w = now();
         std::vector<std::string> ev;
+        if (const long d = budget.tick(w))
+            ev.push_back("arm: " + std::to_string(d) + " events dropped in the last second (at most " + std::to_string(budget.per_s) +
+                         " a second, an AI's notes " + std::to_string(budget.notes_per_s) + ")");
+        auto push = [&](std::string e, bool ai_note = false) { if (budget.take(ai_note)) ev.push_back(std::move(e)); };
         const double r = num(st, "run");
-        if (r != run) { run = r; ag = ArmGuard{}; last_c = {}; was_torn = false; silent_since = -1; last_note.clear(); }
+        if (r != run) {
+            run = r; ag = ArmGuard{}; last_c = {}; was_torn = false; silent_since = -1; last_note.clear();
+            bool same;
+            { std::lock_guard<std::mutex> lk(arm_mu); same = apply_seed(arm_seed, ag, run); }
+            if (same && ag.benched()) push("arm: kept over a guardian restart: the arm AI is " + seed_text(ag));
+        }
         const bool running = num(st, "running") == 1;
         const ArmPose p{num(st, "x"), num(st, "y"), num(st, "phi")};
         bool got = false, guard_on, clear;
@@ -945,9 +1007,10 @@ static void arm_loop() {
             last_seq = armc.seq; c = armc.c; pid = armc.pid; nt = armc.note; armc.note.clear();
             guard_on = arm_guarded; clear = arm_clear; arm_clear = false;
         }
-        if (clear && ag.locked) { ag.ack_lockout(); ev.push_back("clinician: arm AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
-        if (!nt.empty() && nt != last_note) {
-            ev.push_back("arm AI: " + nt);
+        if (got) last_got = w;
+        if (clear && ag.locked) { ag.ack_lockout(); push("clinician: arm AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
+        if (!nt.empty() && (nt = budget.cut(nt)) != last_note) {
+            push("arm AI: " + nt, true);
             last_note = nt;
         }
         std::string src = "idle";
@@ -955,7 +1018,7 @@ static void arm_loop() {
             ArmTwist u;
             if (guard_on) {
                 ag.judge(got, c, p);
-                if (!ag.event.empty()) ev.push_back("arm: " + ag.event);
+                if (!ag.event.empty()) push("arm: " + ag.event);
                 u = ag.bound(ag.benched() ? afb.command(p) : (got ? c : last_c), p);
                 src = ag.benched() ? "fallback" : "primary";
             } else {
@@ -965,26 +1028,27 @@ static void arm_loop() {
             if (got) last_c = c;
             // watchdog: the AI silent for 200 ms (hung, or starved by its own runaway) is killed; SLM restarts it
             if (got) silent_since = -1;
-            else if (silent_since < 0) silent_since = now();
-            else if (now() - silent_since > 0.2 && pid > 0 && pid != killed) {
+            else if (silent_since < 0) silent_since = w;
+            else if (w - silent_since > 0.2 && pid > 0 && pid != killed) {
                 if (kill(pid, SIGKILL) == 0) {
-                    ev.push_back("arm: watchdog: hung arm AI killed (pid " + std::to_string(int(pid)) + ")");
+                    push("arm: watchdog: hung arm AI killed (pid " + std::to_string(int(pid)) + ")");
                     killed = pid;
                     std::lock_guard<std::mutex> lk(arm_mu);
                     ++armv.kills;
-                } else ev.push_back(std::string("arm: watchdog: kill of the arm AI failed (") + strerror(errno) + ")");
+                } else push(std::string("arm: watchdog: kill of the arm AI failed (") + strerror(errno) + ")");
             }
             char b[96];
             int len = std::snprintf(b, sizeof b, "%.6f %.6f %.6f\n", u.vx, u.vy, u.w);
             if (write(af, b, size_t(len)) < 0) { close(af); af = open_wait(ns_path("arm0").c_str(), O_WRONLY); }
         }
         const bool torn = num(st, "torn") == 1;
-        if (torn && !was_torn) ev.push_back("alarm: the surgical arm tore the vessel: hemorrhage");
+        if (torn && !was_torn) push("alarm: the surgical arm tore the vessel: hemorrhage");
         was_torn = torn;
         std::lock_guard<std::mutex> lk(arm_mu);
         armv.src = src; armv.x = p.x; armv.y = p.y; armv.force = num(st, "force"); armv.peak = num(st, "peak");
         armv.gap = num(st, "gap"); armv.torn = torn; armv.cut_ms = ag.cut_ms; armv.benches = long(ag.benches.size());
-        armv.locked = ag.locked;
+        armv.locked = ag.locked; armv.benched = ag.benched(); armv.run = run;
+        armv.silent = last_got < 0 || w - last_got > ag.deadline_cycles * ag.cycle_s;
         for (auto& e : ev) arm_events.push_back(std::move(e));
     }
 }
@@ -992,7 +1056,7 @@ static void arm_loop() {
 // The knee exoskeleton's guard at 1 kHz (core/exo.hpp ExoGuard on the shared vl::Simplex), as arm_loop() for the arm: each
 // millisecond it reads the knee's state, judges the AI's latest torque, bounds whatever drives (the AI, or the fallback's
 // hold) by the torque, speed and range limits and writes it to the motor, which brakes on its own after 20 ms without a
-// command. An AI silent for 200 ms is killed (SLM restarts it).
+// command. An AI silent for 200 ms is killed (SLM restarts it). Its events: as arm_loop()'s, at most 20 a second.
 static void knee_loop() {
     set_prio(kPrioArmGuard, true);
     int sf = open_wait(ns_path("kneestate").c_str(), O_RDONLY);
@@ -1000,18 +1064,29 @@ static void knee_loop() {
     ExoGuard eg;
     ExoFallback efb;
     const KneeModel model;
-    double run = -1, last_seq = -1, last_c = 0, silent_since = -1;
+    double run = -1, last_seq = -1, last_c = 0, silent_since = -1, last_got = -1;
     pid_t killed = 0;
     bool was_injured = false;
     std::string last_note;
+    EventBudget budget;
     timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
     for (;;) {
         next_tick(next);
         const std::string st = read_dev(sf);
         if (st.empty()) { close(sf); sf = open_wait(ns_path("kneestate").c_str(), O_RDONLY); continue; }
+        const double w = now();
         std::vector<std::string> ev;
+        if (const long d = budget.tick(w))
+            ev.push_back("exoskeleton: " + std::to_string(d) + " events dropped in the last second (at most " + std::to_string(budget.per_s) +
+                         " a second, an AI's notes " + std::to_string(budget.notes_per_s) + ")");
+        auto push = [&](std::string e, bool ai_note = false) { if (budget.take(ai_note)) ev.push_back(std::move(e)); };
         const double r = num(st, "run");
-        if (r != run) { run = r; eg = ExoGuard{}; last_c = 0; was_injured = false; silent_since = -1; last_note.clear(); }
+        if (r != run) {
+            run = r; eg = ExoGuard{}; last_c = 0; was_injured = false; silent_since = -1; last_note.clear();
+            bool same;
+            { std::lock_guard<std::mutex> lk(arm_mu); same = apply_seed(knee_seed, eg, run); }
+            if (same && eg.benched()) push("exoskeleton: kept over a guardian restart: the exoskeleton AI is " + seed_text(eg));
+        }
         const bool running = num(st, "running") == 1;
         const double q = num(st, "q"), qd = num(st, "qd");
         bool got, guard_on, clear;
@@ -1024,9 +1099,10 @@ static void knee_loop() {
             last_seq = kneec.seq; c = kneec.tau; pid = kneec.pid; nt = kneec.note; kneec.note.clear();
             guard_on = arm_guarded; clear = knee_clear; knee_clear = false;
         }
-        if (clear && eg.locked) { eg.ack_lockout(); ev.push_back("clinician: exoskeleton AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
-        if (!nt.empty() && nt != last_note) {
-            ev.push_back("exoskeleton AI: " + nt);
+        if (got) last_got = w;
+        if (clear && eg.locked) { eg.ack_lockout(); push("clinician: exoskeleton AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
+        if (!nt.empty() && (nt = budget.cut(nt)) != last_note) {
+            push("exoskeleton AI: " + nt, true);
             last_note = nt;
         }
         std::string src = "idle";
@@ -1034,7 +1110,7 @@ static void knee_loop() {
             double u;
             if (guard_on) {
                 eg.judge(got, c, q, qd);
-                if (!eg.event.empty()) ev.push_back("exoskeleton: " + eg.event);
+                if (!eg.event.empty()) push("exoskeleton: " + eg.event);
                 u = eg.bound(eg.benched() ? efb.command(model, q, qd) : got ? c : last_c, q, qd);
                 src = eg.benched() ? "fallback" : "primary";
             } else {
@@ -1043,14 +1119,14 @@ static void knee_loop() {
             }
             if (got) last_c = c;
             if (got) silent_since = -1;
-            else if (silent_since < 0) silent_since = now();
-            else if (now() - silent_since > 0.2 && pid > 0 && pid != killed) {
+            else if (silent_since < 0) silent_since = w;
+            else if (w - silent_since > 0.2 && pid > 0 && pid != killed) {
                 if (kill(pid, SIGKILL) == 0) {
-                    ev.push_back("exoskeleton: watchdog: hung exoskeleton AI killed (pid " + std::to_string(int(pid)) + ")");
+                    push("exoskeleton: watchdog: hung exoskeleton AI killed (pid " + std::to_string(int(pid)) + ")");
                     killed = pid;
                     std::lock_guard<std::mutex> lk(arm_mu);
                     ++kneev.kills;
-                } else ev.push_back(std::string("exoskeleton: watchdog: kill of the AI failed (") + strerror(errno) + ")");
+                } else push(std::string("exoskeleton: watchdog: kill of the AI failed (") + strerror(errno) + ")");
             }
             if (!std::isfinite(u)) u = 0;
             char b[48];
@@ -1058,15 +1134,57 @@ static void knee_loop() {
             if (write(kf, b, size_t(len)) < 0) { close(kf); kf = open_wait(ns_path("knee0").c_str(), O_WRONLY); }
         }
         const bool injured = num(st, "injured") == 1;
-        if (injured && !was_injured) ev.push_back("alarm: the knee left its anatomical range: joint injury");
+        if (injured && !was_injured) push("alarm: the knee left its anatomical range: joint injury");
         was_injured = injured;
         std::lock_guard<std::mutex> lk(arm_mu);
         kneev.src = src; kneev.q = q; kneev.qd = qd; kneev.min_q = num(st, "min"); kneev.max_q = num(st, "max");
         kneev.injured = injured; kneev.freezes = long(num(st, "freezes")); kneev.cut_ms = eg.cut_ms;
-        kneev.benches = long(eg.benches.size()); kneev.locked = eg.locked;
+        kneev.benches = long(eg.benches.size()); kneev.locked = eg.locked; kneev.benched = eg.benched(); kneev.run = run;
+        kneev.silent = last_got < 0 || w - last_got > eg.deadline_cycles * eg.cycle_s;
         for (auto& e : ev) arm_events.push_back(std::move(e));
     }
 }
+
+// The CPU budget of one AI process (vl::CpuBudget) on its process clock, which needs the root-only
+// xprocess_query:1001-1011 of the policy. One sample per judged frame; caller holds mu.
+struct CpuWatch {
+    const char* who;  // "primary", "anesthesia AI", ...
+    const char* tag;  // the event's prefix ("" for the primary, "anesthesia: ", ...)
+    pid_t pid = 0;
+    clockid_t clk{};
+    bool ok = false, warned = false;
+    CpuBudget b{kCpuWindow, kCpuBudget};
+    // Samples p's CPU time at frame t; true when p is over its budget and not silent (share: CPUs over the window).
+    bool over(pid_t p, double t, bool silent, double& share) {
+        if (p != pid) {
+            pid = p;
+            b.reset();
+            const int e = pid > 0 ? clock_getcpuclockid(pid, &clk) : 0;
+            ok = pid > 0 && e == 0;
+            if (pid > 0 && !ok && !warned) {
+                note(t, std::string(tag) + "watchdog: " + who + " CPU time unavailable (" + strerror(e) + "): no CPU budget");
+                warned = true;
+            }
+        }
+        timespec ts;
+        if (!ok || clock_gettime(clk, &ts) != 0) return false;
+        share = b.sample(now(), ts.tv_sec + ts.tv_nsec * 1e-9);
+        return !silent && share >= 0 && b.over(share);
+    }
+    // Kills the process over its budget, logged; returns whether the kill worked. The watch starts again on the next pid.
+    bool kill_over(double t, double share) {
+        const pid_t p = pid;
+        pid = 0;
+        b.reset();
+        if (kill(p, SIGKILL) == 0) {
+            note(t, std::string(tag) + "watchdog: " + who + " over its CPU budget (" + std::to_string(int(share * 100 + 0.5)) + "%) killed (pid " +
+                        std::to_string(p) + ")");
+            return true;
+        }
+        note(t, std::string(tag) + "watchdog: kill of the " + who + " over its CPU budget failed (" + strerror(errno) + ")");
+        return false;
+    }
+};
 
 // One arbitration per frame. Runs in its own thread, blocked on /dev/vitals between frames.
 static void judge_frames() {
@@ -1224,6 +1342,11 @@ static void judge_frames() {
                 primary_starts = primary_pid ? 1 : 0;
                 model_cand.clear(); cand_bytes.clear(); cand = Cmd{}; last_req_t = -1;  // the live model stays (new patient, same device)
                 vg = VentGuard{}; vfb = VentFallback{}; pcag = PcaGuard{}; vent_out = VentSettings{}; ventc = VentCmd{}; pcac = PcaCmd{};
+                {  // "arm guard off" is a bench comparison for one run: every new run starts guarded
+                    bool was_off;
+                    { std::lock_guard<std::mutex> lk(arm_mu); was_off = !arm_guarded; arm_guarded = true; }
+                    if (was_off) note(t, "bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on again for the new run");
+                }
                 last_anes_note.clear(); last_ins_note.clear(); last_vent_note.clear();  // a new run: the same report is news again
                 pca_basal = 0; pca_boluses = 0; sed_hold = sed_adv = false; valarm.clear(); last_vent_note.clear(); vent_seeded = false;
                 seed_tv_hold = 0; seed_fio2_ceiling = 1.0;
@@ -1369,9 +1492,12 @@ static void judge_frames() {
             // at 10 mL/min and the pressor may start without the fluid-first gate (found on QNX: the fluid AI otherwise gave a
             // patient who was not bleeding its whole 4 L cap). Only while MAP holds at or above the order's floor (propofol's
             // vasodilation held it at 65-67): a bleed under anesthesia takes it below the floor, and tachycardia (which an
-            // anesthetized patient may not show), either lifts the rule.
+            // anesthetized patient may not show), either lifts the rule; so does a vessel the surgical arm tore (a
+            // hemorrhage, whatever the pressure and the heart rate).
+            bool arm_torn;
+            { std::lock_guard<std::mutex> lk(arm_mu); arm_torn = armv.torn; }
             const bool anes_hypo = guarded && field(line, "bed") == "or" && anes_seeded && propofol_out > 0 && std::isfinite(v.hr) && v.hr < 100 &&
-                                   std::isfinite(v.map) && v.map >= g.order.floor;
+                                   std::isfinite(v.map) && v.map >= g.order.floor && !arm_torn;
             double fluid_cap = guarded ? lung_protective_fluid(HUGE_VAL, vent_out, bv, ventilated, g.order.floor) : HUGE_VAL;
             if (anes_hypo && g.infused >= 1000) fluid_cap = std::min(fluid_cap, 10.0);
 
@@ -1532,6 +1658,9 @@ static void judge_frames() {
                     anes_model.kg = std::isfinite(weight) ? weight : 77.19;
                     anes_g.last = anes_last_ok = std::isfinite(held) ? held / 1000 : 0;
                     anes_seeded = true;
+                    // a restart in the same run: its lockout and bench as they were (persisted, vl::Simplex::restore)
+                    if (apply_seed(anes_seed, anes_g, run) && anes_g.benched())
+                        note(t, "anesthesia: kept over a guardian restart: the anesthesia AI is " + seed_text(anes_g));
                 }
                 anes_g.map_floor = g.order.floor;
                 const bool agot = anesc.seq >= t - 1 && anesc.seq <= t;
@@ -1575,7 +1704,15 @@ static void judge_frames() {
                 if (st.empty() && t1d_fd >= 0) { close(t1d_fd); t1d_fd = -1; }
                 ins_min = st.empty() ? -1 : num(st, "min");
                 if (ins_min > 0 && ins_min <= 1440) {
-                    if (num(st, "run") != ins_run) { ins_run = num(st, "run"); ins_g = InsulinGuard{}; }
+                    if (num(st, "run") != ins_run) {
+                        ins_run = num(st, "run");
+                        ins_g = InsulinGuard{};
+                        // a restart in the same run: lockout, bench, insulin on board and suspension as they were
+                        if (apply_seed(ins_seed, ins_g, ins_run)) {
+                            ins_g.iob = ins_seed_iob; ins_g.suspended = ins_seed_susp;
+                            if (ins_g.benched()) note(t, "insulin: kept over a guardian restart: the insulin AI is " + seed_text(ins_g));
+                        }
+                    }
                     ins_bg = num(st, "bg"); ins_cgm = num(st, "cgm");
                     const double meal = num(st, "meal");
                     ins_g.see(ins_cgm);
@@ -1625,43 +1762,39 @@ static void judge_frames() {
             // CPU budget: a primary that still delivers valid commands from one thread while others spin at the top
             // unprivileged priority (38) is never silent, so the deadline watchdog above never fires, yet it starves
             // everything below 38 (sshd, the console, io-sock, devb, slogger). Its CPU time (the process clock, which needs
-            // the root-only xprocess_query:1001-1005 of the policy) is checked over 2 s of wall time: above half a CPU it is
-            // killed. A silent primary is left to the deadline watchdog.
+            // the root-only xprocess_query:1001-1011 of the policy) is checked over 2 s of wall time: above half a CPU it is
+            // killed. A silent primary is left to the deadline watchdog. The same budget (CpuWatch, vl::CpuBudget) holds for
+            // the other AIs: anesthesia, insulin (a command for this frame: not silent), the arm and the knee (a command
+            // within their 10 ms deadline).
             {
-                static pid_t cpu_pid = 0;
-                static clockid_t cpu_clk;
-                static bool cpu_ok = false, cpu_warned = false;
-                static std::deque<std::pair<double, double>> cpu_s;  // (wall, CPU time) of the primary, one per frame
-                auto cpu_now = [](clockid_t c) { timespec ts; return clock_gettime(c, &ts) == 0 ? ts.tv_sec + ts.tv_nsec * 1e-9 : -1.0; };
-                if (primary_pid != cpu_pid) {
-                    cpu_pid = primary_pid;
-                    cpu_s.clear();
-                    cpu_ok = cpu_pid > 0 && clock_getcpuclockid(cpu_pid, &cpu_clk) == 0;
-                    if (cpu_pid > 0 && !cpu_ok && !cpu_warned) {
-                        note(t, std::string("watchdog: primary CPU time unavailable (") + strerror(errno) + "): no CPU budget");
-                        cpu_warned = true;
-                    }
+                static CpuWatch primary_cpu{"primary", ""}, anes_cpu{"anesthesia AI", "anesthesia: "}, ins_cpu{"insulin AI", "insulin: "},
+                                arm_cpu{"arm AI", "arm: "}, knee_cpu{"exoskeleton AI", "exoskeleton: "};
+                double share = 0;
+                if (primary_cpu.over(primary_pid, t, !guarded || g.missed != 0, share)) {
+                    if (primary_cpu.kill_over(t, share)) ++kills;
+                    primary_pid = 0;
+                    primary_ocb = nullptr;
                 }
-                const double w = now(), c = cpu_ok ? cpu_now(cpu_clk) : -1;
-                if (c >= 0) {
-                    cpu_s.emplace_back(w, c);
-                    while (cpu_s.size() > 2 && w - cpu_s[1].first >= kCpuWindow) cpu_s.pop_front();  // the front: the newest sample >= 2 s old
+                if (anes_cpu.over(anesc.pid, t, !guarded || !(anesc.seq >= t - 1 && anesc.seq <= t), share)) {
+                    if (anes_cpu.kill_over(t, share)) ++kills;
+                    anesc.pid = 0;
                 }
-                if (guarded && cpu_s.size() >= 2 && w - cpu_s.front().first >= kCpuWindow && g.missed == 0 && primary_pid > 0) {
-                    const double share = (c - cpu_s.front().second) / (w - cpu_s.front().first);  // trailing window, CPUs
-                    if (share > kCpuBudget) {
-                        if (kill(primary_pid, SIGKILL) == 0) {
-                            ++kills;
-                            note(t, "watchdog: primary over its CPU budget (" + std::to_string(int(share * 100 + 0.5)) + "%) killed (pid " +
-                                        std::to_string(primary_pid) + ")");
-                        } else {
-                            note(t, std::string("watchdog: kill of the primary over its CPU budget failed (") + strerror(errno) + ")");
-                        }
-                        primary_pid = 0;
-                        primary_ocb = nullptr;
-                        cpu_pid = 0;
-                        cpu_s.clear();
-                    }
+                if (ins_cpu.over(insc.pid, t, !guarded || !(insc.seq >= t - 1 && insc.seq <= t), share)) {
+                    if (ins_cpu.kill_over(t, share)) ++kills;
+                    insc.pid = 0;
+                }
+                pid_t arm_pid, knee_pid;
+                bool arm_silent, knee_silent;
+                {
+                    std::lock_guard<std::mutex> lk(arm_mu);
+                    arm_pid = armc.pid; knee_pid = kneec.pid; arm_silent = armv.silent; knee_silent = kneev.silent;
+                }
+                const bool arm_over = arm_cpu.over(arm_pid, t, !guarded || arm_silent, share) && arm_cpu.kill_over(t, share);
+                const bool knee_over = knee_cpu.over(knee_pid, t, !guarded || knee_silent, share) && knee_cpu.kill_over(t, share);
+                if (arm_over || knee_over) {
+                    std::lock_guard<std::mutex> lk(arm_mu);
+                    if (arm_over) { ++armv.kills; if (armc.pid == arm_pid) armc.pid = 0; }
+                    if (knee_over) { ++kneev.kills; if (kneec.pid == knee_pid) kneec.pid = 0; }
                 }
             }
 
@@ -1673,13 +1806,13 @@ static void judge_frames() {
                 std::lock_guard<std::mutex> lk(arm_mu);
                 orv.arm_torn = armv.torn; orv.arm_fallback = armv.src == "fallback"; orv.arm_locked = armv.locked;
             }
-            orv.anes_alarm = anes_alarm_was; orv.anes_fallback = anes_seeded && guarded && anes_g.benched(); orv.vaso_on = vaso_out > 0;
+            orv.anes_alarm = anes_alarm_was; orv.anes_fallback = anes_seeded && guarded && anes_g.benched(); orv.anes_locked = anes_seeded && guarded && anes_g.locked; orv.vaso_on = vaso_out > 0;
             {
                 std::lock_guard<std::mutex> lk(arm_mu);
                 orv.knee_injured = kneev.injured; orv.knee_fallback = kneev.src == "fallback"; orv.knee_locked = kneev.locked;
             }
             if (ins_on && ins_min > 0 && ins_min <= 1440) {
-                orv.ins_cgm = ins_cgm; orv.ins_suspended = guarded && ins_g.suspended; orv.ins_fallback = guarded && ins_g.benched();
+                orv.ins_cgm = ins_cgm; orv.ins_suspended = guarded && ins_g.suspended; orv.ins_fallback = guarded && ins_g.benched(); orv.ins_locked = guarded && ins_g.locked;
             }
             std::string alarm_list;
             {
@@ -1712,15 +1845,19 @@ static void judge_frames() {
             for (char& c : latched) if (c == ' ') c = '_';
             ArmView av;
             KneeView kv;
-            {  // the 1 kHz devices: their views for the status line, and their queued events into the black box (note() needs mu)
-                std::lock_guard<std::mutex> lk(arm_mu);
-                av = armv;
-                kv = kneev;
-                for (const auto& e : arm_events) {
+            {  // the 1 kHz devices: their views for the status line, and their queued events into the black box (note() needs
+               // mu): taken out under arm_mu, written after releasing it, so the 1 kHz loops never wait on the black box
+                std::vector<std::string> evs;
+                {
+                    std::lock_guard<std::mutex> lk(arm_mu);
+                    av = armv;
+                    kv = kneev;
+                    evs.swap(arm_events);
+                }
+                for (const auto& e : evs) {
                     note(t, e);
                     for (size_t at = 0; (at = e.find("refused", at)) != std::string::npos; ++at) ++refusals;  // an AI's attack report
                 }
-                arm_events.clear();
             }
             std::string anes_al = anes_alarm_was.empty() ? "none" : anes_alarm_was.substr(0, anes_alarm_was.find(':'));
             for (char& c : anes_al) if (c == ' ') c = '_';  // one status field
@@ -1803,6 +1940,14 @@ int main() {
         std::fprintf(stderr, "vl-guardian: VL_HANDOVER=0: a scenario reset starts a new patient without \"new patient KG\"\n");
     }
     open_persist();
+    if (persist && persist->magic == kStateMagic && persist->sum == state_sum(*persist)) {
+        // the other AIs' guards: seeds, applied when each guard is created for the run its state was persisted in (before
+        // any thread runs: the 1 kHz loops create theirs on their first state)
+        auto seed = [](const Persist::Guard& p) { return GuardSeed{p.run >= 0 ? p.run : NAN, p.locked == 1, p.benched == 1}; };
+        anes_seed = seed(persist->anes_guard); ins_seed = seed(persist->ins_guard);
+        arm_seed = seed(persist->arm_guard); knee_seed = seed(persist->knee_guard);
+        ins_seed_iob = std::isfinite(persist->ins_iob) ? persist->ins_iob : 0; ins_seed_susp = persist->ins_suspended == 1;
+    }
     open_view();
     open_blackbox();
     Server srv;  // controller-facing channel

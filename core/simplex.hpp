@@ -10,8 +10,11 @@
 // vl::Guardian; ventilator: vl::VentGuard; surgical arm: vl::ArmGuard; anesthesia, insulin, exoskeleton: theirs). Each
 // guard calls step() once per control cycle with its verdict. Plain C++17, no OS calls.
 #pragma once
+#include <cmath>
+#include <cstddef>
 #include <deque>
 #include <string>
+#include <utility>
 
 namespace vl {
 
@@ -37,6 +40,13 @@ struct Simplex {
     bool benched() const { return active == Source::Fallback; }
     // a clinician clears a lockout: the rejoin count starts from there (the cycles while locked do not count)
     void ack_lockout() { locked = false; benches.clear(); healthy = 0; }
+    // A restart of the guard's process in the same run (seeded from the persisted state): a lockout and a bench carry
+    // over. A restored bench starts on the fallback and rejoins normally (rejoin_cycles valid cycles, unless locked out);
+    // it is not counted as a new bench.
+    void restore(bool was_locked, bool was_benched) {
+        locked = was_locked;
+        if (was_locked || was_benched) { active = Source::Fallback; healthy = 0; }
+    }
 
     // One control cycle. got: a command arrived; fault: why the guard rejects it ("" when acceptable; the deadline is
     // decided here when nothing arrived); fit: the guard's extra condition for counting a valid cycle towards rejoining
@@ -75,6 +85,56 @@ struct Simplex {
         }
         return Step::None;
     }
+};
+
+// A command slot's sequence number (a frame time or a millisecond count): a write with a non-finite one is refused
+// (EINVAL). A NaN never equals the last one seen, so a loop that takes "seq != last_seq" as a new command would count
+// it as one on every cycle: neither the deadline nor the watchdog would ever fire.
+inline bool valid_seq(double seq) { return std::isfinite(seq); }
+
+// The events a 1 kHz guard loop queues for the black box, at most per_s per second of wall time, so that an AI flooding
+// notes stalls neither the loop nor the judge loop that writes them out. The AI's notes may take at most notes_per_s of
+// them (the guard's own events, a bench, an alarm, a watchdog kill, keep the rest) and are cut to note_max characters.
+// What a second dropped is counted and queued as the next second's first event.
+struct EventBudget {
+    int per_s = 20, notes_per_s = 10;
+    std::size_t note_max = 300;
+    double since = -1;  // wall time (s) the current second began
+    int used = 0, notes = 0;
+    long dropped = 0;   // in the current second
+    // Once per cycle at wall time now (s): a new second resets the budget and returns how many events the one before
+    // dropped (the caller queues that count, which takes one of this second's events).
+    long tick(double now) {
+        if (since >= 0 && now >= since && now - since < 1) return 0;
+        const long d = dropped;
+        since = now; used = notes = 0; dropped = 0;
+        if (d > 0) ++used;
+        return d;
+    }
+    // Whether one more event (an AI's note: note) may be queued this second; a refused one is counted.
+    bool take(bool note = false) {
+        if (used >= per_s || (note && notes >= notes_per_s)) { ++dropped; return false; }
+        ++used; notes += note;
+        return true;
+    }
+    std::string cut(const std::string& s) const { return s.size() > note_max ? s.substr(0, note_max) : s; }
+};
+
+// The CPU budget of an AI process: its CPU time over a trailing window of wall time. One sample (wall s, process CPU s)
+// per control cycle; above budget CPUs over the window while the AI is not silent (a silent one is the deadline
+// watchdog's) it is killed. An AI that keeps delivering valid commands from one thread while others spin is never
+// silent, so the deadline never fires, yet it starves everything below its priority.
+struct CpuBudget {
+    double window = 2.0, budget = 0.5;  // s of wall time; CPUs
+    std::deque<std::pair<double, double>> s;
+    // The share of a CPU over the trailing window, or -1 while less than a whole window has been sampled.
+    double sample(double wall, double cpu) {
+        s.emplace_back(wall, cpu);
+        while (s.size() > 2 && wall - s[1].first >= window) s.pop_front();  // the front: the newest sample >= window old
+        return s.size() >= 2 && wall - s.front().first >= window ? (cpu - s.front().second) / (wall - s.front().first) : -1;
+    }
+    bool over(double share) const { return share > budget; }
+    void reset() { s.clear(); }
 };
 
 }  // namespace vl

@@ -31,10 +31,10 @@ inline std::string vent_alarm_codes(const VentGuard& vg) {
 // anesthetic) and the insulin pump.
 struct OrAlarmView {
     bool arm_torn = false, arm_fallback = false, arm_locked = false;
-    bool anes_fallback = false, vaso_on = false;
+    bool anes_fallback = false, anes_locked = false, vaso_on = false;
     std::string anes_alarm;  // vl::AnesGuard::alarm ("" when none)
     double ins_cgm = NAN;    // the insulin pump's CGM (NaN: no insulin pump)
-    bool ins_suspended = false, ins_fallback = false;
+    bool ins_suspended = false, ins_fallback = false, ins_locked = false;
     bool knee_injured = false, knee_fallback = false, knee_locked = false;  // the knee exoskeleton
 };
 
@@ -189,13 +189,15 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     else if (a.orv.arm_fallback) put(2, "arm AI benched: the tool is held and withdrawn");
     if (a.orv.anes_alarm.rfind("BIS above 70", 0) == 0) put(3, "BIS above 70: risk of awareness");
     else if (!a.orv.anes_alarm.empty()) put(2, a.orv.anes_alarm);
-    if (a.orv.anes_fallback) put(2, "anesthesia AI benched: maintenance rate in charge");
+    if (a.orv.anes_locked) put(2, "anesthesia AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
+    else if (a.orv.anes_fallback) put(2, "anesthesia AI benched: maintenance rate in charge");
     if (a.orv.vaso_on) put(1, "vasopressin running (second line after norepinephrine)");
     // the insulin pump
     if (std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm < 54) { std::snprintf(buf, sizeof buf, "severe hypoglycemia: CGM %.0f mg/dL", a.orv.ins_cgm); put(3, buf); }
     else if (std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm < 70) { std::snprintf(buf, sizeof buf, "hypoglycemia: CGM %.0f mg/dL", a.orv.ins_cgm); put(2, buf); }
     else if (std::isfinite(a.orv.ins_cgm) && a.orv.ins_cgm > 250) { std::snprintf(buf, sizeof buf, "hyperglycemia: CGM %.0f mg/dL", a.orv.ins_cgm); put(2, buf); }
-    if (a.orv.ins_fallback) put(2, "insulin AI benched: scheduled basal in charge");
+    if (a.orv.ins_locked) put(2, "insulin AI locked out: benched 3 times in 10 h; clear on the console: lockout clear");
+    else if (a.orv.ins_fallback) put(2, "insulin AI benched: scheduled basal in charge");
     if (a.orv.ins_suspended) put(1, "insulin suspended: low glucose predicted");
     // the knee exoskeleton
     if (a.orv.knee_injured) put(3, "knee beyond its anatomical range: joint injury");

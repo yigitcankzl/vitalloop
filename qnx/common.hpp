@@ -212,10 +212,16 @@ struct GuardianState {
     int nor_manual, handover_unknown;
     int vent_locked;  // the ventilator's controller locked out (vl::VentGuard, vl::Simplex): a restart must not clear it
     double nor_manual_rate;
+    // The other AIs' guards (vl::Simplex): a lockout or a bench is kept by a restart in the same run (the run each guard's
+    // state belongs to; -1: none), and the insulin guard's insulin on board and suspension with it
+    struct Guard { double run; int locked, benched; };
+    Guard anes_guard, ins_guard, arm_guard, knee_guard;
+    double ins_iob;
+    int ins_suspended;
     uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
 static_assert(sizeof(GuardianState) <= 4096, "the sealed state view is one 4096-byte page (vl_guardian.cpp open_view)");
-constexpr uint32_t kStateMagic = 0x564c5342;  // "VLSB": bump when the layout changes
+constexpr uint32_t kStateMagic = 0x564c5343;  // "VLSC": bump when the layout changes
 // FNV-1a over every byte before `sum`.
 inline uint32_t state_sum(const GuardianState& g) {
     const auto* b = reinterpret_cast<const unsigned char*>(&g);

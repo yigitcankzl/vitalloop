@@ -337,6 +337,13 @@ static void each_alarm() {
       orcase(o, "3:knee_beyond_its_anatomical_range:_joint_injury,2:exoskeleton_AI_benched:_the_leg_is_held", "knee injury"); }
     { OrAlarmView o; o.anes_fallback = o.vaso_on = true;
       orcase(o, "2:anesthesia_AI_benched:_maintenance_rate_in_charge,1:vasopressin_running_(second_line_after_norepinephrine)", ""); }
+    // a locked-out AI (anesthesia, insulin): the lockout alarm replaces the bench alarm, as the arm's and the knee's
+    { OrAlarmView o; o.anes_fallback = o.anes_locked = true;
+      orcase(o, "2:anesthesia_AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear", ""); }
+    { OrAlarmView o; o.ins_cgm = 120; o.ins_fallback = o.ins_locked = true;
+      orcase(o, "2:insulin_AI_locked_out:_benched_3_times_in_10_h;_clear_on_the_console:_lockout_clear", ""); }
+    { OrAlarmView o; o.knee_fallback = o.knee_locked = true;
+      orcase(o, "2:exoskeleton_AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear", ""); }
     { State x = s; x.g.alarm = "saturated: MAP still below the floor"; expect(x, "3:low_response_to_fluid:_consider_obstruction_or_uncontrolled_bleeding", "low response to fluid"); }
     { State x = s; x.g.alarm = "volume cap reached"; expect(x, "2:volume_cap_reached:_pump_held_at_0"); }
     { State x = s; x.g.alarm = "deadline missed"; expect(x, "none"); }

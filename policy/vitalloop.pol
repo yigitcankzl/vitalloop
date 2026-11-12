@@ -800,7 +800,7 @@ allow_attach vl_guardian_t /dev/infusion/knee vl_knee_in_t;
 # sshd_t process connect to the pump and signal the guardian, so it was reverted (docs/findings.md).
 allow vl_guardian_t self:ability {
     signal:9
-    xprocess_query:1001-1005
+    xprocess_query:1001-1011
     priority:44
     pathspace
     prot_exec
@@ -809,8 +809,9 @@ allow vl_guardian_t self:ability {
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t,vl_armcmd_t,vl_armstate_t,vl_inspump_t,vl_t1dstate_t,vl_kneecmd_t,vl_kneestate_t
     plms/comp_heartbeat
 };
-# xprocess_query:1001-1005 (root only, so it does not reach the types that may switch into vl_guardian_t): the
-# guardian reads the controllers' CPU time for the primary's CPU budget (qnx/vl_guardian.cpp, security review).
+# xprocess_query:1001-1011 (root only, so it does not reach the types that may switch into vl_guardian_t): the
+# guardian reads the AIs' CPU time for their CPU budget (qnx/vl_guardian.cpp CpuWatch, security review): the fluid
+# primary and the other controllers (1001-1005), the arm (1008), anesthesia (1009), insulin (1010) and knee (1011) AIs.
 
 # === Rules for type vl_monitor_t ============
 # The network-facing monitor gives up root after opening its devices (uid 1006): it then shares no uid with the guardian,

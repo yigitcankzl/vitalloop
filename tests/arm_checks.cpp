@@ -3,6 +3,8 @@
 #undef NDEBUG  // the checks must run in every build type
 #include <cassert>
 #include <cstdio>
+#include <string>
+#include <vector>
 #include "../core/arm.hpp"
 
 using namespace vl;
@@ -78,5 +80,24 @@ int main() {
     const Run nan_run = run(true, -1, 0, 30), silent = run(true, -1, 0, -1, 30);
     assert(!nan_run.torn && nan_run.fallback_end == false && nan_run.benches == 1);  // benched, then rejoined after 0.5 s
     assert(!silent.torn && silent.fallback_end);                                      // silent for good: stays on the fallback
+    {  // the 1 kHz loops' event budget (vl::EventBudget, qnx/vl_guardian.cpp arm_loop, knee_loop): an AI writing a new
+       // 1000-character note every millisecond for 2 s, a bench and a torn vessel in the middle of it
+        EventBudget b;
+        std::vector<std::string> queued;
+        long reported = 0;
+        bool torn_logged = false;
+        for (int ms = 0; ms < 2000; ++ms) {
+            if (const long d = b.tick(ms * 0.001)) { reported += d; queued.push_back("dropped " + std::to_string(d)); }
+            const std::string note = b.cut(std::string(1000, char('a' + ms % 26)));
+            assert(note.size() == 300);
+            if (b.take(true)) queued.push_back(note);
+            if (ms == 500 && b.take()) queued.push_back("arm: fallback engaged");
+            if (ms == 700 && b.take()) { queued.push_back("alarm: the surgical arm tore the vessel"); torn_logged = true; }
+        }
+        b.tick(2.0);
+        assert(queued.size() == 23 && torn_logged && reported == 990);  // per second at most 10 notes; the count, 2 guard events
+        std::printf("event budget: a note per ms for 2 s: %zu events queued, %ld counted as dropped in the first second, "
+                    "the bench and the torn vessel kept\n", queued.size(), reported);
+    }
     std::printf("arm checks passed\n");
 }

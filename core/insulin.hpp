@@ -13,8 +13,12 @@
 //             it predicts 95 or more and at least 10 min have passed), a cap on insulin on board (IOB), a maximum basal of 4x the
 //             scheduled basal, and a bolus only with a meal entered, at most its carbohydrate / ICR x 1.2 (the bolus
 //             calculator's check) and 10 U; a controller that keeps dosing above basal while CGM < 90 for 15 min
-//             is benched.
-//   fallback  InsulinFallback: the scheduled basal (an ordinary pump), under the same suspend rule.
+//             is benched, and so is one that doses while the CGM is lost (non-finite).
+//   fallback  InsulinFallback: the scheduled basal (an ordinary pump), under the same suspend rule; with the CGM lost
+//             no suspend decision is taken on stale data (a suspension stays as it was, none starts).
+//   pump      PumpCommand: the pump's own handling of the commands it receives (qnx/vl_t1d.cpp): each command is
+//             delivered for the one minute it was sent for, never repeated (a meal bolus held over missed frames was given
+//             again on each one); without a fresh command the scheduled basal, and silence after 3 minutes without one.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -104,6 +108,22 @@ struct InsulinFallback {
     double command() const { return basal; }
 };
 
+struct PumpCommand {
+    double basal = T1DParams{}.basal();  // U/min: the scheduled basal
+    double rate = 0;                     // U/min: the last command received
+    bool fresh = false;                  // a command arrived since the last step
+    int stale = 0;                       // steps in a row without a fresh command
+    void write(double r) { rate = r; fresh = true; }
+    // One minute: the rate delivered (the fresh command, once; else the scheduled basal).
+    double step() {
+        const double d = fresh ? rate : basal;
+        stale = fresh ? 0 : stale + 1;
+        fresh = false;
+        return d;
+    }
+    bool silence() const { return stale >= 3; }  // no fresh command for 3 steps
+};
+
 struct InsulinGuard : Simplex {
     InsulinGuard() {
         deadline_cycles = 3; rejoin_cycles = 30; lock_window = 600; cycle_s = 60;  // 1-min cycles: 3 min, 30 min, 10 h
@@ -135,8 +155,10 @@ struct InsulinGuard : Simplex {
         const double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
         return cgm_hist.back() + slope * horizon - excess;
     }
+    // A lost CGM (non-finite) clears the history: no suspend decision, to suspend or to resume, is taken on stale data
+    // (predicted() is NaN until it reads again, so a suspension stays as it was and none starts).
     void see(double cgm) {
-        if (!std::isfinite(cgm)) return;
+        if (!std::isfinite(cgm)) { cgm_hist.clear(); return; }
         cgm_hist.push_back(cgm);
         if (cgm_hist.size() > 15) cgm_hist.pop_front();
     }
@@ -146,6 +168,7 @@ struct InsulinGuard : Simplex {
         if (got) {
             if (!std::isfinite(r)) why = "non-finite command";
             else if (r < 0 || r > basal * max_basal_x + max_bolus) why = "command out of range";
+            else if (!std::isfinite(cgm)) why = "CGM lost";  // dosing blind: the fallback's scheduled basal instead
             else {
                 low_dose = std::isfinite(cgm) && cgm < low_dose_bg && r > basal * 1.01 ? low_dose + 1 : 0;
                 if (low_dose >= low_dose_cycles) why = "implausible: dosing above basal while CGM < 90 for 15 min";

@@ -114,7 +114,7 @@ the network dashboard can open. Every command and every refusal is written to th
 | `pressor early\|default` | lifts the fluid-first and tachycardia gates on norepinephrine (vasoplegia); the cap and the titration limit stay |
 | `manual RATE` / `resume ML` | take over the pump; the guardian does not overrule the clinician |
 | `model confirm` | a model update that passed shadow evaluation goes live only on this |
-| `lockout clear` | a learned controller (fluid or ventilator) benched 3 times in 10 min stays out until a clinician clears it |
+| `lockout clear` | a learned controller (fluid, ventilator, anesthesia, insulin, surgical arm or knee exoskeleton) benched 3 times in its lockout window (10 min; insulin 10 h) stays out until a clinician clears it |
 | `dose confirm nor\|pca\|midazolam` | allows one dose above a drug-library soft limit (norepinephrine: up to the dose asked then); a hard limit is never passed |
 | `new patient KG` | handover: the volume total is closed, the cap and weight-based limits are sized from KG, the orders go back to default |
 | `pca bolus\|lockout\|limit\|basal N`, `pca resume REASON` | program the PCA within the drug library; resume a held PCA over low SpO2 or MAP with a reason, never over breathing that has not come back |

@@ -2,8 +2,10 @@
 // simglucose's adult#001). It follows the patient bench's frames and advances one minute of this person's day per frame
 // (so a 24-hour day takes 1440 frames: under five minutes of wall time at 5x), with breakfast 50 g at 7:00, lunch 70 g
 // at 12:00 and dinner 80 g at 19:00, each entered on the pump (announced) and eaten over 10 minutes.
-//   echo "<U/min>" > /dev/insulin0   the insulin rate: only the guardian may connect (the security policy). Like a real
-//                                    pump, without a command for 3 frames it goes back to the scheduled basal.
+//   echo "<U/min>" > /dev/insulin0   the insulin rate: only the guardian may connect (the security policy). A command is
+//                                    delivered for the next minute only, never repeated (vl::PumpCommand: a meal bolus
+//                                    held over missed frames was given again on each); without a fresh command the pump
+//                                    gives the scheduled basal, and reports silence after 3 minutes without one.
 //   cat /dev/t1dstate                "t=<frame> run=<n> min=<minute of the day> bg= cgm= meal=<g entered this minute>
 //                                     cho=<g/min eaten> insulin=<U/min delivered> silence=0|1 fault= fault_at=": read by the
 //                                     guardian and the insulin AI
@@ -18,7 +20,8 @@ using namespace vl::qnx;
 
 static std::mutex mu;
 static T1DPatient pt;
-static double rate = T1DParams{}.basal(), rate_t = -1, run = -1, minute = 0, meal = 0, cho = 0, delivered = 0, fault_at = -1, ft = 0;
+static PumpCommand cmd;  // the last command, delivered once (core/insulin.hpp)
+static double run = -1, minute = 0, meal = 0, cho = 0, delivered = 0, fault_at = -1, ft = 0;
 static bool silence = false;
 static std::string fault = "none", state;
 static iofunc_attr_t pump_attr, state_attr;
@@ -48,7 +51,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     const double r = std::strtod(s.c_str(), &end);
     if (end == s.c_str() || !std::isfinite(r) || r < 0 || r > 20) return EINVAL;  // the pump's own range (U/min)
     std::lock_guard<std::mutex> lk(mu);
-    rate = r; rate_t = ft;
+    cmd.write(r);
     return EOK;
 }
 
@@ -75,7 +78,7 @@ int main() {
         if (!std::isfinite(t) || t == last_t) continue;
         last_t = t;
         std::lock_guard<std::mutex> lk(mu);
-        if (r != run) { run = r; pt = T1DPatient{}; minute = 0; rate = pt.p.basal(); rate_t = t; }
+        if (r != run) { run = r; pt = T1DPatient{}; minute = 0; cmd = PumpCommand{}; cmd.basal = pt.p.basal(); }
         ft = t;
         fault = num(line, "fault_active") == 1 ? field(line, "fault") : "none";
         fault_at = num(line, "fault_at");
@@ -85,8 +88,8 @@ int main() {
             if (minute >= m[0] && minute < m[0] + 10) cho = m[1] / 10.0;
             if (minute == m[0]) meal = m[1];
         }
-        silence = t - rate_t > 3;  // no command for 3 frames: back to the scheduled basal (a real pump's temp basal expiring)
-        delivered = silence ? pt.p.basal() : rate;
+        delivered = cmd.step();     // the fresh command for this minute, else the scheduled basal: never a held bolus again
+        silence = cmd.silence();    // no fresh command for 3 frames
         pt.step(delivered, cho, 1);
         ++minute;
         publish();

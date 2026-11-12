@@ -72,5 +72,30 @@ int main() {
     }
     const Res nan_run = run(true, -1, 1200);
     assert(nan_run.benches == 1 && !nan_run.fb_end && nan_run.in_band > 0.9);  // benched, rejoined, depth kept
+    {  // the drug library's propofol entry (core/druglib.hpp kPropofol): soft 150, hard 250 ug/kg/min, the guard's limits
+        const DoseLimits l = dose_limits(kPropofol, 77);
+        assert(l.soft == 11550 && l.hard == 19250);  // ug/min at 77 kg
+        AnesGuard g; g.size(77);
+        assert(std::fabs(g.rate_soft - 11.55) < 1e-9 && std::fabs(g.rate_hard - 19.25) < 1e-9);
+        assert(check_dose(kPropofol, 12000, 77) == Dose::AboveSoft && check_dose(kPropofol, 20000, 77) == Dose::AboveHard);
+        g.last = 11; assert(g.bound(13, 50, 80) > g.rate_soft && g.alarm == "propofol above the soft limit");  // an alarm, no hold
+    }
+    {  // BIS lost (non-finite) while the AI doses: benched; it rejoins once BIS is back, without the depth rules' agreement
+        AnesGuard g; g.size(77);
+        g.judge(true, 6, NAN, 80);
+        assert(g.benched() && g.event == "anesthesia fallback engaged (maintenance rate): BIS lost" && !g.trip);
+        for (int i = 0; i < 10; ++i) g.judge(true, 6, NAN, 80);
+        assert(g.benched() && g.benches.size() == 1);  // still blind: no rejoin, no new bench
+        for (int i = 0; i < g.rejoin_cycles; ++i) g.judge(true, 6, 50, 80, 20);
+        assert(!g.benched());
+        AnesGuard s; s.judge(false, 0, NAN, 80); assert(!s.benched());  // no command: the deadline's, not a bench
+        // the fallback is not capped at the AI's last rate + 20 % when BIS is lost (nor above 60); it is at BIS <= 60
+        EleveldPK m; m.kg = 77; AnesFallback fb;
+        const double full = m.maintenance(m.ce50());
+        assert(fb.rate(m, 1, NAN) == full && fb.rate(m, 1, INFINITY) == full && fb.rate(m, 1, 50) == 1.2 && fb.rate(m, 1, 60) == 1.2);
+        assert(fb.rate(m, 1, 61) == full * 1.5);
+        std::printf("propofol library 150/250 ug/kg/min (11.55/19.25 mg/min at 77 kg); BIS lost: benched, rejoined once back; "
+                    "fallback uncapped %.2f mg/min without BIS\n", full);
+    }
     std::printf("anesthesia checks passed\n");
 }
