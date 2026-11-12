@@ -127,7 +127,11 @@ clinically validated, and everything ran in QEMU.
     of the guards as deployed.
   - In `or-full` the guardian's restart (1253 s) has no "guardian restarted" event line in the `.txt`: the runner
     times it from the guardian's new pid, and the arm AI's kept lockout shows only on the alarm list of the frames
-    (`or-full.json`), not as an event.
+    (`or-full.json`), not as an event. The state itself was restored (infused stays 500 mL across 1250-1256 in the
+    frames, the arm lockout is kept); a short scratch run of the same build (guardian-crash at 300 s, not committed)
+    did log "guardian restarted: state of t=300 restored from shared memory". After the restart the fluid and anesthesia
+    AIs, which exit when their guardian goes ("guardian gone, exiting (SLM restarts us)"), miss their deadline and are
+    benched until they rejoin (`or-full`: 1253 s and 1254 s, back at 1272 s and 1288 s).
   - The flat-priority twin `exo-flat` stalls the whole target after t=400. It shows the guard starved (no bench, no
     kill), but not what the knee did: the brake's freeze it is meant to show is not observable from the recording.
 - **Residual risk.** [`risk.md`](risk.md) grades a number of hazards not yet acceptable and the OPEN ones
