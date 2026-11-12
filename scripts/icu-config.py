@@ -6,7 +6,8 @@ VitalLoop uid 1001-1011 of bed 1 becomes 2001-2011 in bed 2: no process of one b
 neither can signal the other without a secpol ability), and the operator's type may start and reach them. So the
 processes of one bed cannot open, signal or outrank anything of the other bed: the kernel refuses it as it refuses a
 controller's access to its own pump. The script checks that bed 2's uids are disjoint from bed 1's and that bed 1's
-rules are copied unchanged.
+rules are copied unchanged. The host link to the test host (one serial port: vl-hostlink and its COM2 driver) stays
+bed 1's and is not copied.
    scripts/icu-config.py"""
 import re, os
 
@@ -20,14 +21,18 @@ def bed2(text):
     text = re.sub(DEVS, r"/dev/bed2/\1", text)
     return re.sub(UID_RE, lambda m: str(int(m.group(0)) + 1000), text)  # uids 1001-1011 -> 2001-2011
 
+# The host link (its own block in policy/vitalloop.pol, the vl-hostlink component): one serial port, bed 1's only. Its
+# types, uids (1020, 1021) and component are not copied for bed 2.
+HOST_LINK_TYPES = {"vl_hostlink_t", "vl_ser2_t"}
+
 def extend(block, keys):
     """Appends bed 2's counterpart of every bed-1 item (vl_ type or uid range) to the given ability lines."""
     def add(m):
-        new = [bed2(i) for i in m.group(2).split(",") if bed2(i) != i]
+        new = [bed2(i) for i in m.group(2).split(",") if bed2(i) != i and i not in HOST_LINK_TYPES]
         return m.group(0) + "".join("," + n for n in new if n not in m.group(2).split(","))
     return re.sub(rf"\b({keys}):([\w,-]+)", add, block)
 
-types = re.findall(r"^type vl_\w+_t;$", src, re.M)
+types = [t for t in re.findall(r"^type vl_\w+_t;$", src, re.M) if t[5:-1] not in HOST_LINK_TYPES]
 sections = re.findall(r"(# === Rules for types? vl_\w+.*?=+\n.*?)(?=\n# === |\Z)", src, re.S)
 out = src.replace(types[-1], types[-1] + "\n" + "\n".join(bed2(t) for t in types), 1)
 # The operator (user_root_t) may switch into bed 2's types, take bed 2's uids and connect to bed 2's channels too (the
@@ -48,7 +53,8 @@ print(f"policy/vitalloop-icu.pol: {len(types)} types and {len(sections)} rule se
 # port 8082 and its own logs. The one server-monitor watches processes named vl-pump (bed 2's pump has the same
 # name; its recovery was not exercised); each guardian watches itself.
 slm = open(f"{ROOT}/qnx/vitalloop-secpol.slm.xml").read()
-blocks = re.findall(r"(    <SLM:component name=\"vl-[\w-]+\">.*?</SLM:component>\n)", slm, re.S)
+blocks = [b for b in re.findall(r"(    <SLM:component name=\"vl-[\w-]+\">.*?</SLM:component>\n)", slm, re.S)
+          if 'name="vl-hostlink"' not in b]  # bed 1 only (HOST_LINK_TYPES)
 extra = ""
 for b in blocks:
     nb = bed2(b)
@@ -82,4 +88,5 @@ for s in sections:
     assert s in out or s.startswith("# === Rules for type vl_srvmon_t"), s[:60]
 for b in blocks:
     assert b in icu, b[:60]
+assert not any(bed2(t) in out for t in HOST_LINK_TYPES) and "vl-hostlink-bed2" not in icu  # the host link: bed 1 only
 print(f"bed 1 uids {min(bed1_uids)}-{max(bed1_uids)}, bed 2 uids {min(bed2_uids)}-{max(bed2_uids)}: disjoint")

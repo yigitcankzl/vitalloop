@@ -20,6 +20,11 @@
 #   ../vl-bench-token (outside the repository; made if missing), given to every vl-monitor through its SLM config.
 #   tests/qnx_fault_run.py and tests/twin_run.py read the same file; the dashboard asks for it once (or #bench=TOKEN).
 # VL_PF=1 loads qnx/pf.conf into the packet filter: inbound traffic other than ssh and the dashboard is dropped.
+# VL_FLIGHTREC=0 leaves out the secured configs' kernel flight recorder (tracelogger ring, /data/fr.kev; docs/qnx-design.md).
+# Host link (tests/host_timed_faults.py): every SLM config starts vl-hostlink, which forwards "fault NAME" lines from
+#   /dev/ser2 to the bench; the pump writes its actuator lines there. /dev/ser2 needs an image from scripts/build-image.sh
+#   (its own devc-ser8250, type vl_ser2_t) booted with VL_SER2=<socket> scripts/run-qemu.sh. Without it vl-hostlink idles
+#   and the pump runs without the link.
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
 KEY=$(realpath "$KEY"); PULSE=${2:--}; PORT=${3:-2222}
@@ -28,7 +33,7 @@ cd "$(dirname "$0")/.."
 BQ=build-qnx$([ "${ARCH:-x86_64}" = x86_64 ] || echo "-$ARCH"); TA=${ARCH:-x86_64}
 S="-i $KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 R="ssh -p $PORT $S root@127.0.0.1"
-BINS="vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl  vl-arm vl-armctl vl-t1d vl-knee vl-kneectl"
+BINS="vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl  vl-arm vl-armctl vl-t1d vl-knee vl-kneectl vl-hostlink"
 if [ "$PULSE" != - ]; then
   [ -f "$PULSE/states/StandardMale@0s.json" ] || { echo "no Pulse data in $PULSE (states/StandardMale@0s.json missing)"; exit 1; }
   [ -x $BQ/vl-patient-pulse ] || { echo "build-qnx/vl-patient-pulse missing: scripts/build-qnx.sh <pulse qnx install>"; exit 1; }
@@ -36,7 +41,7 @@ if [ "$PULSE" != - ]; then
 fi
 for b in $BINS; do [ -x $BQ/$b ] || { echo "$BQ/$b missing: run scripts/build-qnx.sh"; exit 1; }; done
 
-$R 'slay -f slm server-monitor vl-monitor vl-bedctl vl-armctl vl-arm vl-t1d vl-knee vl-kneectl vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -f /dev/shmem/vl-guardian*; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
+$R 'slay -f slm server-monitor vl-hostlink vl-monitor vl-bedctl vl-armctl vl-arm vl-t1d vl-knee vl-kneectl vl-controller vl-guardian vl-patient-pulse vl-patient vl-pump 2>/dev/null; rm -f /dev/shmem/vl-guardian*; rm -rf /data/vitalloop; mkdir -p /data/vitalloop/bin /data/vitalloop/log /data/vitalloop/pulse/states'
 tar -cf - -C $BQ $BINS | $R 'tar -xf - -C /data/vitalloop/bin'
 tar -cf - -C "${QNX_TARGET:?source qnxsdp-env.sh}/$TA/sbin" server-monitor | $R 'tar -xf - -C /data/vitalloop/bin'  # kernel-assisted pump watchdog
 tar -cf - -C "$QNX_TARGET/$TA" usr/sbin/plms usr/lib/libplms.so.1 | $R 'mkdir -p /data/vitalloop/lib && tar -xf - -C /data/vitalloop && mv /data/vitalloop/usr/sbin/plms /data/vitalloop/bin/ && mv /data/vitalloop/usr/lib/libplms.so.1 /data/vitalloop/lib/ && rm -rf /data/vitalloop/usr'  # PLMS (optional supervisor of the guardian)
@@ -57,6 +62,13 @@ if [ -n "${VL_UNGATED:-}" ]; then
 fi
 if [ "${VL_HANDOVER:-}" = 0 ]; then
   $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<SLM:component name=\"vl-guardian\">/a\\        <SLM:envvar>VL_HANDOVER=0</SLM:envvar>" $c; done'
+fi
+# The kernel flight recorder (the secured SLM configs' "flightrec" tracelogger, and VL_FLIGHTREC=1 for the guardian):
+# the previous deploy's recorder is stopped; VL_FLIGHTREC=0 leaves it out, and so does VL_QTD=1 (SLM then runs as
+# vl_slm_t, which has no trace ability, and could only start binaries from the signed container).
+$R 'slay -f tracelogger 2>/dev/null' || true
+if [ "${VL_FLIGHTREC:-1}" = 0 ] || [ -n "${VL_QTD:-}" ]; then
+  $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<!-- Kernel flight recorder/,/<\/SLM:component>/d; /VL_FLIGHTREC=1/d" $c; done'
 fi
 BT=$(realpath ..)/vl-bench-token
 [ -n "${VL_BENCH_TOKEN:-}" ] || { [ -s "$BT" ] || (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$BT"); VL_BENCH_TOKEN=$(cat "$BT"); }
@@ -98,3 +110,4 @@ SLMB=$([ -n "${VL_QTD:-}" ] && echo "on -T vl_slm_t /data/vlsigned/bin/slm" || e
 $R "cd /data/vitalloop && $LIBP ${VL_FLAT_PRIO:+VL_FLAT_PRIO=1} $SLMB -R 20/min ${SLM_CONFIG:-vitalloop.slm.xml} > log/slm.log 2>&1 &"
 echo "started ($([ "$PULSE" != - ] && echo Pulse || echo simplified) patient); dashboard on the target's port 8080"
 echo "bench channel token in $BT (dashboard: http://localhost:8080/#bench=<token>)"
+$R '[ -e /dev/ser2 ] && echo "host link: /dev/ser2 present (log/hostlink.log: forwarding, or idle when refused)" || echo "host link: no /dev/ser2: vl-hostlink idles"' || true
