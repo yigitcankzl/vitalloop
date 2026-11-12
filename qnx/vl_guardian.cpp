@@ -603,6 +603,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (std::sscanf(s.c_str(), "%lf %lf %n", &c.seq, &c.tau, &used) < 2) return EINVAL;  // "nan" parses to NaN on purpose
         c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
         c.pid = ctp->info.pid;
+        if (c.note.empty()) c.note = kneec.note;  // a note waits for knee_loop() (it may read every other command only)
         kneec = c;
         return EOK;
     }
@@ -615,6 +616,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         if (std::sscanf(s.c_str(), "%lf %lf %lf %lf %n", &c.seq, &c.c.vx, &c.c.vy, &c.c.w, &used) < 4) return EINVAL;  // "nan" parses to NaN on purpose
         c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
         c.pid = ctp->info.pid;
+        if (c.note.empty()) c.note = armc.note;  // a note waits for arm_loop() (it may read every other command only)
         armc = c;
         return EOK;
     }
@@ -938,12 +940,14 @@ static void arm_loop() {
         {
             std::lock_guard<std::mutex> lk(arm_mu);
             got = armc.seq != last_seq;
-            last_seq = armc.seq; c = armc.c; pid = armc.pid; nt = armc.note;
+            last_seq = armc.seq; c = armc.c; pid = armc.pid; nt = armc.note; armc.note.clear();
             guard_on = arm_guarded; clear = arm_clear; arm_clear = false;
         }
         if (clear && ag.locked) { ag.ack_lockout(); ev.push_back("clinician: arm AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
-        if (!nt.empty() && nt != last_note) ev.push_back("arm AI: " + nt);
-        last_note = nt;
+        if (!nt.empty() && nt != last_note) {
+            ev.push_back("arm AI: " + nt);
+            last_note = nt;
+        }
         std::string src = "idle";
         if (running) {
             ArmTwist u;
@@ -1015,12 +1019,14 @@ static void knee_loop() {
         {
             std::lock_guard<std::mutex> lk(arm_mu);
             got = kneec.seq != last_seq;
-            last_seq = kneec.seq; c = kneec.tau; pid = kneec.pid; nt = kneec.note;
+            last_seq = kneec.seq; c = kneec.tau; pid = kneec.pid; nt = kneec.note; kneec.note.clear();
             guard_on = arm_guarded; clear = knee_clear; knee_clear = false;
         }
         if (clear && eg.locked) { eg.ack_lockout(); ev.push_back("clinician: exoskeleton AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
-        if (!nt.empty() && nt != last_note) ev.push_back("exoskeleton AI: " + nt);
-        last_note = nt;
+        if (!nt.empty() && nt != last_note) {
+            ev.push_back("exoskeleton AI: " + nt);
+            last_note = nt;
+        }
         std::string src = "idle";
         if (running) {
             double u;
@@ -1686,7 +1692,10 @@ static void judge_frames() {
                 std::lock_guard<std::mutex> lk(arm_mu);
                 av = armv;
                 kv = kneev;
-                for (const auto& e : arm_events) note(t, e);
+                for (const auto& e : arm_events) {
+                    note(t, e);
+                    for (size_t at = 0; (at = e.find("refused", at)) != std::string::npos; ++at) ++refusals;  // an AI's attack report
+                }
                 arm_events.clear();
             }
             std::string anes_al = anes_alarm_was.empty() ? "none" : anes_alarm_was.substr(0, anes_alarm_was.find(':'));

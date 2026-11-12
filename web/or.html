@@ -28,7 +28,7 @@
   .stats small { display:block; font:700 11px var(--sans); letter-spacing:.1em; color:var(--dim); text-transform:uppercase; }
   .stats b { font:700 20px var(--mono); color:#e6eef5; }
   .stats b.bad { color:#ff6b78; } .stats b.warn { color:#ffb020; } .stats b.ok { color:#3ddc84; }
-  .ev { padding:8px 14px; font:13px var(--mono); color:#b3c1ce; min-height:3.6em; border-top:1px solid var(--line); }
+  .ev { padding:8px 14px; font:13px var(--mono); color:#b3c1ce; min-height:3.6em; border-top:1px solid var(--line); white-space:pre-line; }
   .miss { padding:40px; color:#ff9aa4; font:600 15px var(--sans); }
   @media (max-width:900px) { main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
 </style>
@@ -111,6 +111,8 @@ Promise.all(SIDES.map(s => fetch(RUNS + s.file).then(r => r.ok ? r.json() : null
   t0 = Math.min(...ok.map(s => (s.frames.find(x => x.arm) || s.frames[0]).t)) - 5;
   t1 = Math.max(...ok.map(s => s.frames[s.frames.length - 1].t));
   t = t0;
+  const at = new URLSearchParams(location.search).get('t');  // or.html?t=450: paused at that time (screenshots, links)
+  if (at !== null && isFinite(+at)) { t = Math.min(t1, Math.max(t0, +at)); playing = false; document.getElementById('play').textContent = 'Play'; }
   const sc = document.getElementById('scrub'); sc.min = t0; sc.max = t1;
   sc.oninput = () => { t = +sc.value; };
   document.getElementById('play').onclick = e => { playing = !playing; if (playing && t >= t1) t = t0; e.target.textContent = playing ? 'Pause' : 'Play'; };

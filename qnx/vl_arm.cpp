@@ -6,7 +6,7 @@
 //                                 arm's AI
 // The surgery starts with the bench event `surgery` (fault=surgery in the frames) and runs in wall time: the arm's
 // 1 kHz loop is real time while the patient runs at the bench's speed (5x). When the tool enters the vessel's wall the
-// vessel tears: vl-arm tells the patient bench (`tear 0.5` on /dev/patient), which starts a hemorrhage in Pulse that the
+// vessel tears: vl-arm tells the patient bench (`tear 1.0` on /dev/patient), which starts a hemorrhage in Pulse that the
 // fluid therapy then has to treat. A new scenario run (a reset) puts the arm back at the start of the cut.
 #include <ctime>
 #include <mutex>
@@ -20,7 +20,7 @@ using namespace vl::qnx;
 
 constexpr int kPrioArm = 48;           // bench: above every device process, below the patient (50) and frame reader (49)
 constexpr double kSilence = 0.020;     // s without a command: the arm brakes
-constexpr double kTearSeverity = 0.5;  // Pulse hemorrhage severity of a torn vessel
+constexpr double kTearSeverity = 1.0;  // Pulse hemorrhage severity of a torn vessel (a major vessel: the trauma scenario's own)
 
 static std::mutex mu;
 static ArmModel arm;

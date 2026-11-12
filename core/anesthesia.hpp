@@ -68,7 +68,8 @@ struct AnesController {  // the AI (stand-in): PI on BIS with feed-forward
     double command(double bis, double dt) {
         if (!std::isfinite(bis)) return ff;
         const double e = bis - target;  // too light (> target): more propofol
-        integ = std::clamp(integ + e * dt, -1500.0, 1500.0);
+        const double raw = ff + kp * e + ki * integ;
+        if ((raw < 20 || e < 0) && (raw > 0 || e > 0)) integ = std::clamp(integ + e * dt, -1500.0, 1500.0);  // anti-windup
         return std::clamp(ff + kp * e + ki * integ, 0.0, 20.0);
     }
 };

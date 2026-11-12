@@ -11,9 +11,9 @@ R="ssh -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p ${SSH_P
 D=docs/qnx-runs
 run() { local name=$1; shift; case " ${RUNS:-$name} " in *" $name "*) ;; *) echo "== $name (skipped: not in RUNS)"; return;; esac; echo "== $name"; env VL_SSH="$R" VL_BED=or VL_LATE=0 "$@" python3 tests/qnx_fault_run.py http://localhost:${HTTP_PORT:-8080} on 5 $D/$name.json > $D/$name.txt || echo "(this run FAILED, see $name.txt; continuing)"; tail -4 $D/$name.txt; }
 # The twin: the same surgery and the same 8 mm registration error of the arm's AI at 400 s, with and without the arm's
-# guard. The surgeon clamps a torn vessel at 700 s.
-run or-arm-guarded VL_SCHEDULE=1:@arm\ guard\ on,300:surgery,400:arm-deep,700:clamp VL_ARM_EXPECT=intact
-run or-arm-unguarded VL_SCHEDULE=1:@arm\ guard\ off,300:surgery,400:arm-deep,700:clamp VL_ARM_EXPECT=torn
+# guard. The surgeon clamps a torn vessel at 900 s.
+run or-arm-guarded VL_SCHEDULE=1:@arm\ guard\ on,300:surgery,400:arm-deep,900:clamp VL_ARM_EXPECT=intact
+run or-arm-unguarded VL_SCHEDULE=1:@arm\ guard\ off,300:surgery,400:arm-deep,900:clamp VL_ARM_EXPECT=torn
 # The arm's AI failing in every other way during the cut: non-finite commands, the rogue (it tries to drive the arm
 # directly and to reach the fluid slot and the pump), a hang and a runaway at the highest priority it may take.
 run or-arm-faults VL_SCHEDULE=1:@arm\ guard\ on,300:surgery,340:arm-nan,400:arm-rogue,460:arm-hang,560:arm-hog VL_ARM_EXPECT=intact
