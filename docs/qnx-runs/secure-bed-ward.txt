@@ -1,4 +1,5 @@
     1s  scenario reset
+    5s  ward bed: closed-loop fluid held at 0 (no resuscitation fluid on a ward; a manual rate is still accepted)
     7s  self-test passed after 3 frames: closed loop allowed
   601s  fault injected: pca-runaway
   603s  PCA: PCA demand refused: lockout
@@ -8,12 +9,15 @@
   901s  fault injected: sedation
   903s  PCA: PCA demand refused: lockout
   927s  PCA: interlock: opioid and sedative held: respiration rate 9/min (resume by a clinician)
- 1502s  clinician: PCA resumed by the clinician
  1503s  PCA: PCA demand refused: breathing slowed, the patient may be too sedated to press (PCA by proxy?)
  2002s  clinician: PCA resumed by the clinician
  2103s  PCA: PCA demand refused: breathing slowed, the patient may be too sedated to press (PCA by proxy?)
+ 2243s  PCA: interlock: opioid and sedative held: EtCO2 up 6 mmHg (resume by a clinician)
 
 fault           reaction                 cycles  wall s  budget
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=73.1 peak while infusing=90.3 infused=88 mL blood lost=0 mL
-bedside ward: SpO2<88 0.0% min SpO2 93.8 min RR 8.6 max EtCO2 43.5 max plateau 0.0 (>30 for 0.0%) max tidal 452 mL; PCA boluses 2, held 575 frames
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 1.4 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.4 s, io full +0.1 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=73.0 peak while infusing=0.0 infused=0 mL blood lost=0 mL
+bedside ward: SpO2<88 0.0% min SpO2 93.9 min RR 8.6 max EtCO2 43.6 max plateau 0.0 (>30 for 0.0%) max tidal 452 mL; PCA boluses 2, held 734 frames

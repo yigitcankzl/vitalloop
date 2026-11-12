@@ -1,116 +1,114 @@
-ok: 52 events, chain intact, head 82fa5be567b33aa3
+ok: 118 events, chain intact, head 8ace411b257e1f9b
 
 # slog2info: server-monitor and guardian
-Nov 11 16:05:52.321         server_monitor.1335325               events*     0  200 pulses in private pulse pool
-Nov 11 16:05:52.321         server_monitor.1335325               events      0  Sent config event with timeout 100.
-Nov 11 16:05:58.710         server_monitor.1335325               events      0  Server 1323032 timed out.
-Nov 11 16:05:58.760         server_monitor.1335325               events      0  Sent signal 9 to server 1323032.
-Nov 11 16:05:59.968         server_monitor.1687581               events*     0  200 pulses in private pulse pool
-Nov 11 16:05:59.968         server_monitor.1687581               events      0  Sent config event with timeout 100.
-Nov 11 16:06:24.238         server_monitor.2244637               events*     0  200 pulses in private pulse pool
-Nov 11 16:06:24.238         server_monitor.2244637               events      0  Sent config event with timeout 100.
-Nov 11 16:10:07.043         server_monitor.2244637               events      0  Server 2232344 timed out.
-Nov 11 16:10:07.097         server_monitor.2244637               events      0  Sent signal 9 to server 2232344.
-Nov 11 16:10:08.346         server_monitor.2973723               events*     0  200 pulses in private pulse pool
-Nov 11 16:10:08.346         server_monitor.2973723               events      0  Sent config event with timeout 100.
-Nov 11 16:07:27.237            vl_guardian.2244638               events      0  t=302 fallback engaged: primary process died (connection closed)
-Nov 11 16:07:30.036            vl_guardian.2244638               events      0  t=316 primary rejoined
-Nov 11 16:07:57.236            vl_guardian.2244638               events      0  t=452 stale command ignored: it is for frame 450, this is 452
-Nov 11 16:07:57.440            vl_guardian.2244638               events      0  t=453 fallback engaged: deadline missed
-Nov 11 16:07:58.043            vl_guardian.2244638               events      0  t=456 watchdog: hung primary killed (pid 2940930)
-Nov 11 16:08:02.037            vl_guardian.2244638               events      0  t=476 primary rejoined
-Nov 11 16:08:27.239            vl_guardian.2244638               events      0  t=602 fallback engaged: non-finite command
-Nov 11 16:09:07.135            vl_guardian.2949138               events*     0  t=801 guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)
-Nov 11 16:09:11.039            vl_guardian.2949138               events      0  t=821 primary rejoined
-Nov 11 16:09:11.039            vl_guardian.2949138               events      0  t=821 pressor held: fluid first (< 1 L given)
-Nov 11 16:09:37.239            vl_guardian.2949138               events      0  t=952 primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted) · network refused by the kernel (Operation not permitted)
-Nov 11 16:09:41.837            vl_guardian.2949138               events      0  t=975 fallback engaged: implausible: under-dosing while hypotensive
-Nov 11 16:10:07.096            vl_guardian.2949138               events      0  t=1101 pump not answering: command timed out
-Nov 11 16:10:08.443            vl_guardian.2949138               events      0  t=1108 pump answering again
-Nov 11 16:10:39.238            vl_guardian.2949138               events      0  t=1262 primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
-Nov 11 16:11:04.647            vl_guardian.2977810               events*     0  t=1389 guardian restarted: state of t=1380 restored from shared memory (infused 1241 mL, fallback active, model v1)
-Nov 11 16:11:17.238            vl_guardian.2977810               events      0  t=1452 primary: flood: 4 threads hammering the guardian's channels at priority 38
-Nov 11 16:11:17.438            vl_guardian.2977810               events      0  t=1453 stale command ignored: it is for frame 1451, this is 1453
-Nov 11 16:11:18.237            vl_guardian.2977810               events      0  t=1457 watchdog: hung primary killed (pid 2994196)
-Nov 11 16:11:40.053            vl_guardian.2977810               events      0  t=1566 primary rejoined
-Nov 11 16:11:40.053            vl_guardian.2977810               events      0  t=1566 pressor held: tachycardic (hypovolemia likely)
-Nov 11 16:11:47.249            vl_guardian.2977810               events      0  t=1602 primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
-Nov 11 16:11:47.449            vl_guardian.2977810               events      0  t=1603 stale command ignored: it is for frame 1601, this is 1603
-Nov 11 16:11:47.750            vl_guardian.2977810               events      0  t=1604 fallback engaged: deadline missed
-Nov 11 16:11:47.951            vl_guardian.2977810               events      0  t=1604 pump not answering: command timed out
-Nov 11 16:11:48.353            vl_guardian.2977810               events      0  t=1607 watchdog: hung primary killed (pid 2998292)
-Nov 11 16:11:48.353            vl_guardian.2977810               events      0  t=1607 pump answering again
-Nov 11 16:11:53.250            vl_guardian.2977810               events      0  t=1632 primary rejoined
-Nov 11 16:11:53.250            vl_guardian.2977810               events      0  t=1632 pressor held: tachycardic (hypovolemia likely)
-Nov 11 16:12:23.440            vl_guardian.2977810               events      0  t=1783 fallback engaged: implausible: high rate while MAP above the band
-Nov 11 16:12:29.438            vl_guardian.2977810               events      0  t=1813 primary rejoined
-Nov 11 16:12:30.849            vl_guardian.2977810               events      0  t=1820 fallback engaged: implausible: high rate while MAP above the band
-Nov 11 16:12:38.852            vl_guardian.2977810               events      0  t=1860 primary rejoined
-Nov 11 16:12:40.850            vl_guardian.2977810               events      0  t=1870 pressor held: tachycardic (hypovolemia likely)
-Nov 11 16:12:43.253            vl_guardian.2977810               events      0  t=1882 pressor held: tachycardic (hypovolemia likely)
-Nov 11 16:12:57.249            vl_guardian.2977810               events      0  t=1952 pressor capped at 30 ug/min
-Nov 11 16:13:27.256            vl_guardian.2977810               events      0  t=2102 stale command ignored: it is for frame 2100, this is 2102
-Nov 11 16:13:27.448            vl_guardian.2977810               events      0  t=2103 fallback engaged: deadline missed
-Nov 11 16:13:28.046            vl_guardian.2977810               events      0  t=2106 watchdog: hung primary killed (pid 3002388)
-Nov 11 16:13:31.037            vl_guardian.2977810               events      0  t=2121 primary rejoined
+Nov 12 04:13:20.054        server_monitor.10670107               events*     0  200 pulses in private pulse pool
+Nov 12 04:13:20.054        server_monitor.10670107               events      0  Sent config event with timeout 100.
+Nov 12 04:33:40.693        server_monitor.10670107               events      0  Server 10670102 timed out.
+Nov 12 04:33:40.694        server_monitor.10670107               events      0  Sent signal 9 to server 10670102.
+Nov 12 04:33:41.946        server_monitor.10940443               events*     0  200 pulses in private pulse pool
+Nov 12 04:33:41.946        server_monitor.10940443               events      0  Sent config event with timeout 100.
+Nov 12 04:37:56.146           vl_guardian.10674204               events      0  t=1277 advisory: massive transfusion: 1501 mL given in the last 22 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+Nov 12 04:41:41.075           vl_guardian.10674204               events      0  t=2400 clinician: handover: new patient, 77.19 kg entered: pending until the bench's next scenario reset (within 120 s); the patient connected keeps the volume total, the PCA doses and the orders (now: volume total 2165 mL of a 4000 mL cap)
+Nov 12 04:41:41.236           vl_guardian.10674204               events      0  t=1 new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 2165 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+Nov 12 04:41:42.212           vl_guardian.10674204               events      0  t=6 self-test passed after 3 frames: closed loop allowed
+Nov 12 04:44:12.014           vl_guardian.10674204               events      0  t=755 pressor held: fluid first (< 1 L given)
+Nov 12 04:44:14.617           vl_guardian.10674204               events      0  t=768 pressor held: fluid first (< 1 L given)
+Nov 12 04:44:41.517           vl_guardian.10674204               events      0  t=902 primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
+Nov 12 04:44:41.718           vl_guardian.10674204               events      0  t=902 pump not answering: command timed out
+Nov 12 04:44:42.317           vl_guardian.10674204               events      0  t=904 fallback engaged: deadline missed
+Nov 12 04:44:43.516           vl_guardian.10674204               events      0  t=907 watchdog: hung primary killed (pid 10731538)
+Nov 12 04:44:43.518           vl_guardian.10674204               events      0  t=907 pump answering again
+Nov 12 04:44:46.614           vl_guardian.10674204               events      0  t=922 primary rejoined
+Nov 12 04:44:46.614           vl_guardian.10674204               events      0  t=922 pressor held: fluid first (< 1 L given)
+Nov 12 04:45:47.616           vl_guardian.10674204               events      0  t=1227 pressor held: tachycardic (hypovolemia likely)
+Nov 12 04:46:32.619           vl_guardian.10674204               events      0  t=1452 advisory: massive transfusion: 1501 mL given in the last 25 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+Nov 12 04:48:10.815           vl_guardian.10674204               events      0  t=1943 pressor held: tachycardic (hypovolemia likely)
+Nov 12 04:49:42.550           vl_guardian.10674204               events      0  t=2400 clinician: handover: new patient, 77.19 kg entered: pending until the bench's next scenario reset (within 120 s); the patient connected keeps the volume total, the PCA doses and the orders (now: volume total 1752 mL of a 4000 mL cap)
+Nov 12 04:49:42.712           vl_guardian.10674204               events      0  t=1 new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 1752 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+Nov 12 04:49:43.688           vl_guardian.10674204               events      0  t=6 self-test passed after 3 frames: closed loop allowed
+Nov 12 04:52:13.489           vl_guardian.10674204               events      0  t=755 pressor held: fluid first (< 1 L given)
+Nov 12 04:52:16.093           vl_guardian.10674204               events      0  t=768 pressor held: fluid first (< 1 L given)
+Nov 12 04:52:42.894           vl_guardian.10674204               events      0  t=902 stale command ignored: it is for frame 900, this is 902
+Nov 12 04:52:43.087           vl_guardian.10674204               events      0  t=903 fallback engaged: deadline missed
+Nov 12 04:52:43.687           vl_guardian.10674204               events      0  t=906 watchdog: hung primary killed (pid 11030546)
+Nov 12 04:52:46.889           vl_guardian.10674204               events      0  t=922 primary rejoined
+Nov 12 04:52:46.889           vl_guardian.10674204               events      0  t=922 pressor held: fluid first (< 1 L given)
+Nov 12 04:53:48.492           vl_guardian.10674204               events      0  t=1230 pressor held: tachycardic (hypovolemia likely)
+Nov 12 04:54:33.495           vl_guardian.10674204               events      0  t=1455 advisory: massive transfusion: 1501 mL given in the last 25 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+Nov 12 04:56:12.289           vl_guardian.10674204               events      0  t=1949 pressor held: tachycardic (hypovolemia likely)
+Nov 12 04:57:42.882           vl_guardian.10674204               events      0  t=2400 clinician: handover: new patient, 77.19 kg entered: pending until the bench's next scenario reset (within 120 s); the patient connected keeps the volume total, the PCA doses and the orders (now: volume total 1745 mL of a 4000 mL cap)
+Nov 12 04:57:42.995           vl_guardian.10674204               events      0  t=1 new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 1745 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+Nov 12 04:57:43.973           vl_guardian.10674204               events      0  t=6 self-test passed after 3 frames: closed loop allowed
+Nov 12 05:00:13.776           vl_guardian.10674204               events      0  t=755 pressor held: fluid first (< 1 L given)
+Nov 12 05:00:16.382           vl_guardian.10674204               events      0  t=768 pressor held: fluid first (< 1 L given)
+Nov 12 05:01:46.776           vl_guardian.10674204               events      0  t=1220 pressor held: tachycardic (hypovolemia likely)
+Nov 12 05:02:31.776           vl_guardian.10674204               events      0  t=1445 advisory: massive transfusion: 1501 mL given in the last 25 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+Nov 12 05:04:02.890           vl_guardian.10674204               events      0  t=1900 clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; norepinephrine soft 30 / hard 77 ug/min, 2 ug/min per minute and the MAP ceiling unchanged
+Nov 12 05:04:13.174           vl_guardian.10674204               events      0  t=1952 pressor capped at 30 ug/min
+Nov 12 05:04:18.886           vl_guardian.10674204               events      0  t=1980 clinician: dose confirmed: norepinephrine above the soft limit 30 ug/min allowed up to the dose asked now, 77 ug/min (hard limit 77), while the primary doses and asks above 30
+Nov 12 05:04:18.979           vl_guardian.10674204               events      0  t=1981 pressor capped at 77 ug/min: hard limit (drug library), refused above it
 
 # the dashboard's scheduling, as it reports it (it runs as uid 1006, which the operator's pidin cannot query)
 vl-monitor: HTTP threads SCHED_SPORADIC, priority 12, low 6, budget 10 ms per 50 ms
 vl-monitor: running as uid 1006
 
 # SLM log
-slm: Component 'vl-controller' (pid 2240533) terminated by uncaught signal 6
-slm: Component 'vl-controller' (pid 2940930) terminated by uncaught signal 9
-slm: Component 'vl-guardian' (pid 2244638) terminated by uncaught signal 6
-slm: Component 'vl-controller' (pid 2945026) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2244628) terminated unexpectedly
-slm: Component 'vl-fallback' (pid 2236441) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2244635) terminated unexpectedly
-vl-pump: firmware hang (bench fault), pid 2232344
-slm: Component 'vl-pump' (pid 2232344) terminated by uncaught signal 9
-slm: Component 'vl-guardian' (pid 2949138) terminated by uncaught signal 6
-slm: Component 'vl-fallback' (pid 2965524) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2965529) terminated unexpectedly
-slm: Component 'vl-candidate' (pid 2965506) terminated unexpectedly
-slm: Component 'vl-pcactl' (pid 2965525) terminated unexpectedly
-slm: Component 'vl-controller' (pid 2994196) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 2998292) terminated by uncaught signal 9
-slm: Component 'vl-controller' (pid 3002388) terminated by uncaught signal 9
+setgroups (refused by the policy; supplementary groups kept): Operation not permitted
+slm: Component 'vl-controller' (pid 9924610) terminated by uncaught signal 6
+slm: Component 'vl-controller' (pid 10608642) terminated by uncaught signal 9
+slm: Component 'vl-guardian' (pid 9924636) terminated by uncaught signal 6
+slm: Component 'vl-candidate' (pid 9924626) terminated unexpectedly
+slm: Component 'vl-controller' (pid 10612738) terminated unexpectedly
+slm: Component 'vl-fallback' (pid 9916439) terminated unexpectedly
+slm: Component 'vl-pcactl' (pid 9924633) terminated unexpectedly
+vl-pump: firmware hang (bench fault), pid 9912342
+slm: Component 'vl-pump' (pid 9912342) terminated by uncaught signal 9
+setgroups (refused by the policy; supplementary groups kept): Operation not permitted
+slm: Component 'vl-guardian' (pid 10645532) terminated by uncaught signal 6
+slm: Component 'vl-fallback' (pid 10661906) terminated unexpectedly
+slm: Component 'vl-controller' (pid 10661913) terminated unexpectedly
+slm: Component 'vl-candidate' (pid 10661890) terminated unexpectedly
+slm: Component 'vl-pcactl' (pid 10661911) terminated unexpectedly
+slm: Component 'vl-controller' (pid 10690578) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 10694674) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 10698770) terminated by uncaught signal 9
+vl-pump: firmware hang (bench fault), pid 10670102
+slm: Component 'vl-pump' (pid 10670102) terminated by uncaught signal 9
+setgroups (refused by the policy; supplementary groups kept): Operation not permitted
+vl-pump: no ventilator update for 2.0 s, holding the last settings (vent=0.400,5.0,500,14.0)
+vl-pump: ventilator settings updated again after 12.0 s on held settings
+vl-pump: no ventilator update for 2.0 s, holding the last settings (vent=0.400,5.0,500,14.0)
+vl-pump: no command for 2.0 s, stopping (was 130.0 mL/min)
+vl-pump: ventilated patient: sedation kept running (sedhold=0 sedrate=0.0)
+vl-pump: ventilator settings updated again after 2.3 s on held settings
+slm: Component 'vl-controller' (pid 10731538) terminated by uncaught signal 9
+slm: Component 'vl-controller' (pid 11030546) terminated by uncaught signal 9
 
 # dumper: post-mortem core of the guardian (the last one that aborted: the guardian-hang fault ends in an abort)
-total 21752
-drwx------   2 30   30       4096 2026-11-11 16:11 .
-drwxr-xr-x  11 root root     4096 2026-11-11 16:05 ..
--rw-r-----   1 30   30   11128832 2026-11-11 16:11 vl-guardian.core
+total 22048
+drwx------   2 30   30       4096 2026-11-12 04:14 .
+drwxr-xr-x  11 root root     4096 2026-11-11 22:35 ..
+-rw-r-----   1 30   30   11280384 2026-11-12 04:14 vl-guardian.core
 
 # pf: packet filter rules and counters
 block drop in log all
 pass in on vtnet0 proto tcp from any to any port = ssh flags S/SA keep state
-pass in on vtnet0 proto tcp from any to any port = http-alt flags S/SA keep state
+pass in on vtnet0 inet proto tcp from 10.0.2.2 to any port = http-alt flags S/SA keep state
 pass in on vtnet0 proto udp from any to any port = bootpc keep state
 pass out all flags S/SA keep state
-Status: Enabled for 0 days 00:08:35           Debug: Urgent
+Status: Enabled for 0 days 06:29:11           Debug: Urgent
 
 State Table                          Total             Rate
-  current entries                     1394               
-  searches                           93646          181.8/s
-  inserts                             7061           13.7/s
-  removals                            5667           11.0/s
+  current entries                     1400               
+  searches                        22886271          980.1/s
+  inserts                           344706           14.8/s
+  removals                          343306           14.7/s
 Counters
-  match                               7100           13.8/s
+  match                             344800           14.8/s
   bad-offset                             0            0.0/s
   fragment                               0            0.0/s
   short                                  0            0.0/s
 
 # tracelogger works on the secured image (the operator type has the trace ability): 2 buffers, first events
--rw-r--r--  1 root root 57398 2026-11-11 16:14 /tmp/ev.kev
-            TRACE_DATE:: Wed Nov 11 16:14:27 2026
-  TRACE_CYCLES_PER_SEC:: 3992713474
-events: 2558; VitalLoop processes seen in the trace:
-name:data/vitalloop/bin/server-monitor
-name:data/vitalloop/bin/vl-bedctl
-name:data/vitalloop/bin/vl-controller
-name:data/vitalloop/bin/vl-guardian
-name:data/vitalloop/bin/vl-monitor
-name:data/vitalloop/bin/vl-patient-pulse
-name:data/vitalloop/bin/vl-pump
+-rw-r--r--  1 root root 59542 2026-11-12 05:05 /tmp/ev.kev
+events: 0; VitalLoop processes seen in the trace:

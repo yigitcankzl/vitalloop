@@ -44,7 +44,7 @@ command once a second; a simpler fallback takes over on any fault (Simplex).
   weight-sized volume cap, a drug library, line-fault detection and more
   ([clinical review](https://github.com/yigitcankzl/vitalloop/blob/main/docs/clinical-review.md),
   [features](https://github.com/yigitcankzl/vitalloop/blob/main/docs/features.md#added-after-the-recorded-runs)).
-  They are checked on the host; the QNX re-record is pending.
+  They are checked on the host and recorded on QNX.
 - Every run replays in a browser; a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) boots, breaks and updates it.
 
@@ -65,9 +65,9 @@ C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
   `vl_controller_t lacks ability SIGNAL(9)` (`secpolmonitor.txt`).
 - **procnto -P39:** priority 63 refused, the runaway spins at 38, killed in 7 frames (`secure-escalate.txt`).
   (`secure-guardian-restarts.txt`).
-- **server-monitor:** slog2 shows `Sent signal 9 to server 2232344.`: the hung pump (`qnx-os-evidence.txt`).
+- **server-monitor:** slog2 shows `Sent signal 9 to server 10670102.`: the hung pump (`qnx-os-evidence.txt`).
 - **TimerTimeout, PLMS, QTD, fsencrypt, tracelogger, dumper, pf, SCHED_SPORADIC**, each with its own log.
-- **slog2** carries the hash-chained black box (`52 events, chain intact`, `qnx-os-evidence.txt`).
+- **slog2** carries the hash-chained black box (`118 events, chain intact`, `qnx-os-evidence.txt`).
 
 Off target: host unit checks, a port of the FDA's virtual cohort, a falsification search in CI, and a 35-hazard risk
 file that grades the overall residual risk as not acceptable yet
@@ -85,7 +85,7 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
   we reverted; the guardian runs as root under its own type.
 
 ### Accomplishments that we're proud of
-- 14 faults and attacks in one secured run: 1% hypotension, every reaction within budget
+- 14 faults and attacks in one secured run: 0% hypotension, every reaction within budget
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-1cpu-all-faults.txt)).
 - One runaway, two targets differing only in the priority plan: 62% hypotension ending at MAP 38.3, against 1% ending
   at 78.6 ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/twin-cpu-hog.txt)).
@@ -106,7 +106,7 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. What
 - **Thresholds are illustrative. VitalLoop is not a medical device.**
 
 ### What's next
-Re-record every QNX run with the clinical-review changes, close the open rows of the risk file, boot the aarch64 build
+Close the open rows of the risk file, boot the aarch64 build
 on a board, and drop root with `secpol_transition_type()`
 ([full list](https://github.com/yigitcankzl/vitalloop/blob/main/docs/known-gaps.md#whats-next)).
 

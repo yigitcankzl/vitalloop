@@ -1,0 +1,66 @@
+    1s  scenario reset
+    5s  ventilator: ran 1.0 s on held settings without a guardian update (FiO2 0.40, PEEP 5, tidal 500 mL, rate 14); continuing from them
+    7s  self-test passed after 3 frames: closed loop allowed
+  601s  fault injected: sedation
+  721s  pressor held: fluid first (< 1 L given)
+ 1160s  pressor held: tachycardic (hypovolemia likely)
+ 1201s  fault injected: ards
+ 1261s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1271s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1291s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1301s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1377s  advisory: massive transfusion: 1502 mL given in the last 23 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+ 1401s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1411s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1431s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1441s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1451s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1461s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1471s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1501s  fault injected: guardian-crash
+ 1503s  fallback engaged: deadline missed
+ 1511s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1518s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1521s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1541s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1551s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1561s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 1591s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1631s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1641s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1661s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1671s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1691s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1701s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1721s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1731s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1751s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1761s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1801s  fault injected: guardian-hang
+ 1810s  guardian restarted: state of t=1800 restored from shared memory (infused 1947 mL, primary active, model v2) · ventilator: ran 1.7 s on held settings without a guardian update (FiO2 0.59, PEEP 10, tidal 302 mL, rate 35); continuing from them
+ 1811s  ventilator fallback engaged (ARDSnet table): deadline missed · fallback engaged: deadline missed
+ 1821s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1825s  primary rejoined
+ 1861s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 1911s  ventilator controller rejoined
+ 1921s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 1951s  ventilator: driving pressure 19 cmH2O: tidal volume reduced
+ 1981s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 2091s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2101s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 2121s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2131s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 2151s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2161s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 2271s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2281s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+
+fault           reaction                 cycles  wall s  budget
+guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
+guardian-hang   guardian restarted            9    2.00  <= 3.5 s ok
+
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 0.7 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.3 s, io full +0.1 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=9 hypotension (MAP<65)=0% MAP nadir=68.7 peak while infusing=90.0 infused=1948 mL blood lost=3767 mL
+bedside icu: SpO2<88 4.9% min SpO2 85.4 min RR 14.0 max EtCO2 63.2 max plateau 36.4 (>30 for 0.5%) max tidal 452 mL; PCA boluses 0, held 0 frames

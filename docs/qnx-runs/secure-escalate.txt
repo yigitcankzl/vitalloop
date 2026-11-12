@@ -1,16 +1,23 @@
     1s  scenario reset
-  779s  pressor held: fluid first (< 1 L given)
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 2165 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+    7s  self-test passed after 3 frames: closed loop allowed
+  756s  pressor held: fluid first (< 1 L given)
+  769s  pressor held: fluid first (< 1 L given)
   901s  fault injected: escalate
+  902s  pump not answering
   903s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
   905s  fallback engaged: deadline missed
-  908s  watchdog: hung primary killed (pid 2736146)
+  908s  pump answering again · watchdog: hung primary killed (pid 10731538)
   923s  primary rejoined · pressor held: fluid first (< 1 L given)
- 1093s  fallback engaged: implausible: under-dosing while hypotensive
- 1563s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
- 2168s  pressor held: tachycardic (hypovolemia likely)
+ 1228s  pressor held: tachycardic (hypovolemia likely)
+ 1453s  advisory: massive transfusion: 1501 mL given in the last 25 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+ 1944s  pressor held: tachycardic (hypovolemia likely)
 
-fault           reaction                 cycles  wall s  budget
-escalate        fallback engaged              4    0.00  <= 4 cycles ok
-escalate        watchdog                      7    1.60  <= 8 cycles ok
+fault           reaction                 cycles  wall s  in charge budget
+escalate        fallback engaged              4    2.50  primary   <= 4 cycles ok
+escalate        watchdog                      7    2.81  primary   <= 8 cycles ok
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=1% MAP nadir=64.7 peak while infusing=90.0 infused=1764 mL blood lost=3609 mL
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 1 times (longest 2.3 s after t=901); simulation ran at 5.0x (asked 5x); caused by the fault (not a stall): after t=901 (escalate)
+host during the run: load 0.1 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.4 s, io full +0.1 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=68.2 peak while infusing=90.0 infused=1752 mL blood lost=3652 mL

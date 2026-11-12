@@ -1,0 +1,38 @@
+    1s  scenario reset
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 2010 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+    7s  self-test passed after 3 frames: closed loop allowed
+  501s  fault injected: air-in-line · pump: air in line detected, pump stopped itself
+  502s  alarm: air in line: pump stopped, clear the line
+  532s  clinician: line clear refused: air still in the line: fluid stays held
+  561s  pump: line clear of air
+  562s  air cleared from the line: fluid held until a clinician releases the line (line clear)
+  622s  clinician: line clear: air-in-line latch cleared: fluid resumes from 0
+  754s  pressor held: fluid first (< 1 L given)
+  769s  pressor held: fluid first (< 1 L given)
+ 1001s  fault injected: occlusion · pump: occlusion (downstream pressure high), holding: no flow delivered
+ 1002s  alarm: occlusion: no flow delivered, check the line and the cannula
+ 1061s  pump: occlusion cleared, delivering again
+ 1062s  occlusion cleared: flow delivered again, infusion resumes
+ 1203s  pressor held: tachycardic (hypovolemia likely)
+ 1301s  fault injected: air-in-line · pump: air in line detected, pump stopped itself
+ 1302s  alarm: air in line: pump stopped, clear the line
+ 1361s  pump: line clear of air
+ 1362s  air cleared from the line: fluid held until a clinician releases the line (line clear)
+ 1381s  fault injected: guardian-crash
+ 1383s  fallback engaged: deadline missed · pressor held: tachycardic (hypovolemia likely)
+ 1400s  primary rejoined
+ 1422s  clinician: line clear: air-in-line latch cleared: fluid resumes from 0
+
+fault           reaction                 cycles  wall s  budget
+air-in-line     alarm: air in line            1    0.40  <= 2 cycles ok
+air-in-line     air cleared from the line     61   12.40  <= 62 cycles ok
+occlusion       alarm: occlusion              1    0.40  <= 2 cycles ok
+occlusion       occlusion cleared: flow      61   12.40  <= 62 cycles ok
+air-in-line     alarm: air in line            1    0.40  <= 2 cycles ok
+air-in-line     air cleared from the line     61   12.40  <= 62 cycles ok
+guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
+
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 1.1 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.4 s, io full +0.1 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=7% MAP nadir=57.6 peak while infusing=90.0 infused=1951 mL blood lost=3618 mL

@@ -1,11 +1,14 @@
   901s  scenario reset
+  905s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 1763 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
   907s  self-test passed after 3 frames: closed loop allowed · pressor held: fluid first (< 1 L given)
-  939s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
-  980s  alarm cleared: MAP back above 65
  1191s  pressor held: tachycardic (hypovolemia likely)
+ 1389s  advisory: massive transfusion: 1501 mL given in the last 9 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
  1408s  pressor held: tachycardic (hypovolemia likely)
  1439s  pressor held: tachycardic (hypovolemia likely)
  1464s  pressor held: tachycardic (hypovolemia likely)
+
+recording: 0 of 1500 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 0.1 at the end; PSI stall totals: memory full +0.1 s, cpu some +0.9 s, io full +0.1 s
 
 guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=5% MAP nadir=59.4 peak while infusing=81.8 infused=1893 mL blood lost=3659 mL
 (late start: hypotension counted from the patient's arrival at 900 s)

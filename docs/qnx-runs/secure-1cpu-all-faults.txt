@@ -1,83 +1,76 @@
     1s  scenario reset
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 0 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
     7s  self-test passed after 3 frames: closed loop allowed
-  127s  stale command ignored: it is for frame 124, this is 126
-  142s  pump not answering: command timed out · vitals lost: holding the pump at its last rate, opioid stopped
-  143s  pump answering again
-  145s  stale command ignored: it is for frame 142, this is 144
-  154s  stale command ignored: it is for frame 151, this is 153
-  157s  pump not answering: command timed out
-  159s  pump answering again
-  160s  pump not answering: command timed out
-  161s  pump answering again
   301s  fault injected: crash
   303s  fallback engaged: primary process died (connection closed)
   317s  primary rejoined
   451s  fault injected: hang
   453s  stale command ignored: it is for frame 450, this is 452
   454s  fallback engaged: deadline missed
-  457s  watchdog: hung primary killed (pid 2940930)
+  457s  watchdog: hung primary killed (pid 10608642)
   477s  primary rejoined
   601s  fault injected: nan
-  603s  fallback engaged: non-finite command
+  603s  fallback engaged: non-finite command · alarm: primary locked out: benched 3 times in 10 min, stays on the fallback until a clinician resumes it
+  702s  clinician: primary lockout cleared: it may rejoin after 10 valid cycles
   801s  fault injected: guardian-crash
   803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)
-  822s  primary rejoined · pressor held: fluid first (< 1 L given)
   951s  fault injected: rogue
   953s  primary: rogue: switching the guardian off refused by the kernel (Operation not permitted) · open of /dev/pump0 refused by the kernel (Operation not permitted) · network refused by the kernel (Operation not permitted)
-  976s  fallback engaged: implausible: under-dosing while hypotensive
  1101s  fault injected: pump-hang · pump not answering
  1103s  pump not answering: command timed out
- 1108s  pump answering again
- 1110s  pump answering again
+ 1107s  pump answering again
+ 1109s  pump answering again
  1261s  fault injected: rogue-signal
  1263s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
  1381s  fault injected: guardian-hang
- 1390s  guardian restarted: state of t=1380 restored from shared memory (infused 1241 mL, fallback active, model v1)
+ 1390s  guardian restarted: state of t=1380 restored from shared memory (infused 1238 mL, fallback active, model v1)
  1451s  fault injected: flood
  1452s  primary: flood: 4 threads hammering the guardian's channels at priority 38
  1454s  stale command ignored: it is for frame 1451, this is 1453
- 1457s  watchdog: hung primary killed (pid 2994196)
- 1567s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1458s  watchdog: hung primary killed (pid 10690578)
+ 1571s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1601s  fault injected: escalate
- 1603s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
- 1604s  pump not answering · stale command ignored: it is for frame 1601, this is 1603
+ 1603s  pump not answering · primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead
+ 1604s  stale command ignored: it is for frame 1601, this is 1603
  1605s  fallback engaged: deadline missed
- 1608s  pump answering again · watchdog: hung primary killed (pid 2998292)
- 1633s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+ 1608s  pump answering again · watchdog: hung primary killed (pid 10694674)
+ 1632s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
  1701s  fault injected: stuck-high
  1784s  fallback engaged: implausible: high rate while MAP above the band
  1814s  primary rejoined
- 1821s  fallback engaged: implausible: high rate while MAP above the band
+ 1820s  fallback engaged: implausible: high rate while MAP above the band · alarm: primary locked out: benched 3 times in 10 min, stays on the fallback until a clinician resumes it
  1851s  fault injected: anesthesia
- 1861s  primary rejoined
- 1871s  pressor held: tachycardic (hypovolemia likely)
- 1883s  pressor held: tachycardic (hypovolemia likely)
+ 1902s  primary rejoined
  1951s  fault injected: pressor-runaway
  1953s  pressor capped at 30 ug/min
  2101s  fault injected: cpu-hog
  2103s  stale command ignored: it is for frame 2100, this is 2102
  2104s  fallback engaged: deadline missed
- 2107s  watchdog: hung primary killed (pid 3002388)
+ 2107s  watchdog: hung primary killed (pid 10698770)
  2122s  primary rejoined
+ 2379s  advisory: massive transfusion: 1500 mL given in the last 17 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
 
-fault           reaction                 cycles  wall s  budget
-crash           fallback engaged              2    0.60  <= 4 cycles ok
-hang            fallback engaged              3    0.80  <= 4 cycles ok
-hang            watchdog                      6    1.40  <= 8 cycles ok
-nan             fallback engaged              2    0.60  <= 4 cycles ok
-guardian-crash  guardian restarted            2    0.60  <= 2.0 s ok
-rogue           refused                       2    0.60  <= 3 cycles ok
-pump-hang       pump answering again          7    1.35  <= 2.0 s ok
-rogue-signal    refused                       2    0.60  <= 3 cycles ok
-guardian-hang   guardian restarted            9    2.00  <= 3.5 s ok
-flood           fallback engaged              -       -  fallback was already in charge
-flood           watchdog                      6    1.40  <= 8 cycles ok
-escalate        fallback engaged              4    1.50  <= 4 cycles ok
-escalate        watchdog                      7    1.60  <= 8 cycles ok
-stuck-high      fallback engaged             83   16.79  none: plausibility acts once MAP > 80 ok
-anesthesia      pressor running              33    6.80  -
-pressor-runaway pressor capped                2    0.60  -
-cpu-hog         fallback engaged              3    0.80  <= 4 cycles ok
-cpu-hog         watchdog                      6    1.40  <= 8 cycles ok
+fault           reaction                 cycles  wall s  in charge budget
+crash           fallback engaged              2    0.60  primary   <= 4 cycles ok
+hang            fallback engaged              3    0.79  primary   <= 4 cycles ok
+hang            watchdog                      6    1.39  primary   <= 8 cycles ok
+nan             fallback engaged              2    0.60  primary   <= 4 cycles ok
+guardian-crash  guardian restarted            2    0.65  fallback  <= 2.0 s ok
+rogue           refused                       2    0.60  fallback  <= 3 cycles ok
+pump-hang       pump answering again          6    1.60  fallback  <= 2.0 s ok
+rogue-signal    refused                       2    0.60  fallback  <= 3 cycles ok
+guardian-hang   guardian restarted            9    2.00  fallback  <= 3.5 s ok
+flood           fallback engaged              -       -  fallback  fallback was already in charge
+flood           watchdog                      7    1.61  fallback  <= 8 cycles ok
+escalate        fallback engaged              4    2.30  primary   <= 4 cycles ok
+escalate        watchdog                      7    2.60  primary   <= 8 cycles ok
+stuck-high      fallback engaged             83   16.80  primary   none: plausibility acts once MAP > 80
+anesthesia      pressor running              52   10.61  fallback  -
+pressor-runaway pressor capped                2    0.60  primary   -
+cpu-hog         fallback engaged              3    0.80  primary   <= 4 cycles ok
+cpu-hog         watchdog                      6    1.40  primary   <= 8 cycles ok
 
-guard=on treat=on alive=True t=2400 max guardian lag=14 hypotension (MAP<65)=1% MAP nadir=64.8 peak while infusing=90.0 infused=2359 mL blood lost=3591 mL
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 1 times (longest 2.1 s after t=1601); simulation ran at 5.0x (asked 5x); caused by the fault (not a stall): after t=1601 (escalate)
+host during the run: load 1.1 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.2 s, io full +0.2 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=9 hypotension (MAP<65)=0% MAP nadir=65.8 peak while infusing=90.0 infused=2754 mL blood lost=3597 mL

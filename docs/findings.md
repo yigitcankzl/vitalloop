@@ -68,7 +68,8 @@
   disk driver, slogger). The guardian now reads the primary's process CPU clock every frame and kills it above half a
   CPU over a trailing 2 s window. Reading another uid's CPU clock needs `xprocess_query` for that uid; granted to
   `vl_guardian_t` as a root-only ability (`xprocess_query:1001-1005`), it compiles with no change to the types that may
-  switch into the guardian. The `spin-busy` fault and the `secure-spin-busy` run exercise it; not yet run on the target.
+  switch into the guardian. On the target the `spin-busy` primary has so far stopped commanding once its spinners started and was killed as
+  hung within 6 frames, so the CPU-budget kill itself is not yet shown on QNX.
 - **The bench channel was open to the network and to any web page.** The same review found that `POST /cmd` (fault
   injection, resets, speed 200, model hot updates) answered anyone who could reach port 8080, and, with
   `Access-Control-Allow-Origin: *` and a simple POST, any page open in the clinician's browser. It now needs a bench

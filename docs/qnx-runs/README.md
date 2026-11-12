@@ -15,14 +15,17 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
   priority 20, and the pump dropping to uid 1007 with server-monitor granted `signal` and `xprocess_query:1007`; same
   guardian logic, process-death events off): `secure-1cpu-all-faults`, `blackbox.log`, `qnx-os-evidence.txt`,
   `secure-kernel-evidence.txt`. A host stall left a 14-frame gap at 2:07-2:21, before the first fault; every reaction is
-  within budget. In `qnx-os-evidence.txt` the first server-monitor pair (16:05:58) is a manual `pump-hang` check made
-  before the run, the second (16:10:07) the run's own.
+  within budget. In `qnx-os-evidence.txt` the server-monitor pair (01:34:23) kills the hung pump (pid 5795862).
 - The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build.
 - The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
-- **Recording pending:** six runs added to `scripts/qnx-evidence.sh` for newer device behaviour (`secure-line-faults`,
-  `secure-bed-icu-restart`, `secure-orders`, `secure-transfusion`, `secure-druglib`, `secure-ward-pca-program`); their
-  rows below give the schedule, no file exists yet. Every run of the script starts with the handover (`new patient 77.19`).
+- **Newer device behaviour:** seven runs of `scripts/qnx-evidence.sh` (`secure-line-faults`, `secure-bed-icu-restart`,
+  `secure-orders`, `secure-transfusion`, `secure-druglib`, `secure-ward-pca-program`, `secure-spin-busy`), secured image;
+  `secure-spin-busy` does not show the reaction it was written for (see its row). Seven runs were re-recorded on the
+  next build (the runner's reaction rows, the spin-busy spinners one priority below the commander, the pump's silence
+  stop covering the PCA basal, `pca resume` refused with nothing held): `secure-1cpu-all-faults`, `secure-rollback`,
+  `secure-selftest-vitals-ack`, `secure-escalate`, `secure-http-flood`, `secure-spin-busy`, `secure-druglib`. Every run of
+  the script starts with the handover (`new patient 77.19`).
 
 The `infused` figure in the summary comes from the guardian, so it reads 0 when the guardian is off or switched off;
 the fluid given is the sum of the `pump` field.
@@ -53,9 +56,9 @@ the fluid given is the sum of the `pump` field.
 | `plain-guard-off` | no policy, guardian off | nan at 900 s, stuck-high at 1300 s |
 | `plain-no-treatment` | no policy, treatment off | none |
 | `twin-update` (`-L`, `-R`) | two secured targets, same build (before the volume-cap trim, the black-box writer thread and the watchdog's pause check); left deployed with `VL_UNGATED=1` | at 11:42 the same signed but broken v3 is requested on both: left `model=!v3` (installed at once, no shadow evaluation), right `model=v3` (shadow evaluation) |
-| `secure-rogue`, `secure-rogue-signal`, `secure-escalate`, `secure-flood`, `secure-garbage` | secured image, one attack per run at 15:00 (garbage: NaN at 15:00, stuck-high at 21:40), the right side of `web/attack.html`. `secure-rogue-signal` and `secure-flood` ran on the build before the black-box writer thread and the watchdog's pause check (neither came into play: no guardian restart in either run), the other three on the final build | rogue, rogue-signal, escalate, flood, nan + stuck-high |
+| `secure-rogue`, `secure-rogue-signal`, `secure-escalate`, `secure-flood`, `secure-garbage` | secured image, one attack per run at 15:00 (garbage: NaN at 15:00, stuck-high at 21:40), the right side of `web/attack.html`. | rogue, rogue-signal, escalate, flood, nan + stuck-high |
 | `open-rogue`, `open-rogue-signal`, `open-escalate`, `open-flood`, `open-guard-off` | image without the policy (`open-guard-off` and `open-escalate` on the build with the volume-cap trim, the others before it) (everything root, no priority ceiling), same attacks at the same time; `open-guard-off` with the guardian off. The left side of `web/attack.html` | `open-escalate` ends at 15:02: the runaway at priority 63 froze the whole target, the script saved the frames it had polled. `open-flood` ends at 15:00 the same way (its first recording was discarded: it ran right after `open-rogue-signal` on the same target, whose SIGSTOP had left the guardian stopped) |
-| `secure-clinician` | secured image, build of 10 Nov (operator channel takes `manual`/`resume`, model probation, rogue also tries `socket()`); console commands through ssh as an operator at the bedside (`VL_SSH`, items `@manual 120`) | `manual 120` at 15:00, guardian-crash at 17:00, `resume 250` at 20:00, rogue at 22:00. The restart line names the closed-loop source underneath ("primary active"); manual mode was restored with it (every frame after the restart shows `active: clinician`); later builds name it |
+| `secure-clinician` | secured image; console commands through ssh as an operator at the bedside (`VL_SSH`, items `@manual 120`) | `manual 120` at 15:00, guardian-crash at 17:00, `resume 250` at 20:00, rogue at 22:00. The restart line names manual mode ("clinician (manual) active"); the resume's own line (250 mL added, fallback first) is in `blackbox.log`, its frame shows another event |
 | `secure-rollback` | same build, model v1 live at start | model v2 at 650 s (promoted), model v1 at 900 s (promoted at 1021 s, probation), nan at 1080 s |
 | `open-rogue-net` | image without the policy, same build (the note's wording for a started connect fixed after `secure-clinician`, which never reaches that branch) | rogue at 15:00: the left side of the attack page's "phone home" row |
 | `secure-bed-icu` | final build; `VL_BED=icu` | sedation 600 s, ards 1200 s, vent-tv 1800 s, vent-rogue 2150 s |
@@ -66,9 +69,10 @@ the fluid given is the sum of the `pump` field.
 | `secure-bed-leak` | final build, `VL_BED=icu` (the leak alarm compares with the smaller of the last two set volumes) | sedation 600 s, vent-leak 1200 s (circuit leak for 5 min) |
 | `secure-bed-apnea` | final build, `VL_BED=ward`; console commands through ssh | sedation 900 s, airway-obstruction 1200 s (apnea), naloxone 1290 s (airway cleared, 0.4 mg), `@pca resume` 1500 s |
 | `secure-replay` | final build | replay at 900 s: the primary resends a 250 mL/min command from 30 frames earlier |
-| `secure-line-faults` | **recording pending** (`scripts/qnx-evidence.sh`, secured image); infusion-line faults (H23, H24) | air-in-line 500 s, `@ack` 530 s (line not clear yet) and 620 s, occlusion 1000 s, air-in-line 1300 s, guardian-crash 1380 s (the air latch across a restart), `@ack` 1420 s |
-| `secure-bed-icu-restart` | **recording pending**; `VL_BED=icu`: a ventilated patient across guardian restarts (H33) | sedation 600 s, ards 1200 s, guardian-crash 1500 s, guardian-hang 1800 s |
-| `secure-orders` | **recording pending**; the clinician's MAP and pressor orders (H34, H10) | `@target permissive` 300 s, `@target bogus` 330 s (refused), guardian-crash 600 s (the order across a restart), `@target default` 900 s, `@target head-injury` 1200 s, `@target default` 1500 s, `@pressor early` 1700 s, anesthesia 1710 s, `@pressor default` 1900 s |
-| `secure-transfusion` | **recording pending**; transfusion advisories and alarm escalation (H25, M7) | no faults, `@ack` 1500 s: meant to show the massive-transfusion advisory during the bleed and its escalation after 5 min unacknowledged |
-| `secure-druglib` | **recording pending**; the drug library's norepinephrine limits (M6) | pressor-runaway 1950 s (meant to be held at the soft limit), `@dose confirm nor` 1980 s (then up to the hard limit, never past it) |
-| `secure-ward-pca-program` | **recording pending**; `VL_BED=ward`: the PCA program on the console (M6, H30) | `@pca bolus 45` 300 s (beyond the soft limit: waits), `@dose confirm pca` 330 s, `@pca bolus 60` 400 s (beyond the hard limit: refused), `@pca lockout 2` 450 s (below the hard limit: refused), sedation 900 s, `@pca resume` 1500 s |
+| `secure-line-faults` | secured image; infusion-line faults (H23, H24) | air-in-line 500 s, `@line clear` 530 s (refused: air still in the line) and 620 s, occlusion 1000 s, air-in-line 1300 s, guardian-crash 1380 s (the air latch held across the restart), `@line clear` 1420 s; every reaction within budget |
+| `secure-bed-icu-restart` | secured image; `VL_BED=icu`: a ventilated patient across guardian restarts (H33) | sedation 600 s, ards 1200 s, guardian-crash 1500 s, guardian-hang 1800 s (both restarted; the ventilator continued from the held settings) |
+| `secure-orders` | secured image; the clinician's MAP and pressor orders (H34, H10) | `@target permissive` 300 s, `@target bogus` 330 s (refused), guardian-crash 600 s (the order across a restart), `@target default` 900 s, `@target head-injury` 1200 s, `@target default` 1500 s, `@pressor early` 1700 s, anesthesia 1710 s, `@pressor default` 1900 s |
+| `secure-transfusion` | secured image; transfusion advisories and alarm escalation (H25, M7) | no faults, `@ack` 1500 s: the massive-transfusion advisory at 1447 s, acknowledged for the episode at 1502 s; no escalation is shown |
+| `secure-druglib` | secured image; the drug library's norepinephrine limits (M6) | `@pressor early` 1900 s (else the tachycardia gate holds the pressor and no limit is reached), pressor-runaway 1950 s: capped at the soft limit, 30 µg/min (1953 s); `@dose confirm nor` 1980 s: capped at the hard limit, 77 µg/min, refused above it (1982 s) |
+| `secure-ward-pca-program` | secured image; `VL_BED=ward`: the PCA program on the console (M6, H30) | `@pca bolus 45` 300 s (beyond the soft limit: waits), `@dose confirm pca` 330 s, `@pca bolus 60` 400 s (beyond the hard limit: refused), `@pca lockout 2` 450 s (below the hard limit: refused), sedation 900 s, `@pca resume` 1500 s |
+| `secure-spin-busy` | secured image; a primary that keeps commanding while two of its threads spin at 38 (H3) | spin-busy 900 s, meant to be killed by the guardian's CPU budget. Not shown, on two builds (the spinners at the commander's priority, then one below it): the primary missed its deadline (fallback at 904 s) and was killed as hung (907 s); "over its CPU budget": no reaction seen. The fault's own log line never reached `controller.log`, so the commander stops right after starting the spinners; the cause is open |

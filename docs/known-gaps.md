@@ -4,9 +4,9 @@ What VitalLoop does not do yet, or does only on the host. The [README](../README
 this page has all of them. **Not a medical device**: the controllers and thresholds are illustrative and not
 clinically validated, and everything ran in QEMU.
 
-- **Security review fixes are not yet recorded on QNX.** The bench channel's token, the guardian's CPU budget on the
-  primary (`spin-busy`), the controllers' rlimits and the policy changes are compiled for QNX and the policy compiles,
-  but no recorded run has them yet. The dashboard is a bench interface (token over plain HTTP, read endpoints open to
+- **The guardian's CPU budget on the primary is not shown on QNX.** The bench channel's token, the controllers' rlimits
+  and the policy changes are in every recorded run; the `spin-busy` run ends with the primary killed as hung after 6
+  frames, not by its CPU budget (the commander stops once the spinners start; cause open, run index). The dashboard is a bench interface (token over plain HTTP, read endpoints open to
   any origin); a device would need authenticated TLS. Not fixed, documented in H14: the QTD trust anchor lives on
   writable `/data`, the SLM configs are not signed, root over ssh can `mount -o trusted`, and pf is loaded by deploy,
   not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` (0666) with the guardian, and

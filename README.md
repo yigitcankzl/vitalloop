@@ -76,13 +76,13 @@ evidence are in the [run index](docs/qnx-runs/); full notes per row are in
 | Replayed dose ([log](docs/qnx-runs/secure-replay.txt)) | each stale command ignored, fallback after 2 frames; 0% hypotension |
 | Shock, v1 / v2 ([v1](docs/qnx-runs/secure-shock-v1.txt), [v2](docs/qnx-runs/secure-shock-v2.txt)) | v1 benched for under-dosing, 7%; v2 never benched, 5% |
 | Model update ([log](docs/qnx-runs/secure-model-update.txt)), rollback ([log](docs/qnx-runs/secure-rollback.txt)) | tampered refused, broken rejected, v2 live on clinician confirmation; a failing promoted model rolled back in the same frame |
-| Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the console survives a guardian crash; 13% hypotension: the clinician held 120 mL/min, and the guardian does not overrule them |
-| ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | a 900 mL request capped at 8 mL/kg, plateau above 30 for 1.7%; its attack on the other therapies refused |
+| Clinician takeover ([log](docs/qnx-runs/secure-clinician.txt)) | `manual 120` on the console survives a guardian crash; 11% hypotension: the clinician held 120 mL/min, and the guardian does not overrule them |
+| ICU bed: ventilator ([log](docs/qnx-runs/secure-bed-icu.txt)) | a 900 mL request held at 302 mL (4 mL/kg after the driving-pressure cuts), plateau above 30 for 0.6%; its attack on the other therapies refused |
 | Ward bed: PCA ([log](docs/qnx-runs/secure-bed-ward.txt)) | runaway basal held at the ordered 0.3 µg/min (the AI asked 10); opioid and sedative held 26 s after midazolam slows breathing |
-| Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | leak alarm in 30 s; apnea (SpO2 80.4): "no breath: consider naloxone" in 16 s, recovery after naloxone |
+| Ventilator leak, ward apnea ([leak](docs/qnx-runs/secure-bed-leak.txt), [apnea](docs/qnx-runs/secure-bed-apnea.txt)) | leak alarm in 30 s; apnea (SpO2 80.1): "no breath: open the airway, ventilate; consider naloxone" in 17 s, recovery after naloxone |
 | Self-test, vitals loss, alarms ([log](docs/qnx-runs/secure-selftest-vitals-ack.txt)) | no infusion until the self-test passes (10 s); vitals lost: opioid stopped at once, pump after 5 s; alarms latch until acknowledged |
-| Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "not fluid-responsive" alarm after 86 s; recovers after decompression; 4% |
-| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 6,413 requests served (500 MB, none failed), no missed deadline and no recording gap in the whole run |
+| Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "low response to fluid" alarm after 86 s; recovers after decompression; 4% |
+| Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 5,782 requests served (631 MB), 1,365 refused by the cap of 4 concurrent `/history` replies (503, by design), 0 failed; no missed deadline and no frame missing in the whole run |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
 | Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt)) | bed 2's AI attacks bed 1: every open refused, bed 1 never hypotensive |
 | No treatment ([log](docs/qnx-runs/plain-no-treatment.txt)) | dies at 24:00 |
@@ -102,7 +102,7 @@ list with code locations: [`docs/features.md`](docs/features.md#qnx-technologies
 | `procnto -P39`, SCHED_FIFO plan, priority inheritance | unprivileged priorities capped at 38; floods served at the attacker's priority | [escalate](docs/qnx-runs/secure-escalate.txt), [flood](docs/qnx-runs/secure-flood.txt), [twin](docs/qnx-runs/twin-cpu-hog.txt) |
 | SCHED_SPORADIC | the dashboard gets 10 ms per 50 ms | [HTTP flood](docs/qnx-runs/secure-http-flood.txt), [OS evidence](docs/qnx-runs/qnx-os-evidence.txt) |
 | SLM, shared memory | restarts the guardian with its state restored | [restarts](docs/qnx-runs/secure-guardian-restarts.txt) |
-| server-monitor, TimerTimeout | a hung pump is killed; a hung command times out, recovered in 1.3 s | [OS evidence](docs/qnx-runs/qnx-os-evidence.txt), [all faults](docs/qnx-runs/secure-1cpu-all-faults.txt) |
+| server-monitor, TimerTimeout | a hung pump is killed; a hung command times out, recovered within budget | [OS evidence](docs/qnx-runs/qnx-os-evidence.txt), [all faults](docs/qnx-runs/secure-1cpu-all-faults.txt) |
 | PLMS | restarts a hung guardian on missed heartbeats (supported as an alternative) | [PLMS](docs/qnx-runs/plms-guardian-secure.txt) |
 | slog2, dumper, tracelogger, pf | hash-chained black box in slog2; crash cores; kernel traces; default-deny inbound | [OS evidence](docs/qnx-runs/qnx-os-evidence.txt), [trace](docs/qnx-runs/trace-cpu-hog-plan.txt) |
 | QTD, fsencrypt | binaries run from an ed448-signed container; the black-box archive is encrypted | [QTD](docs/qnx-runs/qtd-signed-binaries.txt), [fsencrypt](docs/qnx-runs/vault-fsencrypt.txt) |
@@ -128,16 +128,16 @@ From the bottom up ([`docs/qnx-design.md`](docs/qnx-design.md), [`docs/risk.md`]
 4. **The pump itself** stops after 2 s without a command from the guardian.
 
 The ventilator and the PCA pump have their own guardian rules and interlocks ([`docs/bedside.md`](docs/bedside.md)).
-Since the recorded runs, mostly in answer to the clinical review, the guardian also has a weight-sized volume cap, a
-drug library, line-fault detection, a tachycardia and a mean-gap under-dosing rule, transfusion advisories and
-ventilator alarms. These are unit-checked on the host and compiled into the QNX build; the QNX re-record is pending
-([`docs/features.md`](docs/features.md#added-after-the-recorded-runs)).
+Mostly in answer to the clinical review, the guardian also has a weight-sized volume cap, a drug library,
+line-fault detection, a tachycardia and a mean-gap under-dosing rule, transfusion advisories and ventilator alarms.
+Each is unit-checked on the host and in the QNX recordings ([`docs/features.md`](docs/features.md#added-after-the-recorded-runs),
+[run index](docs/qnx-runs/README.md)).
 
 ## Known gaps
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device.
-- **The QNX recordings predate the clinical-review changes**; a full re-record is pending, and the review itself was
-  AI-assisted, not by a clinician.
-- **Security review fixes are not yet recorded on QNX**, and the dashboard is a bench interface (no TLS).
+- **The clinical review was AI-assisted, not by a clinician.**
+- **The dashboard is a bench interface** (no TLS); its read channels leak to `sshd_t` through the superset rule
+  ([`docs/known-gaps.md`](docs/known-gaps.md)).
 - **Clinical limits.** Transfusion is dosed on MAP only; the drug library is illustrative; under a MAP target other
   than 74 the network is benched and the simple fallback doses, settling below the order.
 - **Residual risk.** [`docs/risk.md`](docs/risk.md) grades the overall residual risk as not acceptable, even on the

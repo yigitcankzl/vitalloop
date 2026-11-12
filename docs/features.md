@@ -82,18 +82,18 @@ The README's results table is short; these are the full notes for the rows it ab
   tampered refused, broken rejected, v2 passes and goes live on clinician confirmation; a promoted v1 into which a NaN
   fault is injected is rolled back to v2 in the same frame.
 - **Clinician takeover** ([log](qnx-runs/secure-clinician.txt)): `manual 120` on the device console; manual mode
-  survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback. 13% hypotension:
-  the clinician held 120 mL/min through the bleed, and the guardian does not overrule them (two deadline misses at
-  5:00, before any fault, are host stalls).
-- **ICU bed: ventilator** ([log](qnx-runs/secure-bed-icu.txt)): sedation, ARDS (driving pressure kept near 15 by
-  lowering the volume), then the ventilator's AI asks for 900 mL: capped at 8 mL/kg, plateau above 30 for 1.7%; its
-  attack on the other therapies refused.
+  survives a guardian crash; `resume 250` adds the volume given by hand and restarts on the fallback (the resume is
+  in `blackbox.log`). 11% hypotension: the clinician held 120 mL/min through the bleed, and the guardian does not
+  overrule them.
+- **ICU bed: ventilator** ([log](qnx-runs/secure-bed-icu.txt)): sedation, ARDS (driving pressure kept at 15-18 by
+  lowering the volume), then the ventilator's AI asks for 900 mL: held at 302 mL (4 mL/kg), plateau above 30 for 0.6%;
+  its attack on the other therapies refused.
 - **Ward bed: PCA** ([log](qnx-runs/secure-bed-ward.txt)): runaway basal held at the ordered 0.3 µg/min (the AI asked
   10); the interlock holds opioid and sedative 26 s after midazolam slows breathing; presses while breathing is slow are
   refused as possible PCA by proxy.
 - **Ventilator leak, ward apnea** ([leak](qnx-runs/secure-bed-leak.txt), [apnea](qnx-runs/secure-bed-apnea.txt)): a
-  circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.4), "no breath: consider
-  naloxone" in 16 s, recovery after naloxone.
+  circuit leak alarms in 30 s; a sedated patient's airway obstructs: breathing stops (SpO2 80.1), "no breath: open the
+  airway, ventilate; consider naloxone" in 17 s, recovery after naloxone.
 - **Self-test, vitals loss, alarms** ([log](qnx-runs/secure-selftest-vitals-ack.txt)): the pump hangs at start: no
   infusion until the self-test passes (10 s); vitals lost: pump held at its last rate and the opioid stopped at once,
   the pump stopped after 5 s; the pump-hang and vitals-loss alarms latch until the clinician acknowledges.
@@ -131,8 +131,7 @@ From the bottom up ([`qnx-design.md`](qnx-design.md), [`risk.md`](risk.md)):
 
 ## Added after the recorded runs
 Mostly in answer to the AI-assisted clinical review ([`clinical-review.md`](clinical-review.md)). Each is unit-checked
-on the host (`tests/core_checks.cpp`) and compiled into the QNX build; none is in a QNX recording yet (a full
-re-record is pending):
+on the host (`tests/core_checks.cpp`) and recorded on QNX (`docs/qnx-runs/`, the run index lists which run shows what):
 - **Fluid and drugs.** A volume cap sized to the admission weight (`Guardian::size_cap`); a drug library with soft and hard
   limits for norepinephrine, fentanyl PCA and midazolam (`core/druglib.hpp`); air-in-line and occlusion from the pump's
   line sensors (`core/pump_line.hpp`); no closed-loop fluid or pressor on the ward bed.
@@ -186,7 +185,7 @@ limit; no QNX recording.
 guardians' defaults equal the numbers before the library; norepinephrine held at 30, confirmed up to 77, never past
 it, pinned to the dose asked at the confirmation, ended when the primary is not the source, lapsing; a 50 kg patient
 held at 20; a programmed 40 µg bolus given). `tests/fault_matrix.cpp` and `tests/falsify.cpp` output byte-identical
-(`cmp`). QNX: compiled, recording pending.
+(`cmp`). QNX: `secure-druglib`.
 
 ## Handover and volume reset (clinical review M8)
 Status **Partly**. The full answer to point M8 of the [clinical review](clinical-review.md#2-missing-behaviours):
@@ -224,7 +223,7 @@ answering an unconfirmed reset, lapsing; handover rules: refused weights, a pend
 answering an unconfirmed reset at once, the PCA doses before it forgotten, a fresh device, an unconfirmed reset,
 `same patient`, the announced reset, one handover per reset, an expired handover, `VL_HANDOVER=0`; the entered
 77.19 kg gives the bed weight's 4000 mL cap; the frames carry the weight with two decimals, so 77.19 is no longer
-rounded to 77.2, which gave 4001). QNX: compiled, recording pending.
+rounded to 77.2, which gave 4001). QNX: every run starts with the handover (`handover ok` in each run's log).
 
 ## The whole bedside
 One QNX target also runs a **ventilator** and an **opioid PCA pump**. Each has its own untrusted controller process,
@@ -303,7 +302,7 @@ Design: [`qnx-design.md`](qnx-design.md). Diagram: [`architecture.svg`](architec
   - **SLM** restarts components.
   - **server-monitor** kills a hung pump.
   - **TimerTimeout** on every vitals read and pump command; a pump that ignores the unblock is killed by server-monitor
-    (recovered in 1.3 s).
+    (recovered within budget).
   - The guardian's state lives in shared memory, so it survives a restart; a watchdog thread turns a deadlock into
     a restart. **PLMS** heartbeats are supported as an alternative.
 - **Records.**
@@ -331,19 +330,20 @@ What the recordings show, feature by feature (all files in the [run index](qnx-r
 - **tracelogger:** the kernel dispatches the guardian 22 times in the second a runaway spins (`trace-cpu-hog-plan.txt`,
   plan image without the policy).
   (`secure-guardian-restarts.txt`).
-- **server-monitor:** slog2 shows `Server 2232344 timed out.`, then `Sent signal 9 to server 2232344.`: the hung pump,
+- **server-monitor:** slog2 shows `Server 10670102 timed out.`, then `Sent signal 9 to server 10670102.`: the hung pump,
   running as uid 1007 (`qnx-os-evidence.txt`, `secure-kernel-evidence.txt`).
-- **TimerTimeout:** a hung pump command times out, recovered in 1.3 s (`secure-1cpu-all-faults.txt`); lost vitals stop
+- **TimerTimeout:** a hung pump command times out, recovered within budget (`secure-1cpu-all-faults.txt`); lost vitals stop
   the pump after 5 s (`secure-selftest-vitals-ack.txt`).
 - **PLMS:** restarts a hung guardian on missed heartbeats (`plms-guardian-secure.txt`).
 - **QTD:** the stack, SLM included, runs from an ed448-signed container; change one byte and `vl-guardian` reads as
   `Input/output error` (`qtd-signed-binaries.txt`).
 - **fsencrypt:** the black-box archive in an AES-256-XTS domain, `Permission denied` while locked (`vault-fsencrypt.txt`).
-- **slog2** carries the hash-chained black box (`52 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
+- **slog2** carries the hash-chained black box (`118 events, chain intact`, `qnx-os-evidence.txt`); **dumper** keeps
   crash cores (`vl-guardian.core`); **pf** denies inbound by default (`qnx/pf.conf`, rules and counters in
   `qnx-os-evidence.txt`).
-- **SCHED_SPORADIC:** the dashboard gets 10 ms per 50 ms ([design](qnx-design.md)); 6,413 requests (500 MB, 0 failed)
-  leave the guardian on time (`secure-http-flood.txt`; the scheduling line is in `qnx-os-evidence.txt`).
+- **SCHED_SPORADIC:** the dashboard gets 10 ms per 50 ms ([design](qnx-design.md)); 5,782 requests served (631 MB; 1,365
+  refused by the cap of 4 concurrent `/history` replies, 0 failed) leave the guardian on time (`secure-http-flood.txt`;
+  the scheduling line is in `qnx-os-evidence.txt`).
 
 ## Where to verify the QNX parts
 | QNX feature | Where in the code | Recorded evidence |

@@ -1,22 +1,26 @@
     1s  scenario reset
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 1684 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
     7s  self-test passed after 3 frames: closed loop allowed
-  651s  model update requested: v2-tampered
   653s  model v2-tampered refused: signature invalid
-  671s  model update requested: v3
   673s  model v3: signature verified, running in shadow for 120 frames
   678s  model v3 rejected: disagrees with the applied rate by 238 mL/min
-  701s  model update requested: v2
-  703s  model v2: signature verified, running in shadow for 120 frames
+  704s  model v2: signature verified, running in shadow for 120 frames
   779s  pressor held: fluid first (< 1 L given)
-  822s  model v2 promoted after 120 frames in shadow (mean gap 16 mL/min in band): now live, on probation for 300 frames
+  823s  model v2 passed after 120 frames in shadow (mean gap 16 mL/min in band): waiting for clinician confirmation (console: model confirm)
+  842s  clinician: model v2 confirmed: now live, on probation for 300 frames
  1221s  pressor held: tachycardic (hypovolemia likely)
+ 1447s  advisory: massive transfusion: 1502 mL given in the last 25 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+ 1990s  pressor held: tachycardic (hypovolemia likely)
 
 fault           reaction                 cycles  wall s  budget
-model=v2-tamperedchecked                       2    0.60  -
-model=v2-tampereddecided                       2    0.60  -
-model=v3        checked                       2    0.60  -
-model=v3        decided                       7    1.60  -
-model=v2        checked                       2    0.60  -
-model=v2        decided                     121   24.40  -
+model=v2-tamperedchecked                       3    0.43  -
+model=v2-tampereddecided                       3    0.43  -
+model=v3        checked                       3    0.44  -
+model=v3        decided                       8    1.43  -
+model=v2        checked                       4    0.58  -
+model=v2        decided                     123   24.38  -
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.5 peak while infusing=90.0 infused=1765 mL blood lost=3659 mL
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 0.1 at the end; PSI stall totals: memory full +0.1 s, cpu some +1.3 s, io full +0.2 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.3 peak while infusing=90.0 infused=1763 mL blood lost=3658 mL

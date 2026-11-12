@@ -1,21 +1,25 @@
-    1s  scenario reset
-    6s  pump answering again
+    1s  scenario reset · pump not answering
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 1932 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+    6s  pump answering again · pump not answering: command timed out
     8s  pump answering again
    10s  self-test passed after 6 frames: closed loop allowed
-  660s  fault injected: vitals-loss
-  661s  vitals lost: holding the pump at its last rate, opioid stopped · vitals lost for 5 s: pump stopped
+  720s  fault injected: vitals-loss
+  721s  vitals lost: holding the pump at its last rate, opioid stopped · vitals lost for 5 s: pump stopped
   723s  clinician: alarms acknowledged, audio paused for 2 min (latched cleared: pump not answering | vitals lost)
-  790s  pressor held: fluid first (< 1 L given)
+  775s  pressor held: fluid first (< 1 L given)
   901s  fault injected: pneumothorax
-  961s  alarm: saturated: MAP below 65 for 30 s with the pump at its working limit, not fluid-responsive (obstruction? uncontrolled bleed?)
-  971s  fallback engaged: implausible: under-dosing while hypotensive
- 1013s  clinician: alarms acknowledged, audio paused for 2 min
- 1022s  fault injected: decompress
- 1092s  alarm cleared: MAP back above 65
- 1573s  primary rejoined · pressor held: tachycardic (hypovolemia likely)
+  958s  alarm: saturated: low response to fluid: consider obstruction or uncontrolled bleeding
+ 1012s  clinician: alarms acknowledged, audio paused for 2 min
+ 1019s  fault injected: decompress
+ 1081s  pressor held: tachycardic (hypovolemia likely)
+ 1082s  alarm cleared: MAP back above 65
+ 1278s  advisory: massive transfusion: 1501 mL given in the last 22 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
 
-fault           reaction                 cycles  wall s  budget
-pneumothorax    alarm: saturated             60   12.19  -
-decompress      alarm cleared                70   14.20  -
+fault           reaction                 cycles  wall s  in charge budget
+pneumothorax    alarm: saturated             57   11.60  primary   -
+decompress      alarm cleared                63   12.80  primary   -
 
-guard=on treat=on alive=True t=2400 max guardian lag=60 hypotension (MAP<65)=7% MAP nadir=51.5 peak while infusing=90.0 infused=2183 mL blood lost=3630 mL
+recording: 59 of 2400 frames missing (largest: 59 after t=660); dashboard frozen > 2 s wall 1 times (longest 12.0 s after t=660); simulation ran at 5.0x (asked 5x); caused by the fault (not a stall): after t=660 (vitals-loss), after t=660 (vitals-loss)
+host during the run: load 0.4 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.3 s, io full +0.2 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=60 hypotension (MAP<65)=7% MAP nadir=51.9 peak while infusing=90.0 infused=2165 mL blood lost=3654 mL

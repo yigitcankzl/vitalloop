@@ -1,0 +1,19 @@
+    1s  scenario reset
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 1745 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+    7s  self-test passed after 3 frames: closed loop allowed
+  756s  pressor held: fluid first (< 1 L given)
+  769s  pressor held: fluid first (< 1 L given)
+ 1221s  pressor held: tachycardic (hypovolemia likely)
+ 1446s  advisory: massive transfusion: 1501 mL given in the last 25 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+ 1902s  clinician: pressor order early (vasoplegia): norepinephrine allowed before 1 L of fluid and while HR >= 100; norepinephrine soft 30 / hard 77 ug/min, 2 ug/min per minute and the MAP ceiling unchanged
+ 1951s  fault injected: pressor-runaway
+ 1953s  pressor capped at 30 ug/min
+ 1982s  pressor capped at 77 ug/min: hard limit (drug library), refused above it
+
+fault           reaction                 cycles  wall s  in charge budget
+pressor-runaway pressor capped                2    0.60  primary   -
+
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 1.2 at the end; PSI stall totals: memory full +0.0 s, cpu some +1.4 s, io full +0.1 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=69.7 peak while infusing=90.0 infused=1765 mL blood lost=3656 mL

@@ -306,12 +306,11 @@
     <h2>Measured, not claimed.</h2>
     <p class="sub">QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. Each number links to its recorded log; the model tile is an offline evaluation on the host.</p>
     <div class="nums">
-      <a href="../docs/qnx-runs/secure-1cpu-all-faults.txt"><span class="n" style="color:var(--hr)">14</span><span class="t">faults and attacks in one secured run</span><span class="d">survives, 1% hypotension, every reaction within budget</span></a>
-      <a href="../docs/qnx-runs/secure-1cpu-all-faults.txt"><span class="n" style="color:var(--spo2)">0.6 s</span><span class="t">guardian back after its crash</span><span class="d">state restored from shared memory</span></a>
+      <a href="../docs/qnx-runs/secure-1cpu-all-faults.txt"><span class="n" style="color:var(--hr)">14</span><span class="t">faults and attacks in one secured run</span><span class="d">survives, 0% hypotension, every reaction within budget</span></a>
       <a href="../docs/qnx-runs/twin-cpu-hog.txt"><span class="n" style="color:var(--map)">6</span><span class="t">frames to kill a runaway CPU hog with the priority plan</span><span class="d">flat priorities: 62% hypotensive, ends at MAP 38</span></a>
       <a href="attack.html"><span class="n" style="color:var(--resp)">9</span><span class="t">attacks by the AI, each recorded twice on QNX</span><span class="d">with and without the protection</span></a>
       <a href="../docs/mlp-eval.txt"><span class="n" style="color:var(--pump)">5.3%</span><span class="t">hypotension of the retrained model v2 on a held-out case</span><span class="d">offline evaluation on the host (Pulse, no QNX) · v1: 34.1%</span></a>
-      <a href="../docs/qnx-runs/secure-http-flood.txt"><span class="n" style="color:var(--txt)">6,413</span><span class="t">dashboard requests in a network flood</span><span class="d">none failed, no missed deadline</span></a>
+      <a href="../docs/qnx-runs/secure-http-flood.txt"><span class="n" style="color:var(--txt)">5,782</span><span class="t">dashboard requests served in a network flood</span><span class="d">none failed (1,365 refused by design), no missed deadline</span></a>
     </div>
     <div class="src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</div>
   </div>
@@ -336,7 +335,7 @@
     <div class="kicker">Clinician in charge</div>
     <h2>The AI proposes, the guardian bounds, the clinician orders.</h2>
     <p class="sub">Orders go in on the device console, an operator channel that neither the AI nor the network dashboard can open. Every command and every
-      refusal is written to the black box. Most of what follows was added in answer to a <a href="../docs/clinical-review.md">clinical review</a>: checked on the host, QNX recordings pending.</p>
+      refusal is written to the black box. Most of what follows was added in answer to a <a href="../docs/clinical-review.md">clinical review</a>: checked on the host and recorded on QNX.</p>
     <div class="cols">
       <div class="col"><h3><i style="background:#0d2a36;color:#3fd0f5">1</i>Orders on the console</h3>
         <ul><li><code>target permissive</code>: the MAP target (default 74, permissive 60, head-injury 85); the guardian and the fallback follow it, the dashboard shows it</li>

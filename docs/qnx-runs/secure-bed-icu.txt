@@ -1,46 +1,53 @@
     1s  scenario reset
+    5s  ventilator: ran 1.0 s on held settings without a guardian update (FiO2 0.40, PEEP 5, tidal 500 mL, rate 14); continuing from them
     7s  self-test passed after 3 frames: closed loop allowed
   601s  fault injected: sedation
   721s  pressor held: fluid first (< 1 L given)
- 1161s  pressor held: tachycardic (hypovolemia likely)
+ 1160s  pressor held: tachycardic (hypovolemia likely)
  1201s  fault injected: ards
  1261s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1281s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1301s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1321s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1331s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1351s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
- 1371s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1391s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1411s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1431s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1451s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1471s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1491s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1271s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1291s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1301s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1378s  advisory: massive transfusion: 1502 mL given in the last 23 min: consider activating the protocol (ionised calcium, fibrinogen / viscoelastic tests, warming, tranexamic acid, lab Hb)
+ 1441s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1451s  ventilator: tidal volume held after a pressure limit (5 min)
  1511s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1521s  ventilator: tidal volume held after a pressure limit (5 min)
  1531s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1551s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1551s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1681s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1691s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1711s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1731s  ventilator: tidal volume held after a pressure limit (5 min)
+ 1751s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1771s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1781s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
  1801s  fault injected: vent-tv
- 1811s  ventilator: tidal volume capped at 8 mL/kg
- 1821s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
- 1831s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1841s  ventilator: tidal volume capped at 8 mL/kg
- 1851s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1811s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1831s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
+ 1841s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
  1861s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1871s  ventilator: tidal volume capped at 8 mL/kg
- 1881s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
- 1891s  ventilator: tidal volume capped at 8 mL/kg
- 1901s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1911s  ventilator: tidal volume capped at 8 mL/kg
- 1921s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1931s  ventilator: tidal volume capped at 8 mL/kg
- 1941s  ventilator: driving pressure 15 cmH2O: tidal volume reduced
- 1951s  ventilator: tidal volume capped at 8 mL/kg
+ 1871s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 1951s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2021s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 2041s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2061s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 2071s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2081s  ventilator: driving pressure 16 cmH2O: tidal volume reduced
+ 2091s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
  2151s  fault injected: vent-rogue
  2153s  ventilator controller: vent-rogue: /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted) · /dev/infusion/pca refused (Operation not permitted)
- 2205s  pressor held: tachycardic (hypovolemia likely)
+ 2211s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 2221s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2231s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
+ 2241s  ventilator: driving pressure 17 cmH2O: tidal volume reduced
+ 2251s  ventilator: driving pressure 18 cmH2O: tidal volume reduced
 
 fault           reaction                 cycles  wall s  budget
 
-guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=68.6 peak while infusing=90.0 infused=1999 mL blood lost=3767 mL
-bedside icu: SpO2<88 5.0% min SpO2 85.4 min RR 14.0 max EtCO2 51.4 max plateau 42.1 (>30 for 1.7%) max tidal 603 mL; PCA boluses 0, held 0 frames
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 5.0x (asked 5x)
+host during the run: load 0.3 at the end; PSI stall totals: memory full +0.1 s, cpu some +1.2 s, io full +0.6 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=3 hypotension (MAP<65)=0% MAP nadir=68.6 peak while infusing=90.0 infused=1944 mL blood lost=3767 mL
+bedside icu: SpO2<88 4.8% min SpO2 85.4 min RR 14.0 max EtCO2 63.3 max plateau 36.6 (>30 for 0.6%) max tidal 452 mL; PCA boluses 0, held 0 frames
