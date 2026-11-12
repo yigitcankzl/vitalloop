@@ -1,0 +1,351 @@
+# VitalLoop against QNX's "A security checklist for system integrators" (QNX OS 8.0 System Security Guide)
+# https://www.qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/integrator_checklist.html
+#
+# Target: the secured QEMU image (../qnx-vm-secure, image built 2026-11-12 14:58 UTC), running the operating-room
+# stack under SLM (`slm -R 20/min vitalloop-or-secpol.slm.xml`). Captured 2026-11-12 15:19-15:25 UTC (target clock).
+# Everything here is read-only: ssh as root (key login, secpol type user_root_t), pidin, ls, getfacl, df -g, mount,
+# sockstat, netstat, pfctl -s, secpol -Q/-v/-f, sshd -T, find. Nothing was deployed, restarted or changed.
+# Host side: readelf on copies of the binaries read back from /data/vitalloop/bin (cksum identical to the target's),
+# the image's ifs.build/startup.sh/mount_fs.sh/options, and mkqnximage's own scripts.
+#
+# Score: 6 meet, 4 partly, 4 not met.
+#   meets:   1 policies, 6 ASLR, 7 umask, 9 setuid, 11 no union fs, 12 /proc access
+#   partly:  2 one type per service, 3 one uid per service, 8 POSIX permissions, 10 mount options
+#   not met: 4 remote access passwords, 5 secure boot, 13 qconn, 14 pathtrust
+
+==============================================================================================================
+1. Use security policies to control the privileges processes receive
+==============================================================================================================
+$ grep -E 'OPT_SECPOL|OPT_POLICY' qnx-vm-secure/local/options
+OPT_POLICY='/home/kizil/Desktop/hackathon/qnx/vitalloop/policy/vitalloop.pol'
+OPT_SECPOL='secure'
+$ grep secpolpush qnx-vm-secure/output/build/ifs.build        # pushed by the IFS start-up script, before any service starts
+    secpolpush
+$ secpol -Q
+policy id:b76f8a75 (immutable)
+$ secpol -v | tail -3
+SECPOL_BLOB_DERIVE: OK
+SECPOL_BLOB_CUSTOM slm: OK
+SECPOL_BLOB_CUSTOM_INDEX: OK
+$ secpol -t vl_guardian_t -f cap      (trimmed; the guardian runs as root, yet this is all it may do)
+    PATHSPACE allow root inherit lock
+    PRIORITY allow root inherit lock subrange 44-44
+    SIGNAL allow root inherit lock subrange 9-9
+    XPROCESS_QUERY allow root inherit lock subrange 1001-1011
+    CHANNEL_CONNECT allow root subrange 34-35 (vl_pump_t,vl_vitals_t)
+    ...
+    EOL deny root non-root inherit lock        <- every ability not listed is denied, and locked
+$ secpol -t vl_controller_t -f cap    (trimmed)
+    SETUID allow root inherit lock subrange 1001-1001
+    CHANNEL_CONNECT allow root subrange 35-36 (vl_vitals_t,vl_infusion_t)
+    CHANNEL_CONNECT allow root subrange 38-38 (vl_status_t)
+    EOL deny root non-root inherit lock
+Live refusals of this policy are recorded in docs/qnx-runs/secpolmonitor.txt and the secure-rogue*.txt runs.
+VERDICT: meets. One compiled policy (policy/vitalloop.pol), pushed at boot, immutable, grants abilities per type with a
+locked default-deny. Root is not all-powerful: even the ssh root shell cannot query the uid 1001-1011 processes (item 3).
+
+==============================================================================================================
+2. Run each service with its own security policy type
+==============================================================================================================
+$ pidin -f aNU_ | uniq
+     pid name                      uid type
+       1 procnto-smp-instr           0 -
+   20483 slogger2                   21 slogger_t__run
+   36868 pci-server                 34 pci_server_t
+   77829 devc-ser8250               25 devc_t__run
+   90119 ksh                         0 console_t
+   94214 fsevmgr                    48 fsevmgr_t__run
+  102408 devb-eide                  20 devb_t__run
+  172041 random                     22 random_t__run
+  188426 pipe                       24 pipe_t__run
+  204811 devc-pty                   37 devc_pty_t__run
+  221197 io-sock                    33 io_sock_t__run
+  290833 dhcpcd                     38 dhcpcd_t
+  319502 sshd                       47 sshd_t
+  323599 qconn                      29 qconn_t
+  331792 mqueue                     43 mqueue_t__run
+  372748 dumper                     30 dumper_t__run
+  380947 io-usb-otg                 44 io_usb_t
+ 1527830 slm                         0 user_root_t     <- same type as the ssh root session below
+ 1536023 vl-patient-pulse            0 vl_patient_t
+ 1544220 vl-arm                      0 vl_arm_t
+ 1986562 vl-guardian                 0 vl_guardian_t
+ 2011156 server-monitor              0 vl_srvmon_t
+ 4980770 sh                          0 user_root_t     <- this ssh session
+(The uid 1001-1009 components are invisible to this root shell, see item 3; their types come from the SLM config:
+ vl_pump_t, vl_controller_t, vl_fallback_t, vl_candidate_t, vl_ventctl_t, vl_pcactl_t, vl_armctl_t, vl_anesctl_t,
+ vl_monitor_t, one <SLM:type> per component in qnx/vitalloop-or-secpol.slm.xml.)
+VERDICT: partly. Every system service and every VitalLoop component has its own type. The exception is slm itself: it
+is started from the root ssh shell by the deploy and so inherits user_root_t, the operator's type, instead of a type
+of its own (policy/vitalloop.pol declares vl_slm_t, but this stack does not run slm in it).
+
+==============================================================================================================
+3. Run each service under a user ID and group ID no other service or application uses
+==============================================================================================================
+$ ls -ld /proc/[0-9]*   (owner column = uid of each process, trimmed)
+  system services: 20 21 22 24 25 29 30 33 34 37 38 43 44 47 48 (one each, gid = uid)
+  VitalLoop:       user1(1001) user2(1002) user3(1003) user4(1004) user5(1005) user6(1006) 1007 1008 1009
+  root (uid 0):    procnto, console ksh, slm, vl-patient-pulse, vl-arm, vl-guardian, server-monitor, ssh session
+$ pidin -p 1986587 -f aNUV      (vl-controller, uid user1)
+     pid name                      uid        gid          <- empty: root cannot even query it
+$ secpol -t user_root_t -f cap | grep XPROCESS_QUERY
+    XPROCESS_QUERY allow root subrange 20-22 ... subrange 47-48     (no 1001-1011)
+$ cat qnx-vm-secure/output/build/passwd   (trimmed)
+qnxuser:x:1000:1000:...:/bin/sh
+user1:x:1001:1001:...:/bin/sh   ...   user6:x:1006:1006:...:/bin/sh
+VERDICT: partly. The nine unprivileged VitalLoop components each have a unique uid with gid = uid. But:
+- four VitalLoop processes and slm run as uid 0, sharing it with each other and the operator: vl-guardian (by
+  design, it is the safety authority; its type limits it, item 1), server-monitor, and the bench's vl-patient-pulse and
+  vl-arm (the simulated patient and arm, which a real device would not contain);
+- uids 1001-1006 are also the image's login accounts user1..user6 (mkqnximage's OPT_USERS), so a person who logs in
+  as user1 has the controller's uid. Types still separate them (the controller's abilities are bound to
+  vl_controller_t), but the uid, and with it DAC access to the controller's files and /proc entries, is shared.
+
+==============================================================================================================
+4. For remote access, avoid default or shared passwords (PAM or per-instance certificates)
+==============================================================================================================
+$ /system/bin/sshd -T -f /system/etc/ssh/sshd_config   (trimmed)
+PermitRootLogin prohibit-password
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication yes
+UsePAM yes
+PermitUserEnvironment yes
+AllowTcpForwarding yes
+$ grep -v '^#' /system/etc/pam/sshd
+auth requisite pam_qnx.so          <- password check against /etc/shadow
+...
+session requisite pam_secpol.so config=/system/etc/pam/pam_secpol_users
+$ (host) ssh -o PubkeyAuthentication=no -o BatchMode=yes -p 2223 root@localhost true
+root@localhost: Permission denied (publickey,keyboard-interactive).
+$ (host) ssh -o PubkeyAuthentication=no -o BatchMode=yes -p 2223 qnxuser@localhost true
+qnxuser@localhost: Permission denied (publickey,keyboard-interactive).
+$ cut -d: -f1 qnx-vm-secure/output/build/shadow
+rootish root qnxuser user1 user2 user3 user4 user5 user6      (all nine have a password hash)
+$ sed -n 66,69p ~/qnx800/host/common/mkqnximage/processusers
+    elif ! grep -m 1 "^$username:" local/misc_files/shadow >>output/shadow 2>/dev/null; then
+        # There's not a password in the old shadow file so create one
+        mkshadow -u "${username}" -p "${username}" -o output/shadow 2> /dev/null
+$ grep OPT_USERS qnx-vm-secure/local/options
+OPT_USERS='root:qnxuser:user1:user2:user3:user4:user5:user6'        (no passwords given, so password = user name)
+$ grep -E 'SSHD_PREGEN|SSH_IDENT' qnx-vm-secure/local/options; ls qnx-vm-secure/local/misc_files
+OPT_SSHD_PREGEN='yes'
+OPT_SSH_IDENT='/home/kizil/Desktop/hackathon/qnx/qnx-vm-key.pub'
+ssh_host_ed25519_key ssh_host_rsa_key ...        (host keys generated once on the build host, copied into every image)
+VERDICT: not met. Root is key-only (prohibit-password, one authorized key). But keyboard-interactive is on, PAM checks
+passwords with pam_qnx, the server offers keyboard-interactive to any user, and qnxuser/user1..user6 have passwords
+that mkqnximage sets to the user name when none is given. pf lets port 22 in from any address. Whether such a login
+then gets a session was NOT tested (no password login was attempted): pam_secpol_users maps qnxuser and user1..4 to
+types (user_qnxuser_t, user_user1_t ...) that `secpol -t` reports as invalid in this policy, which may make the
+session step fail. The ssh host keys are pre-generated and shared by every image built from this directory, not per
+instance. PermitUserEnvironment yes lets a key holder set environment variables (e.g. LD_PRELOAD) for the session.
+
+==============================================================================================================
+5. Enable secure boot (block modified bootloaders, IFSs or integrity-protected filesystems)
+==============================================================================================================
+$ sed -n 18,20p scripts/run-qemu.sh
+exec qemu-system-x86_64 $KVM -smp ${CPUS:-2} -m ${MEM:-1G} -display none -monitor none \
+  -serial file:output/serial.log -pidfile output/qemu.pid \
+  -kernel output/ifs.bin -drive file=output/disk-qemu.vmdk,if=ide,id=drv0 \
+$ grep OPT_QTD qnx-vm-secure/local/options
+OPT_QTD='no'
+$ mount
+ifs on / type ifs
+/dev/hd0t179 on /data type qnx6
+/dev/hd0t178 on /system type qnx6          <- plain qnx6, not the QTD partition (hd0t185) mount_fs.sh would verify
+/dev/hd0t177 on /boot type qnx6
+VERDICT: not met. QEMU loads ifs.bin directly with -kernel; nothing verifies the IFS, and /system and /data have no
+integrity protection. VitalLoop's own checks (signed model updates, docs/qnx-runs/secure-model-update.txt; the
+fs-encrypt vault, vault-fsencrypt.txt) are application-level and do not replace a verified boot chain.
+
+==============================================================================================================
+6. Keep address space layout randomization (ASLR) enabled
+==============================================================================================================
+$ pidin -p 1 arg
+       1 procnto-smp-instr -mr -d 0777 -u 0777 -P39       (-mr: ASLR on)
+$ grep OPT_ASLR qnx-vm-secure/local/options
+OPT_ASLR='yes'
+$ for i in 1 2 3; do sh -c 'pidin -p $$ mem' | grep -E 'ksh |ldqnx'; done      (three fresh processes)
+             ksh                           @163a801000
+             ldqnx-64.so.2                 @23699a0000
+             ksh                           @148f7a7000
+             ldqnx-64.so.2                 @22569eb000
+             ksh                           @281a5a4000
+             ldqnx-64.so.2                 @5ba9ef3000
+$ pidin -p <pid> mem | grep @      (running VitalLoop root processes)
+             vl-guardian                   @3d8fd80000      libc.so.6  @1599769000
+             vl-patient-pulse              @425491d000      libc.so.6  @27d41c1000
+             vl-arm                        @4c0a075000      libc.so.6  @5ab3bfc000
+             server-monitor                @33bf533000      libc.so.6  @2c9a1ee000
+$ (host) readelf -h -l -d on the 15 deployed binaries
+binary             ELF type  GNU_RELRO  BIND_NOW  FLAGS_1   __stack_chk_fail
+plms               DYN       yes        yes       NOW PIE   yes
+server-monitor     DYN       yes        yes       NOW PIE   yes
+vl-arm             DYN       yes        yes       NOW PIE   yes
+vl-armctl          DYN       yes        yes       NOW PIE   yes
+vl-bedctl          DYN       yes        yes       NOW PIE   yes
+vl-controller      DYN       yes        yes       NOW PIE   yes
+vl-guardian        DYN       yes        yes       NOW PIE   yes
+vl-knee            DYN       yes        yes       NOW PIE   yes
+vl-kneectl         DYN       yes        yes       NOW PIE   yes
+vl-latency         DYN       yes        yes       NOW PIE   yes
+vl-monitor         DYN       yes        yes       NOW PIE   yes
+vl-patient         DYN       yes        yes       NOW PIE   yes
+vl-patient-pulse   DYN       yes        yes       NOW PIE   yes
+vl-pump            DYN       yes        yes       NOW PIE   yes
+vl-t1d             DYN       yes        yes       NOW PIE   yes
+$ readelf -l -W vl-guardian | grep -E 'Type|DYN'; readelf -d vl-guardian | grep -E 'BIND_NOW|FLAGS_1|RPATH|TEXTREL'
+  Type:                              DYN (Position-Independent Executable file)
+ 0x0000000000000018 (BIND_NOW)
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+  (no RPATH, RUNPATH or TEXTREL in any of the 15)
+VERDICT: meets. ASLR is on, and every VitalLoop binary is a PIE, so its own code is randomized too, not only the
+libraries. All are full RELRO (GNU_RELRO + BIND_NOW) and stack-protected. Not covered by the checklist, noted for
+honesty: no binary imports a _FORTIFY_SOURCE __*_chk function, and the QNX toolchain emits no PT_GNU_STACK header,
+so stack executability was not assessed here.
+
+==============================================================================================================
+7. Set a restrictive umask at boot (e.g. 0022)
+==============================================================================================================
+$ grep umask qnx-vm-secure/output/build/startup.sh
+umask 022                                  <- first command of the main start-up script, before any service starts
+$ umask     (ssh root session)
+022
+$ ls -l /data/vitalloop/log | head -3      (files created at run time by SLM-launched components)
+-rw-r--r--  1 root root  1141 2026-11-12 15:10 anesctl.log
+-rw-r--r--  1 root root    81 2026-11-12 15:04 arm.log
+VERDICT: meets (0022, the value the checklist gives). A stricter 0027/0077 would keep the logs from being
+world-readable; see item 8.
+
+==============================================================================================================
+8. Set POSIX permissions and ownership so only the processes that need access get it (ACLs where needed)
+==============================================================================================================
+Good:
+$ ls -l /proc/1986562/                     (the guardian's /proc entries)
+----------  1 root root 6434816 ... as
+----------  1 root root       0 ... ctl
+$ ls -l /dev/infusion/ (as root)
+c-w-------  1 root root ctl            <- console commands, owner write only
+crw--w--w-  1 root root fallback
+crw--w--w-  1 root root primary        <- controllers may write commands, not read others' traffic
+crw-------  1 root root shadow
+cr--r--r--  1 root root status
+-?????????  ? ?    ?    anes, arm, pca, vent      <- root's type may not even stat them (secpol)
+$ ls -l /dev/arm0 /dev/armstate
+ls: /dev/arm0: Operation not permitted
+$ ls -l /etc/shadow; getfacl /etc/shadow
+-rw-r-----+ 1 root root 1317 /etc/shadow        user:47:r-- (sshd only), other::---
+$ ls -ld /data/var/dumper /data/var/ssh
+drwx------  2 30 30 /data/var/dumper     drwx------  2 47 47 /data/var/ssh
+$ ls -l /dev/shmem/slogger2 | head -2
+nrw-rw----+ 3 21 21 20480 console.20483       (slog2 buffers: slogger2's uid + per-writer ACL)
+Gaps:
+$ ls -l /dev/pump0
+crw-rw-rw-  1 root root /dev/pump0            <- DAC is world read/write; only secpol (CHANNEL_CONNECT to vl_pump_t,
+                                                granted to the guardian) keeps other processes off the pump
+$ ls -l /data/vitalloop/bin | head -4
+-rwxrwxr-x  1 qnxuser qnxuser   426496 vl-guardian      <- runs as root, writable by uid/gid 1000 (a login account)
+-rwxr-xr-x  1 qnxuser qnxuser    23616 server-monitor  <- runs as root, writable by uid 1000
+$ ls -l /data/vitalloop
+-rw-------  1 qnxuser qnxuser 6617 vitalloop-or-secpol.slm.xml   <- defines what slm (root) starts; owned by uid 1000
+drwxrwxr-x  2 qnxuser qnxuser 4096 models
+drwxr-xr-x  2 root    root    4096 log      (files inside 0644: world-readable, incl. blackbox.log)
+VERDICT: partly. /proc, ssh keys, shadow, core dumps and slog2 buffers are tight, and secpol hides the newer device
+nodes even from root. But the deployed binaries and SLM configs are owned by qnxuser (uid 1000) with group write,
+including two that run as root, so uid 1000 could replace root-run code; /dev/pump0 relies on the policy alone; logs
+are world-readable.
+
+==============================================================================================================
+9. Don't make a program setuid unless it was designed to run that way
+==============================================================================================================
+$ find /proc/boot /system /data -type f \( -perm -4000 -o -perm -2000 \) | xargs ls -l
+-r-sr-xr-x  1 root root  20480 /proc/boot/secpollaunch
+-r-sr-xr-x  1 root root  28640 /system/bin/login
+-r-sr-xr-x  1 root root  23704 /system/bin/su
+-r-sr-xr-x  1 root root  38656 /system/bin/passwd
+-r-sr-xr-x  1 root root 115776 /system/bin/ping
+-r-sr-xr-x  1 root root  79312 /system/bin/traceroute
+-r-sr-xr-x  1 root root  62480 /system/bin/traceroute6
+VERDICT: meets. All seven are stock QNX programs built to run setuid; no VitalLoop binary is setuid or setgid.
+Not required by the item, but a device image would not need su, login, passwd, ping or traceroute at all.
+
+==============================================================================================================
+10. Secure filesystems and mount points (nosuid; trusted for pathtrust)
+==============================================================================================================
+$ df -g / /dev/shmem /system /data /boot | grep -E '^/|Flags'
+ifs           /             Flags : 00000081 [rdonly, trusted]
+/dev/shmem    /dev/shmem    Flags : 00000002 [noexec]          (ifs.build: mount -uo noexec /dev/shmem)
+/dev/hd0t178  /system       Flags : 00000020 [noatime]
+/dev/hd0t179  /data         Flags : 00000000 []
+/dev/hd0t177  /boot         Flags : 00000000 []
+$ ls -ld /tmp
+lrwxrwxrwx  1 root root 13 /tmp -> /data/var/tmp      (drwxrwxrwt, on /data: exec and suid allowed)
+VERDICT: partly. The IFS is read-only and trusted, /dev/shmem is noexec. /system, /data and /boot are mounted with no
+nosuid (or noexec), /tmp is executable, and nothing besides the IFS is marked trusted (moot while pathtrust is off,
+item 14). VitalLoop's binaries live on /data, so /data cannot simply be made noexec; they would have to move to
+/system or a separate trusted, read-only partition first.
+
+==============================================================================================================
+11. Don't use unioned filesystems
+==============================================================================================================
+$ ls /proc/mount/boot /proc/mount/data /proc/mount/system
+0,102408,3,5,0         0,102408,3,7,0         0,102408,3,6,0     <- one server (devb-eide) per mount point
+$ ls /proc/mount/usr /proc/mount/usr/lib
+lib libexec            (empty)                <- procmgr symlinks only (ldqnx-64.so.2, sshd-auth)
+VERDICT: meets. No mount point is served by more than one filesystem; nothing is mounted over another.
+
+==============================================================================================================
+12. Use procnto -d 0777 -u 0777 to remove default access to /proc
+==============================================================================================================
+$ grep procnto qnx-vm-secure/output/build/ifs.build
+    [+keeplinked uid=0 gid=0 perms=0700 ] CONFIG_PATH=/proc/boot:/system/etc procnto-smp-instr -mr -d 0777 -u 0777  -P39
+$ pidin -p 1 arg
+       1 procnto-smp-instr -mr -d 0777 -u 0777 -P39
+$ ls -l /proc/1986587/        (vl-controller)
+----------  1 user1 user1 2129920 ... as
+----------  1 user1 user1       0 ... cmdline
+----------  1 user1 user1       0 ... ctl
+----------  1 user1 user1       0 ... exefile
+----------  1 user1 user1       0 ... mappings
+----------  1 user1 user1       0 ... pmap
+----------  1 user1 user1       0 ... vmstat
+VERDICT: meets. Exactly the options the checklist names; every /proc/<pid> file is mode 0000.
+(-P39 additionally caps unprivileged threads at priority 38.)
+
+==============================================================================================================
+13. Don't ship qconn on production systems
+==============================================================================================================
+$ pidin arg | grep qconn
+  323599 qconn
+$ sockstat -l | grep qconn
+29       qconn      323599 3  tcp6   *:8000                *:*
+29       qconn      323599 4  tcp4   *:8000                *:*
+$ pfctl -s rules
+block drop in log all
+pass in on vtnet0 proto tcp from any to any port = ssh flags S/SA keep state
+pass in on vtnet0 inet proto tcp from 10.0.2.2 to any port = http-alt flags S/SA keep state
+pass in on vtnet0 proto udp from any to any port = bootpc keep state
+pass out all flags S/SA keep state
+$ secpol -t qconn_t -f cap   (trimmed: no SPAWN, no FORK, no SETUID)
+    XPROCESS_DEBUG allow root non-root inherit lock subrange 29-29
+    XPROCESS_MEM_READ allow root non-root inherit lock subrange 29-29
+    EOL deny root non-root inherit lock
+$ sed -n 127p ~/qnx800/host/common/mkqnximage/inputs/startup.sh
+STARTU_P(qconn_t,__QCONN_ID__) qconn
+VERDICT: not met. qconn ships and listens on port 8000. It is contained: pf drops inbound 8000 (default block),
+QEMU forwards only 22 and 8080 (8082 with BED2_PORT) to the host's loopback, and qconn_t may neither spawn nor debug anything but uid 29.
+mkqnximage's template starts it unconditionally, so removing it needs a local startup.sh override (or dropping
+bin/qconn from the system image).
+
+==============================================================================================================
+14. Enable pathtrust so privileged processes can't execute untrusted code
+==============================================================================================================
+$ pidin -p 1 arg
+       1 procnto-smp-instr -mr -d 0777 -u 0777 -P39        <- no -qt (procnto 8.0: "-q ... t enable pathtrust")
+$ grep OPT_PATHTRUST qnx-vm-secure/local/options
+OPT_PATHTRUST='no'
+$ secpol -t vl_guardian_t -f cap | grep UNTRUSTED      (same line in every type listed above)
+    UNTRUSTED_EXEC allow root non-root inherit lock
+VERDICT: not met. Pathtrust is off, and the policy grants UNTRUSTED_EXEC to every type, so turning it on also needs
+the policy changed. VitalLoop's binaries are on /data, which is not trusted, so they would first have to move to a
+trusted, read-only filesystem.
