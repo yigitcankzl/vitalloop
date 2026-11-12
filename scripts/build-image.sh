@@ -41,7 +41,7 @@ grep -q 'vitalloop: dumper' local/snippets/post_start.custom || printf '%s\n' '#
 # Host link on COM2 (qnx/vl_hostlink.cpp, tests/host_timed_faults.py; QEMU has a COM2 only with run-qemu.sh VL_SER2=<socket>).
 # Given no port, the template's devc-ser8250 takes COM2 as well as COM1 (secpolgenerate saw it attach /dev/ser2 and IRQ 3,
 # policy/vitalloop.pol devc_t): it is given COM1 (3f8, the console) only, and a second devc-ser8250 of its own type
-# (vl_ser2_t, uid 1021) takes COM2 as /dev/ser2: raw (-E), no flow control (-F), up to 16 bytes into the UART's transmit
+# (vl_ser2_t, as root: its type confines it) takes COM2 as /dev/ser2: raw (-E), no flow control (-F), up to 16 bytes into the UART's transmit
 # FIFO at a time (-T16; a pump line is at most 16), its interrupt work at 46 (above the pump and vl-hostlink, 45).
 # x86_64 only. Both blocks are rewritten on every run.
 for f in startup_postpci post_start; do
@@ -50,7 +50,7 @@ done
 printf '%s\n' '# vitalloop-hostlink begin: the console driver takes COM1 only (COM2: post_start.custom)' '#if defined(OPT_ARCH_x86_64)' \
   '#undef __DEVC_OPTS__' '#define __DEVC_OPTS__ 3f8,4' '#endif' '# vitalloop-hostlink end' >> local/snippets/startup_postpci.custom
 printf '%s\n' '# vitalloop-hostlink begin: COM2 for the host link, its own type and uid' '#if defined(OPT_ARCH_x86_64)' \
-  'STARTU_P(vl_ser2_t,1021) devc-ser8250 -E -F -T16 -b115200 -o priority=46 -u2 2f8,3' '#endif' '# vitalloop-hostlink end' \
+  'on -T vl_ser2_t devc-ser8250 -E -F -T16 -b115200 -o priority=46 -u2 2f8,3' '#endif' '# vitalloop-hostlink end' \
   >> local/snippets/post_start.custom
 HARDEN=
 if [ -n "${VL_HARDEN:-}" ]; then  # options.custom is rewritten above on every run, so this line never accumulates

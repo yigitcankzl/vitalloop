@@ -67,8 +67,13 @@ fi
 # the previous deploy's recorder is stopped; VL_FLIGHTREC=0 leaves it out, and so does VL_QTD=1 (SLM then runs as
 # vl_slm_t, which has no trace ability, and could only start binaries from the signed container).
 $R 'slay -f tracelogger 2>/dev/null' || true
+# SLM under a security policy needs a type for every component, and the recorder needs the operator's trace ability:
+# so it is started here, from the operator's shell (user_root_t), not by SLM; the SLM block is always taken out.
+$R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<!-- Kernel flight recorder/,/<\/SLM:component>/d" $c; done'
 if [ "${VL_FLIGHTREC:-1}" = 0 ] || [ -n "${VL_QTD:-}" ]; then
-  $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<!-- Kernel flight recorder/,/<\/SLM:component>/d; /VL_FLIGHTREC=1/d" $c; done'
+  $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/VL_FLIGHTREC=1/d" $c; done'
+elif $R 'grep -q VL_FLIGHTREC=1 /data/vitalloop/*.slm.xml'; then
+  $R 'on -d /system/bin/tracelogger -r -w -S 8M -f /data/fr.kev > /data/vitalloop/log/flightrec.log 2>&1' || true
 fi
 BT=$(realpath ..)/vl-bench-token
 [ -n "${VL_BENCH_TOKEN:-}" ] || { [ -s "$BT" ] || (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$BT"); VL_BENCH_TOKEN=$(cat "$BT"); }

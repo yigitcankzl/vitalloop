@@ -95,8 +95,8 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
   corruption, not a root attacker.
 
-## High-resolution 1 kHz guards and the kernel flight recorder (not yet recorded on QNX)
-Both are built and compile cleanly for QNX 8.0; neither has been run on the target yet, so no number below is a measurement.
+## High-resolution 1 kHz guards and the kernel flight recorder
+Both run on the secured image (12 Nov). The flight recorder is recorded: [`qnx-runs/flightrec-arm-hang.txt`](qnx-runs/flightrec-arm-hang.txt) (an arm-hang; the guardian's "hung arm AI killed" user events, codes 4 and 5, are in the frozen kernel trace, and tracelogger stopped at the trip). Under SLM a secured component needs a type, so `scripts/deploy-qnx.sh` starts the recorder from the operator's shell (`user_root_t`, which holds `trace`) rather than as an SLM component. The timer comparison is pending a run on a quiet host (a first pair on a loaded host was not kept).
 - **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) used to sleep
   with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
   - Now each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
@@ -136,7 +136,7 @@ Both are built and compile cleanly for QNX 8.0; neither has been run on the targ
 - **`arm_mu` stays a default mutex.** QNX mutexes already use priority inheritance. A `PTHREAD_PRIO_PROTECT` ceiling at 44
   would refuse a locker above 44. `io_close_ocb` takes `arm_mu` and runs at the closing client's priority. That is 49
   when the dashboard's reader closes its status connection after a failed read (`qnx/vl_monitor.cpp`).
-## Host-timed reactions: the host link on COM2 (not yet recorded)
+## Host-timed reactions: the host link on COM2
 The wall-clock reactions in the run tables are timed by `tests/qnx_fault_run.py` on the host, but through the
 dashboard: the injection travels over io-sock and the HTTP server, and the reaction is a frame polled every 50 ms. The
 host link takes both out of the timed path:
@@ -145,7 +145,7 @@ host link takes both out of the timed path:
   stamps each actuator line on arrival. A reaction is the first actuator line of the fault's kind after the write, minus
   the write. It is an upper bound that includes both serial transits; the guest's clock is not involved.
 - **Guest side.** `scripts/build-image.sh` gives the console's `devc-ser8250` COM1 only and starts a second one for
-  COM2 (`/dev/ser2`) under its own type `vl_ser2_t` and uid 1021, with its interrupt work at 46. `vl-hostlink` (priority
+  COM2 (`/dev/ser2`) under its own type `vl_ser2_t` (as root, confined by the type), with its interrupt work at 46. `vl-hostlink` (priority
   45, type `vl_hostlink_t`, uid 1020) forwards each `fault NAME` line to `/dev/patient`. It forwards nothing else, at most
   10 a second; its channels are `/dev/ser2` and the bench channel only. `vl-pump` is the only writer of `/dev/ser2`: a
   line `<seq> <rate> <stop> <gen>` (16 bytes at most) on every change of its fluid rate, its own stop, or its commander
@@ -158,5 +158,6 @@ host link takes both out of the timed path:
   - For a fault answered by a controller switch, the fluid rate changes every cycle anyway. The first change after the
     write is then routine titration (`busy` in the table) and is shown, but not taken as a reaction time.
   - With `--dashboard`, the guest-measured cycles from the device's history are shown next to each host time.
-- **Status.** Compiled, the policies compile and `--selftest` passes against a fake guest. It has not run on an image:
-  the boot-time driver line, the `-o priority=46` grant and the actual latencies are not yet recorded.
+- **Status.** It runs on the secured image: the second devc-ser8250 starts at boot as root under `vl_ser2_t` (the operator's
+  type may not grant a uid drop for it: the policy's superset rule), vl-hostlink forwards injections, and the pump's
+  actuator lines arrive on the host. A recorded series is pending a quiet host.
