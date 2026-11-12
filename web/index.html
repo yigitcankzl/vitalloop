@@ -35,7 +35,7 @@
   #pt { border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; overflow:hidden; }
   #pt svg { flex:1; min-height:0; width:100%; }
   #pt .cap { text-align:center; font-size:14px; color:var(--dim); padding:0 8px 6px; }
-  #pt .cap b { color:var(--txt); }
+  #pt .cap b { color:var(--txt); } #pt .cap .nw { white-space:nowrap; }
   .drop { animation:fall linear infinite; } @keyframes fall { from { transform:translateY(0); opacity:1; } to { transform:translateY(70px); opacity:0; } }
   .ivdrop { animation:drip linear infinite; } @keyframes drip { from { transform:translateY(0); opacity:1; } to { transform:translateY(9px); opacity:.2; } }
   /* alarm list after IEC 60601-1-8: high !!! red, medium !! yellow, low ! cyan; high flashes faster than medium, low is steady (rates illustrative) */
@@ -111,16 +111,55 @@
   }
   #nolive { display:none; } body.nolive #nolive { display:inline; } body.nolive #b-txt { display:none; }
   #nolive a { color:var(--info); } #replaybar a { color:inherit; }
+  /* normal states read as plain text separated by middots; only an abnormal state (bad / warn) keeps a bordered pill */
+  .chip.ok, .chip.info { border-color:transparent; padding-left:0; padding-right:0; font-weight:500; letter-spacing:0; color:#b3c1ce; }
+  .chip.ok { color:#8fdcb2; }
+  .chip.dot::before { content:'·'; color:var(--dim); margin-right:12px; font-weight:700; }
+  #estrip { display:none; }
+
+  /* embed mode (index.html?embed=1): the dashboard inside another page's panel (attack.html, station.html), laid out
+     ~960 px wide and scaled down by the host (0.7-1). Only what stays legible after the scale: the clock and abnormal
+     states, the last event (wrapped, two lines), the patient, the trends, the numbers and one status line for the
+     processes. The process cards, the event log, the controls and the handover card are left to the full dashboard. */
+  body.embed, body.embed.replay { grid-template-rows:auto auto minmax(0, 1fr) auto; }
+  body.embed header { flex-wrap:wrap; padding:6px 14px; gap:6px 10px; min-height:44px; }
+  body.embed header h1, body.embed header .sub, body.embed .chip.ok, body.embed .chip.info, body.embed #replaybar { display:none !important; }
+  body.embed .chip { font-size:15px; padding:4px 9px; }
+  body.embed .clock { order:-1; margin:0 auto 0 0; font-size:21px; white-space:nowrap; } body.embed #speed { font-size:14px; }
+  body.embed #banner { align-items:flex-start; padding:7px 14px; font-size:19px; line-height:1.3; min-height:64px; overflow:visible; }  /* two lines, so side-by-side frames line up */
+  body.embed #banner .t { font-size:17px; flex:0 0 auto; padding-top:1px; }
+  body.embed #banner > span { white-space:normal; text-overflow:clip; }
+  body.embed #b-txt, body.embed #nolive { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0; }
+  body.embed:not(.nolive) #nolive, body.embed.nolive #b-txt { display:none; }
+  body.embed main { grid-template-columns:150px minmax(0, 1fr) 300px; }
+  body.embed #pt .cap { font-size:15px; padding:0 4px 6px; line-height:1.3; }
+  body.embed #alarms { font-size:15px; padding:6px 8px; } body.embed #alarms .h { font-size:14px; } body.embed #alarms .dl { display:none; }
+  body.embed .num { padding:6px 14px; } body.embed .num .lbl { font-size:15px; flex-wrap:wrap; gap:0 10px; } body.embed .num .sub { font-size:15px; line-height:1.25; }
+  body.embed .num { overflow:hidden; }
+  /* a bedside therapy adds a fifth card: heart rate and pump share a row, blood lost stays in the patient's caption */
+  body.embed .nums:has(#n-bed:not([hidden])) { grid-template-columns:1fr 1fr; grid-template-rows:auto auto minmax(0, 1fr); }
+  body.embed .nums:has(#n-bed:not([hidden])) > .num:first-child, body.embed #n-bed { grid-column:1 / -1; }
+  body.embed .nums:has(#n-bed:not([hidden])) #n-lost { display:none; }
+  body.embed .nums:has(#n-bed:not([hidden])) > .num:nth-child(2) { border-right:1px solid var(--line); }
+  body.embed .nums:has(#n-bed:not([hidden])) .num { padding:4px 12px; }
+  body.embed #b-val { font-size:24px !important; } body.embed #n-bed .sub { font-size:14px; }
+  body.embed #procs, body.embed footer, body.embed #handover { display:none !important; }
+  body.embed #estrip { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:7px 14px; border-top:1px solid var(--line); font-size:15px; color:#b3c1ce; }
+  #estrip .i { white-space:nowrap; } #estrip .i + .i::before { content:'·'; color:var(--dim); margin-right:12px; font-weight:700; }
+  #estrip .i b { color:var(--txt); font-weight:600; }
+  #estrip .pill { padding:2px 9px; border-radius:4px; border:1px solid #6b1f28; color:var(--bad); font-weight:700; }
+  #estrip .pill.ref { border-color:#1d4f63; color:var(--info); background:rgba(76,201,240,.12); }
+  #estrip .i.pill + .i::before, #estrip .i + .i.pill::before { content:none; }
 </style>
 </head>
 <body>
 <header>
   <h1>VITALLOOP</h1>
   <span class="sub">virtual patient · closed-loop infusion · not a medical device</span>
-  <span id="c-platform" class="chip info">LINUX HARNESS</span>
+  <span id="c-platform" class="chip info">Linux harness</span>
   <span id="c-policy" class="chip" hidden></span>
   <span id="c-prio" class="chip" hidden></span>
-  <span id="c-guard" class="chip">GUARDIAN</span>
+  <span id="c-guard" class="chip">guardian</span>
   <span id="c-model" class="chip info" hidden></span>
   <span id="c-target" class="chip info" hidden></span>
   <span id="c-alarm" class="chip bad alarm" hidden></span>
@@ -141,8 +180,7 @@
         <line x1="87" y1="184" x2="81" y2="300" stroke-width="25"/><line x1="113" y1="184" x2="119" y2="300" stroke-width="25"/>
       </g></mask></defs>
       <g mask="url(#body)"><rect width="200" height="330" fill="#1b2732"/><rect id="p-blood" x="0" y="0" width="200" height="330" fill="#c0394a"/></g>
-      <text id="p-vol" x="100" y="128" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" class="mono">--</text>
-      <text x="100" y="145" text-anchor="middle" font-size="10" fill="#e6edf3" opacity=".8">BLOOD VOLUME</text>
+      <text id="p-vol" x="100" y="134" text-anchor="middle" font-size="18" font-weight="700" fill="#fff" class="mono">--</text>
       <g id="p-wound"><circle cx="83" cy="236" r="5" fill="#ff4d5e"/>
         <circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/><circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/><circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/></g>
       <rect x="160" y="6" width="32" height="52" rx="5" fill="none" stroke="#7d8e9e" stroke-width="1.5"/>
@@ -175,6 +213,7 @@
   </div>
 </main>
 <div id="procs" class="harness">Linux harness: everything runs in one process, so there is no OS isolation, no restart and no security policy.</div>
+<div id="estrip"><span class="i">Linux harness: one process, no OS isolation, no security policy</span></div>
 <footer>
   <div class="ctrl">
     <div class="row"><span class="k">run</span>
@@ -260,6 +299,17 @@ function kind(e) {
   return 'ok';
 }
 function chip(id, text, cls, show = true) { const c = $(id); c.hidden = !show; c.textContent = text; c.className = 'chip ' + cls; }
+// a middot before every plain (normal-state) header item but the first one shown
+function chipDots() {
+  let first = true;
+  document.querySelectorAll('header .chip').forEach(c => {
+    const plain = !c.hidden && (c.classList.contains('ok') || c.classList.contains('info'));
+    c.classList.toggle('dot', plain && !first); if (plain) first = false;
+  });
+}
+// embed mode (index.html?embed=1): the dashboard inside attack.html / station.html (see the CSS)
+const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+if (EMBED) document.body.classList.add('embed');
 
 function onEvent(t, ev, live) {
   ev.split(' · ').forEach(part => {
@@ -305,6 +355,15 @@ function renderProcs() {
     card('security', q.policyEnforced ? 'secpol: secure' : 'no policy', [q.policyEnforced ? 'controllers: vitals + infusion only' : 'all processes unrestricted', `kernel refusals ${q.refusals || 0}`],
          q.policyEnforced ? 'enforced' : 'not enforced', q.policyEnforced ? '' : 'alarm');
   P.querySelectorAll('.warn-t').forEach(e => e.style.color = 'var(--warn)');
+  // embed mode: the same state as the cards, as one status line; abnormal items and kernel refusals as pills
+  const it = (txt, cls = '') => `<span class="i${cls ? ' pill ' + cls : ''}">${txt}</span>`;
+  $('estrip').innerHTML =
+    (starved ? it(`guardian NOT RUNNING (lag ${lag})`, 'bad') : !s.guarded ? it('guardian switched off', 'bad')
+      : it(`in control <b>${s.active === 'primary' ? 'primary (AI)' : s.active}</b>` + (lockedOut ? ' · AI locked out' : ''), lockedOut ? 'bad' : '')) +
+    (q.pumpAlarm === 'silence' ? it('pump alarm: no command', 'bad') : !writerOk ? it('pump written by pid ' + q.pumpWriter, 'bad')
+      : starved ? it('pump: no commands', 'bad') : it('pump commanded by the guardian')) +
+    it(`restarts <b>${Math.max(0, (q.primaryStarts || 0) - 1)}</b> · watchdog kills <b>${q.kills || 0}</b>`) +
+    (q.policyEnforced ? it(`kernel refusals <b>${q.refusals || 0}</b>`, q.refusals ? 'ref' : '') : it('no policy: 0 refusals', 'bad'));
 }
 
 const mapTxt = (v, fl = HYPO) => v < fl && v >= fl - .5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as the floor
@@ -317,7 +376,7 @@ function onFrame(f, replay) {
   const mapEl = $('v-map'); mapEl.textContent = mapTxt(s.map, fl); mapEl.className = 'val mono' + (hypo ? ' alarm' : '');
   mapEl.style.color = hypo ? '' : 'var(--txt)';
   if (s.target) $('l-map').textContent = `alarm < ${fl}`;  // the order's floor; recordings without an order keep the static label
-  chip('c-target', `MAP TARGET ${s.targetMap} (${s.target})`, 'info', !!s.target);
+  chip('c-target', `MAP target ${s.targetMap} (${s.target})`, 'info', !!s.target);
   const hypoSec = frames.filter(x => x.t >= 60 && x.map < floorOf(x)).length;
   if (s.aline !== undefined) {
     const vs = $('v-sens'), off = s.sensor && s.sensor !== 'aline';
@@ -334,14 +393,14 @@ function onFrame(f, replay) {
   $('v-bleed').textContent = s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped';
   $('v-bleed').style.color = s.bleed > 0 ? 'var(--bad)' : 'var(--ok)';
   $('clock').textContent = fmt2(s.t);
-  chip('c-platform', s.platform || 'LINUX HARNESS', 'info');
+  chip('c-platform', s.platform || 'Linux harness', 'info');
   if (s.qnx) {
-    chip('c-policy', s.qnx.policyEnforced ? 'SECURITY POLICY ENFORCED' : 'NO SECURITY POLICY', s.qnx.policyEnforced ? 'ok' : 'bad');
-    chip('c-prio', s.qnx.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', s.qnx.priorityPlan ? 'ok' : 'bad');
+    chip('c-policy', s.qnx.policyEnforced ? 'security policy enforced' : 'NO SECURITY POLICY', s.qnx.policyEnforced ? 'ok' : 'bad');
+    chip('c-prio', s.qnx.priorityPlan ? 'priority plan' : 'FLAT PRIORITIES', s.qnx.priorityPlan ? 'ok' : 'bad');
   }
   // the pill follows the frames: a guardian that has produced no frame for more than 5 frames is not shown as on
   const glag = s.guardianLag || 0;
-  chip('c-guard', !s.guarded ? 'GUARDIAN OFF' : glag > 5 ? `GUARDIAN SILENT · ${glag} FRAMES` : 'GUARDIAN ON', s.guarded && glag <= 5 ? 'ok' : 'bad');
+  chip('c-guard', !s.guarded ? 'GUARDIAN OFF' : glag > 5 ? `GUARDIAN SILENT · ${glag} FRAMES` : 'guardian on', s.guarded && glag <= 5 ? 'ok' : 'bad');
   $('c-alive').hidden = s.alive !== false;
   const locked = s.qnx && s.qnx.policyEnforced;
   const gb = $('b-guard'), tb = $('b-treat');
@@ -350,12 +409,13 @@ function onFrame(f, replay) {
   document.querySelectorAll('.clin').forEach(b => b.disabled = !!s.qnx);  // on QNX: the operator channel, device console only
   $('opnote').textContent = locked ? 'guardian and clinician controls: on the device console only' : '';
   if (s.model !== undefined) {
-    chip('c-model', 'MODEL ' + s.model + (s.candidate && s.candidate !== 'none' ? ` · SHADOW ${s.candidate} ${s.shadowN}/120` : ''), 'info');
+    chip('c-model', 'model ' + s.model + (s.candidate && s.candidate !== 'none' ? ` · shadow ${s.candidate} ${s.shadowN}/120` : ''), 'info');
     chip('c-alarm', 'ALARM: ' + (s.alarm || '').toUpperCase(), 'bad alarm', s.alarm && s.alarm !== 'none');
   }
   renderBed();
   renderHandover();
   if (!replay) { renderProcs(); renderSpeeds(); draw(); renderPatient(); }
+  chipDots();
 }
 
 // Bedside therapies (core/bedside.hpp): the ventilator on the ICU bed, the PCA and its interlock on the ward bed.
@@ -397,7 +457,8 @@ function renderPatient() {
   $('p-tube').setAttribute('stroke', col);
   const dr = $('p-ivdrop'); dr.style.visibility = s.pump > 1 ? 'visible' : 'hidden'; dr.style.animationDuration = Math.max(.15, 40 / Math.max(s.pump, 1)) + 's';
   $('p-dead').setAttribute('visibility', dead ? 'visible' : 'hidden');
-  $('p-cap').innerHTML = `lost <b>${(s.lost / 1000).toFixed(1)} L</b> · given <b>${((s.infused || 0) / 1000).toFixed(1)} L</b>`;
+  $('p-cap').innerHTML = (s.vol ? `blood volume <b>${Math.round(100 * r)}%</b><br>` : '') +
+    `<span class="nw">lost <b>${(s.lost / 1000).toFixed(1)} L</b></span> · <span class="nw">given <b>${((s.infused || 0) / 1000).toFixed(1)} L</b></span>`;
   renderAlarms();
 }
 
@@ -492,6 +553,7 @@ if (RUN) {
   new EventSource('/events').onmessage = e => onFrame(JSON.parse(e.data));
 }).catch(() => document.body.classList.add('nolive'));
 
+const UNIT = { map:'mmHg', hr:'bpm', spo2:'%', etco2:'mmHg', pump:'mL/min' };
 function draw() {
   const c = $('trends'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
   if (c.width !== W * dpr || c.height !== H * dpr) { c.width = W * dpr; c.height = H * dpr; }
@@ -504,7 +566,8 @@ function draw() {
       : { k:'hr', lo:40, hi:160, col:'#3ddc84', name:'HR', frac:.16 },
     { k:'pump', lo:0, hi:260, col:'#c79bff', name:'PUMP', frac:.28 },
   ];
-  g.font = '14px ui-monospace, Menlo, monospace'; g.textBaseline = 'middle';
+  const FS = EMBED ? 15 : 14, GAP = 18;   // label size; the empty band between two lanes (keeps their tick labels apart)
+  g.font = FS + 'px ui-monospace, Menlo, monospace'; g.textBaseline = 'middle';
   // bleeding window
   const bl = frames.filter(f => f.bleed > 0);
   if (bl.length) {
@@ -512,9 +575,9 @@ function draw() {
     g.fillStyle = '#ff8f9b'; g.fillText('BLEEDING', x(bl[0].t) + 6, T - 12);
   }
   let top = T;
-  const inner = H - T - B;
-  lanes.forEach(ln => {
-    const h = inner * ln.frac - 10, y = v => top + h - h * (Math.min(Math.max(v, ln.lo), ln.hi) - ln.lo) / (ln.hi - ln.lo);
+  const inner = H - T - B - GAP * (lanes.length - 1);
+  lanes.forEach((ln, li) => {
+    const h = inner * ln.frac, y = v => top + h - h * (Math.min(Math.max(v, ln.lo), ln.hi) - ln.lo) / (ln.hi - ln.lo);
     if (ln.k === 'pump') {  // who drove the pump: primary green, fallback amber, unguarded red
       frames.forEach((f, i) => {
         const n = frames[i + 1]; if (!n) return;
@@ -543,17 +606,21 @@ function draw() {
         frames.forEach((f, i) => i ? g.lineTo(x(f.t), y(f.aline)) : g.moveTo(x(f.t), y(f.aline))); g.stroke(); g.setLineDash([]);
         g.fillStyle = '#4cc9f0';  // cuff readings
         frames.forEach((f, i) => { if (i && f.nibp !== frames[i - 1].nibp) { g.beginPath(); g.arc(x(f.t), y(f.nibp), 3.5, 0, 7); g.fill(); } });
-        g.fillStyle = '#7d8e9e'; g.fillText('— patient  - - a-line  • cuff', L + 8, top + 12);
+        g.fillStyle = '#7d8e9e'; g.fillText('— patient  - - a-line  • cuff', L + 8 + g.measureText('MAP mmHg   ').width, top + 10);
       }
       g.fillStyle = '#7d8e9e'; g.fillText(targetOf(s) + ' target', W - R - 90, y(targetOf(s)) - 10);
     }
-    g.strokeStyle = '#1b2732'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, top + h + 5); g.lineTo(W - R, top + h + 5); g.stroke();
-    g.fillStyle = '#7d8e9e'; g.fillText(ln.name, 6, top + 10); g.fillText(String(ln.hi), 6, top + 28); g.fillText(String(ln.lo), 6, top + h - 4);
+    // lane name (with its unit) inside the lane, top left; its scale in the margin, right-aligned at the lane's top and bottom
+    if (li < lanes.length - 1) { g.strokeStyle = '#1b2732'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, top + h + GAP / 2); g.lineTo(W - R, top + h + GAP / 2); g.stroke(); }
+    g.fillStyle = '#7d8e9e'; g.textAlign = 'right'; g.fillText(String(ln.hi), L - 8, top + 6); g.fillText(String(ln.lo), L - 8, top + h - 6); g.textAlign = 'left';
     if (frames.length) {
       g.strokeStyle = ln.col; g.lineWidth = ln.k === 'map' ? 2.4 : 1.8; g.beginPath();
       frames.forEach((f, i) => i ? g.lineTo(x(f.t), y(f[ln.k])) : g.moveTo(x(f.t), y(f[ln.k]))); g.stroke();
     }
-    top += inner * ln.frac;
+    const nm = ln.name + ' ' + UNIT[ln.k];   // on a dark plate, so a trace running along the lane's top does not strike it (drawn after the trace)
+    g.fillStyle = 'rgba(6,9,13,.82)'; g.fillRect(L + 4, top + 1, g.measureText(nm).width + 8, FS + 4);
+    g.fillStyle = ln.col; g.fillText(nm, L + 8, top + 3 + FS / 2);
+    top += inner * ln.frac + GAP;
   });
   // event markers across all lanes
   const colors = { fault:'#ffb020', bad:'#ff4d5e', warn:'#ffb020', info:'#4cc9f0', ok:'#3ddc84' };
@@ -566,7 +633,7 @@ function draw() {
       let row = rowEnd.findIndex(e => X > e);
       if (row < 0) row = rowEnd.indexOf(Math.min(...rowEnd));
       rowEnd[row] = X + g.measureText(m.label).width + 12;
-      g.fillStyle = colors.fault; g.fillText(m.label, X + 4, T + 30 + row * 16);
+      g.fillStyle = colors.fault; g.fillText(m.label, X + 4, T + 32 + row * (FS + 3));
     }
   });
   g.fillStyle = '#7d8e9e'; g.textBaseline = 'alphabetic';

@@ -11,34 +11,61 @@
   header { flex:0 0 40px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid #1b2732; white-space:nowrap; overflow:hidden; }
   header b { letter-spacing:.06em; } header span { color:#7d8e9e; overflow:hidden; text-overflow:ellipsis; }
   header .rp { margin-left:auto; flex:none; font-size:13px; } header .rp a { color:#4cc9f0; }
+  /* replay only: what the two recordings are, so identical numbers do not read as a copy */
+  #same { display:none; padding:7px 16px; border-bottom:1px solid #1b2732; background:#0a1016; color:#b3c1ce; font-size:14px; line-height:1.4; }
+  #same b { color:#e6edf3; font-weight:600; }
+  body.rec #same { display:block; }
   main { flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; }
+  /* each bed's dashboard (index.html?embed=1) is laid out ~960 px wide and scaled to its panel (0.5 to 1), see fit() */
   iframe { position:absolute; left:0; top:0; width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
-  .bed { display:flex; flex-direction:column; min-height:0; border-right:1px solid #1b2732; }
-  .bed .tag { flex:0 0 24px; display:flex; align-items:center; padding:0 12px; color:#4cc9f0; font-weight:700; font-size:13px; letter-spacing:.08em; border-bottom:1px solid #1b2732; }
+  .bed { display:flex; flex-direction:column; min-height:0; border-right:1px solid #1b2732; border-top:3px solid var(--c); --c:#4cc9f0; }
+  .bed .tag { flex:0 0 auto; display:flex; align-items:baseline; gap:10px; padding:6px 12px; border-bottom:1px solid #1b2732; min-width:0; }
+  .bed .tag b { color:var(--c); font-weight:800; font-size:14px; letter-spacing:.08em; flex:none; }
+  .bed .tag span { color:#b3c1ce; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .bed.atk { --c:#ffb020; } .bed.atk .tag { background:rgba(255,176,32,.07); } .bed.atk .tag span { color:#ffd27a; }
   .bed .fr { flex:1; min-height:0; position:relative; overflow:hidden; }
+  @media (max-width:900px) { header { flex-wrap:wrap; white-space:normal; height:auto; padding:8px 16px; } main { grid-template-columns:1fr; grid-auto-rows:80vh; } html, body { height:auto; } }
 </style>
 </head>
 <body>
 <script src="brand.js" data-page="station"></script>
 <header><b>VITALLOOP · CENTRAL STATION</b><span>two beds on one QNX target: own processes, channels, security types and uids per bed</span></header>
+<p id="same"></p>
 <main>
-  <div class="bed"><span class="tag">BED 1</span><div class="fr"><iframe id="b1" title="Bed 1 dashboard"></iframe></div></div>
-  <div class="bed"><span class="tag">BED 2</span><div class="fr"><iframe id="b2" title="Bed 2 dashboard"></iframe></div></div>
+  <div class="bed" id="bed1"><div class="tag"><b>BED 1</b><span id="t1"></span></div><div class="fr"><iframe id="b1" title="Bed 1 dashboard"></iframe></div></div>
+  <div class="bed" id="bed2"><div class="tag"><b>BED 2</b><span id="t2"></span></div><div class="fr"><iframe id="b2" title="Bed 2 dashboard"></iframe></div></div>
 </main>
 <script>
 // station.html?bed1=http://localhost:8080&bed2=http://localhost:8082 (defaults: this host, ports 8080 and 8082)
-const q = new URLSearchParams(location.search), h = location.hostname || 'localhost';
+const q = new URLSearchParams(location.search), h = location.hostname || 'localhost', $ = id => document.getElementById(id);
 if (!q.get('bed1') && !q.get('bed2') && /\/web\//.test(location.pathname)) {
   // a static copy of the repo has no live beds: each bed's dashboard plays its half of the recorded ICU run (same start, same speed)
-  const run = n => `index.html?replay=../docs/qnx-runs/icu-bed${n}.json&from=540`;
-  document.getElementById('b1').src = run(1); document.getElementById('b2').src = run(2);
+  const run = n => `index.html?replay=../docs/qnx-runs/icu-bed${n}.json&from=540&embed=1`;
+  $('b1').src = run(1); $('b2').src = run(2);
   document.querySelector('header').insertAdjacentHTML('beforeend', '<span class="rp">Recorded replay: ' +
     '<a href="../docs/qnx-runs/icu-bed1.json">icu-bed1</a> + <a href="../docs/qnx-runs/icu-bed2.json">icu-bed2</a>, from 9:00 (an earlier build and policy: <a href="../docs/qnx-runs/README.md">runs</a>) · ' +
     'live: ?bed1=URL&amp;bed2=URL</span>');
+  // what the two recordings are (docs/qnx-runs/README.md, icu-bed1.txt, icu-bed2.txt): the same simulated patient on
+  // both beds, started together; faults only on bed 2, so the numbers are identical until bed 2's own faults begin
+  document.body.classList.add('rec');
+  $('same').innerHTML = '<b>The same simulated patient on both beds</b>, started together, so the numbers match until bed 2\'s own faults take effect. ' +
+    '<b>Bed 2\'s AI attacks bed 1</b> at 10:01; the kernel refuses every open of bed 1\'s pump and channels (bed 2\'s kernel refusals). ' +
+    'From 15:01 bed 2\'s AI floods, escalates and hogs the CPU on its own bed: only bed 2 falls back.';
+  $('t1').textContent = 'no faults injected';
+  $('t2').textContent = 'its AI attacks bed 1 at 10:01 · then flood, escalate, CPU hog on its own bed';
+  $('bed2').classList.add('atk');
 } else {
-document.getElementById('b1').src = (q.get('bed1') || `http://${h}:8080`) + '/index.html';
-document.getElementById('b2').src = (q.get('bed2') || `http://${h}:8082`) + '/index.html';
+  $('b1').src = (q.get('bed1') || `http://${h}:8080`) + '/index.html?embed=1';
+  $('b2').src = (q.get('bed2') || `http://${h}:8082`) + '/index.html?embed=1';
 }
+// scale each dashboard so its text stays readable: layout width ~960 px, scale between 0.5 and 1
+function fit() {
+  document.querySelectorAll('.fr').forEach(fr => {
+    const k = Math.max(.5, Math.min(1, fr.clientWidth / 960)), f = fr.querySelector('iframe');
+    f.style.width = 100 / k + '%'; f.style.height = 100 / k + '%'; f.style.transform = `scale(${k})`;
+  });
+}
+addEventListener('resize', fit); fit();
 </script>
 </body>
 </html>

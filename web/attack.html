@@ -71,7 +71,7 @@
   #ledger-det .audit p { margin:0 0 4px; }
   #ledger-det .audit code { display:block; font:11px/1.35 var(--mono); color:#c4d3df; white-space:pre-wrap; word-break:break-word; }
   #ledger-det a { color:#9fe7fb; }
-  /* each side renders the dashboard at a ~1280 px layout and scales it to the panel (0.75 at 1920; never below 0.5) */
+  /* each side renders the dashboard in its embed mode at a ~960 px layout and scales it to the panel (0.75 at 1440; never below 0.5) */
   iframe { width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
 </style>
 </head>
@@ -128,7 +128,7 @@ function play(i, btn) {
   document.getElementById('ol').textContent = a.lo;
   document.getElementById('tr').textContent = a.tr || 'QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN';
   document.getElementById('or').textContent = a.ro;
-  const q = PAUSED ? '&pause=1' : '';
+  const q = (PAUSED ? '&pause=1' : '') + '&embed=1';
   document.getElementById('L').src = `index.html?replay=${RUNS}${a.l[0]}.json&from=${AT || a.l[1]}&x=${X}${q}`;
   document.getElementById('R').src = `index.html?replay=${RUNS}${a.r[0]}.json&from=${AT || a.r[1]}&x=${X}${q}`;
   history.replaceState(null, '', '#' + i);
@@ -239,17 +239,6 @@ async function ledger(a, g) {
   }, 100);
 }
 const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-// inside the side panels the dashboard's header chips are shortened so the clock never wraps and both headers line up
-// (same-origin frames; the dashboard itself is unchanged when opened on its own)
-const FRAME_CSS = `header { flex-wrap:nowrap !important; overflow:hidden; gap:6px !important; }
-  header .sub { display:none !important; } header h1 { font-size:19px !important; }
-  .chip { font-size:11px !important; padding:3px 6px !important; letter-spacing:.01em !important; }
-  #replaybar { font-size:0 !important; } #replaybar::after { content:'REPLAY'; font-size:11px; }
-  .clock { white-space:nowrap; font-size:16px !important; flex:0 0 auto; }`;
-['L', 'R'].forEach(id => document.getElementById(id).addEventListener('load', e => {
-  try { const d = e.target.contentDocument; if (d && d.head && !d.getElementById('vl-side-css')) {
-    const st = d.createElement('style'); st.id = 'vl-side-css'; st.textContent = FRAME_CSS; d.head.append(st); } } catch (err) {}
-}));
 // A left recording that stops early (the open target hung and never answered again): once the replay has played its
 // last frame, say so, with the time of that last frame taken from the recording itself.
 // attack.html?at=<s>#N starts both replays at patient time s instead (links, screenshots);
@@ -274,10 +263,10 @@ function hungCheck(a, g) {
     }, n * 1000 / X + 400);
   }).catch(e => console.error(e));
 }
-// scale the two dashboards so their text stays readable: layout width ~1280 px, scale between 0.5 and 1
+// scale the two dashboards (index.html?embed=1) so their text stays readable: layout width ~960 px, scale between 0.5 and 1
 function fit() {
   document.querySelectorAll('.frame').forEach(fr => {
-    const k = Math.max(.5, Math.min(1, fr.clientWidth / 1280)), f = fr.querySelector('iframe');
+    const k = Math.max(.5, Math.min(1, fr.clientWidth / 960)), f = fr.querySelector('iframe');
     f.style.width = 100 / k + '%'; f.style.height = 100 / k + '%'; f.style.transform = `scale(${k})`;
   });
 }
