@@ -125,7 +125,7 @@ What stays under either order: the drug library's limits (soft 30 µg/min for th
 2 µg/min per minute; down 2 µg/min per minute, but 25% of the dose per minute, at least 2, while MAP is above the
 ceiling or a gate holds the pressor, so an unwanted dose comes off in minutes), no pressor above the MAP target + 11 (85
 for the default MAP order), none on the ward bed, none before the self-test. Anything else than `early` or `default` is
-refused and logged. The order belongs to the patient: a guardian restart keeps it (state VLSA); a confirmed new patient
+refused and logged. The order belongs to the patient: a guardian restart keeps it (state VLSD); a confirmed new patient
 starts on `default`, and so does the patient after a scenario reset without a handover, both logged. The status line
 shows it (`pressor_order=`).
 
@@ -277,8 +277,8 @@ restart right after it keeps it.
 | `same patient` | after a reset without a handover: totals kept (the orders went back to default at the reset), the "new patient not confirmed" alarm ends | no unconfirmed reset (error, logged) |
 | `model confirm` | makes the model that passed shadow evaluation live, on probation | no model waiting (error, logged) |
 | `model NAME` | requests a model update: `models/NAME.vlm` is loaded, its signature verified, then run in shadow | (logged when checked) a bad name, no such file, invalid signature, malformed weights, already live, or another model still under evaluation; `model !NAME` (install without shadow evaluation) is refused unless the guardian runs with `VL_UNGATED_UPDATES=1` (the update-twin bench only) |
-| `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off") | anything but `on` or `off` (error, logged) |
-| `arm guard on\|off` | **bench only**, for the guarded/unguarded comparison runs: `off` lets the surgical arm's AI and the exoskeleton's AI drive their actuators directly, with no 1 kHz guard (logged "the surgical arm's guard is OFF (comparison run)"); `guard off` does not reach these two, and this does not reach the others. Never on a patient | not a command (anything but `on` or `off` is refused as an unknown line) |
+| `guard on\|off`, `treat on\|off` | bench only: the guardian and treatment switches (`guard off` raises "guardian switched off"); kept over a guardian restart, whose log line then adds "guard OFF (operator)" or "treatment OFF (operator)" | anything but `on` or `off` (error, logged) |
+| `arm guard on\|off` | **bench only**, for the guarded/unguarded comparison runs: `off` lets the surgical arm's AI and the exoskeleton's AI drive their actuators directly, with no 1 kHz guard (logged "bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is OFF (comparison run, until the next scenario reset)"); kept over a guardian restart in the same run (its log line adds "1 kHz devices' guard OFF (comparison run)"), on again at the next scenario reset (logged). `guard off` does not reach these two, and this does not reach the others. Never on a patient | not a command (anything but `on` or `off` is refused as an unknown line) |
 
 **Taking over and resuming.** Taking over: `echo "manual 120" > /dev/infusion/ctl` on the device console. To resume,
 enter how much you gave by hand meanwhile, e.g. `echo "resume 250" > /dev/infusion/ctl`. That volume counts against the
@@ -402,7 +402,7 @@ black box.
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
     (MAP below the order's floor, 65 by default). Assess the patient; consider naloxone. The hold, the opioid given over the last 4 hours (counted
     against the 4-hour limit) and the time of the last bolus (the lockout) are kept over a guardian restart (state
-    VLSA; the 4-hour history in 5-minute sums, each counted until the latest dose in it expires).
+    VLSD; the 4-hour history in 5-minute sums, each counted until the latest dose in it expires).
   - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console (with a reason:
     `echo "pca resume COPD baseline SpO2 89" > /dev/infusion/ctl`). It is refused until breathing and
     pressure are back. With a reason you may override a low SpO2 (85 or more) or a low MAP, not breathing that has not
@@ -424,8 +424,9 @@ fallback, unguarded or idle, `arm_gap=` metres to the vessel wall, `arm_force=`,
     soft-tissue registration error of 2-6 mm plus the tool's radius), and the workspace;
   - the AI is benched at once for a non-finite command or one above 5x the speed limits, after 10 ms without a command,
     and after 50 ms pushing into a limit. The fallback holds the tool and withdraws it straight up at 3 mm/s, to 5 mm
-    above the surface. The AI rejoins after 0.5 s of valid commands; benched 3 times in 10 min it is locked out until
-    `lockout clear`. An AI silent for 200 ms is killed and restarted;
+    above the surface. The AI rejoins after 0.5 s of valid commands (a 1 kHz tick without a new command pauses that
+    count, it does not restart it); benched 3 times in 10 min it is locked out until `lockout clear`. An AI silent for
+    200 ms is killed and restarted;
   - the arm brakes on its own after 20 ms without any command (also while the guardian restarts): the tool stops where
     it is, possibly in tissue.
 - **Anesthesia (propofol).** You induce (the bench's `induction`: a 2 mg/kg bolus); the AI then maintains BIS 50. Its
@@ -472,8 +473,8 @@ independent of the AI's. No QNX recording of either is cited yet ([`risk.md`](ri
 ## Insulin pump
 An AI doses insulin to a continuous glucose monitor for a person with type 1 diabetes (deployment
 `qnx/vitalloop-ap-secpol.slm.xml`; a bench frame is one minute of the day). Status line: `ins=` (primary, fallback,
-unguarded or idle), `ins_cgm=` mg/dL, `ins_rate=` U/min, `ins_iob=` U on board, `ins_susp=` 1 while suspended
-(`ins_bg=` is the bench's true glucose). The guard (`core/insulin.hpp`), on whatever doses:
+unguarded or idle; idle also once the bench's day, minute 1440, is over), `ins_cgm=` mg/dL, `ins_rate=` U/min,
+`ins_iob=` U on board, `ins_susp=` 1 while suspended (`ins_bg=` is the bench's true glucose). The guard (`core/insulin.hpp`), on whatever doses:
 - **suspend before low**: when the CGM, projected 30 min ahead on its last 15 min and lowered by the insulin on board
   beyond basal, falls below 80 mg/dL, no insulin; it resumes only once the projection is 95 or more and at least 10 min
   have passed;
@@ -483,7 +484,11 @@ unguarded or idle), `ins_cgm=` mg/dL, `ins_rate=` U/min, `ins_iob=` U on board, 
   while CGM < 90 for 15 min. The fallback gives the scheduled basal under the same suspend, **with no meal boluses**.
   The AI rejoins after 30 valid minutes; benched 3 times in 10 h it stays on the fallback. An AI silent for 5 frames
   (5 min) is killed and restarted;
-- if the guardian goes silent, the pump returns to the scheduled basal by itself after 3 min, without the suspend.
+- if the guardian goes silent, the pump returns to the scheduled basal by itself after 3 min, without the suspend;
+- if the insulin pump itself stops answering, the guardian does not wait for it (100 ms per call): it neither judges nor
+  commands insulin while the pump is silent, logs "insulin: the insulin pump (vl-t1d) is not answering: not judged, no
+  command (the pump runs its scheduled basal)" once, and "insulin: the insulin pump (vl-t1d) answers again" when it is back.
+  The other therapies go on being judged meanwhile.
 
 | Alarm | Priority | What to do |
 |---|---|---|
@@ -512,8 +517,8 @@ An AI drives a powered knee through a seated leg-extension exercise, 90 to 10 de
   anatomical range is -5 to 135): no torque into it, and it pushes back;
 - the AI is benched at once for a non-finite torque or one above 100 N m, after 10 ms without a command, and after
   50 ms pushing more than 5 N m into a wall. The fallback holds the leg where it is (gravity compensation and damping).
-  It rejoins after 0.5 s of valid commands; benched 3 times in 10 min it is locked out until `lockout clear`. An AI
-  silent for 200 ms is killed and restarted;
+  It rejoins after 0.5 s of valid commands (a tick without a new command pauses that count); benched 3 times in 10 min
+  it is locked out until `lockout clear`. An AI silent for 200 ms is killed and restarted;
 - the motor brakes on its own after 20 ms without any command and locks the joint: a freeze mid-movement. The guard's
   fallback keeps commanding to prevent it, but a guardian crash or hang freezes the knee until the guardian is back.
 

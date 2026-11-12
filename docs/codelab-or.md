@@ -33,13 +33,15 @@ After three benches in 10 minutes: `alarm: arm AI locked out: benched 3 times in
 
 ## 13.3 The comparison: the same error with no guard (bench only)
 ```sh
-$T 'echo "arm guard off" > /dev/infusion/ctl'
-#   event log: bench: the surgical arm's guard is OFF (comparison run): its AI drives the arm directly
-$T 'echo "new patient 77.19" > /dev/infusion/ctl'; B reset=1; B fault=surgery; B fault=arm-deep
+$T 'echo "new patient 77.19" > /dev/infusion/ctl'; B reset=1
+$T 'echo "arm guard off" > /dev/infusion/ctl'    # after the reset: every new run starts guarded
+#   event log: bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is OFF (comparison run, until the next scenario reset): their AIs drive the arm and the knee directly
+B fault=surgery; B fault=arm-deep
 ```
-`src` now reads `unguarded`. You should see (roughly) `vessel torn by the surgical arm: hemorrhage (severity 1.00)` from the patient bench and `alarm: the surgical arm tore the vessel: hemorrhage` from the guardian, then `tear` above 0 in the frame and the blood pressure falling. `B fault=clamp` is the surgeon: `torn vessel clamped by the surgeon: hemorrhage stopped`. To replay both sides without a target, run `python3 -m http.server` and open `web/or.html`, which plays the recorded twin ([`or-arm-guarded.txt`](qnx-runs/or-arm-guarded.txt), [`or-arm-unguarded.txt`](qnx-runs/or-arm-unguarded.txt)). Turn the guard back on before going on:
+The switch is kept if the guardian restarts during the run, and a scenario reset turns it on again (logged).
+`src` now reads `unguarded`. You should see (roughly) `vessel torn by the surgical arm: hemorrhage (severity 1.00)` from the patient bench and `alarm: the surgical arm tore the vessel: hemorrhage` from the guardian, then `tear` above 0 in the frame and the blood pressure falling. `B fault=clamp` is the surgeon: `torn vessel clamped by the surgeon: hemorrhage stopped`. To replay both sides without a target, run `python3 -m http.server` and open `web/or.html`, which plays the twin `or-arm-guarded` / `or-arm-unguarded` from `docs/qnx-runs/` (QNX recording pending: those files are being re-recorded and are not in the repository yet). Turn the guard back on before going on (the next reset would too):
 ```sh
-$T 'echo "arm guard on" > /dev/infusion/ctl'      # bench: the surgical arm's guard is on
+$T 'echo "arm guard on" > /dev/infusion/ctl'      # bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
 ```
 
 ## 13.4 The attack: the arm's AI goes rogue
@@ -68,5 +70,5 @@ $T 'pidin -F "%a %b %N %p %J" | grep -E "vl-arm|vl-guardian"'        # vl-arm at
 $T 'pidin -p $(ls -ld /proc/[0-9]* | awk "/ 1008 /{print \$NF}" | cut -d/ -f3)'
 #   piddspinfo: introspection_get_proc_info() failed: Operation not permitted
 ```
-`pidin` lists the root processes only: a root shell may not introspect the uid-1008 AI either. The `secpolmonitor` command of step 5 shows the kernel's view while you inject `arm-rogue` again, with lines like `type vl_armctl_t lacks ability CHANNEL_CONNECT(34) (vl_armcmd_t) as non-root` (roughly). The other arm faults are `arm-nan`, `arm-hang` (`arm: watchdog: hung arm AI killed (pid ...)`) and `arm-hog`. `scripts/qnx-evidence-or.sh` records them all ([`or-arm-faults.txt`](qnx-runs/or-arm-faults.txt)).
+`pidin` lists the root processes only: a root shell may not introspect the uid-1008 AI either. The `secpolmonitor` command of step 5 shows the kernel's view while you inject `arm-rogue` again, with lines like `type vl_armctl_t lacks ability CHANNEL_CONNECT(34) (vl_armcmd_t) as non-root` (roughly). The other arm faults are `arm-nan`, `arm-hang` (`arm: watchdog: hung arm AI killed (pid ...)`) and `arm-hog`. `scripts/qnx-evidence-or.sh` records them in three runs, each benching fault with its own surgery: `or-arm-faults` (`arm-rogue`, `arm-nan`), `or-arm-hang` and `or-arm-hog` (QNX recording pending).
 

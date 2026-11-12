@@ -122,7 +122,7 @@ the network dashboard can open. Every command and every refusal is written to th
 ## Safety layers
 From the bottom up ([`qnx-design.md`](qnx-design.md), [`risk.md`](risk.md)):
 1. **The kernel.** Every device process runs under its own security type, and all but the guardian drop root after
-   their setup (controllers uids 1001-1005, dashboard 1006, pump 1007; the guardian runs as root under `vl_guardian_t`,
+   their setup (controllers uids 1001-1005, the arm, anesthesia, insulin and knee AIs 1008-1011, dashboard 1006, pump 1007; the guardian runs as root under `vl_guardian_t`,
    which grants it only what it does); the AI cannot reach a device, signal the guardian or rise above priority 38.
 2. **The guardian** (the IEC 62304 class C item). It bounds every command, and it decides every alarm and its
    IEC 60601-1-8 priority; the dashboard only displays the list (`qnx/vl_guardian.cpp` `judge_frames`).
@@ -179,7 +179,7 @@ now refused with a hint); above a hard limit refused.
 - **Midazolam.** An order beyond soft is not started without `dose confirm midazolam` (for that order), beyond hard
   held.
 
-Confirmations and the PCA program survive a guardian restart (state VLSA). The bench's defaults are unchanged. Not
+Confirmations and the PCA program survive a guardian restart (state VLSD). The bench's defaults are unchanged. Not
 done: care-area profiles, loading doses, the ward's midazolam bolus, a bench way to order midazolam above the soft
 limit; no QNX recording of the midazolam limits (norepinephrine: `secure-druglib`; PCA program:
 `secure-ward-pca-program`).
@@ -210,9 +210,9 @@ restarts across the reset), and raises the medium alarm "new patient not confirm
 patient is not left under the previous one's: the permissive/head-injury MAP order, a takeover's manual rate,
 `pressor early`, a norepinephrine dose set by hand and the PCA program go back to default, each logged; `new patient`
 with no weight or `new patient unknown` is taken with the 75 kg reference and the 4 L cap, logged as unknown weight
-(`Handover::unknown_kg`, persisted, state VLSA) until `new patient KG` or `same patient`.
+(`Handover::unknown_kg`, persisted, state VLSD) until `new patient KG` or `same patient`.
 
-Persisted (state VLSA), also over a guardian restart across a reset. The first patient on a freshly started device
+Persisted (state VLSD), also over a guardian restart across a reset. The first patient on a freshly started device
 needs none. `VL_HANDOVER=0` on the guardian restores the silent reset (`scripts/deploy-qnx.sh`);
 `tests/qnx_fault_run.py` enters `new patient 77.19` (the frames' `kg=77.19`) through `VL_SSH` before every reset (a
 refusal fails the run) and checks after it that the new patient took (`handover` ok, volume total restarted, from the
@@ -294,7 +294,7 @@ Design: [`qnx-design.md`](qnx-design.md). Diagram: [`architecture.svg`](architec
 - **Processes and messages.** Every component is its own process behind a resource manager: deferred replies,
   unblock handling, timer pulses, `io_close_ocb`.
 - **Security policy.** A `secpol` type per process and per channel, uids 1001-1005 for the controllers (fluid primary,
-  fallback, candidate, ventilator, PCA), the network-facing dashboard drops to uid 1006 once its devices are open, and
+  fallback, candidate, ventilator, PCA) and 1008-1011 for the arm, anesthesia, insulin and knee AIs, the network-facing dashboard drops to uid 1006 once its devices are open, and
   the pump to uid 1007 once its device is attached. The guardian runs as root under its own type, which grants it only
   what it does. `procnto -P39` caps unprivileged priorities at 38. The AI's pump access, guardian switch, signals,
   priority 63 and sockets are refused with `EPERM`. Clinician commands arrive on an operator channel that neither the
@@ -307,8 +307,9 @@ Design: [`qnx-design.md`](qnx-design.md). Diagram: [`architecture.svg`](architec
   - **server-monitor** kills a hung pump.
   - **TimerTimeout** on every vitals read and pump command; a pump that ignores the unblock is killed by server-monitor
     (recovered within budget).
-  - The guardian's state lives in shared memory, so it survives a restart; a watchdog thread turns a deadlock into
-    a restart. **PLMS** heartbeats are supported as an alternative.
+  - The guardian's state lives in shared memory, so it survives a restart; a watchdog thread one priority below the
+    judge loop turns a deadlock into a restart within 1.75 s and does not take a starved loop for one (`vl::StallWatch`,
+    host-checked; the recorded hang predates it). **PLMS** heartbeats are supported as an alternative.
 - **Records.**
   - A hash-chained black box, also in **slog2**.
   - **dumper**, **tracelogger** and **secpolmonitor**.

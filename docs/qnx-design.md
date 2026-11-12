@@ -32,7 +32,7 @@ QNX-specific safety layers:
   - **CPU budget:** a primary that is not silent but uses more than half a CPU over a trailing 2 s window (its process CPU clock, `clock_getcpuclockid`, which needs the root-only `xprocess_query:1001-1011` of the policy) is SIGKILLed too ("watchdog: primary over its CPU budget (N%) killed"): threads spinning at 38 while one thread keeps sending valid commands would otherwise starve sshd, the console, io-sock, the disk driver and slogger (`spin-busy` fault, run `secure-spin-busy`; added after the recorded runs, not yet run on the target). The same budget holds for the arm, knee, anesthesia and insulin AIs (`CpuWatch`), not yet run on the target either.
   - Controllers set rlimits before dropping root: 8 threads, 256 MB address space and data, 32 files.
 - **Priority plan:**
-  - Pump 45, guardian 40 (SCHED_FIFO), fallback 39 (round-robin), untrusted primary 10. The simulated body and the observer run above the device (50/49), so physiology never waits for the device's CPU (`qnx/common.hpp`).
+  - Pump 45, guardian 40 (SCHED_FIFO), fallback 39 (round-robin), untrusted primary 10. The guardian's own threads: the 1 kHz guards of the arm and the knee at 44, its watchdog at 39 (one below its judge loop); the 1 kHz device AIs run at 30 (round-robin). The simulated body and the observer run above the device (50/49), so physiology never waits for the device's CPU (`qnx/common.hpp`).
   - On the secured image (`procnto -P39`) the primary can raise itself to at most 38, below the fallback and the guardian.
   - Requests to the guardian are served at the sender's priority (QNX priority inheritance). So a message flood from the primary's threads at 38 is served at 38, below the guardian's arbitration and the fallback (`flood` fault). Fixed-priority channels would serve it at the guardian's own priority, so they are deliberately not used.
   - A kernel trace of a runaway on this plan shows it only gets the CPU the guardian and the patient leave idle ([`docs/qnx-runs/trace-cpu-hog-plan.txt`](qnx-runs/trace-cpu-hog-plan.txt)).
@@ -40,11 +40,12 @@ QNX-specific safety layers:
 - **Network-facing budget:** the dashboard's HTTP server runs SCHED_SPORADIC: 10 ms of CPU per 50 ms at priority 12, then down to 6, below every device process. It is capped at 128 open files, and the packet filter (`qnx/pf.conf`, io-sock `pf`) drops all inbound traffic except ssh, the dashboard and DHCP replies. Twelve clients hammering the dashboard do not cost the primary a single deadline (`secure-http-flood`).
 - **Kernel timeouts everywhere:** each read of a frame and each pump command carries a kernel timeout (`TimerTimeout`).
   - If vitals stop, the guardian holds the pump for 5 s, then stops it.
+  - The insulin pump (`vl-t1d`) is read and commanded from a thread of its own, each call with a 100 ms timeout; the judge loop waits at most 150 ms for its state and, once the pump is known not to answer, not at all. A hung insulin pump therefore cannot stall the judge loop: that frame the insulin device is not judged and gets no command (the pump gives its scheduled basal), logged once (`ins_io_loop` in `qnx/vl_guardian.cpp`).
   - A hung pump (`pump-hang` fault) cannot stall arbitration: the timed-out command leaves an unblock pulse the pump never answers, QNX's `server-monitor` kills the pump, and SLM restarts it.
 - **The guardian recovers itself:**
-  - Its state (volume infused, active controller, live model, pressor dose) is mirrored to shared memory every frame.
+  - Its state (volume infused, active controller, live model, pressor dose, the other AIs' benches and lockouts, the operator's `guard` and `treat` switches and the bench's `arm guard` comparison switch) is mirrored to shared memory every frame.
   - When it crashes (`guardian-crash`), SLM restarts it and the volume cap and the rest survive.
-  - When it deadlocks (`guardian-hang`), its own lock-free watchdog thread aborts it after 1.5 s, which leads to the same restart.
+  - When it deadlocks (`guardian-hang`), its own lock-free watchdog thread aborts it, which leads to the same restart. The watchdog runs one priority below the judge loop (`kPrioWatchdog` 39) and wakes every 0.25 s; it aborts once the loop has not progressed for 1.5 s, not counting the time the watchdog itself woke late. A loop that is only starved (higher-priority work, a paused or throttled host) holds the watchdog back too and is not aborted; a deadlocked one is aborted within 1.75 s (`vl::StallWatch` in `core/simplex.hpp`, checked in `core_checks`). The guardian-hang recordings predate this watchdog.
   - Meanwhile the pump holds its rate, and stops itself after 2 s of silence.
 - **Black box:** every guardian event goes to a hash-chained log on disk, where each line carries the SHA-256 of the previous one (`tests/verify_blackbox.py` checks the chain), and to the QNX system log (`slog2info -b vl_guardian`).
 - **Sensor cross-check:** the controllers only see the arterial line, and the bench can corrupt it without telling them. The guardian rejects jumps faster than physiology and compares the line with an independent cuff reading every minute. When they disagree, it doses from the cuff (`vl::SensorCheck`).
@@ -70,7 +71,7 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - One therapy's controller has no channel to another's slot, to the fluid slot or to `/dev/pump0`. The
     `vent-rogue` fault tries all three (`docs/qnx-runs/secure-bed-icu.txt`).
 - **The guardian runs as root under its own type.** `vl_guardian_t` holds only what the guardian does: its slots,
-  signal 9 (a hung controller), `xprocess_query:1001-1005` (the primary's CPU budget), priority 40 and its channels, all in a root-only block. We dropped it to uid 1008 for one
+  signal 9 (a hung controller), `xprocess_query:1001-1011` (the AIs' CPU budget), priority 40 and its channels, all in a root-only block. We dropped it to uid 1008 for one
   evening and reverted: a `nonroot` block for `vl_guardian_t` must also be held, by the superset rule of `settypeid`, by
   every type whose non-root process can reach it, and that includes the network-facing `sshd_t` (through the operator
   type, which keeps `setuid:0` as a non-root process). `sshd_t` would then have held signal 9, priority 40 and a channel
@@ -90,6 +91,6 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
     `user_root_t` and `sshd_t` list them.
   over 30 crashes. With `backoff="0"` for the guardian, the five crashes of `docs/qnx-runs/secure-guardian-restarts.txt`
   written (`docs/findings.md`). `slm -R 20/min` still bounds a crash loop.
-- **Persisted state.** It carries a magic number, a layout version and an FNV-1a checksum, and is written byte-exact
+- **Persisted state.** It carries a magic number that is also the layout version (`kStateMagic`, now "VLSD") and an FNV-1a checksum, and is written byte-exact
   with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
   corruption, not a root attacker.

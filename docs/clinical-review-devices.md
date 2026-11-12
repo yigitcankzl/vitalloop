@@ -39,3 +39,9 @@ H36-H51 (12 Nov 2026). Not a medical device: **OK** means credible for a bench; 
 3. **DIA 360 min**, Loop's exponential curve, peak 75 min (LoopDocs; OpenAPS ≥ 5 h).
 4. **Propofol soft 200 µg/kg/min** (label maximum), hard 250; awareness alarm at **BIS > 60 for 60 s** (B-Aware).
 5. **Forbidden margin 5 mm**, documented as registration error + tool radius. Also relabel ISF 35 as a 1700-rule estimate (simglucose CF 8.77).
+
+**Status.** The table above records the values as reviewed. All five changes are in the code since commit 5cac897:
+the depth-gated interlock (`core/anesthesia.hpp` `hypo_cut_below` 45), no more blood after a 500 mL challenge
+(`qnx/vl_guardian.cpp` `anes_hypo`), Loop's IOB curve at 360/75 min (`core/insulin.hpp` `iob_fraction`), propofol
+soft 200 / hard 250 µg/kg/min (`core/druglib.hpp` `kPropofol`) with the awareness alarm at BIS > 60 for 60 s (`core/anesthesia.hpp` `aware_after`), and the
+5 mm forbidden margin (`core/arm.hpp` `margin`); ISF 35 is labelled a 1700-rule estimate ([`devices.md`](devices.md)).

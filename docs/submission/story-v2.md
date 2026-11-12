@@ -44,7 +44,7 @@ cite (`tests/claims_check.py`).
 
 ---
 
-## (c) Devpost story (924 words by `wc -w`)
+## (c) Devpost story (926 words by `wc -w`)
 
 ### Inspiration
 Surgical robots, ventilators and infusion pumps are all getting learned controllers, and in an operating room they
@@ -65,7 +65,7 @@ A bedside monitor, IEC 60601-1-8 alarms and a clinician console sit on top. Neit
 can open the console.
 
 **One patient, several AIs.** In the operating room four AIs share one ventilated patient. When the arm's map of the
-anatomy slips by 8 mm, the unguarded arm tears the vessel and Pulse bleeds [QNX: or-arm-unguarded] mL. With its 1 kHz
+anatomy slips by 9 mm, the unguarded arm tears the vessel and Pulse bleeds [QNX: or-arm-unguarded] mL. With its 1 kHz
 guard on, the tip stops [QNX: or-arm-guarded] mm from the vessel wall.
 
 **Every AI is bounded.** Each therapy has a guardian that judges every command and a simple fallback that takes over on
@@ -94,7 +94,7 @@ change control plan modelled on the FDA's PCCP guidance.
 - **1 kHz next to a physiology engine.** On one vCPU a Pulse tick blocked the arm's loop, and the AI missed its
   deadline mid-cut. Hence two CPUs; a loop that falls behind now skips missed ticks instead of bursting at 44.
 - **AIs interfere through the patient.** Propofol held MAP below the fluid AI's target, and it gave a patient who was
-  not bleeding its whole 4 L cap. Under anesthesia without tachycardia, fluid is now capped after a 1 L challenge.
+  not bleeding its whole 4 L cap. Under anesthesia without tachycardia, it now gives no more blood after a 500 mL challenge.
 - **Our falsification search found a hole:** a primary sending 0 in a third to half of the frames was never benched.
   A mean-gap rule closes it on the host.
 - **A priority inversion through the disk** froze the secured target once; the black-box writer now has its own thread.
@@ -104,9 +104,9 @@ change control plan modelled on the FDA's PCCP guidance.
 - One runaway, two targets differing only in the priority plan: 62% hypotension ending at MAP 38.3, against 1% ending
   at 78.6.
 - The knee AI hogs the CPU mid-exercise: with flat priorities [QNX: exo-flat]; with the plan [QNX: exo-plan].
-- Host checks, without and with the guard: an 8 mm registration error tears the vessel, against a tip 2.0 mm from the
+- Host checks, without and with the guard: a 9 mm registration error tears the vessel, against a tip 5.0 mm from the
   wall; an anesthesia AI aiming for BIS 20 reaches 27, against no lower than 38.6; an insulin AI at 4x its output
-  drives BG to 0, against no lower than 85 mg/dL; an exoskeleton AI hyperextends the knee to -15 degrees, against no
+  drives BG to 0, against no lower than 99 mg/dL; an exoskeleton AI hyperextends the knee to -15 degrees, against no
   lower than 2.7.
 - On QNX, every attempt by the operating room's AIs on the pump, the other slots or the guardian ends in `EPERM`
   ([QNX: or-full]).
@@ -132,14 +132,14 @@ rules ask for footage on the device).
 
 | Time | Pillar | On screen | Narration (gist) | Caption |
 |---|---|---|---|---|
-| 0:00-0:08 | cold open | `web/or.html`, both arms reach the vessel together. Right: VESSEL TORN, blood counter rising. Left: tip held, "AI benched" | none | "Same AI, same 8 mm error. Left: guard on. Right: guard off." |
+| 0:00-0:08 | cold open | `web/or.html`, both arms reach the vessel together. Right: VESSEL TORN, blood counter rising. Left: tip held, "AI benched" | none | "Same AI, same 9 mm error. Left: guard on. Right: guard off." |
 | 0:08-0:25 | 1 | `web/devices.html`, slow pan down the six-therapy table | "VitalLoop is an AI-run bedside and operating room on QNX 8.0. Six AIs: fluid and pressor, ventilator, anesthesia, a surgical arm, an insulin pump, a knee exoskeleton." | "6 AI therapies · QNX 8.0 · virtual patients" |
-| 0:25-0:45 | 1 | `web/or.html` from 400 s at 4x: the registration error, the guard cutting commands at the depth limit, the bench, the fallback withdrawing at 3 mm/s. Right side: the tear, Pulse bleeding | "Four AIs share one ventilated patient. The arm's map slips by 8 mm. Without its guard it tears the vessel, and the Pulse patient bleeds. That is the fluid AI's problem now." | "Guard at 1 kHz · closest [QNX: or-arm-guarded] mm" · "Torn: [QNX: or-arm-unguarded] mL lost" |
+| 0:25-0:45 | 1 | `web/or.html` from 400 s at 4x: the registration error, the guard cutting commands at the depth limit, the bench, the fallback withdrawing at 3 mm/s. Right side: the tear, Pulse bleeding | "Four AIs share one ventilated patient. The arm's map slips by 9 mm. Without its guard it tears the vessel, and the Pulse patient bleeds. That is the fluid AI's problem now." | "Guard at 1 kHz · closest [QNX: or-arm-guarded] mm" · "Torn: [QNX: or-arm-unguarded] mL lost" |
 | 0:45-1:05 | 1 | `web/devices.html` replays at 16x: anesthesia (BIS band), insulin (green and red BG traces), knee | "The same pattern runs propofol to a BIS of 50, an artificial pancreas, and a knee exoskeleton. A bedside monitor and a clinician console sit on top." | "Anesthesia: BIS [QNX: or-anesthesia]" · "Insulin x4: BG [QNX: ap-overdose] vs [QNX: ap-overdose-unguarded]" |
 | 1:05-1:25 | 2 (live) | ssh on the QNX target in QEMU: `pidin` filtered to the VitalLoop processes, showing uids 1001, 1004, 1008-1011, the guardian at 40, its 1 kHz threads at 44, AIs at 38 or below, and the CPU each runs on | "This is the real target. Each AI has its own process, security type and uid. The guardian sits at 40, and its 1 kHz guards at 44. The simulated patient runs alone on the second CPU." | "Live: QNX 8.0 in QEMU · one secpol type and uid per AI" |
 | 1:25-1:45 | 2 | `web/attack.html#1` (rogue signal, side by side), then `docs/qnx-runs/or-full.txt` scrolled to the arm, anesthesia and ventilator rogue lines | "Every AI here is assumed hostile. When one tries to kill the pump or freeze the guardian, the kernel answers EPERM. Without the policy, MAP falls to 33." | "Without policy: 62% hypotensive · With QNX secpol: 0%" · "OR: every rogue open EPERM" |
 | 1:45-2:00 | 2 | `web/devices.html`, knee panel: exo-plan (green) against exo-flat (red, dashed) | "Same bug, two priority plans. With flat priorities the knee's guard starves behind the AI. With the plan, it holds the leg." | "Flat: [QNX: exo-flat] · Plan: [QNX: exo-plan]" |
-| 2:00-2:15 | 3 | `docs/devices.md` host-check table, then a terminal running `ctest` on the host (pre-recorded) | "The device is built before any hardware: Pulse and UVA/Padova patients, injected faults, and a falsification search that hunts for harm that passes the guardian. It found a hole, and we closed it." | "Arm 2.0 mm · BIS no lower than 38.6 · BG no lower than 85 · knee no lower than 2.7 degrees (host checks)" |
+| 2:00-2:15 | 3 | `docs/devices.md` host-check table, then a terminal running `ctest` on the host (pre-recorded) | "The device is built before any hardware: Pulse and UVA/Padova patients, injected faults, and a falsification search that hunts for harm that passes the guardian. It found a hole, and we closed it." | "Arm 5.0 mm · BIS no lower than 38.6 · BG no lower than 99 · knee no lower than 2.7 degrees (host checks)" |
 | 2:15-2:35 | 3 | dashboard replay of `secure-model-update`: tampered v2 refused, v3 rejected in shadow, v2 passes. Cut to the QNX console: `echo "model confirm" > /dev/infusion/ctl`, then `secure-rollback` | "Updates are gated. A model must be signed and pass in shadow on the live patient, and it goes live only when a clinician confirms it. A promoted model that fails is rolled back in the same frame." | "Signed · shadow · clinician confirm · probation · rollback (PCCP)" |
 | 2:35-2:45 | 3 | terminal: `python3 tests/claims_check.py` printing "N/N headline claims backed by their recordings" | "Every headline number is checked in CI against the recording it cites." | "Numbers tied to recordings" |
 | 2:45-2:55 | close | `web/home.html` hero, then the not-a-medical-device footer | "VitalLoop. Six AIs, one guardian pattern, QNX 8.0. QEMU only, not a medical device, and the clinical review was AI-assisted. Everything is open." | "Not a medical device · QEMU, no hardware · github.com/yigitcankzl/vitalloop" |
@@ -162,27 +162,27 @@ in claims_check yet. **host** = host check (`ctest`). **cfg** = configuration fa
 | 1 | Six AI-driven therapies on QNX 8.0 | a, b, c, d | `docs/devices.md`; `qnx/vitalloop-or-secpol.slm.xml`, `-ap-`, `-exo-` | cfg (three SLM deployments: the OR runs four AIs together; insulin and knee run in their own deployments. Do not write "all six at once") |
 | 2 | Four AIs share one ventilated patient in the operating room | b, c, d | `qnx/vitalloop-or-secpol.slm.xml`; `or-full.txt` | cfg + TODO (or-full) |
 | 3 | Propofol to BIS 50 | b, c, d | `core/anesthesia.hpp`; `or-anesthesia.txt` | cfg |
-| 4 | Arm cuts 4 mm deep; map slips by 8 mm | c, d | `core/arm.hpp`; `scripts/qnx-evidence-or.sh` (`arm-deep`) | cfg |
+| 4 | Arm cuts 4 mm deep; map slips by 9 mm | c, d | `core/arm.hpp`; `scripts/qnx-evidence-or.sh` (`arm-deep`) | cfg |
 | 5 | Unguarded arm tears the vessel; hemorrhage of [QNX: or-arm-unguarded] mL | c, d | `docs/qnx-runs/or-arm-unguarded.txt` (`torn=True`, `blood lost`) | TODO |
-| 6 | "The fluid AI must answer" the bleed | b, d | an `or-*` run where the tear lowers MAP and the fluid AI (or fallback) infuses in response | **TODO, not backed yet.** The `or-arm-unguarded.txt` of 12 Nov shows `infused=3 mL`, `MAP nadir=78.4` after 1530 mL lost, so no fluid response is visible. Either record a run in which it shows (for example, the tear under anesthesia, or a later clamp), or soften the sentence to "the patient bleeds" |
+| 6 | "The fluid AI must answer" the bleed | b, d | an `or-*` run where the tear lowers MAP and the fluid AI (or fallback) infuses in response | **TODO, not backed yet.** No committed recording shows a fluid response to the tear (QNX recording pending; check it in the re-recorded `or-arm-unguarded` before citing). Either record a run in which it shows (for example, the tear under anesthesia, or a later clamp), or soften the sentence to "the patient bleeds" |
 | 7 | Guarded tip stops [QNX: or-arm-guarded] mm from the vessel wall | c, d | `or-arm-guarded.txt` (`closest to the vessel wall`) | TODO |
 | 8 | Guard at 1 kHz, guardian threads at priority 44; guardian at 40; AIs capped at 38 (`procnto -P39`) | b, c, d | `qnx/vitalloop-or-secpol.slm.xml`, `-exo-`; `policy/vitalloop.pol`; live `pidin` on screen; `secure-escalate.txt` for the 38 cap | cfg + rec (escalate); the 44 is cfg until a `pidin` capture of the OR target is saved under `docs/qnx-runs/` |
 | 9 | uids: fluid 1001, ventilator 1004, arm 1008, anesthesia 1009, insulin 1010, knee 1011 | c, d | SLM configs; `docs/devices.md`; a `pidin`/`/proc` owner capture on the OR, AP and exo targets | cfg; TODO: save one capture per deployment |
 | 10 | Bench on CPU 1, device processes pinned to CPU 0 (`VL_CPU`), two CPUs | b, c, d | `docs/devices.md`; `scripts/run-qemu.sh` `CPUS=2`; `pidin` CPU column | cfg |
-| 11 | Every OR AI's attempt on the pump, the other slots and the guardian gets `EPERM` | c, d | `or-full.txt` (arm-rogue, anes-rogue, vent-rogue, rogue lines); `ap-faults.txt` (ins-rogue); `exo-faults.txt` (exo-rogue) | TODO (or-full, ap-faults, exo-faults). The `or-full.txt` of 12 Nov has every rogue line refused, but `arm-hog ... arm fallback engaged 132 ... OVER` (over budget) and one rogue line at 848 s reads `/dev/pump0 ... No such file or directory`; resolve both before it is cited |
+| 11 | Every OR AI's attempt on the pump, the other slots and the guardian gets `EPERM` | c, d | `or-full.txt` (arm-rogue, anes-rogue, vent-rogue, rogue lines); `ap-faults.txt` (ins-rogue); `exo-faults.txt` (exo-rogue) | TODO (or-full, ap-faults, exo-faults): QNX recording pending. Before citing, check in the re-records that every rogue line reads `refused (Operation not permitted)` (not another error) and that `arm-hog` is within budget |
 | 12 | Anesthesia BIS range from [QNX: or-anesthesia] | d | `or-anesthesia.txt` (`anesthesia: BIS a-b ..., x% in 40-60`) | TODO |
 | 13 | Insulin x4: BG [QNX: ap-overdose] vs [QNX: ap-overdose-unguarded] | d | `ap-overdose.txt`, `ap-overdose-unguarded.txt` (BG minimum) | TODO |
 | 14 | Knee CPU hog: flat [QNX: exo-flat] vs plan [QNX: exo-plan] | c, d | `exo-flat.txt`, `exo-plan.txt` (knee angle, brake or freeze, benches) | TODO |
-| 15 | Host: arm tip 2.0 mm from the wall; torn without the guard | c, d | `tests/` `arm_checks` (`ctest`) | host |
+| 15 | Host: arm tip 5.0 mm from the wall; torn without the guard | c, d | `tests/` `arm_checks` (`ctest`) | host |
 | 16 | Host: anesthesia BIS no lower than 38.6 with the guard; 27 without | c, d | `anesthesia_checks` | host |
-| 17 | Host: insulin BG no lower than 85 mg/dL with the guard; 0 without | c, d | `insulin_checks` | host |
+| 17 | Host: insulin BG no lower than 99 mg/dL with the guard; 0 without | c, d | `insulin_checks` | host |
 | 18 | Host: knee no lower than 2.7 degrees with the guard; -15 without | c, d | `exo_checks` | host |
 | 19 | Fallback withdraws at 3 mm/s | d | `core/arm.hpp` | cfg |
 | 20 | Fluid update: ed25519 signature; 300-frame probation; rollback in the same frame | c, d | `secure-model-update.txt`, `secure-rollback.txt`; `docs/pccp.md` | CI (README rows for model update; rollback "same frame" is in the README but not in claims_check: add it) |
 | 21 | 14 faults and attacks, 0% hypotension, every reaction within budget | c | `secure-1cpu-all-faults.txt` | CI |
 | 22 | Twin: flat 62% hypotension, ends at MAP 38.3; plan 1%, ends at 78.6 | c | `twin-cpu-hog.txt` | CI |
 | 23 | Rogue signal: without the policy MAP falls to 33, 62% hypotensive; with it 0% | d | `open-rogue-signal.txt` (nadir 33.1), `secure-rogue-signal.txt` | CI |
-| 24 | Fluid AI gave its whole 4 L cap to a non-bleeding patient under propofol; now capped after a 1 L challenge | c | `docs/findings.md` (OR findings); the earlier OR recording that showed it is not kept | rec in findings only; TODO: a host check or an `or-*` line showing the 1 L cap before citing numbers in the video |
+| 24 | Fluid AI gave its whole 4 L cap to a non-bleeding patient under propofol; now no more blood after a 500 mL challenge | c | `docs/findings.md` (OR findings); `qnx/vl_guardian.cpp` (`anes_hypo`: 0 mL/min once 500 mL is given); the earlier OR recording that showed it is not kept | rec in findings only; cfg for the 500 mL rule (no host check: `docs/risk.md` H42); TODO: an `or-*` line showing it before citing numbers in the video |
 | 25 | Falsification hole: a primary sending 0 in a third to half of the frames never benched | c | `docs/falsification.md#around-a-given-model`; `docs/known-gaps.md` | host (no QNX recording has the mean-gap rule) |
 | 27 | UVA/Padova adult#001 | c | `core/insulin.hpp` (simglucose, MIT) | cfg |
 | 28 | `claims_check` prints N/N | d | `tests/claims_check.py` output at cut time | run it on the day of the cut, after adding rows 5, 7, 11-14 |
