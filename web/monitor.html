@@ -21,6 +21,9 @@
   .chip.ok { color:var(--ok); border-color:#1f5c3b; background:rgba(61,220,132,.06); }
   .chip.bad { color:#ff8f9b; border-color:#6b1f28; background:rgba(255,77,94,.08); }
   .chip.info { color:#9fe7fb; border-color:#1d4f63; }
+  /* normal states read as plain muted text joined by middots; only an abnormal state (no policy, guardian off or silent) keeps a pill */
+  .chip.plain, #ptbar .chip.plain { font:500 13px/1 var(--sans); letter-spacing:0; padding:6px 0; border-color:transparent; background:none; color:var(--dim); }
+  .chip.plain + .chip.plain { margin-left:-5px; } .chip.plain + .chip.plain::before { content:'·'; color:var(--faint); margin-right:9px; }
   #clock { font:700 24px/1 var(--mono); color:#fff; margin-left:6px; }
   #clock small { font:500 11px var(--sans); color:var(--dim); letter-spacing:.08em; margin-right:6px; }
 
@@ -28,7 +31,7 @@
   #alarmbar { height:54px; flex:0 0 54px; display:flex; align-items:stretch; gap:8px; padding:6px 10px; background:#05080c; border-bottom:1px solid var(--line); }
   .al { display:flex; align-items:center; gap:10px; padding:0 14px; border-radius:4px; font-weight:700; font-size:16px; line-height:1.15; overflow:hidden; min-width:0; }
   /* long alarm texts wrap to two lines inside the fixed-height bar (the waveform canvases are sized once, so the bar must not grow); the full text is in the tooltip */
-  .al span:last-child { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+  .al > span:last-child { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
   .al .p { font:900 18px var(--mono); flex:0 0 auto; white-space:nowrap; }
   .al.top { flex:0 1 auto; font-size:18px; }
   .al.a3.top { background:var(--bad); color:#fff; animation:hi .5s steps(2) infinite; }
@@ -37,6 +40,11 @@
   .al.a3:not(.top) { color:#ffb3bb; border:1px solid #8a2733; background:rgba(255,77,94,.12); }
   .al.a2:not(.top) { color:#ffd27a; border:1px solid #6b4c10; background:rgba(255,176,32,.08); }
   .al.a1:not(.top) { color:#a8e6fa; border:1px solid #1d4f63; }
+  /* a latched alarm (condition over, waiting for a clinician's acknowledgement): outlined in its priority colour, no fill, no flashing */
+  .al.latched:is(.a1, .a2, .a3) { background:transparent; animation:none; border-width:2px; border-style:solid; }
+  .al.latched .p { animation:none !important; }
+  .al.a3.latched { color:#ff8f9b; border-color:var(--bad); } .al.a2.latched { color:#ffd27a; border-color:var(--warn); } .al.a1.latched { color:#a8e6fa; border-color:var(--info); }
+  .al.latched .lt { font-weight:500; opacity:.85; }
   .al.a3:not(.top) .p { animation:blinkp .5s steps(2) infinite; } .al.a2:not(.top) .p { animation:blinkp 1.4s steps(2) infinite; }
   .al.more { color:var(--dim); border:1px solid var(--line2); font-weight:600; flex:0 0 auto; white-space:nowrap; }
   .al.none { color:var(--dim); font-weight:500; font-size:15px; white-space:nowrap; } .al.none i { width:9px; height:9px; border-radius:50%; background:var(--ok); display:inline-block; }
@@ -144,7 +152,7 @@
     #ptbar .scn { flex:1 1 100%; order:9; white-space:normal; font-size:12.5px; line-height:1.35; }
     #ptbar .bed { font-size:13px; padding:5px 8px; } .chip { font-size:10px; padding:4px 6px; } #clock { font-size:18px; margin-left:auto; }
     #alarmbar { height:auto; flex-wrap:wrap; gap:6px; padding:6px 8px; }
-    .al, .al.top { white-space:normal; font-size:13px; padding:6px 10px; flex:1 1 100%; } .al span:last-child { display:block; -webkit-line-clamp:none; } .al .p { font-size:14px; } #alarmbar .std { display:none; }
+    .al, .al.top { white-space:normal; font-size:13px; padding:6px 10px; flex:1 1 100%; } .al > span:last-child { display:block; -webkit-line-clamp:none; } .al .p { font-size:14px; } #alarmbar .std { display:none; }
     main { display:block; }
     #left { display:block; border-right:0; }
     .row { grid-template-columns:minmax(0, 1fr) 128px; height:128px; }
@@ -334,25 +342,37 @@ function alarms() {
   if (!G) if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
   if (!G) if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
   else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
-  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, 'ended, latched until a clinician acknowledges: ' + a.replace(/_/g, ' ').trim()]));
+  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => { const n = a.replace(/_/g, ' ').trim(), at = latchedSince(a.trim());
+    A.push([3, n.toUpperCase(), (at != null ? 'ended ' + fmt2(at) + ' · ' : '') + 'latched until acknowledged']); });
   if (!G) if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   let low = '';
   for (let j = idx; j >= 0 && H[j].t > s.t - 30 && !low; j--)
     if (H[j].event) low = H[j].event.split(' · ').reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e)) || '';
   if (low) A.push([1, low.replace(/^vl-\S+ /, '')]);
-  return A.sort((a, b) => b[0] - a[0]);
+  return A.sort((a, b) => b[0] - a[0] || !!a[2] - !!b[2]);   // active before latched within a priority
+}
+// sim time at which a latched alarm's condition ended: the first frame of the current stretch whose recorded latched list holds it
+// (frames that carry no latched field at all are skipped, not counted as a break)
+function latchedSince(name) {
+  let at = null;
+  for (let j = idx; j >= 0; j--) { const l = H[j].latched; if (!l) continue;
+    if (l.split('|').some(x => x.trim() === name)) at = H[j].t; else break; }
+  return at;
 }
 function renderAlarms() {
   const A = alarms(), bar = $('alarmbar');
   const std = '<span class="std">IEC 60601-1-8 priorities<br>!!! high · !! medium · ! low</span>';
   if (!A.length) { bar.innerHTML = '<div class="al none"><i></i>No active alarms</div>' + std; return; }
   const shown = A.slice(0, 3);
-  bar.innerHTML = shown.map(([p], i) => `<div class="al a${p}${i ? '' : ' top'}"><span class="p">${'!'.repeat(p)}</span><span></span></div>`).join('') +
+  bar.innerHTML = shown.map(([p, , lt], i) => `<div class="al a${p}${i ? '' : ' top'}${lt ? ' latched' : ''}"><span class="p">${'!'.repeat(p)}</span><span></span></div>`).join('') +
     (A.length > 3 ? `<div class="al more">+${A.length - 3}</div>` : '') + std;
-  bar.querySelectorAll('.al span:last-child').forEach((e, i) => e.textContent = e.title = shown[i][1] + (s.audioPaused && shown[i][0] === 3 ? ' (audio paused)' : ''));
+  bar.querySelectorAll('.al > span:last-child').forEach((e, i) => { const [p, name, lt] = shown[i], tail = (lt ? ' · ' + lt : '') + (s.audioPaused && p === 3 ? ' (audio paused)' : '');
+    e.title = name + tail; e.textContent = name;
+    if (tail) { const t = document.createElement('span'); t.className = 'lt'; t.textContent = tail; e.append(t); } });
 }
 
-function chip(id, text, cls) { const c = $(id); c.textContent = text; c.className = 'chip ' + cls; }
+// normal state: plain muted text; abnormal: a pill ('bad')
+function chip(id, text, cls) { const c = $(id); c.textContent = text; c.className = 'chip ' + (cls === 'bad' ? 'bad' : 'plain'); }
 function who(id, cls, text) { const e = $(id); e.className = 'who ' + cls; e.textContent = text; }
 
 function renderFrame() {
@@ -363,15 +383,17 @@ function renderFrame() {
   const desc = (RUNS.find(r => r[0] === RUN) || [RUN, ''])[1];
   $('scn').innerHTML = `<b></b> · ${bed === 'icu' ? 'intubated trauma patient' : bed === 'ward' ? 'patient on opioid PCA' : 'severe hemorrhage, closed-loop transfusion'} · Pulse physiology on ${s.platform || 'QNX 8.0'}`;
   $('scn').querySelector('b').textContent = desc || RUN;
+  ['c-pol', 'c-prio'].forEach(id => { $(id).hidden = !s.qnx; if (!s.qnx) $(id).className = 'chip'; });
   if (s.qnx) {
-    chip('c-pol', q.policyEnforced ? 'SECURITY POLICY' : 'NO SECURITY POLICY', q.policyEnforced ? 'ok' : 'bad');
-    chip('c-prio', q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan ? 'ok' : 'bad');
+    chip('c-pol', q.policyEnforced ? 'Security policy' : 'NO SECURITY POLICY', q.policyEnforced ? 'ok' : 'bad');
+    chip('c-prio', q.priorityPlan ? 'Priority plan' : 'FLAT PRIORITIES', q.priorityPlan ? 'ok' : 'bad');
   }
-  chip('c-guard', s.guarded ? 'GUARDIAN ON' : 'GUARDIAN OFF', s.guarded ? 'ok' : 'bad');
-  chip('c-model', 'AI MODEL ' + (s.model || 'v1') + (s.candidate && s.candidate !== 'none' ? ` · SHADOW ${s.candidate} ${s.shadowN}/120` : ''), 'info');
+  const silent = s.guarded && (s.guardianLag || 0) > 5;
+  chip('c-guard', !s.guarded ? 'GUARDIAN OFF' : silent ? 'GUARDIAN SILENT' : 'Guardian on', s.guarded && !silent ? 'ok' : 'bad');
+  chip('c-model', 'AI model ' + (s.model || 'v1') + (s.candidate && s.candidate !== 'none' ? ` · shadow ${s.candidate} ${s.shadowN}/120` : ''), 'info');
   // the clinician's MAP order; recordings made before it existed have no target field: no chip
   $('c-target').hidden = !s.target;
-  if (s.target) chip('c-target', `MAP TARGET ${s.targetMap} (${s.target})`, 'info');
+  if (s.target) chip('c-target', `MAP target ${s.targetMap} (${s.target})`, 'info');
 
   // numerics
   const dead = s.alive === false;

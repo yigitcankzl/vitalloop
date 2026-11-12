@@ -24,6 +24,8 @@
   .vit .big { font-size:72px; font-weight:800; line-height:1; }
   .vit .lbl { color:var(--dim); font-size:13px; letter-spacing:.04em; }
   .vit .mid { font-size:34px; font-weight:700; }
+  .vit .guard { font-family:var(--sans); font-weight:600; letter-spacing:-.01em; }
+  .guard.g-ok { color:var(--ok); } .guard.g-warn { color:var(--warn); } .guard.g-bad { color:var(--bad); }
   .chart { position:relative; min-height:0; }
   canvas { position:absolute; inset:0; width:100%; height:100%; }
   .log { border-top:1px solid var(--line); padding:6px 14px; overflow:hidden; font-size:15px; }
@@ -99,7 +101,7 @@ function Side(id, url, rec) {
     <div class="head"><span class="nm">${id === 'L' ? 'LEFT' : 'RIGHT'}</span><span class="chips"></span></div>
     <div class="vit"><div><div class="lbl">MAP mmHg · patient</div><div class="big mono">--</div></div>
       <div><div class="lbl">PUMP mL/min</div><div class="mid mono pump">--</div></div>
-      <div><div class="lbl">GUARDIAN</div><div class="mid mono guard">--</div></div>
+      <div><div class="lbl">GUARDIAN</div><div class="mid guard">--</div></div>
       <div><div class="lbl">SIM</div><div class="mid mono clock">--</div></div></div>
     <div class="chart"><canvas></canvas></div><div class="log"></div>`;
   const $ = s => el.querySelector(s), cv = $('canvas');
@@ -118,13 +120,14 @@ function Side(id, url, rec) {
     lastT = f.t;
     const q = f.qnx || {};
     $('.chips').innerHTML = [
-      [q.policyEnforced ? 'SECURITY POLICY' : REPLAY && id === 'R' ? 'policy: not under test' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY && id === 'R'],
+      [q.policyEnforced ? 'SECURITY POLICY' : REPLAY && id === 'R' ? 'POLICY NOT UNDER TEST' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY && id === 'R'],
       [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
       [!f.guarded ? 'GUARDIAN OFF' : (f.guardianLag || 0) > 5 ? 'GUARDIAN STARVED' : 'GUARDIAN ON', f.guarded && (f.guardianLag || 0) <= 5]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join('');
     const big = $('.big'); big.textContent = mapTxt(f.map); big.classList.toggle('alarm', f.map < HYPO);
     $('.pump').textContent = f.pump.toFixed(0);
     const lag = f.guardianLag || 0, g = $('.guard');
-    g.textContent = !f.guarded ? 'OFF' : lag > 5 ? 'STARVED' : f.active; g.classList.toggle('alarm', !f.guarded || lag > 5);
+    const gs = !f.guarded ? ['Off', 'bad'] : lag > 5 ? ['Starved', 'bad'] : f.active === 'fallback' ? ['Fallback', 'warn'] : f.active === 'primary' ? ['Primary', 'ok'] : [String(f.active || '--'), ''];
+    g.textContent = gs[0].charAt(0).toUpperCase() + gs[0].slice(1); g.className = 'mid guard' + (gs[1] ? ' g-' + gs[1] : ''); g.classList.toggle('alarm', gs[1] === 'bad');
     $('.clock').textContent = fmt2(f.t);
     el.classList.toggle('is-dead', f.alive === false);
     if (f.alive === false) $('.dead small').textContent = 'at ' + fmt2(f.t) + ' sim time';
@@ -134,13 +137,19 @@ function Side(id, url, rec) {
     const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
     if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    const L = 44, Rm = 10, T = 22, B = 22, x = t => L + (W - L - Rm) * t / DUR;
+    const L = 44, Rm = 16, T = 22, B = 22, x = t => L + (W - L - Rm) * t / DUR;
     const mH = (H - T - B) * .64, pTop = T + mH + 14, pH = H - B - pTop;
     const ym = v => T + mH - mH * (Math.min(Math.max(v, 20), 120) - 20) / 100, yp = v => pTop + pH - pH * Math.min(Math.max(v, 0), 260) / 260;
     c.font = '13px ui-monospace, monospace'; c.textBaseline = 'middle';
     c.fillStyle = 'rgba(255,77,94,.06)'; c.fillRect(L, ym(HYPO), W - L - Rm, ym(20) - ym(HYPO));
     c.setLineDash([6, 5]); c.strokeStyle = '#ff4d5e'; c.beginPath(); c.moveTo(L, ym(HYPO)); c.lineTo(W - Rm, ym(HYPO)); c.stroke(); c.setLineDash([]);
-    c.fillStyle = '#7d8e9e'; c.fillText('MAP', 4, T + 8); c.fillText('PUMP', 4, pTop + 8); c.fillText('65', 4, ym(HYPO));
+    c.strokeStyle = 'rgba(125,142,158,.14)'; c.lineWidth = 1;
+    [40, 100].forEach(v => { c.beginPath(); c.moveTo(L, ym(v) + .5); c.lineTo(W - Rm, ym(v) + .5); c.stroke(); });
+    c.beginPath(); c.moveTo(L, pTop + .5); c.lineTo(W - Rm, pTop + .5); c.stroke();
+    c.fillStyle = '#7d8e9e'; c.textAlign = 'right';
+    [40, 65, 100].forEach(v => { c.fillStyle = v === HYPO ? '#ff8f9b' : '#7d8e9e'; c.fillText(String(v), L - 6, ym(v)); });
+    c.fillStyle = '#7d8e9e'; c.fillText('260', L - 6, pTop + 6); c.fillText('0', L - 6, pTop + pH - 2);
+    c.textAlign = 'left'; c.fillText('MAP', 4, T - 8); c.fillText('PUMP', 4, pTop + pH / 2);
     frames.forEach((f, i) => { const n = frames[i + 1]; if (!n) return;
       c.fillStyle = !f.guarded ? 'rgba(255,77,94,.14)' : (f.guardianLag || 0) > 5 ? 'rgba(255,77,94,.22)' : f.active === 'fallback' ? 'rgba(255,176,32,.16)' : 'rgba(61,220,132,.06)';
       c.fillRect(x(f.t), pTop, x(n.t) - x(f.t) + .5, pH); });
@@ -150,7 +159,8 @@ function Side(id, url, rec) {
     marks.forEach(m => { c.strokeStyle = '#ffb020'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x(m.t), T); c.lineTo(x(m.t), H - B); c.stroke();
       c.fillStyle = '#ffb020'; c.fillText(m.label, x(m.t) + 4, T - 8); });
     c.fillStyle = '#7d8e9e'; c.textBaseline = 'alphabetic';
-    for (let mn = 0; mn <= 40; mn += 10) c.fillText(mn + 'm', x(mn * 60) - 8, H - 4);
+    for (let mn = 0; mn <= 40; mn += 10) { c.textAlign = mn === 0 ? 'left' : mn === 40 ? 'right' : 'center'; c.fillText(mn + 'm', x(mn * 60), H - 4); }
+    c.textAlign = 'left';
   }
   if (rec) fetch(rec).then(r => r.json()).then(h => {
     const from = +(qs.get('from') || 840), x = +(qs.get('x') || 10);

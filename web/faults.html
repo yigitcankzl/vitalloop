@@ -58,14 +58,16 @@
   .cls .src { margin:0; font-size:13.5px; color:var(--dim); }
   .cls .gap { margin:0; font-size:13.5px; color:#ffc6cc; }
   .cls .gap a { color:#ffc6cc; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(282px, 1fr)); gap:12px; align-content:start; }
+  /* cards keep their own height (a short card does not stretch beside a long one) */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(282px, 1fr)); gap:12px; align-content:start; align-items:start; }
   .empty { color:var(--dim); max-width:80ch; margin:0; font-size:15px; }
 
-  .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; background:var(--panel);
-          border:1px solid var(--line); border-radius:6px; overflow:hidden; min-height:100%; }
+  /* a card: the whole card opens the fault's runs; its head is the keyboard button; a note opens in place */
+  .tile { box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; background:var(--panel);
+          border:1px solid var(--line); border-radius:6px; overflow:hidden; }
   .tile:hover { border-color:var(--line2); background:#0f1922; }
-  .tile:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
-  .lens { position:relative; padding:15px 16px 11px; background:var(--lens-off); border-bottom:1px solid var(--line); }
+  .lens { all:unset; box-sizing:border-box; display:block; cursor:pointer; position:relative; padding:15px 16px 11px; background:var(--lens-off); border-bottom:1px solid var(--line); }
+  .lens:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
   .lens::before { content:""; position:absolute; inset:0 0 auto 0; height:2px; background:var(--lamp); }
   .lens .top { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 10px; }
   .tile.ok { --lamp:var(--ok); } .tile.fail, .tile.over { --lamp:var(--bad); } .tile.unbudgeted { --lamp:var(--unb); }
@@ -81,6 +83,18 @@
   .tile.unbudgeted .lens .vd { color:var(--dim); font-weight:500; }
   .tile.unbudgeted .lens .id { color:#c9d5df; }
   .tile.unbudgeted .rx .nm, .tile.unbudgeted .rx .nm b { color:#9fb0bf; }
+  /* a card's recorded note: dim text behind a small amber marker; a long one folds into "Why …" */
+  .tn { position:relative; padding-left:14px; color:var(--dim); font-size:12.5px; line-height:1.45; }
+  .tn::before { content:""; position:absolute; left:1px; top:.42em; width:6px; height:6px; border-radius:1px; background:var(--warn); }
+  .tn .id { font-size:12px; color:#b3c1ce; }
+  details.tn { cursor:auto; }
+  details.tn summary { list-style:none; cursor:pointer; color:#b3c1ce; }
+  details.tn summary::-webkit-details-marker { display:none; }
+  details.tn summary::after { content:" ▸"; color:var(--faint); }
+  details.tn[open] summary::after { content:" ▾"; }
+  details.tn summary:hover { color:var(--txt); }
+  details.tn summary:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+  details.tn > div { margin-top:4px; }
   .rx { padding:10px 16px 14px; display:grid; gap:10px; flex:1; align-content:start; }
   .rx div { font-size:13.5px; }
   .rx .nm { display:flex; justify-content:space-between; gap:10px; color:#c9d5df; }
@@ -246,7 +260,8 @@ function render(d) {
     return `<section class="cls" aria-labelledby="h-${c.id}"><header><h2 id="h-${c.id}">${esc(c.title)}</h2>${src}${gap}</header>${body}</section>`;
   }).join('') + tail(d);
 
-  document.querySelectorAll('.tile, .bf').forEach(t => t.onclick = () => open_(t.dataset.f, d));
+  // a click anywhere on a card opens its runs, except on its note (which opens in place) or a link
+  document.querySelectorAll('.tile, .bf').forEach(t => t.onclick = e => { if (!e.target.closest('details, a')) open_(t.dataset.f, d); });
   const q = new URLSearchParams(location.search).get('fault');
   if (q && faults.includes(q)) open_(q, d);
 }
@@ -267,11 +282,13 @@ function tile(f, rs, d) {
     d.excluded.filter(e => e.over && e.faults.includes(f)).map(e => `<div class="note bad">Plus ${e.over} of ${e.rows} over budget in ${esc(e.run)}.txt, an earlier hand-collected series not on this wall (see Reds and gaps)</div>`).join('');
   const seen = new Set();
   const notes = rs.filter(r => r.note && !seen.has(r.run + r.note.text) && seen.add(r.run + r.note.text))
-    .map(r => `<div class="rn">${noteHtml(r.note, r.run, false)}</div>`).join('');
-  return `<button class="tile ${lamp}" data-f="${esc(f)}" aria-label="${esc(label(f))}: ${WORD[lamp]}, ${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}. Open the runs.">
-    <span class="lens"><span class="top"><span class="id">${esc(label(f))}</span><span class="vd">${WORD[lamp]}</span></span><span class="th">${esc(therapies)}</span></span>
-    <span class="rx">${lines}${cmp.length ? `<div class="note">Without the protection (${esc([...new Set(cmp.map(r => r.run))].join(', '))}): no reaction.</div>` : ''}${gap}${notes}</span>
-    <span class="foot">${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}</span></button>`;
+    .map(r => r.note.text.length > 110
+      ? `<details class="tn"><summary>Why <span class="id">${esc(r.run)}</span> reads as it does</summary><div>${noteHtml(r.note, r.run, true)}</div></details>`
+      : `<div class="tn">${noteHtml(r.note, r.run, true)}</div>`).join('');
+  return `<article class="tile ${lamp}" data-f="${esc(f)}">
+    <button type="button" class="lens" aria-label="${esc(label(f))}: ${WORD[lamp]}, ${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}. Open the runs."><span class="top"><span class="id">${esc(label(f))}</span><span class="vd">${WORD[lamp]}</span></span><span class="th">${esc(therapies)}</span></button>
+    <div class="rx">${lines}${cmp.length ? `<div class="note">Without the protection (${esc([...new Set(cmp.map(r => r.run))].join(', '))}): no reaction.</div>` : ''}${gap}${notes}</div>
+    <div class="foot">${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}</div></article>`;
 }
 
 // one reaction of a tile: fastest-slowest of its measured rows against its budget
