@@ -1,81 +1,127 @@
 # VitalLoop: Devpost form answers (draft)
 
+Every number below comes from a committed QNX recording (`docs/qnx-runs/`), a host check (`ctest`, tables in
+[`docs/devices.md`](../devices.md)) or a configuration file. The operating-room, insulin-pump and exoskeleton QNX
+recordings are pending: until they are committed and in `tests/claims_check.py`, those therapies are cited by their
+host checks only.
+
 ## Project name
 VitalLoop
 
-## Elevator pitch (192 characters)
-An AI runs a virtual patient's bedside: IV fluid, pressor, ventilator, opioid pump. On QNX 8.0 the kernel keeps it away from the guardian that bounds it; model updates run sandboxed in shadow.
+## Elevator pitch (193 characters)
+An AI-run bedside and operating room on QNX 8.0: six AI-driven therapies, from fluids and anesthesia to a 1 kHz surgical arm. Each AI is sandboxed by the kernel and bounded by its own guardian.
 
 ## About the project
 
 ### Inspiration
-A trauma patient arrives in shock at 15:00, still bleeding. A closed-loop pump gives them blood, and its dosing brain is
-a neural network that never saw a patient this sick. Thirteen seconds in, it has the pump at 99 mL/min with the
-pressure at 59, and nothing inside it knows that is too little. Fourteen seconds after arrival a guardian benches it,
+VitalLoop began as one closed-loop pump. A trauma patient arrives in shock at 15:00, still bleeding, and the pump's
+dosing brain is a neural network that never saw a patient this sick. Thirteen seconds in, it has the pump at 99 mL/min
+with the pressure at 59, and nothing inside it knows that is too little. Fourteen seconds after arrival a guardian benches it,
 and the fallback drives the pump to 220 mL/min
 ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-shock-v1.txt),
 [frames](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-shock-v1.json)).
 
-What must a device team prove before a learned controller touches anyone? That the AI can fail, freeze, run away or
-be compromised and the patient still gets safe therapy, and that a fixed AI can ship without opening a hole. Those are
-operating-system properties, so we tested them on the RTOS a device would ship on.
+Then we looked at the rest of the room. Surgical robots, ventilators, anesthesia and insulin pumps are all getting
+learned controllers, and in an operating room several of them treat the same patient: if an arm nicks a vessel, the
+fluid therapy inherits the bleed. What must a device team prove before any of these AIs touches anyone? That each one
+can fail, freeze, run away or be compromised and the patient still gets safe therapy, and that a fixed AI can ship
+without opening a hole. Those are operating-system properties, so we built them on the RTOS a device would ship on.
 
 ### What it does
-One QNX 8.0 target runs a bedside's device software against the open Pulse Physiology Engine: a fluid pump with a
-vasopressor, a ventilator and an opioid PCA pump. Each therapy's AI is an untrusted process. A guardian judges every
-command once a second; a simpler fallback takes over on any fault (Simplex).
-- **The AI fails, is fixed, and the fix is gated.** Retrained v2 is hypotensive 5.3% of a held-out case where v1 was
-  34.1% ([eval](https://github.com/yigitcankzl/vitalloop/blob/main/docs/mlp-eval.txt)). On the device a tampered v2 is
-  refused, a signed but broken v3 is rejected in shadow after 5 frames, v2 passes after 120 and goes live when a
-  clinician confirms it ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-model-update.txt)).
-  The next shock patient: 5% hypotension against v1's 7%, never benched.
+VitalLoop stands on three pillars.
+
+**1. The product: an AI-run bedside and operating room.** Six AI-driven therapies run on QNX 8.0 against virtual
+patients:
+- fluid and pressor (blood and norepinephrine), for a bleeding Pulse patient;
+- a ventilator;
+- anesthesia (propofol to a BIS of 50);
+- a surgical arm cutting 4 mm deep over a vessel, guarded at 1 kHz;
+- an insulin pump (UVA/Padova adult#001);
+- a knee exoskeleton, guarded at 1 kHz.
+
+A PCA opioid pump completes the ward bed. A bedside monitor, IEC 60601-1-8 alarms and a clinician console sit on top; neither an AI nor the network dashboard
+can open the console. In the operating-room deployment four AIs share one ventilated Pulse patient (fluid and
+pressor, ventilator, anesthesia, the arm); the insulin pump and the exoskeleton run in their own deployments.
+On QNX a 900 mL ventilator request is held at 302 mL (4 mL/kg)
+([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-bed-icu.txt)), and a runaway PCA basal
+is held at the ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
+
+**2. Safety on QNX: no AI is trusted.** Every therapy has a guardian that judges each command and a simple fallback
+that takes over on any fault, through one shared Simplex arbiter
+([`core/simplex.hpp`](https://github.com/yigitcankzl/vitalloop/blob/main/core/simplex.hpp)); each therapy adds only
+its own rules. QNX keeps each AI in its own security type and uid, below the guardian's priority, with `EPERM` on every
+path to an actuator, another therapy or the guardian.
 - **Try to break it.** Nine attacks, each recorded with and without the protection
   ([attack page](https://yigitcankzl.github.io/vitalloop/web/attack.html)). The AI sends SIGKILL to the pump and
   SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the run; with it every signal is
   refused, 0%.
-- **The whole bedside.** On QNX a 900 mL ventilator request is held at 302 mL (4 mL/kg)
-  ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-bed-icu.txt)); a runaway PCA basal is
-  held at the ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
-- **The clinician is in charge.** Orders go in on the device console, a channel neither the AI nor the network
-  dashboard can open, each logged in the black box: MAP target, model confirmation, dose confirmation, handover
-  and more
+- **The new therapies, on the host** (`ctest`; QNX recordings pending), without and with the guard: a 9 mm
+  registration error tears the vessel, against a tip 5.0 mm from the vessel wall; an anesthesia AI aiming for BIS 20
+  reaches 27, against no lower than 38.6; an insulin AI at 4x its output drives BG to 0, against no lower than
+  99 mg/dL; an exoskeleton AI that believes the leg 40 degrees more flexed hyperextends the knee to -15 degrees,
+  against no lower than 2.7 ([devices](https://github.com/yigitcankzl/vitalloop/blob/main/docs/devices.md)).
+
+**3. The lifecycle: proven before hardware exists.** The device runs on virtual patients, under injected faults and a
+falsification search for harm that gets past the guardian.
+- **The AI fails, is fixed, and the fix is gated.** Retrained v2 is hypotensive 5.3% of a held-out case where v1 was
+  34.1% ([eval](https://github.com/yigitcankzl/vitalloop/blob/main/docs/mlp-eval.txt)). On the device a tampered v2 is
+  refused, a signed but broken v3 is rejected in shadow after 5 frames, v2 passes after 120 and goes live when a
+  clinician confirms it ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-model-update.txt)).
+  A promoted model serves a 300-frame probation and is rolled back in the same frame if it fails
+  ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-rollback.txt)).
+  The next shock patient: 5% hypotension against v1's 7%, never benched. (v1's 7% already includes the guardian
+  benching it and its fallback treating; the 34.1% is v1 alone in the loop on the host.)
+- **The clinician is in charge.** Orders go in on the device console, each logged in the black box: MAP target, model
+  confirmation, dose confirmation, handover and more
   ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
-- **Since the recorded runs**, in answer to an AI-assisted clinical review written from the roles of an ICU
-  anaesthesiologist and a biomedical engineer (no clinician has reviewed VitalLoop yet), the guardian also has a
-  weight-sized volume cap, a drug library, line-fault detection and more
-  ([clinical review](https://github.com/yigitcankzl/vitalloop/blob/main/docs/clinical-review.md),
-  [features](https://github.com/yigitcankzl/vitalloop/blob/main/docs/features.md#added-after-the-recorded-runs)).
-  They are checked on the host and recorded on QNX.
-- Every run replays in a browser; a one-hour
+- **Numbers tied to recordings.** CI checks the headline numbers on the README, the landing page and this text
+  against the QNX recordings they cite: 63/63 headline claims backed (`tests/claims_check.py`). Every run replays in a browser, and a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) boots, breaks and updates it.
 
 **What is new here.** Simplex and a PCA interlock that stops the opioid when breathing fails are known (the
-closed-loop PCA work of the MD PnP and Penn groups). VitalLoop adds the field life of the AI on the device: a signed
-model update that runs in shadow on the live patient, passes only on patient outcomes, goes live only when a clinician
-confirms it, stays on probation and rolls back by itself; and four therapies on one RTOS with rules between them, each
-AI in its own kernel-enforced sandbox.
+closed-loop PCA work of the MD PnP and Penn groups). VitalLoop adds one guardian pattern across six therapies, each AI
+in its own kernel-enforced sandbox, and the field life of the AI on the device: a signed model update that runs in
+shadow on the live patient, passes only on patient outcomes, goes live only when a clinician confirms it, stays on
+probation and rolls back by itself.
 
 ### How we built it
 C++17 on QNX SDP 8.0.0, `q++` (GCC 12.2), x86_64 in QEMU 8.2
-([BUILD.md](https://github.com/yigitcankzl/vitalloop/blob/main/docs/BUILD.md)). Each QNX feature has a recorded log
+([BUILD.md](https://github.com/yigitcankzl/vitalloop/blob/main/docs/BUILD.md)), against the open Pulse Physiology
+Engine and the UVA/Padova type 1 diabetes model. Each QNX feature has a recorded log
 ([run index](https://github.com/yigitcankzl/vitalloop/tree/main/docs/qnx-runs); per-feature evidence in
-[features](https://github.com/yigitcankzl/vitalloop/blob/main/docs/features.md#qnx-technologies-used)):
-- **Message passing** with resource managers and deferred replies; **priority inheritance** serves a flood at the
-  attacker's priority (`secure-flood.txt`).
-- **secpol types and uids:** controllers run as uids 1001-1005, dashboard 1006, pump 1007; secpolmonitor logs
-  `vl_controller_t lacks ability SIGNAL(9)` (`secpolmonitor.txt`).
-- **procnto -P39:** priority 63 refused, the runaway spins at 38, killed in 7 frames (`secure-escalate.txt`).
+[for judges](https://github.com/yigitcankzl/vitalloop/blob/main/docs/for-judges.md#bonus-best-use-of-qnx)):
+- **Resource managers and message passing** with deferred replies: each AI writes only its own command slot in the
+  guardian; **priority inheritance** serves a flood at the attacker's priority (`secure-flood.txt`).
+- **secpol types and uids:** the fluid controllers run as uids 1001-1005, dashboard 1006, pump 1007; the new AIs as arm
+  1008, anesthesia 1009, insulin 1010, knee 1011. secpolmonitor logs `vl_controller_t lacks ability SIGNAL(9)`
+  (`secpolmonitor.txt`).
+- **Priorities:** `procnto -P39` caps unprivileged threads at 38: priority 63 refused, the runaway spins at 38, killed
+  in 7 frames (`secure-escalate.txt`). The guardian runs at 40, and its 1 kHz guard threads for the arm and the knee at
+  44.
+- **Pinned CPUs:** the 1 kHz deployments use two CPUs; the Pulse bench runs alone on CPU 1, and every device process
+  is pinned to CPU 0 (`VL_CPU`), so the device is still one core.
   (`secure-guardian-restarts.txt`).
 - **server-monitor:** slog2 shows `Sent signal 9 to server 10670102.`: the hung pump (`qnx-os-evidence.txt`).
 - **TimerTimeout, PLMS, QTD, fsencrypt, tracelogger, dumper, pf, SCHED_SPORADIC**, each with its own log.
 - **slog2** carries the hash-chained black box (`118 events, chain intact`, `qnx-os-evidence.txt`).
 
-Off target: host unit checks, a port of the FDA's virtual cohort, a falsification search in CI, and a 51-hazard risk
-file that grades the overall residual risk as not acceptable yet
-([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/risk.md)).
+**The AIs.** The fluid AI is a trained MLP. The arm, anesthesia, insulin and knee AIs are small MLPs (no more than 403
+weights each) learned by imitation (behaviour cloning plus DAgger) of hand-written controllers, not trained on
+clinical data ([devices](https://github.com/yigitcankzl/vitalloop/blob/main/docs/devices.md#learned-policies-imitation)).
+The ventilator's controller is hand-written.
+
+Off target: host checks for every therapy, a port of the FDA's virtual cohort, a falsification search in CI, a change
+control plan modelled on the FDA's PCCP guidance, and a 51-hazard risk file that grades the overall residual risk as
+not acceptable yet ([risk](https://github.com/yigitcankzl/vitalloop/blob/main/docs/risk.md)).
 
 ### Challenges we ran into
 All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findings.md):
+- **1 kHz next to a physiology engine.** On one vCPU a Pulse tick blocked the arm's 1 kHz loop for its whole length,
+  and the arm's AI missed its deadline mid-cut. Hence two CPUs, with the patient bench alone on the second; a loop
+  that falls behind now skips missed ticks instead of bursting at priority 44.
+- **AIs interfere through the patient.** Under propofol the fluid AI treated the anesthetic's vasodilation with
+  volume, and gave a patient who was not bleeding its whole volume cap. Under general anesthesia without tachycardia,
+  fluid is now capped after a fluid challenge.
 - **A priority inversion through the disk** froze the secured target once: the guardian's black-box write blocked on a
   disk driver running below the runaway; the writer now has its own thread.
 - **Our own falsification search found a hole in the guardian:** a primary sending 0 in a third to a half of the
@@ -86,6 +132,8 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
   we reverted; the guardian runs as root under its own type.
 
 ### Accomplishments that we're proud of
+- One guardian pattern, six therapies: the switching logic is one piece of code, and each therapy brings only its
+  rules and its envelope.
 - 14 faults and attacks in one secured run: 0% hypotension, every reaction within budget
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-1cpu-all-faults.txt)).
 - One runaway, two targets differing only in the priority plan: 62% hypotension ending at MAP 38.3, against 1% ending
@@ -97,34 +145,38 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
 
 ### What we learned
 Containing a learned controller is an operating-system job: IEC 62304 lets the AI sit outside the class C core only if
-it cannot interfere with the guardian, and QNX enforces that in the kernel. What did not work is published
+it cannot interfere with the guardian, and QNX enforces that in the kernel. A real physiology engine matters too: the
+anesthesia and fluid conflict appeared only once two AIs shared one Pulse patient. What did not work is published
 ([known gaps](https://github.com/yigitcankzl/vitalloop/blob/main/docs/known-gaps.md)):
-- **QEMU only, no hardware:** no real-time latency is claimed for a device. Inside QEMU, a timer at the guardian's
+- **QEMU only, no hardware:** no real-time latency is claimed for a device, and the 1 kHz loops are not a real-time
+- **The learned AIs copy hand-written teachers,** so they are as good as those teachers and no better.
 - **Pulse caps the opioid effect on breathing:** the PCA limits work (30 µg instead of 328 in a host Pulse runaway), but the harm
   they prevent cannot be shown.
 - On the FDA model the volume cap binds and the guardian does not reduce hypotension.
-- The clinical review's 34 points are each answered, fixed or partly; none was argued away.
+- The clinical review was AI-assisted, and no clinician has reviewed VitalLoop yet.
 - **Thresholds are illustrative. VitalLoop is not a medical device.**
 
 ### What's next
-Close the open rows of the risk file, boot the aarch64 build
-on a board, and drop root with `secpol_transition_type()`
+Record the operating-room, insulin-pump and exoskeleton runs on QNX with the learned AIs; boot the aarch64 build on a
+board; drop root with `secpol_transition_type()`; close the open rows of the risk file
 ([full list](https://github.com/yigitcankzl/vitalloop/blob/main/docs/known-gaps.md#whats-next)).
 
 ## Built with
-qnx, qnx-sdp-8.0, qnx-security-policy, slm, qemu, kvm, c++17, cmake, openssl, pulse-physiology-engine, python, numpy,
-javascript, html, github-actions
+qnx, qnx-sdp-8.0, qnx-security-policy, slm, qemu, kvm, c++17, cmake, openssl, pulse-physiology-engine, uva-padova,
+python, numpy, javascript, html, github-actions
 
 ## Tracks and prizes
-**Category: Robotics & Medical.** *Technological Implementation:* every claim is a recorded QNX 8.0 run with its event
-log; fault runs print a reaction table against a time budget. *Design:* IEC 60601-1-8 alarm priorities, clinician orders on
-the device console, instructions for use, replays anyone can open. *Potential
-Impact:* AI-enabled medical devices, with an update path modelled on the FDA's PCCP guidance, and the case for an RTOS
-in one pair of runs: the same bug ends at MAP 38.3 with flat priorities and 78.6 with the plan. *Innovation:* a
-vendor's neural network treated as untrusted software, four therapies and the rules between them on Pulse, and a port
-of the FDA's own virtual cohort.
+**Category: Robotics & Medical.** *Technological Implementation:* one Simplex arbiter shared by six guards, two of
+them at 1 kHz; every QNX claim is a recorded run with its event log, and fault runs print a reaction table against a
+time budget. *Design:* a bedside and an operating room as one product, IEC 60601-1-8 alarm priorities, clinician
+orders on the device console, instructions for use, replays anyone can open. *Potential Impact:* AI-enabled medical
+devices and surgical robots, with an update path modelled on the FDA's PCCP guidance, and the case for an RTOS in one
+pair of runs: the same bug ends at MAP 38.3 with flat priorities and 78.6 with the plan. *Innovation:* every AI treated
+as untrusted software, a governed update lifecycle on the device, several AIs on one Pulse patient, and a port of the
+FDA's own virtual cohort.
 
 **Bonus: Best use of QNX-specific Technologies.** The safety case rests on QNX itself: message passing with resource
-managers, secpol, the `-P39` ceiling, SLM and the rest of the list above, each with a log a reviewer can open; every
-refused attack ends in the kernel's `EPERM`. Where 8.0 differs from older releases (no adaptive partitioning, no HAM
-in our SDP packages), the design uses what 8.0 ships.
+managers, secpol types and uids per AI, the `-P39` ceiling and a priority plan, pinned CPUs, SLM and the rest of the
+list above, each with a log a reviewer can open; every refused attack ends in the kernel's `EPERM`. Where 8.0 differs
+from older releases (no adaptive partitioning; HAM deprecated, with PLMS as its replacement), the design uses what 8.0
+ships.

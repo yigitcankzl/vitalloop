@@ -21,6 +21,26 @@ channel it may connect to. Then read the six files below in order.
 6. **`tests/qnx_fault_run.py`**: drives a full scenario on the QNX target through the dashboard API. It injects the
    faults on a schedule and times each reaction against a budget.
 
+## The guardian file, mapped
+
+[`qnx/vl_guardian.cpp`](../qnx/vl_guardian.cpp) is over 2,000 lines, but the safety decisions are not in it: they are in
+[`core/simplex.hpp`](../core/simplex.hpp) (under 200 lines, no OS calls, host-tested) and in each therapy's guard under
+`core/`. The guardian file is the QNX plumbing around them. Its safety path is:
+
+| Function | Line | What it does |
+|---|---|---|
+| `io_write()` | [L627](../qnx/vl_guardian.cpp#L627) | stores an AI's command from its own slot under `/dev/infusion/`; console orders go to `ctl_command()` ([L349](../qnx/vl_guardian.cpp#L349)) |
+| `judge_frames()` | [L1190](../qnx/vl_guardian.cpp#L1190) | the 1 Hz loop for the drug therapies (fluid, pressor, ventilator, PCA, anesthesia, insulin): judge, bound, alarms, then `pump_write()` (and `/dev/insulin0` for the insulin pump) |
+| `arm_loop()` | [L968](../qnx/vl_guardian.cpp#L968) | the arm's 1 kHz guard thread at priority 44 |
+| `knee_loop()` | [L1060](../qnx/vl_guardian.cpp#L1060) | the knee's 1 kHz guard thread at priority 44 |
+| `CpuWatch` | [L1150](../qnx/vl_guardian.cpp#L1150) | the CPU budget: kills an AI above half a CPU over 2 s |
+| `save_state()` | [L917](../qnx/vl_guardian.cpp#L917) | persists each guard's bench, lockout and state to shared memory (`open_persist()`, [L272](../qnx/vl_guardian.cpp#L272)) for a restart |
+| `pump_write()` | [L896](../qnx/vl_guardian.cpp#L896) | the only writer to `/dev/pump0` |
+| `note()`, `box_writer()` | [L840](../qnx/vl_guardian.cpp#L840), [L831](../qnx/vl_guardian.cpp#L831) | the hash-chained black box, written by its own thread |
+| `main()` | [L1938](../qnx/vl_guardian.cpp#L1938) | attaches the resource managers, starts the threads and the frame loop |
+
+The rest is model updates (`request_model()`, `decide_model()`), the PCA program, the drug library and the console.
+
 ## How a command flows from an AI to an actuator
 
 Take the fluid therapy as the example:

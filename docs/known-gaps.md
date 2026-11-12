@@ -11,9 +11,14 @@ clinically validated, and everything ran in QEMU.
   writable `/data`, the SLM configs are not signed, root over ssh can `mount -o trusted`, and pf is loaded by deploy,
   not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` with the guardian (root-only 0600 in the source since the hardening pass; the recorded runs had 0666), and
   the controllers still read the guardian's full status (they need only their model name).
-- **The QNX recordings predate the clinical-review changes.** Everything under
-  [Added after the recorded runs](features.md#added-after-the-recorded-runs) is checked on the host only (unit checks,
-  the Linux harness, the simplified model, some Pulse runs); a full QNX re-record is pending.
+- **Not every clinical-review change is recorded on QNX.** Of the changes under
+  [Added after the recorded runs](features.md#added-after-the-recorded-runs), the committed recordings show the drug
+  library (`secure-druglib`), the infusion-line faults (`secure-line-faults`), the clinician's MAP orders
+  (`secure-orders`), the transfusion advisory (`secure-transfusion`), the PCA program (`secure-ward-pca-program`) and the
+  no-breath alarm (`secure-bed-apnea`); the [run index](qnx-runs/README.md) lists which run shows what. The mean-gap
+  under-dosing rule and a volume cap sized for a weight other than the standard patient's are checked on the host only
+  (unit checks, the Linux harness, the simplified model, some Pulse runs). The operating-room, insulin-pump and
+  exoskeleton recordings are not committed yet.
   [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
   for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
   biomedical engineer; no clinician has reviewed VitalLoop yet.
@@ -47,13 +52,15 @@ clinically validated, and everything ran in QEMU.
 - **MAP target.** The clinician orders it on the device console (`target default|permissive|head-injury`: 74, 60, 85;
   [`ifu.md`](ifu.md)), and the guardian's MAP thresholds follow it, but the network was trained for 74 only: under
   any other order it is benched and the simple proportional fallback doses, settling below the order (simplified model,
-  severe bleed: 56.7 for 60; 80.1 for 85, with MAP under 80 for 95% of the active bleed). Measured on the simplified model
-  only: no Pulse run and no QNX recording of an order yet.
+  severe bleed: 56.7 for 60; 80.1 for 85, with MAP under 80 for 95% of the active bleed). The settling is measured on
+  the simplified model only: `secure-orders` shows the orders followed on QNX and a malformed one refused, but it
+  changes the order every few minutes, so no recording shows a settled MAP under one order.
 - **Infusion line.** Air in the line and an occlusion come from the pump's own sensors, set by bench faults
   (`air-in-line`, `occlusion`): flags, not sensor models (no bubble size or cumulative air, no partial occlusion). The
   pump stops itself on air and holds on an occlusion; the guardian alarms, holds the fluid after air until a clinician
   releases the line (`line clear`; `ack` only silences), and does not count what was not delivered
-  (`core/pump_line.hpp`). Tested in the Linux harness only (`tests/fault_matrix.cpp`); no QNX recording yet.
+  (`core/pump_line.hpp`). Tested in the Linux harness (`tests/fault_matrix.cpp`) and recorded on QNX
+  ([`secure-line-faults`](qnx-runs/secure-line-faults.txt)).
 - **Platform.**
   - The system partition itself is not QTD: the signed container rides on a loopback disk ([`BUILD.md`](BUILD.md)).
   - aarch64 is not booted yet: it needs a board package behind a myQNX login.
@@ -118,8 +125,8 @@ clinically validated, and everything ran in QEMU.
   (no verification yet) not acceptable, so the overall residual risk is not acceptable, even on the bench.
 
 ## What's next
-- Re-record every QNX run with the clinical-review changes (clinician orders, drug library, handover, line faults,
-  ventilator alarms, the mean-gap rule), and repeat the fault-free Pulse runs with the mean-gap rule.
+- Record the mean-gap rule on QNX, re-record the older runs on the current build, and repeat the fault-free Pulse runs
+  with the mean-gap rule.
 - Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
   settings). The ventilator controller now has the same lockout as the fluid one (shared `core/simplex.hpp`); not yet recorded on QNX.
 - Record the operating-room, insulin-pump and exoskeleton runs with the learned AIs and the review's fixes.
@@ -142,7 +149,9 @@ After the clinician clears the lockout at 700 s, the patient is still bleeding a
 AI asks for clearly less than the fallback. The under-dosing rule for compensated shock therefore keeps it benched
 until 1571 s. So the guardian-crash, rogue, pump-hang, rogue-signal, guardian-hang and flood faults hit a loop the
 fallback was driving. They test the guardian, the pump and the kernel policy, not the AI. The AI was in charge for the
-faults aimed at it (crash, hang, NaN, escalate, cpu-hog). The "anesthesia: pressor running" row times the pressor
+faults aimed at it (crash, hang, NaN, escalate, cpu-hog). The fault named `anesthesia` in that run is a bench event, a propofol infusion
+that causes vasodilation (`sim/world.hpp`); it is not the anesthesia AI, which runs only in the operating-room
+deployment. Its "anesthesia: pressor running" row times the pressor
 starting after the second lockout clear (1900 s), not a reaction of the AI. From the next recording on, the runner
 prints who was in charge in each reaction row. A run that keeps the AI in charge through the infrastructure faults
 would have to space the AI faults more than 10 minutes apart, or schedule them after the bleeding stops.

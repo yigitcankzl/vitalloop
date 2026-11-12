@@ -45,7 +45,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 |---|---|---|
 | Resource managers, pulses | [`vl_guardian.cpp#L1932`](../qnx/vl_guardian.cpp#L1932) | every run |
 | `secpol` types and uids | [`vl_controller.cpp#L64`](../qnx/vl_controller.cpp#L64) | [`secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt), [`secpolmonitor.txt`](qnx-runs/secpolmonitor.txt) |
-| `procnto -P39`, priority inheritance | [`build-image.sh#L15`](../scripts/build-image.sh#L15) | [`secure-escalate.txt`](qnx-runs/secure-escalate.txt), [`secure-flood.txt`](qnx-runs/secure-flood.txt) |
+| `procnto -P39`, priority inheritance | [`build-image.sh#L33`](../scripts/build-image.sh#L33) | [`secure-escalate.txt`](qnx-runs/secure-escalate.txt), [`secure-flood.txt`](qnx-runs/secure-flood.txt) |
 | SCHED_SPORADIC | [`vl_monitor.cpp#L199`](../qnx/vl_monitor.cpp#L199) | [`secure-http-flood.txt`](qnx-runs/secure-http-flood.txt) |
 | Process CPU clocks | [`vl_guardian.cpp#L1148`](../qnx/vl_guardian.cpp#L1148) | host check only: [`core_checks.cpp#L964`](../tests/core_checks.cpp#L964) |
 | SLM, shared memory | [`vitalloop-secpol.slm.xml#L38`](../qnx/vitalloop-secpol.slm.xml#L38) | [`secure-guardian-restarts.txt`](qnx-runs/secure-guardian-restarts.txt) |

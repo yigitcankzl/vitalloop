@@ -46,6 +46,11 @@ CLAIMS = [
     ("README.md", "\"low response to fluid\" alarm after 86 s; recovers after decompression; 4%", R + "secure-pneumothorax.txt", r"(?s)alarm: saturated: low response to fluid.*\npneumothorax    alarm: saturated             86 .*\ndecompress      alarm cleared .*hypotension \(MAP<65\)=4%"),
     ("README.md", "artifact rejected, drift caught by the cuff after 13 frames, 0%", R + "secure-sensor-faults.txt", r"(?s)  601s  fault injected: sensor-drift\n.*  614s  a-line shifted by \d+ mmHg and stayed: distrusted until the cuff confirms.* 1302s  a-line artifact rejected.*hypotension \(MAP<65\)=0%"),
     ("README.md", "dies at 24:00", R + "plain-no-treatment.txt", r" 1440s  patient died"),
+    # README lede: three one-line proofs
+    ("README.md", "the patient is hypotensive 62% of the run; with it every call gets `EPERM`, 0%", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% "),
+    ("README.md", "the patient is hypotensive 62% of the run; with it every call gets `EPERM`, 0%", R + "secure-rogue-signal.txt", r"(?s)SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\).*hypotension \(MAP<65\)=0%"),
+    ("README.md", "62% hypotension with flat priorities, 1% with the plan", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*\nR: hypotension 1%,"),
+    ("README.md", "rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it", R + "secure-model-update.txt", r"(?s)model v2-tampered refused: signature invalid.*  673s  model v3: signature verified, running in shadow[^\n]*\n  678s  model v3 rejected.*clinician: model v2 confirmed: now live"),
     # devpost
     ("docs/submission/devpost.md", "Thirteen seconds in, it has the pump at 99 mL/min", R + "secure-shock-v1.json", r"\{\"t\": 913, \"map\": 59\.[0-4]," + F + r"\"pump\": (?:98\.[5-9]|99\.[0-4]), \"pumpCmd\": [\d.]+, \"active\": \"primary\""),
     ("docs/submission/devpost.md", "pressure at 59, and nothing inside it knows", R + "secure-shock-v1.json", r"\{\"t\": 913, \"map\": 59\.[0-4],"),

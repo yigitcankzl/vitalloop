@@ -131,7 +131,9 @@ From the bottom up ([`qnx-design.md`](qnx-design.md), [`risk.md`](risk.md)):
 
 ## Added after the recorded runs
 Mostly in answer to the AI-assisted clinical review ([`clinical-review.md`](clinical-review.md)). Each is unit-checked
-on the host (`tests/core_checks.cpp`) and recorded on QNX (`docs/qnx-runs/`, the run index lists which run shows what):
+on the host (`tests/core_checks.cpp`). Most are also recorded on QNX (`docs/qnx-runs/`, the run index lists which run
+shows what); the mean-gap rule and a volume cap sized for a non-standard weight are host-only so far
+([known gaps](known-gaps.md)):
 - **Fluid and drugs.** A volume cap sized to the admission weight (`Guardian::size_cap`); a drug library with soft and hard
   limits for norepinephrine, fentanyl PCA and midazolam (`core/druglib.hpp`); air-in-line and occlusion from the pump's
   line sensors (`core/pump_line.hpp`); no closed-loop fluid or pressor on the ward bed.
