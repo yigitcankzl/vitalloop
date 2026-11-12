@@ -70,17 +70,20 @@ size=$(stat -c %s "$OUT/two-patients.gif")
 [ "$size" -le "$GIF_MAX" ] || echo "render-media: WARNING two-patients.gif is $size bytes (> 6 MB)" >&2
 
 # 2. Stills, each paused at a patient time taken from the recordings.
-TEAR=$(json or-arm-unguarded 'next(f["t"] for f in h if (f.get("arm") or {}).get("torn"))')
-OR_T=$(json or-arm-unguarded '[f["t"] for f in h if (f.get("tear") or 0) > 0][-1]')   # the last bleeding frame: the full loss, still bleeding
+OR_T=""
+if [ -s "$RUNS/or-arm-unguarded.json" ]; then
+  TEAR=$(json or-arm-unguarded 'next(f["t"] for f in h if (f.get("arm") or {}).get("torn"))')
+  OR_T=$(json or-arm-unguarded '[f["t"] for f in h if (f.get("tear") or 0) > 0][-1]')   # the last bleeding frame: the full loss, still bleeding
+else echo "render-media: or-arm still skipped (no or-arm-unguarded recording)" >&2; fi
 STILLS=(
   "$OUT/home.png|1920|1080|$BASE/home.html?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
   "$OUT/attack.png|1920|1080|$BASE/attack.html?t=$T1#1|open-rogue-signal + secure-rogue-signal, t=$T1"
-  "$OUT/or-arm.png|1920|820|$BASE/or.html?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)"
   "$OUT/monitor-icu.png|1920|1080|$BASE/monitor.html?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
   "$OUT/monitor-apnea.png|1920|1080|$BASE/monitor.html?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
   "$OUT/dashboard-qnx.png|1920|1080|$BASE/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
   "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE/twin.html?replay=1&from=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
 )
+[ -n "$OR_T" ] && STILLS+=("$OUT/or-arm.png|1920|820|$BASE/or.html?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)")
 # devices.html: one image per panel whose recording is committed
 for p in "anes:or-anesthesia" "ins:ap-overdose ap-overdose-unguarded" "knee:exo-plan exo-flat"; do
   id=${p%%:*}; have=()

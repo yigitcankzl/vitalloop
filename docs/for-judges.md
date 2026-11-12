@@ -64,6 +64,6 @@ We checked these and did not use them: adaptive partitioning is discontinued in 
 
 ```sh
 scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed
-cmake -B build && cmake --build build && ctest --test-dir build
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build
 python3 tests/claims_check.py       # every headline number against its recording
 ```

@@ -98,7 +98,7 @@ Every QNX feature used, with its code location and recording, is in the [table b
 ## Verify in 2 minutes
 ```sh
 scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed (opens web/home.html)
-cmake -B build && cmake --build build && ctest --test-dir build   # host checks for every therapy
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build   # host checks for every therapy, about 1 min
 python3 tests/claims_check.py       # the headline numbers against the recordings they cite
 ```
 `scripts/demo.sh qnx` boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. The pages replay

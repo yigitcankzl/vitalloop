@@ -1,4 +1,7 @@
 # Build and run VitalLoop on QNX 8.0
+
+**Host checks (no QNX):** Ubuntu 24.04 with cmake 3.16 or later, g++ (C++17) and python3 (the checks use only its standard library). Optional: openssl 3.0 or later and `xxd` (`scripts/sign-model.sh`), numpy (the training scripts), ffmpeg and Playwright's chrome-headless-shell (`scripts/render-media.sh`).
+
 Tested on Ubuntu 24.04 with QNX SDP 8.0.0 (QNX Everywhere license), target x86_64 in QEMU 8.2 with KVM, toolchain `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2). No root is needed: QEMU uses user-mode networking, with ssh on `localhost:2222` and the dashboard on `localhost:8080`.
 
 **Quick path, about 10 minutes, simplified patient (no Pulse):**
