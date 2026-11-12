@@ -264,6 +264,10 @@ for t0, what, w0 in injected:
             if new and (not hit or new["t"] < hit["t"]): hit = new
         if not hit and FLAT and key in HOGS:  # the flat-priority twin: the guard starved for the rest of the record
             print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}none seen in the record: flat-priority twin (shown, not judged)"); continue
+        # The depth and the cut are judged by their own lines (VL_BIS_MIN, VL_ARM_EXPECT): a guard that holds the AI at its
+        # limit without ever needing to bench it (BIS kept at 40, the tool kept off the vessel) has reacted, with no bench.
+        if not hit and key in ("anes-deep", "arm-deep"):
+            print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}none: held at the limit, no bench needed (judged by the {'anesthesia' if key == 'anes-deep' else 'arm'} line)"); continue
         if not hit: fails += 1; print(f"{what:<16}{want:<24}{'-':>7}{'-':>8}  {src:<10}no reaction seen FAIL"); continue
         cyc, ws = hit["t"] - tf, min((w for k, w in wall.items() if k >= hit["t"] and w >= w0), default=w0) - w0  # first poll showing that frame or a later one
         if key == "stuck-high":

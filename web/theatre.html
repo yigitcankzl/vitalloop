@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalLoop — operating room control view</title>
+<link rel="stylesheet" href="brand.css">
+<style>
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--txt); font:15px/1.45 var(--sans); }
+  a { color:#9fe7fb; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  :root { --go:#3ddc84; --stop:#ff4d5e; }
+
+  /* the wall: a header line, the patient across the top, four AI lanes beside the QNX column, the timeline at the bottom */
+  #top { display:flex; align-items:flex-end; gap:24px; padding:12px 24px 10px; border-bottom:1px solid var(--line); background:var(--bg2); flex-wrap:wrap; }
+  #top h1 { margin:0; font:800 22px/1.2 var(--sans); letter-spacing:-.01em; }
+  #top h1 span { display:block; font:500 13.5px/1.35 var(--sans); color:var(--dim); letter-spacing:0; margin-top:3px; max-width:760px; }
+  #badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .badge { font:600 12px/1 var(--sans); padding:5px 8px; border-radius:4px; border:1px solid #6b5010; color:#ffd27a; background:rgba(255,176,32,.08); text-decoration:none; }
+  .badge.bad { color:#ffd0d4; border-color:#a8323f; background:rgba(255,77,94,.12); }
+  #phase { margin-left:auto; text-align:right; min-width:0; }
+  #phase b { display:block; font:700 15px/1.3 var(--sans); color:#ffd27a; }
+  #phase span { display:block; font-size:12.5px; color:var(--dim); }
+  #clock { font:700 34px/1 var(--mono); font-variant-numeric:tabular-nums; color:#fff; letter-spacing:-.02em; }
+  #clock small { display:block; font:500 11.5px var(--sans); color:var(--dim); letter-spacing:0; text-align:right; margin-top:3px; }
+
+  /* the one patient */
+  #vitals { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+  .vt { background:#070c12; padding:8px 14px 6px; min-width:0; }
+  .vt h2 { margin:0; display:flex; justify-content:space-between; gap:6px; font:700 13px/1.2 var(--sans); color:var(--c); }
+  .vt h2 b { font-weight:700; }
+  .vt h2 span { font-weight:500; color:var(--dim); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vt .v { font:700 clamp(28px, 2.9vw, 48px)/1.05 var(--mono); font-variant-numeric:tabular-nums; color:var(--c); margin-top:2px; }
+  .vt .v small { font:500 12px var(--sans); color:var(--dim); margin-left:5px; }
+  .vt canvas { display:block; width:100%; height:34px; margin-top:4px; }
+  .vt.alert .v { color:#ff6b78; }
+
+  #wall { display:grid; grid-template-columns:minmax(0, 1fr) minmax(330px, 390px); border-bottom:1px solid var(--line); }
+
+  /* four AI lanes: the lane's rail and chip say who drives its device right now */
+  #lanes { min-width:0; border-right:1px solid var(--line); }
+  .lane { display:grid; grid-template-columns:minmax(250px, 300px) minmax(0, 1fr); border-bottom:1px solid var(--line); position:relative; --s:#33485c; }
+  .lane:last-child { border-bottom:0; }
+  .lane::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--s); }
+  .lane[data-s="ai"] { --s:var(--go); }
+  .lane[data-s="fb"], .lane[data-s="locked"], .lane[data-s="ung"] { --s:var(--stop); background:rgba(255,77,94,.045); }
+  .lane[data-s="nogd"] { --s:#8a5560; }
+  .ident { padding:9px 14px 10px 19px; border-right:1px solid var(--line); min-width:0; }
+  .ident .nm { display:block; font:700 15px/1.25 var(--sans); color:#fff; }
+  .ident .id { font:12px/1.5 var(--mono); color:#8fa1b2; margin-top:2px; }
+  .ident .id b { color:#c9d5df; font-weight:600; white-space:nowrap; }
+  .ident .ct { font-size:12px; color:#8fa1b2; margin-top:2px; }
+  .chip { display:inline-flex; align-items:center; gap:7px; margin-top:7px; padding:4px 10px 4px 8px; border-radius:999px; font:700 13px/1.25 var(--sans);
+          color:var(--s); border:1.5px solid var(--s); background:rgba(0,0,0,.25); max-width:100%; }
+  .chip i { width:8px; height:8px; border-radius:50%; background:var(--s); flex:0 0 8px; }
+  .chip[data-h="eperm"] { color:#ffb020; border-color:#ffb020; } .chip[data-h="eperm"] i { background:#ffb020; }
+  .chip[data-h="kill"], .chip[data-h="died"] { color:#fff; border-color:var(--stop); background:var(--stop); } .chip[data-h="kill"] i, .chip[data-h="died"] i { background:#fff; }
+  .stamp { display:none; margin-top:7px; padding:5px 8px; border-left:3px solid var(--sc, #ffb020); background:rgba(0,0,0,.28); }
+  .hit .stamp { display:block; }
+  .stamp strong { display:block; font:700 12px/1.3 var(--sans); color:var(--sc); }
+  .stamp div { font:12px/1.45 var(--mono); color:#e6eef5; overflow-wrap:anywhere; }
+  .stamp div em { font-style:normal; color:var(--sc); font-weight:700; }
+  [data-k="eperm"] { --sc:#ffb020; } [data-k="kill"], [data-k="died"], [data-k="down"] { --sc:#ff6b78; } [data-k="bench"] { --sc:#ffd27a; } [data-k="locked"] { --sc:#ff6b78; } [data-k="restore"] { --sc:#3ddc84; }
+  .flash { animation:flash .9s ease-out 1; }
+  @keyframes flash { 0% { box-shadow:inset 0 0 0 999px rgba(255,255,255,.14); } 100% { box-shadow:inset 0 0 0 999px rgba(255,255,255,0); } }
+  .dev { min-width:0; display:flex; align-items:stretch; }
+  .cells { display:flex; flex-wrap:wrap; gap:6px 26px; padding:10px 18px; align-content:center; }
+  .cells.col { flex-direction:column; flex-wrap:nowrap; gap:8px; padding:10px 16px; min-width:150px; border-left:1px solid var(--line); justify-content:center; }
+  .k { display:block; font:600 11.5px/1.3 var(--sans); color:var(--dim); }
+  .n { display:block; font:700 18px/1.3 var(--mono); font-variant-numeric:tabular-nums; color:#e6eef5; white-space:nowrap; }
+  .n.big { font-size:26px; line-height:1.15; color:var(--pump); }
+  .n.sm { font:600 13px/1.4 var(--sans); white-space:normal; max-width:280px; color:#c9d5df; }
+  .n small { font:500 11.5px var(--sans); color:var(--dim); margin-left:4px; }
+  .n.bad { color:#ff6b78; } .n.ok { color:#3ddc84; }
+  #L-vent .n { color:var(--resp); }
+  #armcv { flex:1; min-width:0; height:230px; display:block; background:#0b1117; }
+
+  /* the QNX column: the guardian and the kernel's ledger */
+  #qnx { display:flex; flex-direction:column; min-width:0; background:#081017; }
+  .hd { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:8px 14px 7px; border-bottom:1px solid #1d4f63; background:rgba(63,208,245,.05); }
+  .hd h2 { margin:0; font:700 14px/1.2 var(--sans); color:#9fe7fb; }
+  .hd span { font-size:12px; color:var(--dim); text-align:right; }
+  .proc { position:relative; padding:9px 14px 10px 19px; border-bottom:1px solid var(--line); --s:#33485c; }
+  .proc::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--s); }
+  .proc[data-s="ai"] { --s:var(--go); } .proc[data-s="down"], .proc[data-s="locked"] { --s:var(--stop); background:rgba(255,77,94,.06); }
+  .proc .l1 { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .proc .nm { font:700 15px/1.25 var(--sans); color:#9fe7fb; }
+  .proc .drv { font:700 14px/1.25 var(--sans); color:var(--s); white-space:nowrap; }
+  .proc .id { font:12px/1.5 var(--mono); color:#8fa1b2; margin-top:2px; }
+  .proc .id b { color:#c9d5df; font-weight:600; }
+  .proc .st { font-size:12.5px; color:#b3c1ce; margin-top:2px; }
+  #ledger { flex:1; padding:8px 14px 10px; min-height:120px; }
+  #ledger h3 { margin:0 0 5px; font:700 12.5px var(--sans); color:var(--dim); }
+  #ledger ol { list-style:none; margin:0; padding:0; font:12px/1.45 var(--mono); }
+  #ledger li { display:grid; grid-template-columns:42px minmax(0, 1fr); gap:8px; color:#8394a5; padding:1px 0; }
+  #ledger li.now { color:#fff; }
+  #ledger li span:first-child { color:var(--dim); text-align:right; }
+  #ledger li.eperm span:last-child::before { content:"EPERM "; color:#ffb020; font-weight:700; }
+  #ledger li.kill span:last-child::before { content:"KILL "; color:#ff6b78; font-weight:700; }
+  #ledger li.died span:last-child::before { content:"EXIT "; color:#ff6b78; font-weight:700; }
+  #ledger li.restore span:last-child::before { content:"BACK "; color:#3ddc84; font-weight:700; }
+  #ledger li.locked span:last-child::before { content:"LOCK "; color:#ff6b78; font-weight:700; }
+  #ledger li.fault span:last-child { color:#c9a865; }
+  .foot { padding:7px 14px 9px; border-top:1px solid var(--line); font-size:11.5px; color:#7f91a2; line-height:1.4; }
+
+  /* timeline */
+  #tl { padding:8px 24px 12px; background:var(--bg2); border-bottom:1px solid var(--line); }
+  #tl .bar { display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+  #tl button { background:var(--panel); color:#9fe7fb; border:1px solid var(--brand); padding:5px 12px; font:600 13.5px var(--sans); border-radius:6px; cursor:pointer; }
+  #tl button.q { border-color:var(--line2); color:#c9d5df; }
+  #tl button:disabled { opacity:.4; cursor:default; }
+  #tl .src { margin-left:auto; font-size:12.5px; color:var(--dim); }
+  #strip { position:relative; }
+  #strip canvas { display:block; width:100%; height:132px; }
+  #scrub { position:absolute; top:0; height:100%; margin:0; padding:0; appearance:none; -webkit-appearance:none; background:transparent; cursor:pointer; opacity:0; }
+  #scrub::-webkit-slider-runnable-track { height:100%; background:transparent; }
+  #scrub::-webkit-slider-thumb { -webkit-appearance:none; width:2px; height:132px; background:transparent; }
+  #scrub::-moz-range-thumb { width:2px; height:132px; border:0; background:transparent; }
+  #strip:focus-within { outline:2px solid var(--brand); outline-offset:3px; border-radius:2px; }
+  #tl .keys { font-size:12px; color:#7f91a2; margin-top:4px; }
+
+  .vl-pending { margin:16px 24px; padding:14px 16px; border:1px dashed var(--line2); border-left:3px solid #ffb020; border-radius:6px; background:var(--bg2); max-width:1100px; }
+  .vl-pending small { display:block; font:800 11.5px var(--sans); letter-spacing:.12em; color:#ffd27a; text-transform:uppercase; }
+  .vl-pending b { display:block; font:600 14px var(--mono); color:var(--txt); margin-top:4px; overflow-wrap:anywhere; }
+  .vl-pending span { display:block; color:#b3c1ce; font-size:13.5px; margin-top:3px; }
+  em.vl-partial { font-style:normal; color:#ffd27a; }
+  input[type=range]:focus-visible { outline:none; }
+
+  @media (max-width:1180px) { #wall { grid-template-columns:1fr; } #lanes { border-right:0; } #qnx { border-top:1px solid var(--line); } #vitals { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+  @media (max-width:760px) { .lane { grid-template-columns:1fr; } .ident { border-right:0; border-bottom:1px solid var(--line); } .lane.arm .dev { flex-direction:column; }
+    .cells.col { flex-direction:row; flex-wrap:wrap; border-left:0; border-top:1px solid var(--line); } #vitals { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    #phase { margin-left:0; text-align:left; } #top { padding:10px 14px; } #tl { padding:8px 12px 12px; } }
+  @media (prefers-reduced-motion:reduce) { .flash { animation:none; } }
+</style>
+</head>
+<body>
+<script src="brand.js" data-page="theatre"></script>
+<div id="top">
+  <div><h1>Operating room: four AIs, one ventilated patient
+    <span>Fluids and pressor, ventilator, anesthesia and the 1 kHz surgical arm, each an untrusted QNX process with its own uid.
+    Every number below is a frame recorded on QNX 8.0; nothing is simulated in the browser.</span></h1>
+    <div id="badges"></div></div>
+  <div id="phase" aria-live="off"><b>Reading the recording…</b><span>&nbsp;</span></div>
+  <div id="clock" aria-hidden="true">--:--<small>&nbsp;</small></div>
+</div>
+<div id="body">
+<div id="vitals" aria-label="The patient">
+  <div class="vt" style="--c:var(--map)"><h2>MAP <span id="s-map"></span></h2><div class="v" id="v-map">-</div><canvas id="c-map" role="img" aria-label="MAP trend"></canvas></div>
+  <div class="vt" style="--c:var(--hr)"><h2>HR <span>bpm</span></h2><div class="v" id="v-hr">-</div><canvas id="c-hr" role="img" aria-label="Heart rate trend"></canvas></div>
+  <div class="vt" style="--c:var(--spo2)"><h2><b>SpO<sub>2</sub></b> <span id="s-spo2"></span></h2><div class="v" id="v-spo2">-</div><canvas id="c-spo2" role="img" aria-label="SpO2 trend"></canvas></div>
+  <div class="vt" style="--c:var(--resp)"><h2><b>EtCO<sub>2</sub></b> <span id="s-co2"></span></h2><div class="v" id="v-co2">-</div><canvas id="c-co2" role="img" aria-label="EtCO2 trend"></canvas></div>
+  <div class="vt" style="--c:#9fe7fb"><h2>BIS <span>depth, 40-60 shaded</span></h2><div class="v" id="v-bis">-</div><canvas id="c-bis" role="img" aria-label="BIS trend"></canvas></div>
+  <div class="vt" style="--c:#ff8f9b"><h2>Blood lost <span id="s-lost">mL</span></h2><div class="v" id="v-lost">-</div><canvas id="c-lost" role="img" aria-label="Blood lost trend"></canvas></div>
+</div>
+<div id="wall">
+  <section id="lanes" aria-label="The four AIs, one lane each">
+    <div class="lane" id="L-fluid">
+      <div class="ident"></div>
+      <div class="dev"><div class="cells">
+        <div><span class="k">Fluid pump</span><span class="n big" id="d-pump">-</span></div>
+        <div><span class="k">Pressor</span><span class="n" id="d-pres">-</span></div>
+        <div><span class="k">Infused</span><span class="n" id="d-inf">-</span></div>
+        <div><span class="k">MAP target</span><span class="n" id="d-tmap">-</span></div>
+      </div></div>
+    </div>
+    <div class="lane" id="L-vent">
+      <div class="ident"></div>
+      <div class="dev"><div class="cells">
+        <div><span class="k">FiO2</span><span class="n" id="d-fio2">-</span></div>
+        <div><span class="k">PEEP</span><span class="n" id="d-peep">-</span></div>
+        <div><span class="k">Rate</span><span class="n" id="d-rr">-</span></div>
+        <div><span class="k">Tidal set / exhaled</span><span class="n" id="d-tv">-</span></div>
+        <div><span class="k">Plateau</span><span class="n" id="d-plat">-</span></div>
+      </div></div>
+    </div>
+    <div class="lane" id="L-anes">
+      <div class="ident"></div>
+      <div class="dev"><div class="cells">
+        <div><span class="k">Propofol</span><span class="n big" id="d-prop">-</span></div>
+        <div><span class="k">Vasopressin</span><span class="n" id="d-vaso">-</span></div>
+        <div><span class="k">Anesthesia alarm</span><span class="n sm" id="d-aal">-</span></div>
+      </div></div>
+    </div>
+    <div class="lane arm" id="L-arm">
+      <div class="ident"></div>
+      <div class="dev">
+        <canvas id="armcv" role="img" aria-label="Surgical arm field">The surgical arm's field: see the numbers beside it.</canvas>
+        <div class="cells col">
+          <div><span class="k">Tool force</span><span class="n" id="a-force">-</span></div>
+          <div><span class="k">To the vessel wall</span><span class="n" id="a-gap">-</span></div>
+          <div><span class="k">Vessel</span><span class="n" id="a-torn">-</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="qnx" aria-label="QNX 8.0: the guardian and the kernel">
+    <div class="hd"><h2>QNX 8.0</h2><span id="q-pol"></span></div>
+    <div class="proc" id="guard"></div>
+    <div id="ledger"><h3>Kernel, watchdog and guardian, as recorded</h3><ol id="led"></ol></div>
+    <div class="foot">uid and priority are the launch configuration (<a href="../qnx/vitalloop-or-secpol.slm.xml">vitalloop-or-secpol.slm.xml</a>,
+      <a href="../qnx/common.hpp">common.hpp</a>), shown when the frame reports the security policy and the priority plan on.
+      pid, driver, refusals, kills and restarts are recorded.</div>
+  </section>
+</div>
+<div id="tl" role="group" aria-label="Replay controls">
+  <div class="bar">
+    <button id="play" type="button" disabled>Play</button>
+    <button id="speed" class="q" type="button" aria-label="Playback speed 8x" disabled>8x</button>
+    <button id="prev" class="q" type="button" disabled>Previous fault</button>
+    <button id="next" class="q" type="button" disabled>Next fault</button>
+    <span class="src" id="src">-</span>
+  </div>
+  <div id="strip"><canvas id="tlcv" role="img" aria-label="Timeline">Who drove each device over the run, with the injected faults.</canvas>
+    <input type="range" id="scrub" min="0" max="0" step="1" value="0" aria-label="Replay time" disabled></div>
+  <div class="keys">Drag or click the strip. Keys: arrows step 1 s (shift 10 s), space plays, [ and ] jump between faults.</div>
+</div>
+</div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="rec.js"></script>
+<script src="arm-field.js"></script>
+<script src="theatre.js"></script>
+</body>
+</html>
