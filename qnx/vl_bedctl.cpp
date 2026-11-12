@@ -67,7 +67,9 @@ int main(int argc, char** argv) {
         std::string line(buf, size_t(n));
         double t = num(line, "t"), run = num(line, "run");
         if (!std::isfinite(t)) continue;
-        if (t < last_t || run != last_run) { vc = VentController{}; pc = PcaController{}; ac = AnesController{}; ic = InsulinController{}; }
+        // a new run: fresh controllers, and its faults are this process's to act on (started_t: a fault that began before
+        // this process started is not repeated by a restarted controller)
+        if (t < last_t || run != last_run) { vc = VentController{}; pc = PcaController{}; ac = AnesController{}; ic = InsulinController{}; started_t = -1; }
         if (started_t < 0) started_t = t;
         last_t = t; last_run = run;
         double kg = num(line, "pbw");
