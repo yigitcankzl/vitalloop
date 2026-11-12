@@ -102,3 +102,14 @@ the same non-root channels, so a non-root `sshd_t` process could read the vitals
 ([`codelab-secpol`](codelab-secpol/README.md), step 4). The fix is the same as for the guardian: open both channels once
 before the drop and restart the dashboard instead of reconnecting, or launch it from a type outside sshd and the
 operator. Not done: it changes the policy and needs a re-recording.
+
+## Who was dosing when each fault hit, in the all-faults run
+The all-faults run benches the AI three times in its first 10 minutes (crash, hang, NaN), which locks it out by design.
+After the clinician clears the lockout at 700 s, the patient is still bleeding and tachycardic (HR 110-117), and the
+AI asks for clearly less than the fallback. The under-dosing rule for compensated shock therefore keeps it benched
+until 1571 s. So the guardian-crash, rogue, pump-hang, rogue-signal, guardian-hang and flood faults hit a loop the
+fallback was driving. They test the guardian, the pump and the kernel policy, not the AI. The AI was in charge for the
+faults aimed at it (crash, hang, NaN, escalate, cpu-hog). The "anesthesia: pressor running" row times the pressor
+starting after the second lockout clear (1900 s), not a reaction of the AI. From the next recording on, the runner
+prints who was in charge in each reaction row. A run that keeps the AI in charge through the infrastructure faults
+would have to space the AI faults more than 10 minutes apart, or schedule them after the bleeding stops.
