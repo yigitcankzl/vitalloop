@@ -199,6 +199,8 @@ const DEG = 180 / Math.PI;
 // recordings: Rec.load (rec.js) says why one cannot be used (absent, being written, no frames) and whether it is partial
 const why = recs => recs.filter(r => r.why).map(r => `${r.file} (${r.why})`).join('; ');
 // a recording exists: label the panel with its files and their coverage
+// the knee's exo-hog as injected in the plan run (the flat twin's frames stop when it was due): set by the knee panel
+let EXO_HOG_AT = null;
 const recLabel = (p, recs) => { p.q('.tag small').innerHTML = 'Recorded on QNX 8.0 · ' + recs.map(Rec.label).join(' · '); };
 // no usable recording: the panel says so, and why; nothing is drawn in its place
 function pendingPanel(p, recs) {
@@ -597,6 +599,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
   if (!live.length) { hostCheck(K, { test: 'tests/exo_checks.cpp', check: 'Check (a different fault from the QNX run above): the AI believes the leg is 40 degrees more flexed than it is.',
     without: 'hyperextension to -15° (injury)', with: 'no lower than 2.7°, benched in 100 ms', also: 'a silent AI is held, not frozen by the brake' }, [RP, RF]); return; }
   recLabel(K, live.map(s => s.rec));
+  { const inj = live.flatMap(s => s.rec.frames).find(f => (f.event || '').includes('fault injected: exo-hog')); EXO_HOG_AT = inj ? inj.t : null; }
   const t0 = Math.min(...live.map(s => s.k[0].t)) - 10, t1 = Math.max(...live.map(s => s.end));
   // the plan run's guard events and the schedule; the flat run's guard events, marked 'flat: '
   const sched = /fault injected: (exercise|exo-)/, src0 = live[0].rec.frames.filter(f => f.t >= t0);  // from the axis' start: the exercise's own event
@@ -619,7 +622,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
   // labels: the exercise and the fault; lines only: the guard's reactions and where a partial run's frames end
   const marks = evs.filter(e => /fault injected|fallback engaged|watchdog|locked out/.test(e.text))
     .map(e => ({ x: e.t, text: e.text, label: /injected/.test(e.text) ? short(e.text) : '', color: /injected/.test(e.text) ? '#b3c1ce' : /^flat/.test(e.text) ? '#ff9aa4' : COL.fb }))
-    .concat(live.filter(s => s.rec.partial).map(s => ({ x: s.end, text: `${s.name}: no frames after ${mmss(s.end)} (${Rec.ending(s.rec, 'exo-hog')})`, color: '#ffd27a' })));
+    .concat(live.filter(s => s.rec.partial).map(s => ({ x: s.end, text: `${s.name}: no frames after ${mmss(s.end)} (${Rec.ending(s.rec, 'exo-hog', EXO_HOG_AT)})`, color: '#ffd27a' })));
   // the note under the plot: what the repeating cycles are, with the range and the end of a partial run from the frames
   const rng = s => { const d = s.k.map(f => f.knee.q * DEG); return `${Math.min(...d).toFixed(0)}-${Math.max(...d).toFixed(0)}°`; };
   K.q('.pnote').textContent = `Each wave is one recorded cycle of the AI's PD exercise, 90 → 10° in 8 s (recorded: ${rng(live[0])}). ` +
@@ -630,7 +633,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
     const l = s.k[s.k.length - 1].knee;
     return `${s.name}: range ${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)} to ${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)} degrees, ` +
       `${s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}, brake froze the knee ${l.freezes} times, AI benched ${l.benches} times, watchdog kills ${l.kills}` +
-      (s.rec.partial ? `; ${Rec.ending(s.rec, 'exo-hog')}` : '') + '.';
+      (s.rec.partial ? `; ${Rec.ending(s.rec, 'exo-hog', EXO_HOG_AT)}` : '') + '.';
   };
   K.summary = 'Knee angle over time against the safe range 5 to 115 degrees, recorded on QNX 8.0. ' + sides.map(sumOf).join(' ');
   K.spec = () => ({
@@ -664,7 +667,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
       const bd = [];
       if (past) {
         box.querySelector('.ang').innerHTML = `-<span>no frames after ${mmss(s.end)}</span>`;
-        bd.push(['warn', Rec.endsBefore(s.rec, 'exo-hog') ? 'QNX recording pending' : 'recording ends']);
+        bd.push(['warn', Rec.endsBefore(s.rec, 'exo-hog', EXO_HOG_AT) ? 'QNX recording pending' : 'recording ends']);
       } else {
         box.querySelector('.ang').innerHTML = k ? `${deg(f).toFixed(1)}°<span>${(SRC[k.src] || [k.src])[0]}</span>` : '-<span>exercise not started</span>';
         if (k) {
@@ -677,7 +680,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
         }
       }
       box.querySelector('.badges').innerHTML = bd.map(([c, t]) => `<span class="badge ${c}">${t}</span>`).join('');
-      const lab = past ? `${s.name}: ${Rec.ending(s.rec, 'exo-hog')}` : k ? `${s.name}, at ${mmss(tt)}: knee ${deg(f).toFixed(1)} degrees (safe range 5 to 115), driven by ${(SRC[k.src] || [k.src])[0]}; ` +
+      const lab = past ? `${s.name}: ${Rec.ending(s.rec, 'exo-hog', EXO_HOG_AT)}` : k ? `${s.name}, at ${mmss(tt)}: knee ${deg(f).toFixed(1)} degrees (safe range 5 to 115), driven by ${(SRC[k.src] || [k.src])[0]}; ` +
         bd.map(x => x[1]).join(', ') + '.' : `${s.name}: exercise not started`;
       if (cv.getAttribute('aria-label') !== lab) cv.setAttribute('aria-label', lab);
     });

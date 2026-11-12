@@ -32,10 +32,14 @@
   // nothing more: stated as a fact, with the gap).
   const injected = (rec, fault) => rec.frames.find(f => f.event && f.event.includes('fault injected: ' + fault));
   // a partial recording that ends before the panel's fault: it does not show the run yet
-  const endsBefore = (rec, fault) => !!(rec.frames && rec.partial && !injected(rec, fault));
-  function ending(rec, fault) {
+  // at: the fault's scheduled time, when the panel knows it: frames that run up to it (within 2 s) end because the target
+  // stopped answering at the fault (the flat-priority twin), not because the run is still to be recorded
+  const stalledAt = (rec, at) => at != null && rec.end >= at - 2;
+  const endsBefore = (rec, fault, at) => !!(rec.frames && rec.partial && !injected(rec, fault) && !stalledAt(rec, at));
+  function ending(rec, fault, at) {
     if (!rec.partial) return '';
     const inj = injected(rec, fault);
+    if (!inj && stalledAt(rec, at)) return `no frames after ${mmss(rec.end)}: the target stopped answering when ${fault} was due (${mmss(at)})`;
     return inj ? `no frames after ${mmss(rec.end)}, ${Math.round(rec.end - inj.t)} s after ${fault} was injected (the run's end is ${mmss(END)})`
                : `frames end at ${mmss(rec.end)}, before ${fault}: QNX recording pending`;
   }
