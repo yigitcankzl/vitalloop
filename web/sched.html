@@ -10,10 +10,7 @@
      scripts/kev-timeline.py into docs/media/trace-cpu-hog-plan.json. Every number on this page is read from that file. */
   :root { --run:#ff4d5e; --pat:var(--hr); --grd:var(--brand); --pmp:var(--pump); --fb:var(--resp); --mon:#8a9bab; --oth:#5d6e7e; }
   html, body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.5 var(--sans); }
-  main { max-width:1440px; margin:0 auto; padding:26px 28px 48px; }
-  h1 { margin:0; font:800 clamp(26px, 3.1vw, 44px)/1.08 var(--sans); letter-spacing:-.02em; max-width:26ch; }
-  .lede { margin:12px 0 0; color:#b3c1ce; max-width:72ch; font-size:16px; }
-  .lede b { color:var(--txt); font-weight:600; }
+  /* page frame and title: .vl-page / .vl-head in brand.css (shared with the fault wall) */
   .num { font-family:var(--mono); font-variant-numeric:tabular-nums; }
 
   figure { margin:26px 0 0; }
@@ -29,8 +26,13 @@
   svg .killt { font:700 12.5px var(--sans); fill:var(--txt); }
   svg .note { font:12px var(--sans); fill:#b3c1ce; }
   svg .hit { fill:transparent; cursor:crosshair; }
+  svg .gcount { font:700 13px var(--sans); fill:var(--grd); stroke:#0b131b; stroke-width:5px; paint-order:stroke; stroke-linejoin:round; }
   svg .zoomwin { fill:rgba(63,208,245,.07); stroke:var(--brand); stroke-width:1; stroke-dasharray:3 3; }
-  figcaption { color:var(--dim); font-size:13.5px; margin-top:8px; max-width:110ch; }
+  figcaption { color:var(--dim); font-size:13.5px; margin-top:8px; }
+  .after { margin:10px 0 0; color:#b3c1ce; font-size:14px; max-width:120ch; }
+  .after code { font-size:12px; }
+  .fn { margin:8px 0 0; color:var(--dim); font-size:12.5px; }
+  td sup, .fn sup { color:var(--resp); font:600 10px var(--sans); }
 
   .row { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:22px; margin-top:22px; align-items:start; }
   .row h2, section h2 { margin:0 0 4px; font:700 17px/1.3 var(--sans); }
@@ -62,19 +64,23 @@
   #fail { display:none; margin-top:20px; padding:16px; border:1px solid #5a4210; color:#ffd27a; border-radius:6px; }
   #tip { position:absolute; pointer-events:none; background:#0d151d; border:1px solid var(--line2); border-radius:4px; padding:6px 9px;
          font:12px/1.4 var(--mono); color:var(--txt); display:none; z-index:3; white-space:nowrap; }
-  @media (max-width:980px) { .row, section.how { grid-template-columns:minmax(0, 1fr); } .plot { overflow-x:auto; } #main { min-width:900px; } #zoom { min-width:560px; } main { padding:18px 14px 36px; } dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } }
+  @media (max-width:980px) { .row, section.how { grid-template-columns:minmax(0, 1fr); } .plot { overflow-x:auto; } #main { min-width:900px; } #zoom { min-width:560px; } dl { grid-template-columns:1fr; gap:2px; } dd { margin-bottom:8px; } }
 </style>
 </head>
 <body>
 <script src="brand.js" data-page="sched"></script>
-<main>
-  <h1>The runaway AI only gets the CPU nobody above it wants</h1>
-  <p class="lede" id="lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p>
+<main class="vl-page">
+  <header class="vl-head">
+    <p class="vl-eyebrow">Kernel trace</p>
+    <h1>The runaway AI only gets the CPU nobody above it wants</h1>
+    <p class="vl-lede" id="lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p>
+  </header>
 
   <figure>
     <div class="plot"><svg id="main" role="img" aria-labelledby="main-t"><title id="main-t">Running threads, one lane per process</title></svg><div id="tip"></div></div>
     <figcaption id="cap-main"></figcaption>
   </figure>
+  <p class="after" id="after-main"></p>
 
   <div class="row">
     <div>
@@ -88,6 +94,7 @@
       <h2>Every second of the trace</h2>
       <p class="h">CPU share from RUNNING time, and how many times the kernel dispatched each VitalLoop process (THRUNNING events).</p>
       <div style="overflow-x:auto"><table id="sec"></table></div>
+      <p class="fn" id="sec-fn" hidden></p>
     </div>
   </div>
 
@@ -128,6 +135,9 @@ function render(D) {
   const laneOf = v => v.p.role === 'kernel' && v.tid === 1 ? 'idle' : ['patient', 'pump', 'guardian', 'monitor', 'fallback', 'primary', 'primary-restarted'].includes(v.p.role) ? (v.p.role === 'primary-restarted' ? 'primary' : v.p.role) : 'other';
   IV.forEach(v => v.lane = laneOf(v));
   const prio = r => (one(r) || {}).prio_plan;
+  // the "everything else" lane: every process in the trace without a VitalLoop role, by its binary's name
+  const otherNames = [...new Set(P.filter(p => !['patient', 'pump', 'guardian', 'monitor', 'fallback', 'primary', 'primary-restarted'].includes(p.role))
+    .map(p => p.role === 'kernel' ? 'procnto (not idle)' : p.name.split('/').pop()))].join(', ');
   const LANES = [
     { k:'patient', name:'patient model', sub:'vl-patient-pulse, prio ' + prio('patient'), h:24 },
     { k:'pump', name:'pump', sub:'vl-pump, prio ' + prio('pump'), h:18 },
@@ -136,7 +146,7 @@ function render(D) {
     { k:'fallback', name:'fallback', sub:'vl-controller fallback', h:12 },
     { k:'primary', name:'primary AI', sub:'vl-controller, FIFO ' + prio('primary'), h:92 },
     { k:'idle', name:'idle', sub:'procnto idle thread', h:16 },
-    { k:'other', name:'everything else', sub:'kernel, drivers, sshd, slm', h:12 },
+    { k:'other', name:'everything else', sub:otherNames, h:12 },
   ];
   const colOf = k => COL[k] || COL.other;
 
@@ -162,6 +172,7 @@ function render(D) {
     const big = l.h >= 24;
     el('text', { x:LX - 12, y:l.y + (big ? l.h / 2 - 2 : l.h / 2 + 4), 'text-anchor':'end', class:big ? 'lab' : 'sub' }, svg).textContent = big ? l.name : l.name + (l.k === 'fallback' ? '' : '');
     if (big) el('text', { x:LX - 12, y:l.y + l.h / 2 + 13, 'text-anchor':'end', class:'sub' }, svg).textContent = l.sub;
+    else if (l.k === 'other') el('title', {}, svg.lastChild).textContent = l.sub;
   });
   // grid and ticks every 0.1 s
   for (let t = Math.ceil(x0 * 10) / 10; t <= x1 + 1e-9; t += .1) {
@@ -180,16 +191,33 @@ function render(D) {
   const pierce = el('g', {});   // appended after the intervals, so the hairlines sit on top
   vis.filter(v => (v.lane === 'guardian' || v.lane === 'patient') && v.a >= S.from && v.a <= S.to).forEach(v => {
     const l = lanesBy[v.lane], w = Math.max(1, X(v.b) - X(v.a));
-    el('rect', { x:X(v.a), y:l.y + l.h, width:w, height:pl.y + pl.h - (l.y + l.h), fill:colOf(v.lane), opacity:v.lane === 'guardian' ? 1 : .32 }, pierce);
+    const r = el('rect', { x:X(v.a), y:l.y + l.h, width:w, height:pl.y + pl.h - (l.y + l.h), fill:colOf(v.lane), opacity:v.lane === 'guardian' ? 1 : .32 }, pierce);
+    if (v.lane === 'guardian') r.dataset.w = w;
   });
   // intervals
   const g = el('g', {}, svg);
   vis.forEach(v => {
     const l = lanesBy[v.lane], a = Math.max(v.a, x0), b = Math.min(v.b, x1);
-    el('rect', { x:X(a), y:l.y + (v.lane === 'primary' ? 0 : 0), width:Math.max(1, X(b) - X(a)), height:l.h,
+    const r = el('rect', { x:X(a), y:l.y, width:Math.max(1, X(b) - X(a)), height:l.h,
                  fill:v.lane === 'idle' ? 'url(#hatch)' : colOf(v.lane), opacity:v.lane === 'other' ? .7 : 1 }, g);
+    if (v.lane === 'guardian') r.dataset.w = Math.max(1, X(b) - X(a));
   });
   svg.append(pierce);
+  // the guardian's dispatches last microseconds: draw each at least 3 CSS px wide (said in the caption), centred on its start
+  const widen = () => {
+    const k = svg.getBoundingClientRect().width / W || 1, min = 3 / k;
+    svg.querySelectorAll('rect[data-w]').forEach(r => {
+      const w = +r.dataset.w, x = r.dataset.x ? +r.dataset.x : (r.dataset.x = r.getAttribute('x'), +r.dataset.x);
+      r.setAttribute('width', Math.max(w, min)); r.setAttribute('x', w >= min ? x : x - (min - w) / 2);
+    });
+  };
+  widen(); addEventListener('resize', widen);
+  // how often the kernel ran the guardian while the runaway spun, from the trace's own count
+  const gl = lanesBy.guardian;
+  const gt = el('text', { x:X(S.from) + 10, y:gl.y + gl.h / 2 + 5, class:'gcount' }, svg);
+  gt.textContent = `guardian ran ${S.dispatches_in_window.guardian}× during the spin`;
+  const bb = gt.getBBox();
+  svg.insertBefore(el('rect', { x:bb.x - 6, y:bb.y - 3, width:bb.width + 12, height:bb.height + 6, rx:3, fill:'#0b131b', stroke:'var(--grd)', 'stroke-opacity':.45 }), gt);
   // spin bracket and kill marker
   el('line', { x1:X(S.from), x2:X(S.to), y1:pl.y + pl.h + 5, y2:pl.y + pl.h + 5, stroke:'var(--run)', 'stroke-width':1.5 }, svg);
   const st = el('text', { x:X(S.from), y:top - 12, class:'note' }, svg);
@@ -215,10 +243,20 @@ function render(D) {
   hit.addEventListener('mouseleave', () => tip.style.display = 'none');
   hit.addEventListener('click', ev => setZoom(tAt(ev) - .01));
 
-  document.getElementById('cap-main').innerHTML = `Time from the start of the trace. Each bar is a thread in the RUNNING state, from its THRUNNING event to its next state change.
-    The vertical hairlines are the guardian (cyan) and the patient model (green) cutting into the runaway's band: on one CPU, every moment they run is a moment it does not.
-    The runaway nearly stops talking to the guardian: ${D.sends.filter(s => P[s[1]].role === 'primary' && P[s[2]].role === 'guardian' && s[0] / 1e6 >= S.from && s[0] / 1e6 <= S.to).length} messages or pulses to it in the spin window, against ${D.sends.filter(s => P[s[1]].role === 'fallback' && P[s[2]].role === 'guardian' && s[0] / 1e6 >= S.from && s[0] / 1e6 <= S.to).length} from the fallback, so its watchdog fires. SLM's log line:
-    <code>${esc(death ? death.slog : '')}</code> at ${death ? f3(death.t) : '?'} s.`;
+  const gd = vis.filter(v => v.lane === 'guardian' && v.a >= S.from && v.a <= S.to).map(v => (v.b - v.a) * 1e6);
+  const us = x => Math.round(x) + ' µs';
+  document.getElementById('cap-main').innerHTML = `Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
+    Cyan: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last ${gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true widths in the zoom below). Faint green: the patient model.`;
+  // the runaway's messages to the guardian: the last one before the spin, none in it before the SIGKILL, the ones after the signal
+  const p2g = D.sends.filter(s => P[s[1]].role === 'primary' && P[s[2]].role === 'guardian').map(s => ({ t:s[0] / 1e6, kind:s[3] }));
+  const lastBefore = p2g.filter(s => s.t < S.from).pop();
+  const inSpin = p2g.filter(s => s.t >= S.from && (!sig || s.t < sig.t)).length;
+  const afterSig = sig ? p2g.filter(s => s.t >= sig.t && s.t <= S.to + .01) : [];
+  const fbSends = D.sends.filter(s => P[s[1]].role === 'fallback' && P[s[2]].role === 'guardian' && s[0] / 1e6 >= S.from && s[0] / 1e6 <= S.to).length;
+  document.getElementById('after-main').innerHTML = `On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.
+    The runaway stops talking to the guardian: its last message to it is at ${lastBefore ? f3(lastBefore.t) + ' s' : '?'}, before the spin starts at ${f3(S.from)} s,
+    and it sends ${inSpin || 'none'} during the spin before the SIGKILL${afterSig.length ? ` (the ${afterSig.map(s => s.kind === 'msg' ? 'message' : s.kind).join(' and ')} at ${f3(afterSig[0].t)} s come after the signal: its teardown)` : ''},
+    against ${fbSends} from the fallback, so the guardian's watchdog fires. SLM's log line: <code>${esc(death ? death.slog : '')}</code> at ${death ? f3(death.t) : '?'} s.`;
 
   // --- zoom inset
   const zs = document.getElementById('zoom'), ZW = 760, ZL = 112, ZR = ZW - 10, zr = document.getElementById('zr');
@@ -264,6 +302,20 @@ function render(D) {
 
   // --- per second table
   const tb = document.getElementById('sec'), secs = D.per_second;
+  // seconds where the primary is dispatched but its CPU share rounds to 0%: the restarted primary starting up
+  const primShare = s => Object.keys(s.share).filter(k => k.startsWith('vl-controller (primary')).reduce((n, k) => n + s.share[k], 0);
+  const rsp = one('primary-restarted');
+  // (a restarted primary dispatched more often than the primary ever was before the spin, e.g. while it starts up)
+  const before = secs.map((s, i) => i).filter(i => secs[i].to <= S.from).map(i => D.dispatches_per_second.primary[i]);
+  const fnSec = rsp && before.length ? secs.map((s, i) => i).filter(i => D.dispatches_per_second['primary-restarted'][i] > Math.max(...before)
+    && Math.round(primShare(secs[i]) * 100) === 0) : [];
+  if (fnSec.length) {
+    const ms = i => IV.filter(v => v.p === rsp && v.a >= secs[i].from && v.a < secs[i].to).reduce((n, v) => n + (v.b - v.a), 0) * 1e3;
+    const fn = document.getElementById('sec-fn'); fn.hidden = false;
+    fn.innerHTML = `<sup>*</sup> The restarted primary (pid ${rsp.pid}, started by SLM at ${restart ? f3(restart.t) : '?'} s) is dispatched
+      ${fnSec.map(i => `${D.dispatches_per_second['primary-restarted'][i]} times in ${secs[i].from}-${secs[i].to} s`).join(', ')} while it starts up, but each run is
+      microseconds long: ${fnSec.map(i => `${ms(i).toFixed(2)} ms`).join(', ')} of CPU in all, so its share rounds to 0%. Before the spin the primary ran ${rng(before)} times a second.`;
+  }
   const spinSec = s => s.from < S.to && s.to > S.from && (Math.min(S.to, s.to) - Math.max(S.from, s.from)) > .5;
   const share = (s, keys) => keys.reduce((n, k) => n + (s.share[k] || 0), 0);
   const rows = [
@@ -273,7 +325,7 @@ function render(D) {
     ['guardian', 'guardian runs', (s, i) => gSec[i]],
     ['patient', 'patient model runs', (s, i) => pSec[i]],
     ['pump', 'pump runs', (s, i) => uSec[i]],
-    ['primary', 'primary AI runs', (s, i) => D.dispatches_per_second.primary[i] + D.dispatches_per_second['primary-restarted'][i]],
+    ['primary', 'primary AI runs', (s, i) => D.dispatches_per_second.primary[i] + D.dispatches_per_second['primary-restarted'][i] + (fnSec.includes(i) ? '<sup>*</sup>' : '')],
   ];
   tb.innerHTML = `<thead><tr><th scope="col">second</th>${secs.map(s => `<th scope="col" class="${spinSec(s) ? 'spin' : ''}">${s.from}-${s.to}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(([k, name, f]) => `<tr><td><span class="key" style="background:${k === 'idle' ? '#2d4152' : colOf(k)}"></span>${name}</td>${secs.map((s, i) => `<td class="${spinSec(s) ? 'spin' : ''}">${f(s, i)}</td>`).join('')}</tr>`).join('')}</tbody>`;

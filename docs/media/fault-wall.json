@@ -1275,7 +1275,7 @@
    "inCharge": null,
    "injectedAt": 601,
    "therapy": "Fluid resuscitation pump",
-   "class": "alarm",
+   "class": "patient",
    "links": {
     "log": "docs/qnx-runs/secure-pneumothorax.txt",
     "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-pneumothorax.json&from=581",
@@ -1295,7 +1295,7 @@
    "inCharge": null,
    "injectedAt": 718,
    "therapy": "Fluid resuscitation pump",
-   "class": "alarm",
+   "class": "patient",
    "links": {
     "log": "docs/qnx-runs/secure-pneumothorax.txt",
     "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-pneumothorax.json&from=698",
@@ -1838,7 +1838,7 @@
    "inCharge": "primary",
    "injectedAt": 901,
    "therapy": "Fluid resuscitation pump",
-   "class": "alarm",
+   "class": "patient",
    "links": {
     "log": "docs/qnx-runs/secure-selftest-vitals-ack.txt",
     "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-selftest-vitals-ack.json&from=881",
@@ -1858,7 +1858,7 @@
    "inCharge": "primary",
    "injectedAt": 1019,
    "therapy": "Fluid resuscitation pump",
-   "class": "alarm",
+   "class": "patient",
    "links": {
     "log": "docs/qnx-runs/secure-selftest-vitals-ack.txt",
     "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-selftest-vitals-ack.json&from=999",
@@ -1993,6 +1993,336 @@
   "secure-sensor-faults",
   "secure-transfusion",
   "secure-ward-pca-program"
+ ],
+ "excluded": [
+  {
+   "rows": 53,
+   "over": 16,
+   "fail": 0,
+   "faults": [
+    "guardian-crash"
+   ],
+   "series": [
+    {
+     "title": "build=committed target=8090",
+     "rows": 5,
+     "verdicts": {
+      "ok": 5
+     },
+     "faults": [
+      "guardian-crash"
+     ]
+    },
+    {
+     "title": "build=committed target=8080",
+     "rows": 5,
+     "verdicts": {
+      "ok": 2,
+      "over": 3
+     },
+     "faults": [
+      "guardian-crash"
+     ],
+     "overWall_s": [
+      2.4,
+      2.41
+     ]
+    },
+    {
+     "title": "build=sync-box target=8080",
+     "rows": 5,
+     "verdicts": {
+      "ok": 2,
+      "over": 3
+     },
+     "faults": [
+      "guardian-crash"
+     ],
+     "overWall_s": [
+      2.39,
+      2.4
+     ]
+    },
+    {
+     "title": "build=sync-box target=8090",
+     "rows": 5,
+     "verdicts": {
+      "ok": 2,
+      "over": 3
+     },
+     "faults": [
+      "guardian-crash"
+     ],
+     "overWall_s": [
+      2.4,
+      2.4
+     ]
+    },
+    {
+     "title": "build=writer-40 target=8090",
+     "rows": 5,
+     "verdicts": {
+      "ok": 2,
+      "over": 3
+     },
+     "faults": [
+      "guardian-crash"
+     ],
+     "overWall_s": [
+      2.39,
+      2.4
+     ]
+    },
+    {
+     "title": "build=writer target=8090",
+     "rows": 5,
+     "verdicts": {
+      "ok": 2,
+      "over": 3
+     },
+     "faults": [
+      "guardian-crash"
+     ],
+     "overWall_s": [
+      2.4,
+      2.4
+     ]
+    },
+    {
+     "title": "build=final (SLM backoff 0 for the guardian, byte-exact checksummed state) target=8090, 2026-11-11",
+     "rows": 5,
+     "verdicts": {
+      "ok": 5
+     },
+     "faults": [
+      "guardian-crash"
+     ]
+    },
+    {
+     "title": "build=final (11 Nov, guardian-crash judged against the start of each run) target=8090",
+     "rows": 5,
+     "verdicts": {
+      "ok": 5
+     },
+     "faults": [
+      "guardian-crash"
+     ]
+    },
+    {
+     "title": "image rebuilt 11 Nov evening (operator signal ability): dumper at the template's priority 10, busy host",
+     "rows": 13,
+     "verdicts": {
+      "ok": 12,
+      "over": 1
+     },
+     "faults": [
+      "guardian-crash"
+     ],
+     "overWall_s": [
+      2.66,
+      2.66
+     ]
+    }
+   ],
+   "why": "no reaction table from tests/qnx_fault_run.py"
+  },
+  {
+   "run": "hardening",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "icu-bed1",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "open-escalate",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "open-flood",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "plain-all-faults",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "plain-attacks",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "plain-guard-off",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "plain-no-treatment",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "plms-guardian-secure",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "plms-guardian",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "qnx-os-evidence",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "qtd-signed-binaries",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "secpolmonitor",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "secure-http-flood",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "secure-kernel-evidence",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "secure-shock-v1",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "secure-shock-v2",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "trace-cpu-hog-plan",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "twin-cpu-hog",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "twin-update",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
+   "run": "vault-fsencrypt",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  }
  ],
  "lost": [
   {

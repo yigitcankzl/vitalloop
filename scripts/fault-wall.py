@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = "docs/media/fault-wall.json"
 RUNNER = "tests/qnx_fault_run.py"
 
-# Failure classes. FDA: "Examples of Reported Infusion Pump Problems" (content current as of 12/13/2017),
+# Failure classes, grouped from the categories of the FDA's "Examples of Reported Infusion Pump Problems" (content current as of 12/13/2017),
 # https://www.fda.gov/medical-devices/infusion-pumps/examples-reported-infusion-pump-problems. A fault here is in the
 # same failure class as a reported problem; it does not reproduce any reported event.
 FDA_URL = "https://www.fda.gov/medical-devices/infusion-pumps/examples-reported-infusion-pump-problems"
@@ -26,11 +26,11 @@ CLASSES = [
 CLASS_OF = {  # the injected fault (the runner's fault column) -> class
     "crash": "software", "hang": "software", "cpu-hog": "software", "spin-busy": "software", "pump-hang": "software",
     "guardian-crash": "software", "guardian-hang": "software",
-    "air-in-line": "alarm", "occlusion": "alarm", "pneumothorax": "alarm", "decompress": "alarm",
+    "air-in-line": "alarm", "occlusion": "alarm",
     "rogue": "security", "rogue-signal": "security", "flood": "security", "escalate": "security",
     "model=v2-tampered": "security",
     "nan": "ai", "stuck-high": "ai", "pressor-runaway": "ai", "model=v1": "ai", "model=v2": "ai", "model=v3": "ai",
-    "anesthesia": "patient",
+    "anesthesia": "patient", "pneumothorax": "patient", "decompress": "patient",  # the patient's lung, not the pump's alarm
 }
 def klass(fault):
     if fault in CLASS_OF: return CLASS_OF[fault]
@@ -98,7 +98,7 @@ def build():
     row_re = re.compile(r"^(?P<fault>\S+?)\s*(?P<reaction>" + "|".join(map(re.escape, names)) +
                         r")\s+(?P<cyc>-|\d+)\s+(?P<wall>-|\d+\.\d+)  (?P<rest>.*)$")
     attack = side_by_side()
-    rows, untimed, lost, empty = [], {}, [], []
+    rows, untimed, lost, empty, excluded = [], {}, [], [], []
     for path in txts:
         run = os.path.basename(path)[:-4]
         text = open(os.path.join(ROOT, path)).read()
@@ -110,6 +110,24 @@ def build():
         if m: lost.append({"run": run, "note": m.group(0)})
         if not heads:
             for t, f in injected: untimed.setdefault(f, set()).add(run)
+            # reaction rows in a log without the runner's table header (hand-collected series): not on the wall, but
+            # every one is counted here, by the '== ...' section it sits under, so a red in them is never hidden
+            series = []
+            for l in lines:
+                if l.startswith("== "): series.append({"title": l[3:].strip(), "rows": 0, "verdicts": {}}); continue
+                r = row_re.match(l)
+                if not r: continue
+                if not series: series.append({"title": None, "rows": 0, "verdicts": {}})
+                v = verdict(run, r["rest"]); cur = series[-1]
+                cur["rows"] += 1; cur["verdicts"][v] = cur["verdicts"].get(v, 0) + 1
+                cur.setdefault("faults", set()).add(r["fault"])
+                if v in ("over", "fail") and r["wall"] != "-":
+                    w = float(r["wall"]); lo, hi = cur.get("overWall_s", [w, w]); cur["overWall_s"] = [min(lo, w), max(hi, w)]
+            series = [dict(s, faults=sorted(s["faults"])) for s in series if s["rows"]]
+            n = lambda v: sum(s["verdicts"].get(v, 0) for s in series)
+            excluded.append({"run": run, "rows": sum(s["rows"] for s in series), "over": n("over"), "fail": n("fail"),
+                             "faults": sorted({f for s in series for f in s["faults"]}), "series": series,
+                             "why": "no reaction table from tests/qnx_fault_run.py" if series else "no reaction rows"})
             continue
         charge = "in charge" in lines[heads[0]]
         timed = set()
@@ -159,6 +177,8 @@ def build():
         # injected (bench event or patient event) in a committed run, but no row of any reaction table times it
         "untimed": [{"fault": f, "runs": sorted(r)} for f, r in sorted(untimed.items()) if f not in seen],
         "emptyTables": empty,
+        # committed logs read but not on the wall (no runner table header); rows/over/fail count any reaction rows in them
+        "excluded": excluded,
         "lost": lost,
         "runsRead": [os.path.basename(t)[:-4] for t in txts],
     }

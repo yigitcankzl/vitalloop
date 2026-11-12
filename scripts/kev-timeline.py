@@ -25,8 +25,13 @@ def decode(kev):
         cand = os.path.expanduser('~/qnx800/host/linux/x86_64/usr/bin/traceprinter')
         tp = cand if os.path.exists(cand) else None
     if not tp:
-        sys.exit('traceprinter not found: source ~/qnx800/qnxsdp-env.sh, or decode elsewhere and pass --text')
-    return subprocess.run([tp, '-f', kev], check=True, capture_output=True, text=True).stdout
+        sys.exit('traceprinter not found: source ~/qnx800/qnxsdp-env.sh first, or decode elsewhere and pass --text')
+    if not os.environ.get('QNX_HOST'):   # the SDP's host tools need it; without it traceprinter fails on its own
+        sys.exit('traceprinter needs QNX_HOST: source ~/qnx800/qnxsdp-env.sh first, or decode elsewhere and pass --text')
+    r = subprocess.run([tp, '-f', kev], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f'traceprinter failed ({r.returncode}): {r.stderr.strip()[:300]}; source ~/qnx800/qnxsdp-env.sh first, or decode elsewhere and pass --text')
+    return r.stdout
 
 
 def parse(text):

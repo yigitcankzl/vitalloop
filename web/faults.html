@@ -6,72 +6,104 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="brand.css">
 <style>
-  /* An annunciator wall: one lamp per fault type, lit by its worst judged reaction. Colours only from brand.css. */
-  :root { --none:#9fb3c4; --lens-off:#121c26; }
+  /* An annunciator wall: one lamp per recorded reaction, grouped by fault and by failure class, then one card per fault.
+     Colours only from brand.css. Page frame and title: .vl-page / .vl-head in brand.css. */
+  :root { --none:#7f93a5; --lens-off:#121c26; --unb:#2c4152; }
   body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.5 var(--sans); }
-  .pg { max-width:1440px; margin:0 auto; padding:40px 48px 64px; }
-  h1 { margin:0; font-size:40px; line-height:1.1; letter-spacing:-.025em; font-weight:700; }
-  .lede { margin:10px 0 0; color:#b3c1ce; max-width:68ch; }
   a { color:var(--brand); }
   code, .id { font-family:var(--mono); }
 
-  /* the count line and the strip of every reaction */
-  .count { margin:26px 0 0; font-size:19px; line-height:1.45; max-width:72ch; color:var(--txt); font-variant-numeric:tabular-nums; }
-  .count b { font-weight:700; } .count .r { color:var(--bad); } .count .g { color:var(--ok); }
-  .strip { display:flex; flex-wrap:wrap; gap:3px; margin:18px 0 0; padding:12px; background:var(--bg2); border:1px solid var(--line); border-radius:8px; }
-  .strip i { width:14px; height:22px; border-radius:2px; background:var(--c); box-shadow:0 0 0 1px rgba(0,0,0,.4) inset; }
-  .strip i.sep { width:10px; background:none; box-shadow:none; }
-  .strip i.ok { --c:var(--ok); } .strip i.fail, .strip i.over { --c:var(--bad); box-shadow:0 0 10px var(--bad); }
-  .strip i.unbudgeted { --c:#3b5366; } .strip i.skipped { --c:#1d2b38; }
-  .strip i.comparison { --c:repeating-linear-gradient(135deg,#3a2329 0 3px,#1a1216 3px 6px); }
-  .key { display:flex; flex-wrap:wrap; gap:6px 20px; margin:10px 0 0; color:var(--dim); font-size:14px; }
-  .key span { display:inline-flex; align-items:center; gap:7px; }
-  .key i { display:inline-block; width:10px; height:16px; border-radius:2px; }
-  .fda { margin:26px 0 0; padding:14px 18px; border-left:3px solid var(--line2); color:#b3c1ce; max-width:88ch; font-size:15px; }
+  /* four readouts, computed from the JSON, with the full sentence under them */
+  .tally { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:0; margin:30px 0 0; border:1px solid var(--line); border-radius:8px; background:var(--bg2); overflow:hidden; }
+  .tally > div { padding:16px 20px 15px; border-left:1px solid var(--line); position:relative; }
+  .tally > div:first-child { border-left:0; }
+  .tally > div::before { content:""; position:absolute; left:0; right:0; top:0; height:3px; background:var(--t, var(--line2)); }
+  .tally .v { display:block; font:700 46px/1 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.03em; color:var(--tv, var(--txt)); }
+  .tally .v small { font-size:24px; color:var(--dim); letter-spacing:-.01em; }
+  .tally .l { display:block; margin-top:8px; font-size:14.5px; color:#c9d5df; }
+  .tally .s { display:block; margin-top:2px; font-size:13px; color:var(--dim); }
+  .tally .s.bad { color:#ffc6cc; }
+  .tally .g { --t:var(--ok); --tv:var(--ok); } .tally .r { --t:var(--bad); --tv:var(--bad); }
+  .count { margin:14px 0 0; font-size:15px; line-height:1.55; max-width:96ch; color:#b3c1ce; font-variant-numeric:tabular-nums; }
+  .count b { font-weight:600; color:var(--txt); }
 
-  /* one row of the wall per failure class */
-  .cls { display:grid; grid-template-columns:280px 1fr; gap:28px; padding:34px 0; border-top:1px solid var(--line); }
+  /* the wall: every reaction a 44 px lamp showing its measured value, grouped by fault, faults grouped by class */
+  .board { display:flex; flex-wrap:wrap; gap:22px 34px; margin:24px 0 0; padding:20px 22px 22px; background:#070c12; border:1px solid var(--line); border-radius:10px; }
+  .bcls { display:flex; flex-direction:column; gap:9px; min-width:0; }
+  .bcls h3 { margin:0; font:600 14px/1.2 var(--sans); color:#c9d5df; }
+  .bcls h3 span { color:var(--dim); font-weight:400; }
+  .bfaults { display:flex; flex-wrap:wrap; gap:12px 14px; }
+  .bf { all:unset; cursor:pointer; display:flex; flex-direction:column; gap:5px; border-radius:6px; }
+  .bf:focus-visible { outline:2px solid var(--brand); outline-offset:3px; }
+  .bf .lamps { display:flex; flex-wrap:wrap; gap:4px; }
+  .bf .nm { font:12.5px/1.2 var(--mono); color:var(--dim); white-space:nowrap; }
+  .bf:hover .nm { color:var(--txt); }
+  .lamp { box-sizing:border-box; width:44px; height:44px; border-radius:5px; display:grid; place-items:center;
+          font:600 11.5px/1 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.02em;
+          background:var(--c); color:var(--lc, #04140b); box-shadow:inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -9px 14px rgba(0,0,0,.18); }
+  .lamp.ok { --c:var(--ok); box-shadow:inset 0 0 0 1px rgba(0,0,0,.35), inset 0 -9px 14px rgba(0,0,0,.18), 0 0 12px rgba(61,220,132,.28); }
+  .lamp.fail, .lamp.over { --c:var(--bad); --lc:#fff; box-shadow:0 0 0 2px #ff9aa4, 0 0 22px var(--bad); }
+  .lamp.unbudgeted { --c:var(--unb); --lc:#b3c1ce; }
+  .lamp.skipped { --c:#111a23; --lc:var(--faint); box-shadow:inset 0 0 0 1px var(--line2); }
+  .lamp.comparison { --c:repeating-linear-gradient(135deg,#3a2329 0 4px,#1a1216 4px 8px); --lc:#d79aa3; }
+  .key { display:flex; flex-wrap:wrap; gap:6px 22px; margin:12px 0 0; color:var(--dim); font-size:13.5px; }
+  .key span { display:inline-flex; align-items:center; gap:8px; }
+  .key i { display:inline-block; width:14px; height:14px; border-radius:3px; }
+  .fda { margin:26px 0 0; padding:12px 18px; border-left:3px solid var(--line2); color:#b3c1ce; max-width:92ch; font-size:14.5px; }
+
+  /* the cards: one section per failure class, its heading above */
+  .cls { padding:30px 0 34px; border-top:1px solid var(--line); }
   .cls:first-of-type { margin-top:30px; }
-  .cls h2 { margin:0; font-size:21px; line-height:1.25; letter-spacing:-.01em; }
-  .cls .src { margin:8px 0 0; font-size:13.5px; color:var(--dim); }
-  .cls .src a { color:var(--dim); }
-  .cls .gap { margin:12px 0 0; font-size:14px; color:#ffc6cc; }
+  .cls > header { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin:0 0 16px; }
+  .cls h2 { margin:0; font-size:22px; line-height:1.25; letter-spacing:-.01em; }
+  .cls .src { margin:0; font-size:13.5px; color:var(--dim); }
+  .cls .gap { margin:0; font-size:13.5px; color:#ffc6cc; }
   .cls .gap a { color:#ffc6cc; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(258px, 1fr)); gap:12px; align-content:start; }
-  .empty { color:var(--dim); max-width:60ch; margin:0; font-size:15px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(282px, 1fr)); gap:12px; align-content:start; }
+  .empty { color:var(--dim); max-width:80ch; margin:0; font-size:15px; }
 
   .tile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; background:var(--panel);
           border:1px solid var(--line); border-radius:6px; overflow:hidden; min-height:100%; }
   .tile:hover { border-color:var(--line2); background:#0f1922; }
   .tile:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
-  .lens { position:relative; padding:14px 16px 12px; background:var(--lens-off); border-bottom:1px solid var(--line); }
+  .lens { position:relative; padding:15px 16px 11px; background:var(--lens-off); border-bottom:1px solid var(--line); }
   .lens::before { content:""; position:absolute; inset:0 0 auto 0; height:4px; background:var(--lamp); box-shadow:0 0 18px 2px var(--lamp); }
-  .tile.ok { --lamp:var(--ok); } .tile.fail, .tile.over { --lamp:var(--bad); } .tile.unbudgeted { --lamp:var(--none); }
-  .tile.fail .lens, .tile.over .lens { background:linear-gradient(180deg, rgba(255,77,94,.16), rgba(255,77,94,.04)); }
-  .lens .id { display:block; font-size:19px; font-weight:600; letter-spacing:-.01em; color:var(--txt); overflow-wrap:anywhere; }
+  .lens .top { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 10px; }
+  .tile.ok { --lamp:var(--ok); } .tile.fail, .tile.over { --lamp:var(--bad); } .tile.unbudgeted { --lamp:var(--unb); }
+  .tile.fail .lens, .tile.over .lens { background:linear-gradient(180deg, rgba(255,77,94,.18), rgba(255,77,94,.05)); }
+  .tile.fail, .tile.over { border-color:#6b1f28; }
+  .lens .id { font-size:18px; font-weight:600; letter-spacing:-.01em; color:var(--txt); overflow-wrap:anywhere; min-width:0; }
+  .lens .vd { font-size:13px; font-weight:600; color:var(--lamp); white-space:nowrap; }
   .lens .th { display:block; margin-top:3px; font-size:13.5px; color:var(--dim); }
-  .lens .vd { position:absolute; right:14px; top:15px; font-size:13px; font-weight:600; color:var(--lamp); }
-  .rx { padding:10px 16px 14px; display:grid; gap:10px; flex:1; }
+  /* measured without a budget: quiet, so the judged lamps carry the wall */
+  .tile.unbudgeted { background:transparent; border-style:dashed; border-color:#1a2733; }
+  .tile.unbudgeted .lens { background:transparent; }
+  .tile.unbudgeted .lens::before { height:2px; box-shadow:none; }
+  .tile.unbudgeted .lens .vd { color:var(--dim); font-weight:500; }
+  .tile.unbudgeted .lens .id { color:#c9d5df; }
+  .tile.unbudgeted .rx .nm, .tile.unbudgeted .rx .nm b { color:#9fb0bf; }
+  .rx { padding:10px 16px 14px; display:grid; gap:10px; flex:1; align-content:start; }
   .rx div { font-size:13.5px; }
   .rx .nm { display:flex; justify-content:space-between; gap:10px; color:#c9d5df; }
   .rx .nm b { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--txt); }
   .rx .nm b.bad { color:var(--bad); }
   .gauge { position:relative; height:8px; margin-top:6px; background:#16222d; border-radius:4px; }
   .gauge .band { position:absolute; top:0; bottom:0; border-radius:4px; background:var(--ok); min-width:4px; }
-  .gauge .band.none { background:var(--none); }
+  .gauge .band.none { background:var(--unb); }
   .gauge .tick { position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--txt); }
   .rx .note { color:var(--dim); }
   .rx .note.bad { color:#ffc6cc; }
   .foot { padding:9px 16px; border-top:1px solid var(--line); font-size:13px; color:var(--dim); }
 
-  /* reds, gaps, what is not timed */
-  .tail { display:grid; grid-template-columns:280px 1fr; gap:28px; padding:34px 0; border-top:1px solid var(--line); }
-  .tail h2 { margin:0; font-size:21px; }
-  .tail ul { margin:0; padding:0; list-style:none; display:grid; gap:10px; max-width:84ch; }
+  /* reds, gaps, what is not timed, sources */
+  .tail { padding:30px 0; border-top:1px solid var(--line); }
+  .tail h2 { margin:0 0 14px; font-size:22px; }
+  .tail ul { margin:0; padding:0; list-style:none; display:grid; gap:10px; max-width:96ch; }
   .tail li { padding-left:16px; position:relative; color:#c9d5df; font-size:15px; }
   .tail li::before { content:""; position:absolute; left:0; top:.55em; width:7px; height:7px; border-radius:50%; background:var(--m, var(--line2)); }
   .tail li.r { --m:var(--bad); }
-  .tail p { margin:0 0 12px; color:#b3c1ce; max-width:84ch; font-size:15px; }
+  .tail p { margin:0 0 12px; color:#b3c1ce; max-width:96ch; font-size:15px; }
+  .tail ul.files { gap:4px; } .tail ul.files li { font-size:14px; color:var(--dim); } .tail ul.files li a { font-family:var(--mono); }
 
   /* detail of one fault: every row, with its log and replays */
   dialog { width:min(1100px, calc(100vw - 32px)); max-height:calc(100vh - 64px); padding:0; background:var(--bg2); color:var(--txt);
@@ -93,10 +125,11 @@
   .msg { padding:30px; border:1px solid var(--line2); border-radius:8px; color:#ffc6cc; }
 
   @media (max-width:980px) {
-    .pg { padding:24px 16px 44px; } h1 { font-size:31px; } .count { font-size:17px; }
-    .cls, .tail { grid-template-columns:1fr; gap:16px; padding:26px 0; }
-    .strip i { width:10px; height:18px; }
+    .tally { grid-template-columns:repeat(2, minmax(0, 1fr)); } .tally > div:nth-child(3) { border-left:0; } .tally > div:nth-child(n+3) { border-top:1px solid var(--line); }
+    .tally .v { font-size:36px; } .board { padding:14px; gap:18px; } .lamp { width:38px; height:38px; font-size:10.5px; }
+    .cls, .tail { padding:24px 0; }
   }
+  @media (prefers-reduced-motion: no-preference) { .lamp.fail, .lamp.over { animation:alarm 1.6s ease-in-out 3; } @keyframes alarm { 50% { box-shadow:0 0 0 2px #ff9aa4, 0 0 4px var(--bad); } } }
   @media (max-width:700px) {   /* the detail as one card per row, no sideways scroll */
     .dh { padding:16px; } .tbl { padding:0 16px 16px; }
     thead { display:none; } table, tbody, tr, td { display:block; }
@@ -108,18 +141,22 @@
 </head>
 <body>
 <script src="brand.js" data-page="faults"></script>
-<main class="pg">
-  <h1>Fault wall</h1>
-  <p class="lede">Every fault injected in the committed QNX 8.0 recordings, one lamp per fault type, lit by how fast the
-    safety layer reacted against its budget. Click a lamp for each run, its log and its replay.</p>
-  <p class="count" id="count" aria-live="polite">Loading the recorded reaction tables…</p>
-  <div class="strip" id="strip" role="img" aria-label="Every recorded reaction, coloured by verdict"></div>
+<main class="vl-page">
+  <header class="vl-head">
+    <p class="vl-eyebrow">Fault wall</p>
+    <h1>Every timed fault, judged against its reaction budget</h1>
+    <p class="vl-lede">One lamp per recorded reaction in the committed QNX 8.0 runs, showing what was measured (control cycles or
+      seconds), grouped by fault and failure class. Click a fault for each run, its log and its replay.</p>
+  </header>
+  <div class="tally" id="tally" aria-live="polite"><div><span class="v">…</span><span class="l">Loading the recorded reaction tables</span></div></div>
+  <p class="count" id="count"></p>
+  <div class="board" id="board" aria-label="Every recorded reaction, by failure class and fault"></div>
   <div class="key" aria-hidden="true">
     <span><i style="background:var(--ok)"></i>within budget</span>
     <span><i style="background:var(--bad)"></i>over budget or no reaction</span>
-    <span><i style="background:#3b5366"></i>measured, no budget set</span>
-    <span><i style="background:#1d2b38"></i>not exercised (fallback already in charge)</span>
-    <span><i style="background:repeating-linear-gradient(135deg,#3a2329 0 3px,#1a1216 3px 6px)"></i>comparison run, protection off</span>
+    <span><i style="background:var(--unb)"></i>measured, no budget set</span>
+    <span><i style="background:#111a23;box-shadow:inset 0 0 0 1px var(--line2)"></i>not exercised (fallback already in charge)</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#3a2329 0 4px,#1a1216 4px 8px)"></i>comparison run, protection off</span>
   </div>
   <p class="fda" id="fda"></p>
   <div id="wall"></div>
@@ -143,22 +180,44 @@ function render(d) {
   const runs = new Set(rows.map(r => r.run));
   const n = v => rows.filter(r => r.verdict === v).length;
   const judged = n('ok') + n('over') + n('fail');
+  // reaction rows in committed logs that are not on the wall (hand-collected series without the runner's table)
+  const offWall = d.excluded.filter(e => e.over || e.fail);
+  const offOver = offWall.reduce((a, e) => a + e.over, 0);
+  const tallyCell = (cls, v, l, sub, subBad) => `<div class="${cls}"><span class="v">${v}</span><span class="l">${l}</span>${sub ? `<span class="s${subBad ? ' bad' : ''}">${sub}</span>` : ''}</div>`;
+  document.getElementById('tally').innerHTML =
+    tallyCell('g', `${n('ok')}<small>/${judged}</small>`, 'within budget', 'of the reactions that have a budget') +
+    tallyCell(n('over') ? 'r' : '', n('over'), 'over budget', offOver ? `on the wall; ${offOver} more in an earlier series, listed under Reds and gaps` : 'on the wall', !!offOver) +
+    tallyCell(n('fail') ? 'r' : '', n('fail'), 'failed', 'no reaction seen') +
+    tallyCell('', rows.length, 'recorded reactions', `${plural(faults.length, 'fault type', 'fault types')} in ${plural(runs.size, 'run', 'runs')}`);
   document.getElementById('count').innerHTML =
     `<b>${faults.length}</b> fault types, <b>${runs.size}</b> runs, <b>${rows.length}</b> recorded reactions: ` +
-    `<b class="g">${n('ok')}</b> of ${judged} with a budget within it, <b class="${n('over') ? 'r' : ''}">${n('over')}</b> over, ` +
-    `<b class="${n('fail') ? 'r' : ''}">${n('fail')}</b> failed (no reaction); ${n('unbudgeted')} measured without a budget, ` +
+    `<b>${n('ok')}</b> of ${judged} with a budget within it, <b>${n('over')}</b> over, ` +
+    `<b>${n('fail')}</b> failed (no reaction); ${n('unbudgeted')} measured without a budget, ` +
     `${n('skipped')} not exercised, ${n('comparison')} in comparison runs with the protection off.` +
-    (d.untimed.length ? ` ${plural(d.untimed.length, 'more fault or event was', 'more faults and events were')} injected but not timed.` : '');
+    (d.untimed.length ? ` ${plural(d.untimed.length, 'more fault or event was', 'more faults and events were')} injected but not timed, so they have no lamp.` : '');
 
   const order = d.classes.map(c => c.id);
   const byClass = id => faults.filter(f => rows.find(r => r.fault === f).class === id);
-  // the strip: every row, grouped like the wall
-  document.getElementById('strip').innerHTML = order.filter(id => byClass(id).length).map(id =>
-    byClass(id).flatMap(f => rows.filter(r => r.fault === f)).map(r =>
-      `<i class="${r.verdict}" title="${esc(label(r.fault))} · ${esc(r.reaction)} · ${esc(r.run)} · ${WORD[r.verdict]}"></i>`).join('')
-  ).join('<i class="sep"></i>');
+  // the wall: every row a lamp with its measured value, grouped by fault, faults by class
+  const lampVal = r => {
+    if (r.verdict === 'comparison') return 'off';
+    if (r.verdict === 'skipped') return '–';
+    const b = budgetOf(r.budget);
+    if (b && b.unit === 's') return r.measured.wall_s == null ? '–' : r.measured.wall_s.toFixed(2);
+    return r.measured.cycles == null ? (r.verdict === 'fail' ? 'none' : '–') : r.measured.cycles;
+  };
+  const unitOf = r => budgetOf(r.budget)?.unit === 's' ? 's' : 'cycles';
+  document.getElementById('board').innerHTML = order.filter(id => byClass(id).length).map(id => {
+    const c = d.classes.find(x => x.id === id), fs = byClass(id), rs = rows.filter(r => r.class === id);
+    return `<div class="bcls"><h3>${esc(c.title)} <span>${rs.length}</span></h3><div class="bfaults">${fs.map(f => {
+      const fr = rows.filter(r => r.fault === f);
+      return `<button type="button" class="bf" data-f="${esc(f)}" aria-label="${esc(label(f))}: ${plural(fr.length, 'reaction', 'reactions')}. Open the runs.">
+        <span class="lamps">${fr.map(r => `<i class="lamp ${r.verdict}" title="${esc(label(r.fault))} · ${esc(r.reaction)} · ${esc(r.run)} · ${lampVal(r)}${r.verdict === 'comparison' || r.verdict === 'skipped' ? '' : ' ' + unitOf(r)} · ${WORD[r.verdict]}">${lampVal(r)}</i>`).join('')}</span>
+        <span class="nm">${esc(label(f))}</span></button>`;
+    }).join('')}</div></div>`;
+  }).join('');
 
-  document.getElementById('fda').innerHTML = `The first four classes are the problem categories in the FDA's
+  document.getElementById('fda').innerHTML = `The first four classes are grouped from the FDA's categories in
     <a href="${esc(d.fda.url)}">${esc(d.fda.title)}</a> (content current as of ${esc(d.fda.asOf)}). A fault filed under one is in the
     <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event. Security, AI behaviour and patient
     events are our own classes. VitalLoop ran in QEMU with a simulated patient; it is not a medical device.`;
@@ -167,13 +226,13 @@ function render(d) {
   wall.innerHTML = d.classes.map(c => {
     const fs = byClass(c.id);
     const gap = c.gap ? `<p class="gap">Open gap: <a href="../docs/known-gaps.md">${esc(c.gap.replace(/\.$/, ''))}</a></p>` : '';
-    const src = c.source === 'fda' ? `<p class="src">FDA class: ${esc(c.title)}</p>` : `<p class="src">Not an FDA category</p>`;
+    const src = c.source === 'fda' ? `<p class="src">Grouped from the FDA's categories</p>` : `<p class="src">Not an FDA category</p>`;
     const body = fs.length ? `<div class="tiles">${fs.map(f => tile(f, rows.filter(r => r.fault === f), d)).join('')}</div>`
       : `<p class="empty">${esc(EMPTY[c.id] || 'No fault in the committed reaction tables falls in this class.')}</p>`;
-    return `<section class="cls" aria-labelledby="h-${c.id}"><div><h2 id="h-${c.id}">${esc(c.title)}</h2>${src}${gap}</div>${body}</section>`;
+    return `<section class="cls" aria-labelledby="h-${c.id}"><header><h2 id="h-${c.id}">${esc(c.title)}</h2>${src}${gap}</header>${body}</section>`;
   }).join('') + tail(d);
 
-  wall.querySelectorAll('.tile').forEach(t => t.onclick = () => open_(t.dataset.f, d));
+  document.querySelectorAll('.tile, .bf').forEach(t => t.onclick = () => open_(t.dataset.f, d));
   const q = new URLSearchParams(location.search).get('fault');
   if (q && faults.includes(q)) open_(q, d);
 }
@@ -190,9 +249,10 @@ function tile(f, rs, d) {
   const lines = reactions.map(x => gauge(x, rs.filter(r => r.reaction === x))).join('');
   const cmp = rs.filter(r => r.verdict === 'comparison');
   const runs = new Set(rs.map(r => r.run)).size;
-  const gap = d.faultGaps[f] ? `<div class="note bad">Open gap: ${esc(d.faultGaps[f].replace(/\.$/, ''))}</div>` : '';
+  const gap = (d.faultGaps[f] ? `<div class="note bad">Open gap: ${esc(d.faultGaps[f].replace(/\.$/, ''))}</div>` : '') +
+    d.excluded.filter(e => e.over && e.faults.includes(f)).map(e => `<div class="note bad">Plus ${e.over} of ${e.rows} over budget in ${esc(e.run)}.txt, an earlier hand-collected series not on this wall (see Reds and gaps)</div>`).join('');
   return `<button class="tile ${lamp}" data-f="${esc(f)}" aria-label="${esc(label(f))}: ${WORD[lamp]}, ${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}. Open the runs.">
-    <span class="lens"><span class="id">${esc(label(f))}</span><span class="th">${esc(therapies)}</span><span class="vd">${WORD[lamp]}</span></span>
+    <span class="lens"><span class="top"><span class="id">${esc(label(f))}</span><span class="vd">${WORD[lamp]}</span></span><span class="th">${esc(therapies)}</span></span>
     <span class="rx">${lines}${cmp.length ? `<div class="note">Without the protection (${esc([...new Set(cmp.map(r => r.run))].join(', '))}): no reaction.</div>` : ''}${gap}</span>
     <span class="foot">${plural(rs.length, 'reaction', 'reactions')} in ${plural(runs, 'run', 'runs')}</span></button>`;
 }
@@ -226,16 +286,30 @@ function tail(d) {
   const reds = d.rows.filter(r => r.verdict === 'fail' || r.verdict === 'over').map(r =>
     `<li class="r"><span class="id">${esc(label(r.fault))}</span> in <a href="../${esc(r.links.log)}">${esc(r.run)}</a>: ${esc(r.reaction)}, ${esc(r.budget)}${d.faultGaps[r.fault] ? ` (open gap in <a href="../docs/known-gaps.md">known gaps</a>: ${esc(d.faultGaps[r.fault])})` : ''}</li>`);
   const lost = d.lost.map(l => `<li class="r"><a href="../docs/qnx-runs/${esc(l.run)}.txt">${esc(l.run)}</a> (no security policy): ${esc(l.note)}; no reaction table</li>`);
+  const s2 = v => v.toFixed(2);
+  // the hand-collected series that are not on the wall, one line per series with a red in it
+  const off = d.excluded.filter(e => e.over || e.fail).map(e => {
+    const bad = e.series.filter(s => s.verdicts.over || s.verdicts.fail);
+    const lo = Math.min(...bad.filter(s => s.overWall_s).map(s => s.overWall_s[0])), hi = Math.max(...bad.filter(s => s.overWall_s).map(s => s.overWall_s[1]));
+    return `<li class="r"><span class="id">${esc(e.faults.join(', '))}</span> in <a href="../docs/qnx-runs/${esc(e.run)}.txt">${esc(e.run)}.txt</a>:
+      ${e.over} of ${e.rows} over budget${isFinite(lo) ? ` (${lo === hi ? s2(lo) : `${s2(lo)}–${s2(hi)}`} s)` : ''}${e.fail ? `, ${e.fail} failed` : ''}. Not on the wall: a hand-collected
+      series on earlier images, superseded by the runner's tables on the wall; the file explains each. Over budget in: ${bad.map(s => `<q>${esc(s.title)}</q> ${(s.verdicts.over || 0) + (s.verdicts.fail || 0)} of ${s.rows}`).join('; ')}.</li>`;
+  });
   const untimed = d.untimed.map(u => `<li><span class="id">${esc(u.fault)}</span>: ${u.runs.map(r => `<a href="../docs/qnx-runs/${esc(r)}.txt">${esc(r)}</a>`).join(', ')}</li>`);
-  return `<section class="tail" aria-labelledby="h-reds"><div><h2 id="h-reds">Reds and gaps</h2></div><div>
-      <ul>${reds.join('') || '<li>No reaction over budget or missing.</li>'}${lost.join('')}</ul>
-      <p style="margin-top:14px">All open gaps, including the ones without a red row here: <a href="../docs/known-gaps.md">docs/known-gaps.md</a>.</p></div></section>
-    <section class="tail" aria-labelledby="h-untimed"><div><h2 id="h-untimed">Injected, not timed</h2></div><div>
-      <p>Bench faults and patient events in the committed runs' event logs that no reaction table times (the runner has no reaction or budget for them); their outcome is in each log.</p>
-      <ul>${untimed.join('')}</ul></div></section>
-    <section class="tail"><div><h2>Source</h2></div><div><p>${esc(d.source)}. Runs read: ${d.runsRead.length} committed logs;
+  const files = d.excluded.map(e => `<li><a href="../docs/qnx-runs/${esc(e.run)}.txt">${esc(e.run)}.txt</a>: ${e.rows
+      ? `${e.rows} reaction rows (${e.over} over, ${e.fail} failed) in a hand-collected series without the runner's table${e.over || e.fail ? '; its reds are under Reds and gaps' : ''}`
+      : 'no reaction rows'}</li>`);
+  return `<section class="tail" aria-labelledby="h-reds"><h2 id="h-reds">Reds and gaps</h2>
+      <ul>${reds.join('') || '<li>No reaction on the wall over budget or missing.</li>'}${lost.join('')}${off.join('')}</ul>
+      <p style="margin-top:14px">All open gaps, including the ones without a red row here: <a href="../docs/known-gaps.md">docs/known-gaps.md</a>.</p></section>
+    <section class="tail" aria-labelledby="h-untimed"><h2 id="h-untimed">Injected, not timed</h2>
+      <p>Bench faults and patient events in the committed runs' event logs that no reaction table times (the runner has no reaction or budget for them), so they have no lamp; their outcome is in each log.</p>
+      <ul>${untimed.join('')}</ul></section>
+    <section class="tail" aria-labelledby="h-src"><h2 id="h-src">Source</h2><p>${esc(d.source)}. Runs read: ${d.runsRead.length} committed logs;
       recordings not yet committed are not shown. Times are simulated control cycles (one frame per patient second at 5× speed)
-      or host wall-clock seconds, as each budget is set.</p></div></section>`;
+      or host wall-clock seconds, as each budget is set.</p>
+      <p>Read but not on the wall (${d.excluded.length} logs without the runner's reaction table):</p>
+      <ul class="files">${files.join('')}</ul></section>`;
 }
 
 function open_(f, d) {
@@ -258,7 +332,7 @@ document.getElementById('dlg').addEventListener('click', e => { if (e.target.id 
 
 fetch(DATA, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); })
   .then(render)
-  .catch(e => { document.getElementById('count').innerHTML = `<span class="msg" style="display:block">Could not load ${esc(DATA)} (${esc(e.message)}). Serve the repository root (python3 -m http.server) and open /web/faults.html; generate the file with scripts/fault-wall.py.</span>`; });
+  .catch(e => { document.getElementById('tally').innerHTML = `<span class="msg" style="display:block">Could not load ${esc(DATA)} (${esc(e.message)}). Serve the repository root (python3 -m http.server) and open /web/faults.html; generate the file with scripts/fault-wall.py.</span>`; });
 </script>
 </body>
 </html>

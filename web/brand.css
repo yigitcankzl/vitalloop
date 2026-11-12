@@ -1,4 +1,4 @@
-/* VitalLoop shared brand bar and colour system (home, monitor, attack, twin, replay). No external fonts or assets. */
+/* VitalLoop shared brand bar, colour system and page frame (home, monitor, attack, twin, replay, faults, sched). No external fonts or assets. */
 :root {
   --bg:#060a0f; --bg2:#0a1017; --panel:#0d151d; --panel2:#111b25; --line:#1c2a37; --line2:#26384a;
   --txt:#e8eef4; --dim:#8a9bab; --faint:#5d6e7e;
@@ -23,7 +23,20 @@
 .vl-pill.qnx { color:#9fe7fb; border-color:#1d4f63; background:rgba(63,208,245,.06); }
 .vl-pill.nmd { color:#ffd27a; border-color:#5a4210; }
 a:focus-visible, button:focus-visible, select:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
-@media (max-width:1400px) { .vl-bar { gap:16px; } .vl-bar nav a { padding:0 9px; } .vl-bar .vl-logo small { display:none; } }
-@media (max-width:1560px) { .vl-bar .vl-pill.qnx { display:none; } }
-@media (max-width:1360px) { .vl-bar nav a { padding:0 6px; font-size:13px; } }
+/* the bar from 1240 to 1920 px: both pills stay on down to 1366 (logo subtitle, gaps and link padding give way first);
+   below 1366 the QNX pill goes, below 1240 both pills go and the links scroll */
+@media (max-width:1640px) { .vl-bar { gap:16px; } .vl-bar .vl-logo small { display:none; } .vl-bar nav { gap:0; } .vl-bar nav a { padding:0 8px; }
+                            .vl-bar .vl-right { gap:6px; } .vl-pill { letter-spacing:.05em; padding:6px 8px; } }
+@media (max-width:1440px) { .vl-bar nav a { padding:0 6px; font-size:13.5px; } .vl-pill { font-size:11px; padding:5px 7px; } }
+@media (max-width:1365px) { .vl-bar .vl-pill.qnx { display:none; } .vl-bar nav a { padding:0 6px; font-size:13px; } }
 @media (max-width:1240px) { .vl-bar { gap:12px; padding:0 12px; } .vl-bar .vl-right { display:none; } .vl-bar nav { overflow-x:auto; scrollbar-width:none; min-width:0; -webkit-mask-image:linear-gradient(90deg,#000 80%,transparent); mask-image:linear-gradient(90deg,#000 80%,transparent); } }
+
+/* Shared page frame for the long-read pages (fault wall, kernel trace): one container width, one title block.
+   The eyebrow is the page's name in the nav; the h1 is what the page shows; the lede says where the numbers come from. */
+.vl-page { box-sizing:border-box; max-width:1360px; margin:0 auto; padding:34px 40px 64px; }
+.vl-head { margin:0; }
+.vl-head .vl-eyebrow { margin:0 0 10px; font:600 14px/1.2 var(--sans); color:var(--brand); letter-spacing:.01em; }
+.vl-head h1 { margin:0; font:800 clamp(30px, 2.9vw, 44px)/1.08 var(--sans); letter-spacing:-.022em; max-width:26ch; color:var(--txt); text-wrap:balance; }
+.vl-head .vl-lede { margin:14px 0 0; color:#b3c1ce; font-size:16px; line-height:1.55; max-width:74ch; }
+.vl-head .vl-lede b { color:var(--txt); font-weight:600; }
+@media (max-width:980px) { .vl-page { padding:22px 16px 44px; } .vl-head h1 { font-size:30px; } }
