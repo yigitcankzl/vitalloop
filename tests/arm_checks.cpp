@@ -59,11 +59,12 @@ int main() {
     for (double reg = 0.001; reg <= 0.015; reg += 0.001)
         for (double at = 2; at < 45; at += 0.5) assert(!run(true, at, reg).torn);
     std::printf("registration errors 1-15 mm at every 0.5 s of the cut: never torn while guarded\n");
-    {  // a non-finite command: benched at once; silence: benched after 2 ms
+    {  // a non-finite command: benched at once; silence: benched after 10 ms
         ArmGuard g; ArmPose p{0.35, -0.004, -M_PI / 2};
         g.judge(true, {NAN, 0, 0}, p);
         assert(g.benched() && g.event == "arm fallback engaged (hold and withdraw): non-finite command");
-        ArmGuard s; s.judge(false, {}, p); assert(!s.benched());
+        ArmGuard s;
+        for (int i = 0; i < 9; ++i) { s.judge(false, {}, p); assert(!s.benched()); }  // 9 ms silent: still in charge
         s.judge(false, {}, p); assert(s.benched() && s.event == "arm fallback engaged (hold and withdraw): deadline missed");
         ArmGuard r; r.judge(true, {1.0, 0, 0}, p); assert(r.benched() && r.event.find("out of range") != std::string::npos);
     }

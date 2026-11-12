@@ -1,0 +1,115 @@
+<!-- The operating room: vitalloop-secpol.slm.xml plus the surgical arm (core/arm.hpp). vl-arm is the bench's arm and
+     tissue (type vl_arm_t, root, priority 48); vl-armctl is the arm's AI (type vl_armctl_t, uid 1008, 1 kHz); the
+     guardian (VL_ARM=1) adds the arm's slot (/dev/infusion/arm) and its 1 kHz guard thread (priority 44).
+     Two CPUs (scripts/run-qemu.sh CPUS=2): the bench's patient (Pulse, priority 50, tens of ms per tick) runs alone on
+     CPU 1, as a separate machine would; every other VitalLoop process is pinned to CPU 0 (VL_CPU, qnx/common.hpp pin_cpu), so the device is still one core.
+     On one core a Pulse tick would block the arm's 1 kHz loop (2 ms deadline) for its whole length.
+     Run on the target with:  slm /data/vitalloop/vitalloop-or-secpol.slm.xml -->
+<SLM:system>
+    <SLM:component name="vl-pump">
+        <SLM:type>vl_pump_t</SLM:type>
+        <SLM:envvar>VL_UID=1007</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-pump</SLM:command>
+        <SLM:waitfor wait="pathname">/dev/pump0</SLM:waitfor>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="server-monitor">
+        <SLM:type>vl_srvmon_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/server-monitor</SLM:command>
+        <SLM:args>-f -v 100 vl-pump SIGKILL</SLM:args>
+        <SLM:depend>vl-pump</SLM:depend>
+        <SLM:stderr iomode="a">/data/vitalloop/log/server-monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-patient">
+        <SLM:type>vl_patient_t</SLM:type>
+        <SLM:envvar>VL_CPU=1</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-patient-pulse</SLM:command>
+        <SLM:args>10</SLM:args>
+        <SLM:cd>/data/vitalloop/pulse</SLM:cd>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/vitals</SLM:waitfor>
+        <SLM:stderr iomode="a">/data/vitalloop/log/patient.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-guardian">
+        <SLM:type>vl_guardian_t</SLM:type>
+        <SLM:envvar>VL_ARM=1</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
+        <SLM:depend>vl-patient</SLM:depend>
+        <SLM:waitfor wait="pathname" polltime="100:30000">/dev/infusion/status</SLM:waitfor>
+        <SLM:stderr iomode="a">/data/vitalloop/log/guardian.log</SLM:stderr>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-fallback">
+        <SLM:type>vl_fallback_t</SLM:type>
+        <SLM:envvar>VL_UID=1002</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>fallback</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/fallback.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-controller">
+        <SLM:type>vl_controller_t</SLM:type>
+        <SLM:envvar>VL_UID=1001</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>primary</SLM:args>
+        <SLM:repair backoff="1">restart</SLM:repair>
+        <SLM:stderr iomode="a">/data/vitalloop/log/controller.log</SLM:stderr>
+    </SLM:component>
+    <SLM:component name="vl-candidate">
+        <SLM:type>vl_candidate_t</SLM:type>
+        <SLM:envvar>VL_UID=1003</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>candidate</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/candidate.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-ventctl">
+        <SLM:type>vl_ventctl_t</SLM:type>
+        <SLM:envvar>VL_UID=1004</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>vent</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/ventctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-pcactl">
+        <SLM:type>vl_pcactl_t</SLM:type>
+        <SLM:envvar>VL_UID=1005</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-bedctl</SLM:command>
+        <SLM:args>pca</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/pcactl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <!-- no waitfor: SLM's type may not connect to the arm's channels, so it could never see /dev/armstate -->
+    <SLM:component name="vl-arm">
+        <SLM:type>vl_arm_t</SLM:type>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-arm</SLM:command>
+        <SLM:stderr iomode="a">/data/vitalloop/log/arm.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-armctl">
+        <SLM:type>vl_armctl_t</SLM:type>
+        <SLM:envvar>VL_UID=1008</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-armctl</SLM:command>
+        <SLM:stderr iomode="a">/data/vitalloop/log/armctl.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="vl-monitor">
+        <SLM:type>vl_monitor_t</SLM:type>
+        <SLM:envvar>VL_UID=1006</SLM:envvar>
+        <SLM:envvar>VL_CPU=0</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-monitor</SLM:command>
+        <SLM:args>/data/vitalloop/web 8080</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/monitor.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

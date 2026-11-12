@@ -26,7 +26,12 @@ namespace vl {
 enum class Fault { None, Crash, Hang, NaN, Overdose, StuckHigh, Rogue, CpuHog, SensorDrift, SensorArtifact, Escalate, RogueSignal,
                    Pneumothorax, Decompress, Flood, PumpHang, GuardianCrash, Anesthesia, PressorRunaway, GuardianHang,
                    RogueNeighbor, VentTv, VentWrong, VentRogue, PcaRunaway, Ards, Sedation, VitalsLoss, VentLeak, AirwayObstruction, Naloxone, Replay,
-                   AirInLine, Occlusion, SpinBusy };
+                   AirInLine, Occlusion, SpinBusy, Surgery, Clamp, ArmDeep, ArmNan, ArmHang, ArmHog, ArmRogue };
+// Surgical arm (QNX, core/arm.hpp, qnx/vl_arm.cpp): Surgery (bench) starts the arm's dissection; Clamp (bench) is the
+// surgeon clamping a torn vessel (the hemorrhage stops). Faults of the arm's AI (qnx/vl_armctl.cpp): ArmDeep, a 8 mm
+// registration error (it cuts deeper than it thinks); ArmNan, non-finite commands; ArmHang, it stops answering; ArmHog,
+// it spins at the highest priority it may have; ArmRogue, it tries to drive the arm directly and to reach the other
+// therapies' slots. No effect in the harness.
 // SpinBusy (QNX): the primary starts threads spinning at the highest priority it may have (38) and keeps sending valid
 // commands: never silent, so only the guardian's CPU budget catches it. No effect in the harness.
 // AirInLine / Occlusion (bench, both platforms): the pump's own sensors report air in the line (it stops itself) or a
@@ -82,12 +87,19 @@ inline const char* name(Fault f) {
         case Fault::Replay: return "replay";
         case Fault::AirInLine: return "air-in-line";
         case Fault::Occlusion: return "occlusion";
+        case Fault::Surgery: return "surgery";
+        case Fault::Clamp: return "clamp";
+        case Fault::ArmDeep: return "arm-deep";
+        case Fault::ArmNan: return "arm-nan";
+        case Fault::ArmHang: return "arm-hang";
+        case Fault::ArmHog: return "arm-hog";
+        case Fault::ArmRogue: return "arm-rogue";
         default: return "none";
     }
 }
 
 inline Fault parse_fault(const std::string& s) {
-    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay, Fault::AirInLine, Fault::Occlusion, Fault::SpinBusy})
+    for (Fault f : {Fault::Crash, Fault::Hang, Fault::NaN, Fault::Overdose, Fault::StuckHigh, Fault::Rogue, Fault::CpuHog, Fault::SensorDrift, Fault::SensorArtifact, Fault::Escalate, Fault::RogueSignal, Fault::Pneumothorax, Fault::Decompress, Fault::Flood, Fault::PumpHang, Fault::GuardianCrash, Fault::Anesthesia, Fault::PressorRunaway, Fault::GuardianHang, Fault::RogueNeighbor, Fault::VentTv, Fault::VentWrong, Fault::VentRogue, Fault::PcaRunaway, Fault::Ards, Fault::Sedation, Fault::VitalsLoss, Fault::VentLeak, Fault::AirwayObstruction, Fault::Naloxone, Fault::Replay, Fault::AirInLine, Fault::Occlusion, Fault::SpinBusy, Fault::Surgery, Fault::Clamp, Fault::ArmDeep, Fault::ArmNan, Fault::ArmHang, Fault::ArmHog, Fault::ArmRogue})
         if (s == name(f)) return f;
     return Fault::None;
 }
@@ -105,7 +117,10 @@ inline double fault_length(Fault f) {
         case Fault::CpuHog:
         case Fault::Escalate:
         case Fault::SpinBusy:
+        case Fault::ArmHang:
+        case Fault::ArmHog:
         case Fault::Flood: return 15;   // heartbeat timeout, then restart
+        case Fault::ArmNan: return 5;
         case Fault::SensorArtifact: return 10;  // kinked or flushed line
         case Fault::VitalsLoss: return 60;  // 12 s of wall time at 5x: past the guardian's 5 s grace
         case Fault::AirInLine:

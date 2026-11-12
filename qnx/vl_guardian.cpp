@@ -84,6 +84,7 @@
 #include <sstream>
 
 #include "../core/vitalloop.hpp"
+#include "../core/arm.hpp"
 #include "../core/bedside.hpp"
 #include "../core/pump_line.hpp"
 #include "../core/alarms.hpp"
@@ -100,7 +101,25 @@ constexpr double kCpuBudget = 0.5;  // at most half a CPU over that window
 constexpr double kVitalsTimeout = 1.0;  // s of wall time per read
 constexpr double kVitalsGrace = 5.0;    // s of wall time without vitals before the pump is stopped
 
-static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status, a_shadow, a_vent, a_pca;
+static iofunc_attr_t a_primary, a_fallback, a_ctl, a_status, a_shadow, a_vent, a_pca, a_arm;
+
+// The surgical arm (core/arm.hpp): its AI's slot (/dev/infusion/arm), judged and bounded at 1 kHz by arm_loop() on its
+// own mutex, never mu: the 1 Hz judge loop may hold mu for milliseconds, and the arm cannot wait that long. arm_loop()
+// queues its events; the judge loop writes them to the black box (note() needs mu).
+static std::mutex arm_mu;
+struct ArmSlot { double seq = -1; ArmTwist c; std::string note; pid_t pid = 0; };
+static ArmSlot armc;
+static iofunc_ocb_t* arm_ocb = nullptr;
+static bool arm_guarded = true;  // bench comparison only ("arm guard off" on the console): the AI drives the arm directly
+static bool arm_clear = false;   // a clinician's "lockout clear" for the arm's AI, applied by arm_loop()
+struct ArmView {
+    std::string src = "idle";  // idle (no surgery), primary, fallback, unguarded
+    double x = 0, y = 0, force = 0, peak = 0, gap = 0, cut_ms = 0;
+    long benches = 0, kills = 0;
+    bool torn = false, locked = false;
+};
+static ArmView armv;
+static std::vector<std::string> arm_events;
 static std::mutex mu;  // guards everything below (two dispatch threads + the vitals thread)
 static Guardian g;
 static PressorGuard pg;  // bounds the second therapy (norepinephrine)
@@ -289,9 +308,21 @@ static int ctl_command(const std::string& s) {
         note(last_t, "clinician: line clear: " + r);
         return EOK;
     }
+    {  // "arm guard on|off": bench comparison only (the surgical arm's AI then drives the arm with no guard), logged
+        char a1[8] = "", a2[8] = "", a3[8] = "";
+        if (std::sscanf(s.c_str(), "%7s %7s %7s", a1, a2, a3) == 3 && !std::strcmp(a1, "arm") && !std::strcmp(a2, "guard") &&
+            (!std::strcmp(a3, "on") || !std::strcmp(a3, "off"))) {
+            const bool on = !std::strcmp(a3, "on");
+            { std::lock_guard<std::mutex> lk(arm_mu); arm_guarded = on; }
+            note(last_t, on ? "bench: the surgical arm's guard is on" : "bench: the surgical arm's guard is OFF (comparison run): its AI drives the arm directly");
+            return EOK;
+        }
+    }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
         // every therapy's controller shares the lockout rule (vl::Simplex): the clinician clears whichever is locked
-        if (!g.locked && !vg.locked) { note(last_t, "clinician: lockout clear refused: no controller is locked out"); return EINVAL; }
+        bool arm_locked;
+        { std::lock_guard<std::mutex> lk(arm_mu); arm_locked = armv.locked; if (arm_locked) arm_clear = true; }
+        if (!g.locked && !vg.locked && !arm_locked) { note(last_t, "clinician: lockout clear refused: no controller is locked out"); return EINVAL; }
         if (g.locked) { g.ack_lockout(); note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles"); }
         if (vg.locked) { vg.ack_lockout(); note(last_t, "clinician: ventilator controller lockout cleared: it may rejoin after 10 valid cycles"); }
         return EOK;
@@ -530,6 +561,18 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     if (st != EOK) return st;
     std::string s;
     if ((st = write_text(ctp, msg, s)) != EOK) return st;
+    if (ocb->attr == &a_arm) {  // the arm's AI, 1000 times a second: arm_mu only
+        std::lock_guard<std::mutex> lk(arm_mu);
+        if (arm_ocb && arm_ocb != ocb) return EBUSY;
+        arm_ocb = ocb;
+        ArmSlot c;
+        int used = 0;
+        if (std::sscanf(s.c_str(), "%lf %lf %lf %lf %n", &c.seq, &c.c.vx, &c.c.vy, &c.c.w, &used) < 4) return EINVAL;  // "nan" parses to NaN on purpose
+        c.note.assign(s.c_str() + used, std::strcspn(s.c_str() + used, "\n"));
+        c.pid = ctp->info.pid;
+        armc = c;
+        return EOK;
+    }
     std::lock_guard<std::mutex> lk(mu);
     if (ocb->attr == &a_primary || ocb->attr == &a_fallback) {
         bool is_primary = ocb->attr == &a_primary;
@@ -623,6 +666,7 @@ static int io_close_ocb(resmgr_context_t* ctp, void* reserved, iofunc_ocb_t* ocb
         if (ocb == vent_ocb) vent_ocb = nullptr;
         if (ocb == pca_ocb) pca_ocb = nullptr;
     }
+    { std::lock_guard<std::mutex> lk(arm_mu); if (ocb == arm_ocb) { arm_ocb = nullptr; armc.pid = 0; } }
     return iofunc_close_ocb_default(ctp, reserved, ocb);
 }
 
@@ -792,6 +836,84 @@ static void save_state(double t, double run) {
     ps.sum = state_sum(ps);
     std::memcpy(persist, &ps, sizeof ps);  // a crash mid-copy leaves a bad sum, so that state is not restored
     if (view) std::memcpy(view, persist, sizeof *persist);
+}
+
+// The surgical arm's guard at 1 kHz (core/arm.hpp ArmGuard on the shared vl::Simplex): each millisecond it reads the
+// arm's state, judges the AI's latest command (2 ms deadline, range, pushing into a limit), bounds whatever drives (the
+// AI, or the fallback's hold-and-withdraw) by the speed, depth and the vessel's forbidden region, and writes it to the
+// arm, which brakes on its own after 20 ms without a command. An AI silent for 200 ms is killed (SLM restarts it).
+// Runs above the judge loop (kPrioArmGuard 44 > 40) and never takes mu.
+static void arm_loop() {
+    set_prio(kPrioArmGuard, true);
+    int sf = open_wait(ns_path("armstate").c_str(), O_RDONLY);
+    int af = open_wait(ns_path("arm0").c_str(), O_WRONLY);
+    ArmGuard ag;
+    ArmFallback afb;
+    ArmTwist last_c;
+    double run = -1, last_seq = -1, silent_since = -1;
+    pid_t killed = 0;
+    bool was_torn = false;
+    std::string last_note;
+    timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
+    for (;;) {
+        next_tick(next);
+        const std::string st = read_dev(sf);
+        if (st.empty()) { close(sf); sf = open_wait(ns_path("armstate").c_str(), O_RDONLY); continue; }
+        std::vector<std::string> ev;
+        const double r = num(st, "run");
+        if (r != run) { run = r; ag = ArmGuard{}; last_c = {}; was_torn = false; silent_since = -1; }
+        const bool running = num(st, "running") == 1;
+        const ArmPose p{num(st, "x"), num(st, "y"), num(st, "phi")};
+        bool got = false, guard_on, clear;
+        ArmTwist c;
+        pid_t pid;
+        std::string nt;
+        {
+            std::lock_guard<std::mutex> lk(arm_mu);
+            got = armc.seq != last_seq;
+            last_seq = armc.seq; c = armc.c; pid = armc.pid; nt = armc.note;
+            guard_on = arm_guarded; clear = arm_clear; arm_clear = false;
+        }
+        if (clear && ag.locked) { ag.ack_lockout(); ev.push_back("clinician: arm AI lockout cleared: it may rejoin after 500 valid cycles (0.5 s)"); }
+        if (!nt.empty() && nt != last_note) ev.push_back("arm AI: " + nt);
+        last_note = nt;
+        std::string src = "idle";
+        if (running) {
+            ArmTwist u;
+            if (guard_on) {
+                ag.judge(got, c, p);
+                if (!ag.event.empty()) ev.push_back("arm: " + ag.event);
+                u = ag.bound(ag.benched() ? afb.command(p) : (got ? c : last_c), p);
+                src = ag.benched() ? "fallback" : "primary";
+            } else {
+                u = got ? c : last_c;
+                src = "unguarded";
+            }
+            if (got) last_c = c;
+            // watchdog: the AI silent for 200 ms (hung, or starved by its own runaway) is killed; SLM restarts it
+            if (got) silent_since = -1;
+            else if (silent_since < 0) silent_since = now();
+            else if (now() - silent_since > 0.2 && pid > 0 && pid != killed) {
+                if (kill(pid, SIGKILL) == 0) {
+                    ev.push_back("arm: watchdog: hung arm AI killed (pid " + std::to_string(int(pid)) + ")");
+                    killed = pid;
+                    std::lock_guard<std::mutex> lk(arm_mu);
+                    ++armv.kills;
+                } else ev.push_back(std::string("arm: watchdog: kill of the arm AI failed (") + strerror(errno) + ")");
+            }
+            char b[96];
+            int len = std::snprintf(b, sizeof b, "%.6f %.6f %.6f\n", u.vx, u.vy, u.w);
+            if (write(af, b, size_t(len)) < 0) { close(af); af = open_wait(ns_path("arm0").c_str(), O_WRONLY); }
+        }
+        const bool torn = num(st, "torn") == 1;
+        if (torn && !was_torn) ev.push_back("alarm: the surgical arm tore the vessel: hemorrhage");
+        was_torn = torn;
+        std::lock_guard<std::mutex> lk(arm_mu);
+        armv.src = src; armv.x = p.x; armv.y = p.y; armv.force = num(st, "force"); armv.peak = num(st, "peak");
+        armv.gap = num(st, "gap"); armv.torn = torn; armv.cut_ms = ag.cut_ms; armv.benches = long(ag.benches.size());
+        armv.locked = ag.locked;
+        for (auto& e : ev) arm_events.push_back(std::move(e));
+    }
 }
 
 // One arbitration per frame. Runs in its own thread, blocked on /dev/vitals between frames.
@@ -1325,13 +1447,21 @@ static void judge_frames() {
             }
             std::string latched = alarms.latched;
             for (char& c : latched) if (c == ' ') c = '_';
+            ArmView av;
+            {  // the surgical arm: its view for the status line, and its queued events into the black box (note() needs mu)
+                std::lock_guard<std::mutex> lk(arm_mu);
+                av = armv;
+                for (const auto& e : arm_events) note(t, e);
+                arm_events.clear();
+            }
             char s[4096];  // as read_dev() and the monitor read it
             std::snprintf(s, sizeof s,
                           "t=%.0f active=%s guarded=%d treat=%d pump=%.1f pressor=%.1f infused=%.0f missed=%d pid=%d primary_pid=%d "
                           "fallback_pid=%d primary_starts=%d kills=%d refusals=%d sensor=%s alarm=%s model=%s candidate=%s shadow_n=%d "
                           "ventilated=%d fio2=%.2f peep=%.0f tv=%.0f vrr=%.0f vent_src=%s vent_alarm=%s pca_basal=%.2f pca_boluses=%d "
                           "pca_hold=%d sed_hold=%d selftest=%s audio_paused=%d latched=%s alarms=%s target=%s target_map=%.0f pressor_order=%s "
-                          "weight=%.1f cap=%.0f handover=%s nor_limits=%g/%g event_t=%.0f event=%s\n",
+                          "weight=%.1f cap=%.0f handover=%s nor_limits=%g/%g arm=%s arm_x=%.4f arm_y=%.4f arm_force=%.2f arm_peak=%.2f "
+                          "arm_gap=%.4f arm_torn=%d arm_cut_ms=%.0f arm_benches=%ld arm_locked=%d arm_kills=%ld event_t=%.0f event=%s\n",
                           t, g.manual ? "clinician" : g.active == Source::Primary ? "primary" : "fallback", guarded, treat, pump, pressor, g.infused,
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
@@ -1341,6 +1471,7 @@ static void judge_frames() {
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
                           latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), g.order.name, g.order.target,
                           pg.early ? "early" : "default", weight, g.volume_cap, ho.unconfirmed ? "unconfirmed" : ho.pending() ? "pending" : "ok", pg.cap, pg.hard,
+                          av.src.c_str(), av.x, av.y, av.force, av.peak, av.gap, int(av.torn), av.cut_ms, av.benches, int(av.locked), av.kills,
                           event_t, event.c_str());
             status = s;
             // fluid mL/min, norepinephrine ug/min, then the bedside channels: ventilator settings, PCA basal and bolus count,
@@ -1388,6 +1519,7 @@ static void watch_deaths(Server& srv) {
 }
 
 int main() {
+    pin_cpu();
     set_prio(kPrioGuardian, true);  // every thread below inherits it
     if (const char* h = std::getenv("VL_HANDOVER"); h && !std::strcmp(h, "0")) {  // the bench before the handover rule
         ho.required = false;
@@ -1424,6 +1556,14 @@ int main() {
     ps.attach(infusion("pca").c_str(), &a_pca, 0222);
     std::thread([] { vs.run(); }).detach();
     std::thread([] { ps.run(); }).detach();
+    if (std::getenv("VL_ARM")) {  // the surgical arm (the operating-room deployment): its AI's slot and the 1 kHz guard
+        static Server as;
+        as.iofuncs.write = io_write;
+        as.iofuncs.close_ocb = io_close_ocb;
+        as.attach(infusion("arm").c_str(), &a_arm, 0222);
+        std::thread([] { as.run(); }).detach();
+        std::thread(arm_loop).detach();
+    }
     static Server ctl;  // operator channel, typed separately by the security policy
     ctl.iofuncs.write = io_write;
     ctl.attach(infusion("ctl").c_str(), &a_ctl, 0200);

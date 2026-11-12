@@ -20,6 +20,7 @@ using namespace vl;
 using namespace vl::qnx;
 
 int main(int argc, char** argv) {
+    pin_cpu();
     const std::string role = argc > 1 ? argv[1] : "vent";
     const bool vent = role == "vent";
     set_prio(kPrioPrimary, true, SCHED_RR);

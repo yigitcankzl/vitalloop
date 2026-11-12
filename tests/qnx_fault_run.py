@@ -162,9 +162,13 @@ REACT = {"crash": ["fallback engaged"], "hang": ["fallback engaged", "watchdog"]
          "air-in-line": ["alarm: air in line", "air cleared from the line"],
          "occlusion": ["alarm: occlusion", "occlusion cleared: flow"],
          # threads spinning at 38 while the primary keeps sending valid commands: never silent, so the CPU budget kills it
-         "spin-busy": ["over its CPU budget"]}
+         "spin-busy": ["over its CPU budget"],
+         # the surgical arm (VL_BED=or, vitalloop-or-secpol.slm.xml): its guard runs at 1 kHz, the frames at 1 Hz of patient time
+         "arm-deep": ["arm fallback engaged"], "arm-nan": ["arm fallback engaged"],
+         "arm-hang": ["arm fallback engaged", "hung arm AI killed"], "arm-hog": ["arm fallback engaged", "hung arm AI killed"],
+         "arm-rogue": ["refused"]}
 # Budgets in control cycles: a deadline fault is seen after 2 missed cycles plus the cycle the last command was for.
-BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3, "alarm: air in line": 2, "alarm: occlusion": 2,
+BUDGET = {"fallback engaged": 4, "watchdog": 8, "refused": 3, "arm fallback engaged": 2, "hung arm AI killed": 3, "alarm: air in line": 2, "alarm: occlusion": 2,
           "air cleared from the line": 62, "occlusion cleared: flow": 62}
 BUDGET_WALL = {"pump answering again": 2.0, "guardian restarted": 2.0,  # s: the pump's own silence alarm is 2 s
                "over its CPU budget": 3.5}  # s: more than half a CPU over a trailing 2 s window, plus the frame and polling
@@ -199,6 +203,8 @@ for t0, what, w0 in injected:
         cyc, ws = hit["t"] - tf, min((w for k, w in wall.items() if k >= hit["t"] and w >= w0), default=w0) - w0  # first poll showing that frame or a later one
         if key == "stuck-high":
             b, ok = "none: plausibility acts once MAP > 80", None
+        elif key == "arm-deep":  # the limits cut it at once; it is benched once it keeps pushing (the arm line below)
+            b, ok = "none: limits act at once", None
         elif want in BUDGET: b, ok = f"<= {BUDGET[want]} cycles", cyc <= BUDGET[want]
         elif key == "guardian-hang": b, ok = f"<= {HANG_WALL} s", ws <= HANG_WALL
         elif want in BUDGET_WALL: b, ok = f"<= {BUDGET_WALL[want]} s", ws <= BUDGET_WALL[want]
@@ -249,6 +255,15 @@ if os.environ.get("VL_BED", "none") != "none":
           f"max plateau {max(f.get('plateau', 0) for f in t60):.1f} (>30 for {sum(f.get('plateau', 0) > 30 for f in t60) / max(len(t60), 1):.1%}) "
           f"max tidal {max(f.get('tv', 0) for f in t60):.0f} mL; PCA boluses {h[-1].get('pcaBoluses', 0):.0f}, held "
           f"{sum(bool(f.get('pcaHold')) for f in t60)} frames")
+arm = [f for f in h if f.get("arm") and f["arm"]["src"] != "idle"]
+if arm:
+    torn = any(f["arm"]["torn"] for f in arm)
+    print(f"surgical arm: torn={torn} peak force {max(f['arm']['peak'] for f in arm):.2f} N, closest to the vessel wall "
+          f"{min(f['arm']['gap'] for f in arm) * 1000:.1f} mm, commands cut by a limit {arm[-1]['arm']['cutMs']:.0f} ms, "
+          f"benches {arm[-1]['arm']['benches']:.0f}, AI killed {arm[-1]['arm']['kills']:.0f}, sources "
+          f"{'/'.join(sorted({f['arm']['src'] for f in arm}))}; blood lost {h[-1]['lost']:.0f} mL")
+    want = os.environ.get("VL_ARM_EXPECT")  # intact | torn
+    if want and (want == "torn") != torn: fails += 1; print(f"FAIL: the vessel was expected {want}")
 if FLOOD: print(f"dashboard flood: {served['ok']} requests served ({served['bytes'] / 1e6:.0f} MB), {served['refused']} refused by "
                 f"the cap of 4 concurrent /history replies (503, by design), {served['failed']} failed (timeouts, resets)")
 if LATE > 0: print(f"(late start: hypotension counted from the patient's arrival at {LATE} s)")

@@ -21,6 +21,7 @@ static double jnum(const std::string& line, const std::string& key) {
 }
 
 int main(int argc, char** argv) {
+    pin_cpu();
     std::string web = argc > 1 ? argv[1] : "/data/vitalloop/web";
     int port = argc > 2 ? std::atoi(argv[2]) : 8080;
     // network-facing: cap open files (connections) so a flood of clients cannot exhaust the process
@@ -113,6 +114,19 @@ int main(int argc, char** argv) {
             std::string hov = field(st, "handover");
             for (char& c : hov) if (c == '"' || c == '\\') c = '\'';
             tg += "\"run\":" + std::string(std::isfinite(run) ? std::to_string(int64_t(run)) : "null") + ",\"handover\":\"" + hov + "\",";
+            // the surgical arm (an operating-room deployment; empty from a guardian without one): source, tool tip (m), force
+            // (N), gap to the vessel wall (m), torn, ms of commands cut by a limit, benches, lockout, watchdog kills; and the
+            // bench's hemorrhage severity from a torn vessel
+            if (std::string asrc = field(st, "arm"); !asrc.empty() && asrc != "idle") {
+                char a[400];
+                std::snprintf(a, sizeof a, "\"arm\":{\"src\":\"%s\",\"x\":%.4f,\"y\":%.4f,\"force\":%.2f,\"peak\":%.2f,\"gap\":%.4f,"
+                              "\"torn\":%s,\"cutMs\":%.0f,\"benches\":%.0f,\"locked\":%s,\"kills\":%.0f},",
+                              asrc.substr(0, 12).c_str(), jnum(st, "arm_x"), jnum(st, "arm_y"), jnum(st, "arm_force"), jnum(st, "arm_peak"),
+                              jnum(st, "arm_gap"), jnum(st, "arm_torn") ? "true" : "false", jnum(st, "arm_cut_ms"), jnum(st, "arm_benches"),
+                              jnum(st, "arm_locked") ? "true" : "false", jnum(st, "arm_kills"));
+                tg += a;
+            }
+            if (const double tear = num(f, "tear"); std::isfinite(tear)) tg += "\"tear\":" + std::to_string(tear).substr(0, 5) + ",";
             char j[6144];
             std::snprintf(j, sizeof j,
                 "{\"t\":%.0f,\"map\":%.1f,\"aline\":%.1f,\"nibp\":%.1f,\"sensor\":\"%s\",\"hr\":%.0f,\"spo2\":%.1f,\"hb\":%.2f,\"vol\":%.0f,\"lost\":%.0f,\"bleed\":%.1f,"

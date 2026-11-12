@@ -118,6 +118,7 @@ static int on_check(message_context_t*, int, unsigned, void*) {
 }
 
 int main() {
+    pin_cpu();
     set_prio(kPrioPump, true);
     Server srv;
     srv.iofuncs.read = io_read;

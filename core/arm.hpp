@@ -7,7 +7,7 @@
 //             tears it, and the bench then starts a hemorrhage in the patient (Pulse) that the fluid therapy must treat.
 //   AI        ArmController: follows a dissection path at 4 mm depth over the vessel (12 mm deep). The fault that matters
 //             is a registration error: its idea of where the tissue surface is drifts, so it cuts deeper than it thinks.
-//   guard     ArmGuard: on the shared vl::Simplex (core/simplex.hpp) at 1 kHz: a deadline of 2 ms, a speed limit, a
+//   guard     ArmGuard: on the shared vl::Simplex (core/simplex.hpp) at 1 kHz: a deadline of 10 ms, a speed limit, a
 //             depth (tissue force) limit and a forbidden region around the vessel (a virtual fixture, Abbott & Okamura):
 //             a command is cut where it would enter, and a controller that keeps pushing into a limit is benched.
 //   fallback  ArmFallback: hold, and withdraw the tool from the tissue at 3 mm/s.
@@ -134,7 +134,9 @@ struct ArmFallback {
 
 struct ArmGuard : Simplex {
     ArmGuard() {
-        deadline_cycles = 2; rejoin_cycles = 500; lock_window = 600000; cycle_s = 0.001;  // 1 kHz: 2 ms, 0.5 s, 10 min
+        // 1 kHz: a 10 ms deadline (0.2 mm of travel at the speed limit; the arm brakes on its own after 20 ms; QEMU's
+        // lockout window 10 min
+        deadline_cycles = 10; rejoin_cycles = 500; lock_window = 600000; cycle_s = 0.001;
         engaged = "arm fallback engaged (hold and withdraw): "; rejoined = "arm AI rejoined"; locked_who = "arm AI";
     }
     Tissue map;                              // the guard's own map of the vessel

@@ -35,6 +35,7 @@ static int grab_highest() {
 }
 
 int main(int argc, char** argv) {
+    pin_cpu();
     std::string role = argc > 1 ? argv[1] : "primary";
     bool is_primary = role == "primary", is_cand = role == "candidate";
     set_prio(is_primary || is_cand ? kPrioPrimary : kPrioFallback, true, SCHED_RR);

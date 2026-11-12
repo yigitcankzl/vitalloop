@@ -20,12 +20,14 @@
 #include <sys/dispatch.h>
 #include <sys/iofunc.h>
 #include <sys/neutrino.h>
+#include <sys/syspage.h>
 #include <unistd.h>
 
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 
 namespace vl::qnx {
@@ -55,6 +57,8 @@ constexpr int kPrioHttp = 12;      // bench: dashboard HTTP serving (round-robin
                                    // controller cannot blind the observer, below fallback, guardian and pump
 constexpr int kPrioHttpLow = 6;   // bench: dashboard HTTP once its sporadic CPU budget is spent: below every device process
 constexpr int kPrioPump = 45;      // device: actuator and its silence alarm
+constexpr int kPrioArmAI = 30;     // device: the surgical arm's untrusted AI (round-robin, 1 kHz): above the 1 Hz controllers
+constexpr int kPrioArmGuard = 44;  // device: the surgical arm's guard at 1 kHz (a thread of the guardian)
 constexpr int kPrioGuardian = 40;  // device: safety layer
 constexpr int kPrioFallback = 39;  // device: simple backup controller (round-robin): above 38, the most an unprivileged
                                    // (escalating) primary can take on the secured image (procnto -P39), below the guardian
@@ -68,6 +72,22 @@ inline void set_prio(int prio, bool device, int policy = SCHED_FIFO) {
     sp.sched_priority = prio;
     if (int e = pthread_setschedparam(pthread_self(), policy, &sp))
         std::fprintf(stderr, "set priority %d: %s\n", prio, strerror(e));
+}
+
+// CPU affinity from VL_CPU (the operating-room deployment, two CPUs: the bench's patient alone on CPU 1, the device on
+// CPU 0). Sets the calling thread's runmask and the mask its threads inherit; call first in main(), before any thread.
+inline void pin_cpu() {
+    const char* c = std::getenv("VL_CPU");
+    if (!c || !*c) return;
+    const int cpu = std::atoi(c), n = RMSK_SIZE(_syspage_ptr->num_cpu);
+    std::string buf(sizeof(int) * (1 + 2 * n), '\0');
+    int* rsize = reinterpret_cast<int*>(buf.data());
+    int* rmask = rsize + 1;
+    int* inherit = rmask + n;
+    *rsize = n;
+    RMSK_SET(cpu, rmask);
+    RMSK_SET(cpu, inherit);
+    if (ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET_INHERIT, buf.data()) == -1) std::perror("VL_CPU runmask");
 }
 
 // Value of key in a frame line ("" if absent). event= is last and returns the rest of the line;
@@ -202,6 +222,19 @@ inline uint32_t state_sum(const GuardianState& g) {
     uint32_t h = 2166136261u;
     for (size_t i = 0; i < offsetof(GuardianState, sum); ++i) h = (h ^ b[i]) * 16777619u;
     return h;
+}
+
+// Sleep until the next tick of a 1 kHz loop (absolute deadlines on CLOCK_MONOTONIC). A loop that fell behind (it blocked,
+// or was preempted) skips the ticks it missed instead of running them back to back: at the arm guard's priority (44) a
+// catch-up burst would starve the judge loop (40) and trip its 1.5 s watchdog.
+inline void next_tick(timespec& next, long period_ns = 1000000) {
+    timespec now_ts;
+    clock_gettime(CLOCK_MONOTONIC, &now_ts);
+    next.tv_nsec += period_ns;
+    if (next.tv_nsec >= 1000000000) { next.tv_nsec -= 1000000000; next.tv_sec++; }
+    const double behind = (now_ts.tv_sec - next.tv_sec) + (now_ts.tv_nsec - next.tv_nsec) * 1e-9;
+    if (behind > period_ns * 1e-9) next = now_ts;  // missed at least one whole tick: start again from now
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 }
 
 // Arm a kernel timeout for the calling thread's next blocking message (send or reply phase).
