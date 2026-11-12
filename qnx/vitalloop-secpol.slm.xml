@@ -103,4 +103,14 @@
         <SLM:stderr iomode="a">/data/vitalloop/log/monitor.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
+    <!-- ===== host link (test bench, bed 1): "fault NAME" lines from the host on /dev/ser2 to the bench (qnx/vl_hostlink.cpp);
+         it idles when the image has no /dev/ser2 of its own (scripts/build-image.sh, run-qemu.sh VL_SER2) ===== -->
+    <SLM:component name="vl-hostlink">
+        <SLM:type>vl_hostlink_t</SLM:type>
+        <SLM:envvar>VL_UID=1020</SLM:envvar>
+        <SLM:command>/data/vitalloop/bin/vl-hostlink</SLM:command>
+        <SLM:stderr iomode="a">/data/vitalloop/log/hostlink.log</SLM:stderr>
+        <SLM:repair backoff="1">restart</SLM:repair>
+    </SLM:component>
+    <!-- ===== end of the host link ===== -->
 </SLM:system>

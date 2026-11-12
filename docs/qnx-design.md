@@ -136,3 +136,27 @@ Both are built and compile cleanly for QNX 8.0; neither has been run on the targ
 - **`arm_mu` stays a default mutex.** QNX mutexes already use priority inheritance. A `PTHREAD_PRIO_PROTECT` ceiling at 44
   would refuse a locker above 44. `io_close_ocb` takes `arm_mu` and runs at the closing client's priority. That is 49
   when the dashboard's reader closes its status connection after a failed read (`qnx/vl_monitor.cpp`).
+## Host-timed reactions: the host link on COM2 (not yet recorded)
+The wall-clock reactions in the run tables are timed by `tests/qnx_fault_run.py` on the host, but through the
+dashboard: the injection travels over io-sock and the HTTP server, and the reaction is a frame polled every 50 ms. The
+host link takes both out of the timed path:
+- **Host side.** `VL_SER2=/tmp/vl-ser2.sock scripts/run-qemu.sh` gives the guest a second serial port (COM2) on that
+  Unix socket. `tests/host_timed_faults.py` writes `fault NAME` to it, stamped with the host's `time.monotonic_ns()`, and
+  stamps each actuator line on arrival. A reaction is the first actuator line of the fault's kind after the write, minus
+  the write. It is an upper bound that includes both serial transits; the guest's clock is not involved.
+- **Guest side.** `scripts/build-image.sh` gives the console's `devc-ser8250` COM1 only and starts a second one for
+  COM2 (`/dev/ser2`) under its own type `vl_ser2_t` and uid 1021, with its interrupt work at 46. `vl-hostlink` (priority
+  45, type `vl_hostlink_t`, uid 1020) forwards each `fault NAME` line to `/dev/patient`. It forwards nothing else, at most
+  10 a second; its channels are `/dev/ser2` and the bench channel only. `vl-pump` is the only writer of `/dev/ser2`: a
+  line `<seq> <rate> <stop> <gen>` (16 bytes at most) on every change of its fluid rate, its own stop, or its commander
+  (`gen`: a new writer pid, a restarted guardian). It writes `O_NONBLOCK` under a 2 ms kernel timeout, so a full buffer
+  or a stuck driver drops a line (a gap in `seq`) and never stalls the pump. Bed 1 only.
+- **What it can time.**
+  - `pump-hang`: a new pump process, commanded again.
+  - `guardian-crash` and `guardian-hang`: a new commander on the pump, or the pump's own stop.
+  - These are the reactions with wall budgets, and they are judged against those budgets.
+  - For a fault answered by a controller switch, the fluid rate changes every cycle anyway. The first change after the
+    write is then routine titration (`busy` in the table) and is shown, but not taken as a reaction time.
+  - With `--dashboard`, the guest-measured cycles from the device's history are shown next to each host time.
+- **Status.** Compiled, the policies compile and `--selftest` passes against a fake guest. It has not run on an image:
+  the boot-time driver line, the `-o priority=46` grant and the actual latencies are not yet recorded.

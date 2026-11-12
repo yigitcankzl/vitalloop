@@ -18,6 +18,13 @@
 // nothing until the line opens (the bench gives the patient no fluid while occlusion=1). The guardian alarms on both.
 //   echo sensor air=1 occlusion=0 > /dev/pump0   test bench only (air-in-line / occlusion faults): what the sensors
 //                             detect. Not a command: the writer and the silence timer are left alone.
+// Host link (test bench; scripts/run-qemu.sh VL_SER2, qnx/vl_hostlink.cpp, tests/host_timed_faults.py): on every change
+// of the fluid rate, of the pump's own stop (silence alarm or air interlock) or of its commander (a new writer pid: a
+// restarted guardian), one line "<seq> <rate> <stop> <gen>\n" goes out on /dev/ser2, so the host times a fault's reaction
+// on its own clock. gen counts commander changes (mod 10); seq starts at 1 in each pump process (a restart shows as seq 1
+// with gen 0). A line is at most 16 bytes, the UART's transmit FIFO (the driver runs with -T16), so the driver can hand it to
+// the UART in one go. Written O_NONBLOCK under a kernel timeout: a full buffer or a stuck serial driver drops the line (the host
+// sees the gap in seq), never stalls the pump. The default bed only.
 #include <time.h>
 #include <unistd.h>
 
@@ -40,8 +47,31 @@ static pid_t writer = 0;
 static bool alarmed = false;
 static bool air = false, occlusion = false;  // line sensors (set by the bench)
 static iofunc_attr_t attr;
+static int hostlink = -1;  // /dev/ser2, write-only and non-blocking; -1: no host link
 
 static double now() { timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
+
+// The host link's actuator line (see the top), when something it shows has changed.
+static void report() {
+    static unsigned seq = 0, gen = 0;
+    static pid_t last_writer = 0;
+    static char last[16] = "";
+    if (hostlink == -1) return;
+    if (writer != last_writer) { last_writer = writer; gen = (gen + 1) % 10; }
+    char state[16];
+    std::snprintf(state, sizeof state, "%.1f %d %u", rate, int(alarmed || air), gen);
+    if (seq > 0 && std::strcmp(state, last) == 0) return;
+    std::memcpy(last, state, sizeof last);
+    seq = seq % 99999 + 1;
+    char b[24];
+    const int n = std::snprintf(b, sizeof b, "%u %s\n", seq, state);  // "99999 250.0 1 9\n": 16 bytes at most
+    timeout_next(2000000);  // 2 ms for the message to the serial driver; a full buffer answers EAGAIN at once
+    if (write(hostlink, b, size_t(n)) < 0 && errno != EAGAIN && errno != ETIMEDOUT) {
+        std::fprintf(stderr, "vl-pump: host link: %s; closed\n", strerror(errno));
+        close(hostlink);
+        hostlink = -1;
+    }
+}
 
 static int io_read(resmgr_context_t* ctp, io_read_t* msg, iofunc_ocb_t* ocb) {
     int st = iofunc_read_verify(ctp, msg, ocb, nullptr);
@@ -69,6 +99,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
         air = a != 0;
         occlusion = o != 0;
         if (air) rate = 0;  // the pump's own interlock
+        report();
         return EOK;
     }
     char* end;
@@ -97,6 +128,7 @@ static int io_write(resmgr_context_t* ctp, io_write_t* msg, iofunc_ocb_t* ocb) {
     writer = ctp->info.pid;
     last_write = now();
     alarmed = false;
+    report();
     return EOK;
 }
 
@@ -121,6 +153,7 @@ static int on_check(message_context_t*, int, unsigned, void*) {
         if (vent != "none") std::fprintf(stderr, "vl-pump: ventilated patient: sedation kept running (sedhold=%d sedrate=%s)\n", sedhold, sedrate.c_str());
         else sedhold = 1;
         alarmed = true;
+        report();
     }
     return 0;
 }
@@ -147,6 +180,11 @@ int main() {
         perror("timer");
         return 1;
     }
+    // The host link (see the top), opened as root before the drop. Missing, or refused (no vl_ser2_t channel in the
+    // policy): the pump runs without it. ICU mode's bed 2 (VL_NS) never opens it: one serial port, one pump on it.
+    if (bed().empty() && (hostlink = open("/dev/ser2", O_WRONLY | O_NONBLOCK)) == -1)
+        std::fprintf(stderr, "vl-pump: no host link (/dev/ser2: %s)\n", strerror(errno));
+    report();  // this pump process's first line: seq 1
     // With VL_UID set, give up root once the device is attached, the priority set and the timer armed: a compromised
     // pump then holds no root abilities. server-monitor needs `signal` and `xprocess_query` for this uid to kill it.
     if (const char* uid = std::getenv("VL_UID")) {

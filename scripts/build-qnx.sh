@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 ARCH=${ARCH:-x86_64}; B=build-qnx$([ "$ARCH" = x86_64 ] || echo "-$ARCH")
 mkdir -p $B
 CXX="q++ -Vgcc_nto${ARCH}_cxx -std=gnu++17 -O2 -Wall"
-for p in vl_pump vl_patient vl_guardian vl_controller vl_monitor vl_bedctl  vl_arm vl_armctl vl_t1d vl_knee vl_kneectl; do
+for p in vl_pump vl_patient vl_guardian vl_controller vl_monitor vl_bedctl  vl_arm vl_armctl vl_t1d vl_knee vl_kneectl vl_hostlink; do
   $CXX qnx/$p.cpp -o $B/$(echo $p | tr _ -) -lsocket $([ $p = vl_guardian ] && echo -lcrypto -lslog2)
 done
 if [ -n "$1" ]; then
