@@ -111,7 +111,9 @@ int main() {
         assert(l.locked && l.event.find("primary locked out: benched 3 times in 10 min") != std::string::npos);
         for (int i = 0; i < 1000; ++i) l.arbitrate(true, 20, 20, v, 1);
         assert(l.active == Source::Fallback);  // healthy for 1000 s: still benched
-        l.ack_lockout();
+        l.ack_lockout();  // the rejoin count starts at the clear, as the console says ("after 10 valid cycles")
+        for (int i = 0; i < l.rejoin_cycles - 1; ++i) l.arbitrate(true, 20, 20, v, 1);
+        assert(l.active == Source::Fallback);
         l.arbitrate(true, 20, 20, v, 1);
         assert(l.active == Source::Primary && l.event == "primary rejoined");
         Guardian s;  // three benches spread over more than 10 min: no lockout
@@ -276,11 +278,11 @@ int main() {
         assert(std::fabs(s.fio2 - 0.6) < 1e-9);       // at most +0.2 per cycle
         vg.last.fio2 = 0.3;
         for (int i = 0; i < vg.hypoxic_cycles - 1; ++i) vg.judge(true, {0.3, 5, 420, 14}, hypox);
-        assert(!vg.fallback);
+        assert(!vg.benched());
         vg.judge(true, {0.3, 5, 420, 14}, hypox);
-        assert(vg.fallback);                          // hypoxemic and no more oxygen asked for, 6 cycles: fallback
+        assert(vg.benched());                          // hypoxemic and no more oxygen asked for, 6 cycles: fallback
         VentGuard v2; v2.judge(true, {NAN, 5, 420, 14}, ok_lung);
-        assert(v2.fallback);
+        assert(v2.benched());
         VentFallback fb; fb.row = 3; fb.command(hypox, 60);
         assert(fb.row == 4);                          // the table steps up on hypoxemia
         fb.engage(hypox, 0.3);
@@ -291,7 +293,26 @@ int main() {
         for (int i = 0; i < 60; ++i) fb.command(hypox, 1);
         assert(fb.row == 2);                          // hypoxemic for the whole minute: one row up
         for (int i = 0; i < 20; ++i) vg.judge(true, {0.3, 5, 420, 14}, {80, 100, 89, 14, 38, 22}, 1.0);
-        assert(vg.fallback);                          // the benched controller still asks too little: no rejoin
+        assert(vg.benched());                          // the benched controller still asks too little: no rejoin
+    }
+    {  // the ventilator's controller on the shared Simplex: 3 benches within 10 min (60 cycles of 10 s) lock it out
+        VentGuard vg; vg.kg = 70; vg.last = {0.4, 5, 420, 14};
+        BedVitals fine{80, 80, 96, 14, 38, 22};
+        for (int bench = 0; bench < 3; ++bench) {
+            vg.judge(true, {NAN, 5, 420, 14}, fine);  // a fault: benched
+            assert(vg.benched());
+            for (int i = 0; i < vg.rejoin_cycles && !vg.locked; ++i) vg.judge(true, {0.4, 5, 420, 14}, fine);
+        }
+        assert(vg.locked && vg.benched() && vg.event.find("ventilator controller locked out") != std::string::npos);
+        for (int i = 0; i < 30; ++i) vg.judge(true, {0.4, 5, 420, 14}, fine);
+        assert(vg.benched());                          // locked: no rejoin however healthy
+        vg.ack_lockout();
+        for (int i = 0; i < vg.rejoin_cycles - 1; ++i) vg.judge(true, {0.4, 5, 420, 14}, fine);
+        assert(vg.benched());                          // the rejoin count starts at the clinician's clear
+        vg.judge(true, {0.4, 5, 420, 14}, fine);
+        assert(!vg.benched() && vg.event == "ventilator controller rejoined");
+        VentGuard d; d.judge(false, {}, fine);
+        assert(d.benched() && d.event == "ventilator fallback engaged (ARDSnet table): deadline missed");  // one missed 10 s cycle
     }
     {  // leak alarm: exhaled volume below 80% of the set volume for 3 cycles; concurrent alarms all shown
         VentGuard vg; vg.kg = 70; vg.last = {0.95, 14, 420, 14};

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include "druglib.hpp"
+#include "simplex.hpp"
 #include "mlp_weights.hpp"
 
 namespace vl {
@@ -209,11 +210,10 @@ struct SensorCheck {
     }
 };
 
-enum class Source { Primary, Fallback };
-
-// Simplex-style guardian: checks every primary command, switches to fallback on a fault,
-// lets the primary rejoin after N consecutive valid cycles, and bounds whatever is active.
-struct Guardian {
+// The fluid therapy's guard: its own rules for an acceptable command (range, plausibility, under-dosing) and the
+// envelope applied to whatever drives the pump; the switching itself (deadline, bench, rejoin, lockout, takeover) is the
+// shared vl::Simplex (core/simplex.hpp) every therapy uses.
+struct Guardian : Simplex {
     double max_step = 60;      // mL/min change per control cycle
     double volume_cap = 4000;  // mL total per run (sized to the patient by size_cap())
     // Patient-sized volume cap: cap_ml_per_kg x body weight, rounded to whole mL. Call once per run with the admission
@@ -232,7 +232,6 @@ struct Guardian {
     double map_high() const { return order.target + 16; }   // no fluid above this MAP
     double band_high() const { return order.target + 6; }   // a high rate above this MAP is implausible
     bool outside_envelope() const { return order.target != kModelTarget; }
-    int deadline_cycles = 2, rejoin_cycles = 10;
     int under_cycles = 10;      // under-dosing: hypotensive and the primary asks for clearly less than the fallback
     double under_margin = 30;   // mL/min below the fallback's command
     // bpm: tachycardia counts as hidden hypovolemia for the under-dosing check, so a primary that withholds fluid while
@@ -241,14 +240,13 @@ struct Guardian {
     // restart, with no bench in fault-free runs. HUGE_VAL turns it off.
     double under_hr = 100;
 
-    Source active = Source::Primary;
     double last_u = 0, infused = 0;
     // Clinician takeover (FDA PCLC guidance §V.B(5): taking over must not be impeded; §V.B(6): on resuming, prompt for
     // what was given by hand). While manual, the clinician's rate drives the pump within the pump's own range only: no
     // step limit, MAP ceiling or volume cap (passing the cap raises an alarm and is logged); the primary keeps being
     // judged but cannot take over. resume() adds what was given outside
     // the pump to the volume total and restarts closed loop on the fallback: the primary rejoins after rejoin_cycles.
-    bool manual = false, cap_passed = false;
+    bool cap_passed = false;
     double manual_rate = 0;
     void take_over(double rate) { manual = true; manual_rate = std::clamp(std::isfinite(rate) ? rate : 0.0, 0.0, kPumpMax); }
     void resume(double given_by_hand) {
@@ -258,12 +256,7 @@ struct Guardian {
         ack_lockout();  // the clinician has seen the patient and chosen to resume closed loop
     }
     // Repeated faults: a primary benched lock_benches times within lock_window cycles (1 s each: 10 min) stays on the
-    // fallback until a clinician clears it (ack_lockout(), or resume() after a takeover).
-    int lock_benches = 3, lock_window = 600;
-    bool locked = false;
-    long cycle = 0;
-    std::deque<long> benches;  // cycles of the recent benches
-    void ack_lockout() { locked = false; benches.clear(); }
+    // fallback until a clinician clears it (ack_lockout(), or resume() after a takeover): vl::Simplex.
     // A scenario reset nobody confirmed as a new patient (vl::Handover): the same patient is assumed for the totals, and
     // this fresh Guardian takes over from `was` the volume total, the sized cap and its alarm, and a lockout (the primary
     // stays on the fallback until a clinician clears it: it only restricts). It does NOT carry a clinician's orders: the
@@ -276,10 +269,9 @@ struct Guardian {
         locked = was.locked;
         if (locked) active = Source::Fallback;
     }
-    int missed = 0, healthy = 0, under = 0;
+    int under = 0;
     std::deque<double> gaps;  // the fallback's command minus the primary's, last under_cycles frames with a valid command
     bool under_trip = false;  // benched for under-dosing: rejoin only once it asks for about what the fallback gives
-    std::string event;  // set when something noteworthy happened this cycle
 
     // got=false means the primary sent nothing this cycle.
     double arbitrate(bool got, double up, double uf, const Vitals& v, double dt) {
@@ -290,14 +282,9 @@ struct Guardian {
     // Deadline, validity and plausibility of the primary's command; switches between primary and fallback.
     // Returns the fallback command, sanitised. Runs every cycle, also while something else drives the pump.
     double judge(bool got, double up, double uf, const Vitals& v) {
-        event.clear();
-        ++cycle;
         std::string why;
         bool ok_low = true;
-        if (!got) {
-            if (++missed >= deadline_cycles) why = "deadline missed";
-        } else {
-            missed = 0;
+        if (got) {
             if (!std::isfinite(up)) why = "non-finite command";
             else if (up < 0 || up > kPumpMax) why = "command out of range";
             else if (v.map > band_high() && up > 120) why = "implausible: high rate while MAP above the band";
@@ -324,30 +311,18 @@ struct Guardian {
                 under = 0;
             }
         }
-        bool ok = got && why.empty() && under == 0 && ok_low;  // still under-dosing: not healthy, no rejoin yet
-        if (manual) {  // the clinician drives: no switching, no rejoin count (resume() decides what follows)
-        } else if (active == Source::Primary && why.empty() && outside_envelope()) {
-            // not the primary's fault: no lockout count, no under-dosing trip
-            active = Source::Fallback; healthy = 0; under_trip = false;
+        std::string envelope;
+        if (outside_envelope()) {  // not the primary's fault: no lockout count, no under-dosing trip
             char e[160];
             std::snprintf(e, sizeof e, "fallback engaged: %s is validated for target %.0f only: fallback doses to the ordered %.0f (%s)",
                           who.c_str(), kModelTarget, order.target, order.name);
-            event = e;
-        } else if (active == Source::Primary && !why.empty()) {
-            active = Source::Fallback; healthy = 0;
-            under_trip = why.find("under-dosing") != std::string::npos;
-            event = "fallback engaged: " + why;
-            benches.push_back(cycle);
-            while (benches.front() <= cycle - lock_window) benches.pop_front();
-            if (!locked && int(benches.size()) >= lock_benches) {
-                locked = true;
-                event += " · alarm: primary locked out: benched " + std::to_string(benches.size()) +
-                         " times in " + std::to_string(lock_window / 60) +
-                         " min, stays on the fallback until a clinician resumes it";
-            }
-        } else if (active == Source::Fallback) {
-            healthy = ok && !outside_envelope() ? healthy + 1 : 0;
-            if (healthy >= rejoin_cycles && !locked) { active = Source::Primary; under_trip = false; event = "primary rejoined"; }
+            envelope = e;
+        }
+        // still under-dosing: not healthy, no rejoin yet
+        switch (step(got, why, under == 0 && ok_low, envelope)) {
+            case Step::Benched: under_trip = why.find("under-dosing") != std::string::npos; break;
+            case Step::Envelope: case Step::Rejoined: under_trip = false; break;
+            case Step::None: break;
         }
 
         if (!std::isfinite(uf) || uf < 0 || uf > kPumpMax) uf = last_u;  // a broken fallback must not poison the state

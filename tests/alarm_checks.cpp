@@ -140,7 +140,7 @@ struct Legacy : Run {
                 // (changed deliberately: low priority, gone for the episode once acknowledged, the protocol's checks named)
                 if (tw.mt && !tw.mt_acked) put(1, "massive transfusion: consider activating the protocol (ionised calcium; fibrinogen / viscoelastic tests; warming; tranexamic acid; lab Hb)");
                 if (tw.low_hb) { std::snprintf(buf, sizeof buf, "low Hb: %.1f g/dL: check a lab Hb (the loop doses on pressure only)", v.hb); put(2, buf); }
-                if (vg.fallback && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
+                if (vg.benched() && bed == "icu") put(2, "ventilator controller benched: ARDSnet table in charge");
                 if (g.manual) put(1, "closed loop suspended: the clinician drives the pump");
                 if (!model_ready.empty()) put(1, "model " + model_ready + " passed shadow evaluation: waiting for clinician confirmation");
                 // (changed deliberately, clinical review: high priority when less than 1 L of the carried volume cap is left)
@@ -338,8 +338,8 @@ static void each_alarm() {
       expect(x, "3:ventilator:_pressure|leak|plateau", "ventilator alarm"); }
     { State x = s; x.vg.a_plateau = true; x.vg.alarm = "plateau"; expect(x, "2:ventilator:_plateau"); }
     { State x = s; x.vg.a_hypox = true; x.vg.alarm = x.vg.alarm_high = "hypox"; expect(x, "3:ventilator:_hypoxemia", "ventilator alarm"); }
-    { State x = s; x.vg.fallback = true; expect(x, "2:ventilator_controller_benched:_ARDSnet_table_in_charge"); }
-    { State x = s; x.vg.fallback = true; x.line = "t=100 bed=ward alive=1"; expect(x, "none"); }  // ICU bed only
+    { State x = s; x.vg.active = vl::Source::Fallback; expect(x, "2:ventilator_controller_benched:_ARDSnet_table_in_charge"); }
+    { State x = s; x.vg.active = vl::Source::Fallback; x.line = "t=100 bed=ward alive=1"; expect(x, "none"); }  // ICU bed only
     { State x = s; x.g.locked = true; expect(x, "2:AI_locked_out:_benched_3_times_in_10_min;_clear_on_the_console:_lockout_clear"); }
     { State x = s; x.pcag.hold = true; expect(x, "3:opioid_and_sedative_held_by_the_interlock:_a_clinician_must_resume", "opioid held by the interlock"); }
     // oxygenation (ICU bed) and breathing (ward bed)
@@ -530,7 +530,7 @@ static void random_runs(int runs, int frames, unsigned seed) {
             coin(s.vg.a_apnea, 0.2); coin(s.vg.a_pressure, 0.2); coin(s.vg.a_leak, 0.2); coin(s.vg.a_hypox, 0.2); coin(s.vg.a_plateau, 0.2);
             if (u() < p) s.vg.alarm_high = u() < 0.3 ? "a high-priority ventilator alarm" : "";
             if (u() < p) s.vg.alarm = u() < 0.4 ? "a ventilator alarm" : "";
-            coin(s.vg.fallback, 0.2); coin(s.pcag.hold, 0.2);
+            { bool f = s.vg.benched(); coin(f, 0.2); s.vg.active = f ? vl::Source::Fallback : vl::Source::Primary; }; coin(s.pcag.hold, 0.2);
             coin(s.selftest.passed, 0.8); coin(s.selftest.failed, 0.3);
             coin(s.sens.distrust, 0.2);
             if (u() < p) s.sens.artifact = u() < 0.7 ? 0 : int(rng() % 13);

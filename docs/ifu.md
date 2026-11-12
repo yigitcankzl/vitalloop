@@ -265,7 +265,7 @@ restart right after it keeps it.
 | `manual RATE` | take over: the pump runs at RATE mL/min, within the pump's own 0-250 only; closed loop suspended | RATE not a number or outside 0-250 (error, logged) |
 | `resume ML` | back to closed loop, fallback first; ML (given by hand meanwhile) added to the volume total; a norepinephrine dose set by hand goes back to automatic too (with only that set by hand: `resume 0`) | not taken over (fluid or norepinephrine), ML not a number or outside 0 to the volume cap, or ML above 0 with only the norepinephrine set by hand (error, logged) |
 | `manual nor N`, `manual nor auto` | sets the norepinephrine dose by hand (µg/min, 0 to the hard limit: no gate or step limit, logged, kept over a restart); `auto` gives it back to the automatic source (the learned controller, or the guardian's step) | N not a number, below 0 or above the hard limit, more text, or `auto` with nothing set by hand (error, logged) |
-| `lockout clear` | lets a locked-out learned controller rejoin after 10 valid cycles | nothing is locked out (error, logged) |
+| `lockout clear` | lets every locked-out learned controller (fluid, ventilator) rejoin after 10 valid cycles, counted from the clear | nothing is locked out (error, logged) |
 | `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
 | `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
 | `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | nothing held, breathing not back (never overridable), SpO2 below 85, or SpO2 or MAP not back and no reason given (error, logged) |
@@ -326,6 +326,7 @@ guardian restart the 5 minutes start again.
 | hypotension: MAP below the order's floor (65; 50 permissive, 80 head-injury) | !! (escalates) | an ongoing bleed | watch the trend and the mode |
 | AI benched: fallback in charge | !! | the learned controller misbehaved; the reason is shown | check the reason |
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
+| ventilator controller locked out: benched 3 times in 10 min | !! | the ventilator's learned controller keeps failing (ICU bed) | the ARDSnet table ventilates; check the controller, then `lockout clear` |
 | a-line distrusted: dosing from the cuff | !! (escalates) | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! (escalates) | the weight-sized cap has been given | decide on more volume yourself (take over) |
 | new patient not confirmed: volume total kept | !! (!!! when less than 1 L of the carried volume cap is left: "..., N mL left of the volume cap") | a scenario reset (or a bench restart) without `new patient KG`: the previous totals are kept, the orders go back to default | `new patient KG` if the patient is new, `same patient` if not (either ends it without a latch) |

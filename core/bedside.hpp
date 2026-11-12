@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 #include "druglib.hpp"
+#include "simplex.hpp"
 
 namespace vl {
 
@@ -78,14 +79,21 @@ struct VentFallback {
     }
 };
 
-struct VentGuard {
+// The ventilator's guard on the shared vl::Simplex arbitration: the controller is benched on a missed cycle (each is
+// 10 s), a fault or under-oxygenation, rejoins after rejoin_cycles fit cycles, and is locked out after 3 benches in 10 min
+// (60 cycles) until a clinician clears it (`lockout clear`).
+struct VentGuard : Simplex {
+    VentGuard() {
+        deadline_cycles = 1; lock_window = 60; cycle_s = 10;
+        engaged = "ventilator fallback engaged (ARDSnet table): "; rejoined = "ventilator controller rejoined";
+        locked_who = "ventilator controller";
+    }
     double kg = 70;                       // predicted body weight
     double plateau_max = 30;              // cmH2O
     double driving_max = 15;              // cmH2O, plateau minus PEEP
     double fio2_up = 0.2, fio2_down = 0.1, peep_step = 2;  // per cycle
-    int hypoxic_cycles = 6, rejoin_cycles = 10;  // cycles of the ventilator loop (10 s each)
-    bool fallback = false;
-    int healthy = 0, wrong_way = 0, refractory = 0, stiff = 0;
+    int hypoxic_cycles = 6;  // cycles of the ventilator loop (10 s each)
+    int wrong_way = 0, refractory = 0, stiff = 0;
     bool a_hypox = false, a_plateau = false, a_leak = false;
     int low_vte = 0;
     // High airway pressure: peak inspiratory pressure above peak_max (the plateau when no peak is measured), high
@@ -110,14 +118,13 @@ struct VentGuard {
     std::string alarm_high;  // the high-priority subset of `alarm` (no breath, high pressure, leak, refractory hypoxemia); plateau is medium
     double prev_tv = 0;
     VentSettings last;
-    std::string event, alarm, last_note;
+    std::string alarm, last_note;
 
     // Judge the controller's settings (got=false: nothing arrived) and switch to the fallback on a fault. fb_fio2: what
     // the fallback gives now; benched, the controller only rejoins once it asks for about as much oxygen.
     void judge(bool got, const VentSettings& s, const BedVitals& v, double fb_fio2 = 0) {
-        event.clear();
         std::string why;
-        if (!got) why = "deadline missed";
+        if (!got) {}  // the deadline: vl::Simplex
         else if (!std::isfinite(s.fio2) || !std::isfinite(s.peep) || !std::isfinite(s.tv) || !std::isfinite(s.rr)) why = "non-finite settings";
         else if (s.fio2 < 0.21 || s.fio2 > 1 || s.peep < 0 || s.peep > 24 || s.tv < 0 || s.tv > 1500 || s.rr < 4 || s.rr > 45) why = "settings out of range";
         else {
@@ -126,12 +133,8 @@ struct VentGuard {
             wrong_way = v.spo2 < 88 && last.fio2 < 1.0 && s.fio2 <= last.fio2 + 1e-6 ? wrong_way + 1 : 0;
             if (wrong_way >= hypoxic_cycles) why = "implausible: no more oxygen while SpO2 < 88";
         }
-        if (!fallback && !why.empty()) { fallback = true; healthy = 0; event = "ventilator fallback engaged (ARDSnet table): " + why; }
-        else if (fallback) {
-            bool asks_enough = !(v.spo2 < 92 && got && s.fio2 < fb_fio2 - 0.1);
-            healthy = why.empty() && asks_enough ? healthy + 1 : 0;
-            if (healthy >= rejoin_cycles) { fallback = false; event = "ventilator controller rejoined"; }
-        }
+        // benched, the controller only rejoins once it asks for about as much oxygen as the fallback gives
+        step(got, why, !(v.spo2 < 92 && got && s.fio2 < fb_fio2 - 0.1));
     }
 
     // A guardian (re)starting on a ventilated patient continues from what the ventilator delivers (the pump held it while

@@ -48,7 +48,7 @@ struct AlarmInputs {
     // vl::LineGuard
     bool air = false, air_latched = false, occluded = false;
     // vl::VentGuard
-    bool vent_alarm = false, vent_alarm_high = false, vent_fallback = false;
+    bool vent_alarm = false, vent_alarm_high = false, vent_fallback = false, vent_locked = false;
     std::string vent_codes = "none";
     // vl::PcaGuard
     bool pca_hold = false;
@@ -78,7 +78,7 @@ struct AlarmInputs {
     }
     void take(const LineGuard& l) { air = l.air; air_latched = l.air_latched; occluded = l.occluded; }
     void take(const VentGuard& v) {
-        vent_alarm = !v.alarm.empty(); vent_alarm_high = !v.alarm_high.empty(); vent_fallback = v.fallback; vent_codes = vent_alarm_codes(v);
+        vent_alarm = !v.alarm.empty(); vent_alarm_high = !v.alarm_high.empty(); vent_fallback = v.benched(); vent_locked = v.locked; vent_codes = vent_alarm_codes(v);
     }
     void take(const PcaGuard& p) { pca_hold = p.hold; }
     void take(const SelfTest& s) { selftest_passed = s.passed; selftest_failed = s.failed; }
@@ -131,6 +131,7 @@ inline AlarmItems decide_alarms(const AlarmInputs& a) {
     if (a.vent_alarm_high) put(3, "ventilator: " + a.vent_codes);
     else if (a.vent_alarm) put(2, "ventilator: " + a.vent_codes);
     if (a.locked) put(2, "AI locked out: benched 3 times in 10 min; clear on the console: lockout clear");
+    if (a.vent_locked && a.bed == "icu") put(2, "ventilator controller locked out: benched 3 times in 10 min; clear on the console: lockout clear");
     if (a.pca_hold) put(3, "opioid and sedative held by the interlock: a clinician must resume");
     if (a.bed == "icu" && std::isfinite(a.spo2) && a.spo2 < 88) { std::snprintf(buf, sizeof buf, "hypoxemia: SpO2 %.0f%%", a.spo2); put(3, buf); }
     if (ward_apnea(a)) put(3, "no breath (apnea)");

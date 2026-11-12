@@ -190,11 +190,12 @@ struct GuardianState {
     // Norepinephrine set by hand ("manual nor N", vl::PressorGuard::manual): a restart must not hand it back to automatic;
     // a handover with an unknown weight (vl::Handover::unknown_kg) must still size from the reference weight after one
     int nor_manual, handover_unknown;
+    int vent_locked;  // the ventilator's controller locked out (vl::VentGuard, vl::Simplex): a restart must not clear it
     double nor_manual_rate;
     uint32_t magic, sum;  // kStateMagic and state_sum(): a torn, stale-layout or tampered state is not restored
 };
 static_assert(sizeof(GuardianState) <= 4096, "the sealed state view is one 4096-byte page (vl_guardian.cpp open_view)");
-constexpr uint32_t kStateMagic = 0x564c5341;  // "VLSA": bump when the layout changes
+constexpr uint32_t kStateMagic = 0x564c5342;  // "VLSB": bump when the layout changes
 // FNV-1a over every byte before `sum`.
 inline uint32_t state_sum(const GuardianState& g) {
     const auto* b = reinterpret_cast<const unsigned char*>(&g);

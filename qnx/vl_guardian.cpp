@@ -290,9 +290,10 @@ static int ctl_command(const std::string& s) {
         return EOK;
     }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "lockout") && !std::strcmp(val, "clear")) {
-        if (!g.locked) { note(last_t, "clinician: lockout clear refused: the primary is not locked out"); return EINVAL; }
-        g.ack_lockout();
-        note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles");
+        // every therapy's controller shares the lockout rule (vl::Simplex): the clinician clears whichever is locked
+        if (!g.locked && !vg.locked) { note(last_t, "clinician: lockout clear refused: no controller is locked out"); return EINVAL; }
+        if (g.locked) { g.ack_lockout(); note(last_t, "clinician: primary lockout cleared: it may rejoin after 10 valid cycles"); }
+        if (vg.locked) { vg.ack_lockout(); note(last_t, "clinician: ventilator controller lockout cleared: it may rejoin after 10 valid cycles"); }
         return EOK;
     }
     if (std::sscanf(s.c_str(), "%15s %23s", what, val) == 2 && !std::strcmp(what, "target")) {  // the clinician's MAP order
@@ -785,7 +786,7 @@ static void save_state(double t, double run) {
     const auto led = pcag.ledger(t, Persist::kPcaLedger);
     ps.pca_ledger_n = int(led.size());
     for (size_t i = 0; i < led.size(); ++i) { ps.pca_ledger_t[i] = led[i].first; ps.pca_ledger_ug[i] = led[i].second; }
-    ps.vent_tv_hold = vg.tv_hold; ps.vent_fio2_ceiling = vg.fio2_ceiling;
+    ps.vent_tv_hold = vg.tv_hold; ps.vent_fio2_ceiling = vg.fio2_ceiling; ps.vent_locked = vg.locked;
     std::snprintf(ps.model_live, sizeof ps.model_live, "%s", model_live.c_str());
     ps.magic = kStateMagic;
     ps.sum = state_sum(ps);
@@ -903,6 +904,8 @@ static void judge_frames() {
                 selftest.passed = persist->selftest_passed;
                 pcag.etco2_base = persist->pca_etco2_base;  // the run's EtCO2 baseline, not one taken after the restart
                 seed_tv_hold = persist->vent_tv_hold; seed_fio2_ceiling = persist->vent_fio2_ceiling;  // for vg.resume_from below
+                vg.locked = persist->vent_locked == 1;
+                if (vg.locked) vg.active = Source::Fallback;
                 kills = persist->kills; refusals = persist->refusals; primary_starts = persist->primary_starts;
                 std::string m = persist->model_live, mb = m == "v1" ? "" : slurp(kModelDir + m + ".vlm");
                 MlpWeights w;
@@ -1069,12 +1072,12 @@ static void judge_frames() {
             if (ventilated && int(t) % 10 == 0) {
                 bool vgot = fresh_s(ventc.seq);
                 if (guarded) {
-                    bool was = vg.fallback;
+                    bool was = vg.benched();
                     vg.judge(vgot, ventc.s, bv, vfb.command(bv, 0).fio2);
-                    if (vg.fallback && !was) vfb.engage(bv, vent_out.fio2);
+                    if (vg.benched() && !was) vfb.engage(bv, vent_out.fio2);
                     std::string judged = vg.event;
                     if (!judged.empty()) note(t, judged);
-                    vent_out = vg.bound(vg.fallback ? vfb.command(bv, 10) : ventc.s, bv);
+                    vent_out = vg.bound(vg.benched() ? vfb.command(bv, 10) : ventc.s, bv);
                     if (!vg.event.empty() && vg.event != judged) note(t, "ventilator: " + vg.event);
                     if (vg.alarm != valarm) { note(t, vg.alarm.empty() ? "alarm cleared: ventilator" : "alarm: ventilator: " + vg.alarm); valarm = vg.alarm; }
                 } else if (vgot) {
@@ -1333,7 +1336,7 @@ static void judge_frames() {
                           g.missed, int(getpid()), int(primary_pid), int(fallback_pid), primary_starts, kills, refusals,
                           sens.distrust ? "cuff" : sens.artifact ? "artifact" : "aline", g.alarm.empty() ? "none" : g.alarm.substr(0, g.alarm.find(':')).c_str(), model_live.c_str(),
                           model_cand.empty() ? "none" : model_cand.c_str(), model_cand.empty() ? 0 : shadow.n, int(ventilated), vent_out.fio2,
-                          vent_out.peep, vent_out.tv, vent_out.rr, vg.fallback ? "fallback" : "primary",
+                          vent_out.peep, vent_out.tv, vent_out.rr, vg.benched() ? "fallback" : "primary",
                           vent_alarm_codes().c_str(), pca_basal, pca_boluses, int(pcag.hold),
                           int(sed_hold), selftest.passed ? "passed" : selftest.failed ? "failed" : "running", int(audio_paused),
                           latched.empty() ? "none" : latched.c_str(), alarm_list.empty() ? "none" : alarm_list.c_str(), g.order.name, g.order.target,

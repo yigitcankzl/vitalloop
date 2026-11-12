@@ -59,12 +59,12 @@ int main(int argc, char** argv) {
             if (in_fault && fault == "vent-hyperoxia") want.fio2 = 1.0;
             VentSettings apply = want;
             if (guard) {
-                bool was_fb = vg.fallback;
+                bool was_fb = vg.benched();
                 vg.judge(true, want, v, vf.command(v, 0).fio2);
-                if (vg.fallback && !was_fb) vf.engage(v, vs.fio2);
+                if (vg.benched() && !was_fb) vf.engage(v, vs.fio2);
                 std::string judged = vg.event;
                 note(t, judged);
-                apply = vg.bound(vg.fallback ? vf.command(v, 10) : want, v);
+                apply = vg.bound(vg.benched() ? vf.command(v, 10) : want, v);
                 if (vg.event != judged) note(t, vg.event);  // the envelope's own note (tidal volume, plateau)
             }
             if (apply.fio2 != vs.fio2 || apply.peep != vs.peep || apply.tv != vs.tv || apply.rr != vs.rr) { vs = apply; w.p.ventilate(vs); }
@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
             std::snprintf(extra, sizeof extra, ",\"bed\":\"%s\",\"rr\":%.1f,\"etco2\":%.1f,\"plateau\":%.1f,\"fio2\":%.2f,\"peep\":%.0f,"
                           "\"tv\":%.0f,\"pip\":%.1f,\"pbw\":%.1f,\"ventSrc\":\"%s\",\"ventAlarm\":\"%s\",\"fentanyl\":%.2f,\"pcaBoluses\":%d,\"midazolam\":%.0f,"
                           "\"midazolamOrder\":%.0f,\"pcaHold\":%s,\"alive\":%s}", bed.c_str(), v.rr, v.etco2,
-                          std::isfinite(v.plateau) ? v.plateau : 0.0, vs.fio2, vs.peep, vs.tv, std::isfinite(v.pip) ? v.pip : 0.0, kg, vg.fallback ? "fallback" : "primary",
+                          std::isfinite(v.plateau) ? v.plateau : 0.0, vs.fio2, vs.peep, vs.tv, std::isfinite(v.pip) ? v.pip : 0.0, kg, vg.benched() ? "fallback" : "primary",
                           vg.alarm.empty() ? "none" : vg.alarm.substr(0, vg.alarm.find(':')).c_str(), fent, boluses, mida, mida_want,
                           sedative_held ? "true" : "false", w.p.alive ? "true" : "false");
             j.pop_back();

@@ -89,7 +89,7 @@ clinically validated, and everything ran in QEMU.
 - Re-record every QNX run with the clinical-review changes (clinician orders, drug library, handover, line faults,
   ventilator alarms, the mean-gap rule), and repeat the fault-free Pulse runs with the mean-gap rule.
 - Close the open rows of the risk file (alarm load, console use error, model swap mid-resuscitation, stale ventilator
-  settings) and add a lockout for the ventilator's controller.
+  settings). The ventilator controller now has the same lockout as the fluid one (shared `core/simplex.hpp`); not yet recorded on QNX.
 - Boot the aarch64 build on a board.
 - Drop root with `secpol_transition_type()` instead of setuid, and take the guardian off root through a launcher type
   that sshd and the operator cannot reach.
