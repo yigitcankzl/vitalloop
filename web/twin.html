@@ -80,7 +80,8 @@ const urls = { L: qs.get('left') || 'http://localhost:8080', R: qs.get('right') 
 // twin.html?replay=1[&from=s&x=speed]: play the recorded twin runs instead of two live targets
 // a static copy of the repo (…/web/twin.html) has no live targets unless they are given explicitly
 const NOLIVE = !qs.get('left') && !qs.get('right') && /\/web\//.test(location.pathname);
-const REPLAY = qs.get('replay') ? { L: '../docs/qnx-runs/twin-cpu-hog-L.json', R: '../docs/qnx-runs/twin-cpu-hog-R.json' } : null;
+// with no live target the page plays the recording itself (the footer says it is a replay)
+const REPLAY = qs.get('replay') || NOLIVE ? { L: '../docs/qnx-runs/twin-cpu-hog-L.json', R: '../docs/qnx-runs/twin-cpu-hog-R.json' } : null;
 if (REPLAY) document.body.classList.add('replay');
 const DUR = 2400, HYPO = 65;
 const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
@@ -159,7 +160,6 @@ function Side(id, url, rec) {
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / x); } };
     step();
   }).catch(e => { $('.head .chips').innerHTML = `<span class="chip bad">${rec}: ${e}</span>`; console.error(e); });
-  else if (NOLIVE) $('.head .chips').innerHTML = `<span class="chip">No live target: <a href="?replay=1">replay the recording</a> or <a href="home.html">open a recorded run</a></span>`;
   else fetch(url + '/history').then(r => r.json()).then(h => {
     h.forEach(f => onFrame(f, true)); draw();
     new EventSource(url + '/events').onmessage = e => onFrame(JSON.parse(e.data));

@@ -3,28 +3,38 @@
 <head>
 <meta charset="utf-8">
 <title>VitalLoop — central station</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="brand.css">
 <style>
   html, body { margin:0; height:100%; background:#06090d; color:#e6edf3; font:15px system-ui, sans-serif; }
-  header { height:40px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid #1b2732; }
-  header b { letter-spacing:.06em; } header span { color:#7d8e9e; }
-  main { display:grid; grid-template-columns:1fr 1fr; height:calc(100% - 41px); }
-  iframe { width:200%; height:200%; border:0; border-right:1px solid #1b2732; transform:scale(.5); transform-origin:0 0; }
-  .bed { overflow:hidden; position:relative; } .bed .tag { position:absolute; z-index:2; right:10px; top:6px; color:#4cc9f0; font-weight:700; }
+  body { display:flex; flex-direction:column; }
+  header { flex:0 0 40px; display:flex; align-items:center; gap:16px; padding:0 16px; border-bottom:1px solid #1b2732; white-space:nowrap; overflow:hidden; }
+  header b { letter-spacing:.06em; } header span { color:#7d8e9e; overflow:hidden; text-overflow:ellipsis; }
+  header .rp { margin-left:auto; flex:none; font-size:13px; } header .rp a { color:#4cc9f0; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; }
+  iframe { position:absolute; left:0; top:0; width:200%; height:200%; border:0; transform:scale(.5); transform-origin:0 0; }
+  .bed { display:flex; flex-direction:column; min-height:0; border-right:1px solid #1b2732; }
+  .bed .tag { flex:0 0 24px; display:flex; align-items:center; padding:0 12px; color:#4cc9f0; font-weight:700; font-size:13px; letter-spacing:.08em; border-bottom:1px solid #1b2732; }
+  .bed .fr { flex:1; min-height:0; position:relative; overflow:hidden; }
 </style>
 </head>
 <body>
+<script src="brand.js" data-page="station"></script>
 <header><b>VITALLOOP · CENTRAL STATION</b><span>two beds on one QNX target: own processes, channels, security types and uids per bed</span></header>
 <main>
-  <div class="bed"><span class="tag">BED 1</span><iframe id="b1"></iframe></div>
-  <div class="bed"><span class="tag">BED 2</span><iframe id="b2"></iframe></div>
+  <div class="bed"><span class="tag">BED 1</span><div class="fr"><iframe id="b1" title="Bed 1 dashboard"></iframe></div></div>
+  <div class="bed"><span class="tag">BED 2</span><div class="fr"><iframe id="b2" title="Bed 2 dashboard"></iframe></div></div>
 </main>
 <script>
 // station.html?bed1=http://localhost:8080&bed2=http://localhost:8082 (defaults: this host, ports 8080 and 8082)
 const q = new URLSearchParams(location.search), h = location.hostname || 'localhost';
 if (!q.get('bed1') && !q.get('bed2') && /\/web\//.test(location.pathname)) {
-  // a static copy of the repo: no live beds to show
-  document.querySelector('main').outerHTML = '<p style="padding:24px;color:#7d8e9e">No live target: the central station shows two live beds (station.html?bed1=URL&amp;bed2=URL). ' +
-    '<a style="color:#4cc9f0" href="home.html">Open a recorded run</a> instead.</p>';
+  // a static copy of the repo has no live beds: each bed's dashboard plays its half of the recorded ICU run (same start, same speed)
+  const run = n => `index.html?replay=../docs/qnx-runs/icu-bed${n}.json&from=540`;
+  document.getElementById('b1').src = run(1); document.getElementById('b2').src = run(2);
+  document.querySelector('header').insertAdjacentHTML('beforeend', '<span class="rp">Recorded replay: ' +
+    '<a href="../docs/qnx-runs/icu-bed1.json">icu-bed1</a> + <a href="../docs/qnx-runs/icu-bed2.json">icu-bed2</a>, from 9:00 (an earlier build and policy: <a href="../docs/qnx-runs/README.md">runs</a>) · ' +
+    'live: ?bed1=URL&amp;bed2=URL</span>');
 } else {
 document.getElementById('b1').src = (q.get('bed1') || `http://${h}:8080`) + '/index.html';
 document.getElementById('b2').src = (q.get('bed2') || `http://${h}:8082`) + '/index.html';

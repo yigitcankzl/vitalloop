@@ -88,7 +88,9 @@
   #handover .r b { color:var(--txt); font-weight:600; text-align:right; } #handover .why { margin:6px 0; color:var(--txt); }
   #replaybar { display:none; } body.replay #replaybar { display:inline; } body.replay footer button { pointer-events:none; opacity:.4; }
   /* replay: the live inject/clinician controls do nothing, so the event log takes the footer */
-  body.replay { grid-template-rows:64px 58px 1fr 116px 180px; } body.replay .ctrl { display:none; } body.replay footer { grid-template-columns:1fr; }
+  /* a replay adds its chip and a longer speed note: the header wraps to a second line rather than squeezing the sim clock */
+  body.replay { grid-template-rows:minmax(64px, auto) 58px 1fr 116px 180px; } body.replay header { flex-wrap:wrap; padding:8px 20px; gap:8px 12px; }
+  body.replay .clock { white-space:nowrap; } body.replay .ctrl { display:none; } body.replay footer { grid-template-columns:1fr; }
   body.replay #log { border-left:0; columns:2; column-gap:28px; column-rule:1px solid var(--line); } body.replay #log div { break-inside:avoid; }
   /* narrow frames (the attack page's side panels, phones): drop the subtitle, let the pills wrap, header grows */
   @media (max-width:1400px) {
@@ -103,8 +105,12 @@
     #procs { grid-template-columns:repeat(3, minmax(0, 1fr)); } .proc { padding:6px 10px; border-bottom:1px solid var(--line); }
     .proc .ln { font-size:12.5px; } .proc .st { font-size:14px; margin-top:2px; }
   }
+  @media (max-height:800px) and (min-width:901px) {   /* short laptop screens (1366x768): the right-hand numbers fit without clipping */
+    .num { padding:4px 16px; } .num .val { font-size:40px; } .num.small .val { font-size:30px; } .num .sub { font-size:13px; line-height:1.2; }
+    body.replay { grid-template-rows:auto 58px 1fr 116px 150px; }
+  }
   #nolive { display:none; } body.nolive #nolive { display:inline; } body.nolive #b-txt { display:none; }
-  #nolive a { color:var(--info); }
+  #nolive a { color:var(--info); } #replaybar a { color:inherit; }
 </style>
 </head>
 <body>
@@ -456,9 +462,15 @@ function renderHandover() {
 // Replay of a recorded run (index.html?replay=../docs/qnx-runs/<run>.json[&x=20]): plays the frames the QNX
 // dashboard served during that run, so it can be watched without a QNX target.
 const RP = new URLSearchParams(location.search);
-if (RP.get('replay')) {
+// a live target serves this page at / ; anywhere else (a static copy of the repo) there is nothing to connect to, so the
+// page plays a recorded run: ?replay= if given, else the secured image's all-faults run (the chip names it)
+const NOLIVE = !/^\/(index\.html)?$/.test(location.pathname), DEFRUN = 'secure-1cpu-all-faults';
+const RUN = RP.get('replay') || (NOLIVE ? `../docs/qnx-runs/${DEFRUN}.json` : '');
+if (RUN) {
   document.body.classList.add('replay');
-  fetch(RP.get('replay')).then(r => r.json()).then(h => {
+  const nm = (RUN.match(/([^/]+)\.json$/) || [])[1];
+  if (nm) { const a = document.createElement('a'); a.href = 'replay.html'; a.textContent = nm; $('replaybar').replaceChildren('REPLAY · ', a); }
+  fetch(RUN).then(r => r.json()).then(h => {
     // &from=<s>: frames before s are loaded at once (the trends show them), playback starts there
     // &pause=1: show the run as it stood at from (that frame included) and do not play (attack.html?t=, screenshots)
     const from = +(RP.get('from') || 0), paused = RP.get('pause') === '1';
@@ -471,10 +483,7 @@ if (RP.get('replay')) {
     $('b-txt').textContent = le ? le.event : 'replaying the recorded run from ' + fmt2(from);
     const step = () => { if (i < h.length) { onFrame(h[i++]); setTimeout(step, 1000 / speedNow); } };
     if (!paused) step();
-  });
-} else if (!/^\/(index\.html)?$/.test(location.pathname)) {
-  // a live target serves this page at / ; anywhere else (a static copy of the repo) there is nothing to connect to
-  document.body.classList.add('nolive');
+  }).catch(e => { document.body.classList.add('nolive'); console.error(RUN, e); });
 } else fetch('/history').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(h => {
   h.forEach(f => onFrame(f, true));
   const le = [...h].reverse().find(f => f.event);
