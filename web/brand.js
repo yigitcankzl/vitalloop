@@ -2,7 +2,8 @@
 (function () {
   const me = document.currentScript, page = me && me.dataset.page;
   const links = [['home', 'home.html', 'Overview'], ['monitor', 'monitor.html', 'Bedside monitor'], ['attack', 'attack.html', 'Try to break it'],
-                 ['twin', 'twin.html?replay=1', 'Same bug, two targets'], ['or', 'or.html', 'Surgical arm'], ['replay', 'replay.html', 'Recorded runs']];
+                 ['twin', 'twin.html?replay=1', 'Same bug, two targets'], ['or', 'or.html', 'Surgical arm'],
+                 ['devices', 'devices.html', 'Six therapies'], ['replay', 'replay.html', 'Recorded runs']];
   const bar = document.createElement('div');
   bar.setAttribute('role', 'banner');
   bar.className = 'vl-bar';

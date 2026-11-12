@@ -9,7 +9,8 @@
 //             from 120 mg/dL and its trend, plus a meal bolus (carbohydrate / ICR) when a meal is announced.
 //   guard     InsulinGuard on the shared vl::Simplex (1-min cycles): range, the rules of the open artificial-pancreas
 //             systems (Loop, OpenAPS; Medtronic 780G's suspend-before-low): predictive low-glucose suspend (CGM 30 min
-//             ahead on its trend, minus the effect of the insulin on board beyond basal, below 80 mg/dL: no insulin), a cap on insulin on board (IOB), a maximum basal of 4x the
+//             ahead on its trend, minus the effect of the insulin on board beyond basal, below 80 mg/dL: no insulin, until
+//             it predicts 95 or more and at least 10 min have passed), a cap on insulin on board (IOB), a maximum basal of 4x the
 //             scheduled basal, and a bolus only with a meal entered, at most its carbohydrate / ICR x 1.2 (the bolus
 //             calculator's check) and 10 U; a controller that keeps dosing above basal while CGM < 90 for 15 min
 //             is benched.
@@ -113,6 +114,8 @@ struct InsulinGuard : Simplex {
     double icr = 10;                                       // g/U: the patient's programmed carbohydrate ratio (the clinician's)
     double isf = 35;                                       // mg/dL per U: its insulin sensitivity factor (1700 / ~50 U a day)
     double suspend_below = 80, horizon = 30;               // mg/dL predicted; min ahead
+    double resume_above = 95, min_suspend = 10;            // hysteresis: mg/dL predicted, min suspended at least
+    double suspended_for = 0;
     double low_dose_bg = 90;
     int low_dose_cycles = 15, low_dose = 0;
     double dia = 240;                                      // min: insulin action, for IOB (exponential decay)
@@ -157,7 +160,9 @@ struct InsulinGuard : Simplex {
         event2.clear();
         if (!std::isfinite(r)) r = 0;
         const double p = predicted();
-        const bool low = std::isfinite(p) && p < suspend_below;
+        suspended_for = suspended ? suspended_for + dt : 0;
+        const bool low = suspended ? !(std::isfinite(p) && p >= resume_above && suspended_for >= min_suspend)
+                                   : std::isfinite(p) && p < suspend_below;
         if (low != suspended) {
             suspended = low;
             char e[120];

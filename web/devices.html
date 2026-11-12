@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VitalLoop — one guardian pattern, six therapies</title>
+<link rel="stylesheet" href="brand.css">
+<style>
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--txt); font:15px/1.45 var(--sans); }
+  a { color:#9fe7fb; }
+  code { font:13px var(--mono); color:#c9d5df; }
+  header.pg { padding:16px 24px 14px; border-bottom:1px solid var(--line); background:var(--bg2); }
+  header.pg h1 { margin:0; font-size:26px; letter-spacing:-.01em; line-height:1.2; }
+  header.pg h1 small { display:block; font:700 11.5px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:4px; }
+  header.pg p { margin:6px 0 0; color:var(--dim); max-width:1250px; font-size:14px; }
+  header.pg ul { margin:6px 0 0; padding-left:20px; color:var(--dim); font-size:14px; columns:2; column-gap:40px; max-width:1250px; }
+  .sec { padding:14px 24px 16px; border-bottom:1px solid var(--line); }
+  .sec > h2 { margin:0 0 8px; font:800 12px var(--sans); letter-spacing:.12em; color:var(--dim); text-transform:uppercase; }
+  table.th { border-collapse:collapse; width:100%; font-size:12.5px; line-height:1.35; }
+  table.th th { text-align:left; font:700 11px var(--sans); letter-spacing:.08em; text-transform:uppercase; color:var(--faint);
+                padding:6px 10px; border-bottom:1px solid var(--line2); white-space:nowrap; }
+  table.th td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; color:#b3c1ce; }
+  table.th td:first-child { color:var(--txt); font-weight:700; white-space:nowrap; }
+  table.th tr.sub td:first-child { font-weight:500; padding-left:22px; color:#c9d5df; }
+  table.th td.code a { font:12px var(--mono); white-space:nowrap; }
+  table.th tr.here td { background:rgba(63,208,245,.04); }
+  .tblwrap { overflow-x:auto; }
+  .note { margin:8px 0 0; color:var(--faint); font-size:12.5px; }
+
+  section.panel { border-bottom:1px solid var(--line); scroll-margin-top:8px; }
+  .tag { padding:10px 24px 12px; border-top:3px solid var(--c, var(--brand)); border-bottom:1px solid var(--line); background:rgba(63,208,245,.04); }
+  .tag small { display:block; font:800 12px var(--sans); letter-spacing:.12em; color:var(--c, var(--brand)); text-transform:uppercase; }
+  .tag b { display:block; font:800 clamp(17px, 1.45vw, 24px)/1.25 var(--sans); color:#fff; margin-top:3px; }
+  .tag p { margin:4px 0 0; color:var(--dim); font-size:13.5px; max-width:1250px; }
+  .ctl { display:flex; gap:10px; align-items:center; padding:8px 24px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .ctl button { background:var(--panel); color:#9fe7fb; border:1px solid var(--brand); padding:5px 14px; font:600 14px var(--sans); border-radius:6px; cursor:pointer; }
+  .ctl button:disabled { opacity:.4; cursor:default; }
+  .ctl input[type=range] { flex:1; min-width:200px; }
+  .ctl .t { font:600 14px var(--mono); color:#c9d5df; min-width:150px; }
+  .heads { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+  .heads div { background:var(--bg2); padding:9px 24px 10px; border-left:3px solid var(--c); }
+  .heads small { display:block; font:800 11.5px var(--sans); letter-spacing:.1em; color:var(--c); text-transform:uppercase; }
+  .heads b { font:700 21px var(--mono); color:#fff; }
+  .heads span { color:var(--dim); font-size:13px; margin-left:6px; }
+  .body { display:grid; grid-template-columns:minmax(0, 1fr) 380px; }
+  .plot { position:relative; border-right:1px solid var(--line); background:#0b1117; }
+  .plot canvas { width:100%; display:block; cursor:crosshair; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 18px; padding:8px 16px; border-top:1px solid var(--line); font-size:12.5px; color:var(--dim); background:var(--bg); }
+  .legend i { display:inline-block; width:22px; height:0; border-top:2px solid var(--c); vertical-align:middle; margin-right:6px; }
+  .legend i.dash { border-top-style:dashed; }
+  .legend i.dot { border-top-style:dotted; }
+  .legend i.box { height:10px; border:0; background:var(--c); width:14px; border-radius:2px; }
+  .tip { position:absolute; pointer-events:none; background:#0d151dee; border:1px solid var(--line2); border-radius:6px; padding:6px 9px;
+         font:12px/1.45 var(--mono); color:#c9d5df; white-space:nowrap; display:none; z-index:2; }
+  .side { display:flex; flex-direction:column; background:var(--bg2); min-width:0; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+  .stats div { background:var(--bg2); padding:8px 12px; min-width:0; }
+  .stats small { display:block; font:700 11px var(--sans); letter-spacing:.1em; color:var(--dim); text-transform:uppercase; }
+  .stats b { font:700 18px var(--mono); color:#e6eef5; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  b.bad { color:#ff6b78 !important; } b.warn { color:#ffb020 !important; } b.ok { color:#3ddc84 !important; } b.ai { color:#3fd0f5 !important; }
+  .ev { padding:8px 14px; font:12.5px/1.5 var(--mono); color:#b3c1ce; border-bottom:1px solid var(--line); flex:1; overflow:auto; max-height:260px; }
+  .ev div { padding:1px 0; color:var(--faint); } .ev div.past { color:#b3c1ce; } .ev div.now { color:#fff; }
+  .ev div span { color:var(--dim); margin-right:8px; }
+  .legs { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+  .leg { background:#0b1117; padding:8px 10px 10px; border-top:3px solid var(--c); min-width:0; }
+  .leg small { display:block; font:800 11px var(--sans); letter-spacing:.1em; color:var(--c); text-transform:uppercase; }
+  .leg canvas { width:100%; height:150px; display:block; margin:4px 0 6px; }
+  .leg .ang { font:700 20px var(--mono); color:#fff; }
+  .leg .ang span { font:500 12px var(--sans); color:var(--dim); margin-left:6px; }
+  .badges { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  .badge { font:700 11px/1 var(--sans); letter-spacing:.04em; padding:5px 7px; border-radius:4px; border:1px solid var(--line2); color:var(--dim); white-space:nowrap; }
+  .badge.bad { color:#ffd0d4; background:rgba(255,77,94,.22); border-color:#a8323f; }
+  .badge.ok { color:#9ff0c4; border-color:#1f6b45; background:rgba(61,220,132,.07); }
+  .badge.warn { color:#ffd27a; border-color:#6b5010; background:rgba(255,176,32,.08); }
+  .badge.info { color:#9fe7fb; border-color:#1d4f63; }
+  .miss { padding:28px 24px; color:#ff9aa4; font:600 15px var(--sans); }
+  .miss + .miss { padding-top:0; }
+  a.card { display:flex; gap:24px; align-items:center; margin:18px 24px 28px; padding:16px 20px; border:1px solid var(--line2); border-left:3px solid var(--brand);
+           border-radius:8px; background:var(--panel); color:var(--txt); text-decoration:none; max-width:1100px; }
+  a.card:hover { border-color:var(--brand); background:var(--panel2); }
+  a.card small { display:block; font:800 11.5px var(--sans); letter-spacing:.12em; color:var(--brand); text-transform:uppercase; }
+  a.card b { display:block; font:800 19px/1.3 var(--sans); margin-top:2px; }
+  a.card span { display:block; color:var(--dim); font-size:13.5px; margin-top:3px; }
+  a.card em { margin-left:auto; font:700 15px var(--sans); color:#9fe7fb; font-style:normal; white-space:nowrap; }
+  body.solo header.pg, body.solo .sec, body.solo a.card, body.solo section.panel:not(.pick) { display:none; }
+  @media (max-width:1100px) { .body { grid-template-columns:1fr; } .plot { border-right:0; } header.pg ul { columns:1; } }
+</style>
+</head>
+<body>
+<script src="brand.js" data-page="devices"></script>
+<header class="pg"><h1><small>Six AI-driven therapies on QNX 8.0</small>One guardian pattern, six therapies</h1>
+<p>VitalLoop began as one closed-loop fluid pump. The same pattern now runs six AI-driven therapies on QNX 8.0:</p>
+<ul><li>an untrusted controller (the "AI");</li><li>a simple, verifiable fallback;</li>
+<li>a guard that judges every command and bounds whatever drives the actuator;</li><li>an actuator that fails safe on its own when its commander goes silent.</li></ul>
+<p>The switching logic is one piece of code, <code>vl::Simplex</code> in <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. It decides the
+deadline, the bench, the rejoin, the lockout, the validated envelope and the clinician's takeover. Each therapy contributes only its own rules:
+what an unacceptable command is, and the envelope. Every device AI runs in its own security type with its own uid; the kernel refuses it
+everything but its inputs and its own command slot. Thresholds and models are illustrative. This is not a medical device.</p></header>
+
+<div class="sec"><h2>The therapies</h2><div class="tblwrap"><table class="th">
+<thead><tr><th>Therapy</th><th>Patient model</th><th>The AI (stand-in)</th><th>The guard's rules</th><th>Fallback</th><th>On QNX</th><th>Code</th></tr></thead>
+<tbody>
+<tr><td>Fluid and blood</td><td>Pulse (hemorrhage)</td><td>MLP, v1/v2, signed updates</td><td>range, plausibility, under-dosing (hypotensive, tachycardic, mean gap), volume cap, step limit, low-response alarm</td><td>PI to the MAP order</td><td><code>vl-controller</code> uid 1001; guardian frame loop</td><td class="code"><a href="../core/vitalloop.hpp">vitalloop.hpp</a></td></tr>
+<tr class="sub"><td>+ norepinephrine</td><td>Pulse</td><td>from the same AI</td><td>drug library (soft 30 / hard 77 µg/min), 2 µg/min per minute, MAP ceiling, fluid first</td><td>the guardian's own step</td><td>pump channel 2</td><td class="code"><a href="../core/druglib.hpp">druglib.hpp</a></td></tr>
+<tr><td>Ventilator</td><td>Pulse</td><td>FiO2/PEEP on SpO2</td><td>lung-protective limits, plateau and driving pressure, no-breath and high-pressure alarms, hyperoxia ceiling, lockout</td><td>ARDSnet PEEP/FiO2 table</td><td><code>vl-bedctl vent</code> uid 1004</td><td class="code"><a href="../core/bedside.hpp">bedside.hpp</a></td></tr>
+<tr class="here"><td><a href="#anes">Anesthesia (propofol)</a></td><td>Pulse for the circulation; Eleveld PK and BIS model for depth</td><td>PI on BIS 50 with feed-forward; the anesthetist induces</td><td>drug library (150/250 µg/kg/min), step limit, no rise below BIS 40, not easing off below 40 or lightening above 60 for 30 s, hypotension interlock; vasopressin as second line</td><td>the model's maintenance rate for Ce50</td><td><code>vl-bedctl anes</code> uid 1009; guardian frame loop</td><td class="code"><a href="../core/anesthesia.hpp">anesthesia.hpp</a></td></tr>
+<tr><td><a href="or.html">Surgical arm</a></td><td>planar 3-joint arm, Kelvin-Voigt tissue, a vessel that tears (and starts a Pulse hemorrhage)</td><td>a 4 mm dissection; fault: an 8 mm registration error</td><td>at 1 kHz: 10 ms deadline, speed limit, depth (tissue force) limit, forbidden region around the vessel; a bench when it keeps pushing into a limit for 50 ms</td><td>hold and withdraw at 3 mm/s</td><td><code>vl-armctl</code> uid 1008 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/arm.hpp">arm.hpp</a></td></tr>
+<tr class="here"><td><a href="#ins">Insulin pump</a></td><td>UVA/Padova T1D (simglucose adult#001, MIT licence)</td><td>basal modulation on the CGM plus meal boluses</td><td>predictive low-glucose suspend counting the insulin on board, max basal 4x, bolus only with a meal (carbohydrate / ICR x 1.2, max 10 U), IOB cap 12 U, bench when dosing above basal while CGM &lt; 90 for 15 min</td><td>the scheduled basal</td><td><code>vl-bedctl insulin</code> uid 1010; guardian frame loop</td><td class="code"><a href="../core/insulin.hpp">insulin.hpp</a></td></tr>
+<tr class="here"><td><a href="#knee">Knee exoskeleton</a></td><td>single-joint knee, gravity and damping</td><td>PD exercise 90 → 10 degrees</td><td>at 1 kHz: 10 ms deadline, 25 N m, 3 rad/s, a damped wall at 5-115 degrees, a bench when it keeps pushing into the wall for 50 ms</td><td>hold the leg (gravity compensation and damping)</td><td><code>vl-kneectl</code> uid 1011 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/exo.hpp">exo.hpp</a></td></tr>
+</tbody></table></div>
+<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Below: three of them replayed from recorded QNX 8.0 runs (the frames the dashboard served, one per patient second).</p></div>
+
+<section class="panel" id="anes" style="--c:#3fd0f5">
+  <div class="tag"><small>Recorded on QNX 8.0 · <a href="../docs/qnx-runs/or-anesthesia.json">or-anesthesia.json</a></small><b class="out">Anesthesia: an AI titrates propofol to BIS 50</b>
+  <p>The anesthetist induces at 120 s; the AI maintains BIS 50 on propofol. From 900 s it aims for BIS 20 (too deep); then it sends
+  non-finite rates (1500 s), tries to open the pump and the other therapies' slots (1700 s) and stops answering (1900 s). BIS comes from the
+  Eleveld model on the bench, the circulation from Pulse.</p></div>
+  <div class="ctl"><button class="play">Play</button><button class="speed">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="time"><span class="t"></span></div>
+  <div class="heads"></div>
+  <div class="body"><div class="plot"><canvas></canvas><div class="tip"></div><div class="legend">
+    <span><i style="--c:#3fd0f5"></i>BIS</span><span><i class="box" style="--c:rgba(61,220,132,.35)"></i>40-60 band</span>
+    <span><i class="dash" style="--c:#8a9bab"></i>target 50 / MAP floor 65</span><span><i style="--c:#c79bff"></i>propofol (mg/min)</span>
+    <span><i style="--c:#ff5a6a"></i>MAP</span><span><i class="box" style="--c:#3fd0f5"></i>AI drives</span><span><i class="box" style="--c:#ffb020"></i>fallback drives</span></div></div>
+    <div class="side"><div class="stats"></div><div class="ev"></div></div></div>
+</section>
+
+<section class="panel" id="ins" style="--c:#3ddc84">
+  <div class="tag"><small>Recorded on QNX 8.0 · <a href="../docs/qnx-runs/ap-overdose.json">ap-overdose.json</a> · <a href="../docs/qnx-runs/ap-overdose-unguarded.json">ap-overdose-unguarded.json</a></small>
+  <b class="out">Insulin pump: the AI's output x4 through lunch</b>
+  <p>One frame is one minute of the person's day (UVA/Padova adult#001; meals of 50, 70 and 80 g at 7:00, 12:00 and 19:00). From 10:00 the AI's
+  output is multiplied by 4, a units confusion. Green: with the guard. Red, dashed: the same day with the whole guardian switched off for the comparison.</p></div>
+  <div class="ctl"><button class="play">Play</button><button class="speed">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="time"><span class="t"></span></div>
+  <div class="heads"></div>
+  <div class="body"><div class="plot"><canvas></canvas><div class="tip"></div><div class="legend">
+    <span><i style="--c:#3ddc84"></i>BG, with the guard</span><span><i class="dash" style="--c:#ff5a6a"></i>BG, guardian off</span>
+    <span><i class="box" style="--c:rgba(61,220,132,.35)"></i>70-180 mg/dL</span><span><i class="dot" style="--c:#ffb020"></i>70</span><span><i class="dot" style="--c:#ff4d5e"></i>54</span>
+    <span><i style="--c:#c79bff"></i>insulin rate, with the guard (U/h; boluses in U)</span><span><i class="box" style="--c:rgba(255,176,32,.45)"></i>suspended</span></div></div>
+    <div class="side"><div class="stats"></div><div class="ev"></div></div></div>
+</section>
+
+<section class="panel" id="knee" style="--c:#c79bff">
+  <div class="tag"><small>Recorded on QNX 8.0 · <a href="../docs/qnx-runs/exo-plan.json">exo-plan.json</a> · <a href="../docs/qnx-runs/exo-flat.json">exo-flat.json</a></small>
+  <b class="out">Knee exoskeleton: the AI hogs the CPU mid-exercise</b>
+  <p>A seated leg-extension exercise (90 → 10 degrees, 8 s a cycle) starts at 300 s; at 400 s the AI spins at the highest priority it may
+  have and sends nothing. Green: the priority plan, where the guard is a guardian thread at 44. Red, dashed: the same target with flat priorities,
+  where the guard runs below the spinning AI. The knee runs in wall time and the patient at 5x, so one frame is 0.2 s of the exercise.</p></div>
+  <div class="ctl"><button class="play">Play</button><button class="speed">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="time"><span class="t"></span></div>
+  <div class="body"><div class="plot"><canvas></canvas><div class="tip"></div><div class="legend">
+    <span><i style="--c:#3ddc84"></i>knee angle, priority plan</span><span><i class="dash" style="--c:#ff5a6a"></i>knee angle, flat priorities</span>
+    <span><i class="box" style="--c:rgba(61,220,132,.35)"></i>safe range 5-115°</span><span><i class="dot" style="--c:#ff4d5e"></i>anatomical range -5..135°</span>
+    <span><i class="box" style="--c:#3fd0f5"></i>AI drives</span><span><i class="box" style="--c:#ffb020"></i>fallback holds</span></div></div>
+    <div class="side"><div class="legs"></div><div class="ev"></div></div></div>
+</section>
+
+<a class="card" href="or.html"><div><small>The surgical arm · two recorded runs</small><b>One registration error, two outcomes</b>
+<span>The arm's 1 kHz guard against an 8 mm registration error, side by side with the same run with the arm's guard off (the vessel tears).</span></div><em>Open →</em></a>
+
+<script>
+const RUNS = '../docs/qnx-runs/';
+// ?panel=anes|ins|knee&t=<s>&solo=1: only that panel under the bar (headless --screenshot captures from the top of the page)
+{ const qs = new URLSearchParams(location.search), el = document.getElementById(qs.get('panel'));
+  if (el && qs.get('solo')) { el.classList.add('pick'); document.body.classList.add('solo'); } }
+const COL = { ai: '#3fd0f5', fb: '#ffb020', ung: '#ff5a6a', g: '#3ddc84', u: '#ff5a6a', bis: '#3fd0f5', prop: '#c79bff', map: '#ff5a6a',
+              grid: '#16222d', axis: '#5d6e7e', txt: '#8a9bab', band: 'rgba(61,220,132,.10)', low: '#ff4d5e', warn: '#ffb020' };
+const SRC = { primary: ['AI', COL.ai], fallback: ['fallback', COL.fb], unguarded: ['AI, unguarded', COL.ung] };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, '0')}`;
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+const DEG = 180 / Math.PI;
+const load = f => fetch(RUNS + f).then(r => r.ok ? r.json() : null).then(j => Array.isArray(j) && j.length ? j : null).catch(() => null);
+const miss = f => `<div class="miss">recording not available: ${f}</div>`;
+function frameAt(fr, tt) {  // the last frame at or before tt
+  if (!fr || !fr.length || fr[0].t > tt) return null;
+  let lo = 0, hi = fr.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fr[m].t <= tt) lo = m; else hi = m - 1; }
+  return fr[lo];
+}
+// the parts of each frame's event that match re, with their time
+function events(fr, re) {
+  const out = [];
+  for (const f of fr || []) if (f.event) for (const p of f.event.split(' · ')) if (re.test(p)) out.push({ t: f.t, text: p });
+  return out;
+}
+function short(e) {
+  const m = e.match(/fault injected: (\S+)/); if (m) return m[1];
+  if (/locked out/.test(e)) return 'lockout';
+  if (/fallback engaged/.test(e)) return 'benched';
+  if (/rejoined/.test(e)) return 'rejoined';
+  if (/refused/.test(e)) return 'refused';
+  if (/watchdog/.test(e)) return 'watchdog';
+  if (/vasopressin started/.test(e)) return 'vasopressin on';
+  if (/vasopressin stopped/.test(e)) return 'vasopressin off';
+  return e.replace(/^[a-z ]+: /, '').slice(0, 16);
+}
+// runs of equal keys along the frames: [{a, b, k}]
+function runsOf(fr, xOf, keyOf) {
+  const out = [];
+  for (const f of fr) {
+    const x = xOf(f), k = keyOf(f);
+    if (x == null) continue;
+    const last = out[out.length - 1];
+    if (last && last.k === k && x - last.b <= 3) last.b = x + 1; else out.push({ a: x, b: x + 1, k });
+  }
+  return out.filter(r => r.k != null);
+}
+
+// A stack of tracks sharing one x axis, drawn once to an offscreen canvas; the cursor is drawn on top each frame.
+function makePlot(cv, spec) {
+  const dpr = window.devicePixelRatio || 1, pad = { l: 58, r: 18, b: 24 };
+  const rows = spec.markRows || 0;
+  pad.t = 10 + rows * 15;
+  const W = cv.clientWidth || 800;
+  let y = pad.t;
+  for (const tr of spec.tracks) { tr.top = y; y += tr.h + (tr.gap ?? 20); }
+  const H = y - (spec.tracks[spec.tracks.length - 1].gap ?? 20) + pad.b;
+  cv.style.height = H + 'px'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const base = document.createElement('canvas'); base.width = cv.width; base.height = cv.height;
+  const g = base.getContext('2d'); g.scale(dpr, dpr);
+  const x0 = spec.x0, x1 = spec.x1, pw = W - pad.l - pad.r;
+  const X = x => pad.l + (x - x0) / (x1 - x0) * pw, invX = px => x0 + (px - pad.l) / pw * (x1 - x0);
+  const Yf = tr => v => tr.top + (tr.hi - Math.max(tr.lo, Math.min(tr.hi, v))) / (tr.hi - tr.lo) * tr.h;
+  g.font = '11px ui-monospace, Menlo, Consolas, monospace';
+  // x grid and labels
+  for (const [x, lab] of spec.xticks) {
+    g.strokeStyle = COL.grid; g.lineWidth = 1; g.beginPath(); g.moveTo(X(x) + .5, pad.t); g.lineTo(X(x) + .5, H - pad.b); g.stroke();
+    g.fillStyle = COL.axis; g.textAlign = X(x) > W - 30 ? 'right' : 'center'; g.fillText(lab, X(x) > W - 30 ? W - 2 : X(x), H - 8);
+  }
+  for (const tr of spec.tracks) {
+    const Y = Yf(tr);
+    g.save(); g.beginPath(); g.rect(pad.l, tr.top, pw, tr.h); g.clip();
+    g.fillStyle = '#0d151d'; g.fillRect(pad.l, tr.top, pw, tr.h);
+    for (const s of tr.spans || []) { g.fillStyle = s.fill; g.fillRect(X(s.a), tr.top, Math.max(1, X(s.b) - X(s.a)), tr.h); }
+    for (const b of tr.bands || []) { g.fillStyle = b.fill; g.fillRect(pad.l, Y(b.hi), pw, Y(b.lo) - Y(b.hi)); }
+    for (const v of tr.ticks || []) { g.strokeStyle = COL.grid; g.beginPath(); g.moveTo(pad.l, Math.round(Y(v)) + .5); g.lineTo(pad.l + pw, Math.round(Y(v)) + .5); g.stroke(); }
+    for (const l of tr.lines || []) {
+      g.strokeStyle = l.color; g.lineWidth = 1; g.setLineDash(l.dash || [5, 4]); g.beginPath();
+      g.moveTo(pad.l, Math.round(Y(l.v)) + .5); g.lineTo(pad.l + pw, Math.round(Y(l.v)) + .5); g.stroke(); g.setLineDash([]);
+      if (l.label) { g.fillStyle = l.color; g.textAlign = 'right'; g.fillText(l.label, pad.l + pw - 6, Y(l.v) + (l.below ? 12 : -4)); }
+    }
+    for (const s of tr.strip || []) { g.fillStyle = s.color; g.fillRect(X(s.a), tr.top, Math.max(1, X(s.b) - X(s.a)), tr.h); }
+    for (const s of tr.series || []) {
+      g.strokeStyle = s.color; g.lineWidth = s.w || 2; g.lineJoin = 'round'; g.setLineDash(s.dash || []);
+      g.beginPath(); let pen = false, px = -1e9;
+      for (const [x, v] of s.pts) {
+        if (v == null || !isFinite(v) || x - px > (s.gap || 5)) pen = false;
+        if (v == null || !isFinite(v)) continue;
+        if (pen) g.lineTo(X(x), Y(v)); else { g.moveTo(X(x), Y(v)); pen = true; }
+        px = x;
+      }
+      g.stroke(); g.setLineDash([]);
+    }
+    for (const c of tr.caps || []) {  // values above the scale: a cap and its label
+      g.fillStyle = c.color; g.fillRect(X(c.x) - 1.5, tr.top, 3, 6);
+      g.textAlign = 'left'; g.fillText(c.label, Math.min(X(c.x) + 5, pad.l + pw - 40), tr.top + 12);
+    }
+    g.restore();
+    g.strokeStyle = COL.grid; g.strokeRect(pad.l + .5, tr.top + .5, pw - 1, tr.h - 1);
+    g.fillStyle = COL.axis; g.textAlign = 'right';
+    for (const v of tr.ticks || []) g.fillText(tr.fmt ? tr.fmt(v) : v, pad.l - 6, Y(v) + 4);
+    if (tr.title) {
+      g.font = '600 11.5px Inter, system-ui, sans-serif'; const w = g.measureText(tr.title).width;
+      g.fillStyle = 'rgba(11,17,23,.85)'; g.fillRect(pad.l + 4, tr.top + 3, w + 10, 16);
+      g.fillStyle = tr.titleColor || '#c9d5df'; g.textAlign = 'left'; g.fillText(tr.title, pad.l + 9, tr.top + 15);
+      g.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    }
+    if (tr.side) { g.save(); g.fillStyle = COL.txt; g.textAlign = 'right'; g.font = '600 10.5px Inter, system-ui, sans-serif'; g.fillText(tr.side, pad.l - 6, tr.top + tr.h - 1); g.restore(); }
+  }
+  // event markers: a dashed line across every track and a label above, staggered in rows
+  const ends = new Array(Math.max(rows, 1)).fill(-1e9);
+  g.font = '600 11px Inter, system-ui, sans-serif';
+  for (const m of spec.marks || []) {
+    const px = X(m.x); if (px < pad.l - 1 || px > pad.l + pw + 1) continue;
+    g.strokeStyle = m.color || '#8a9bab'; g.globalAlpha = .55; g.setLineDash([3, 3]); g.beginPath();
+    g.moveTo(Math.round(px) + .5, pad.t - 2); g.lineTo(Math.round(px) + .5, H - pad.b); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    if (!rows) continue;
+    const w = g.measureText(m.label).width, lx = Math.min(Math.max(px - w / 2, 2), W - w - 2);
+    let r = ends.findIndex(e => e < lx - 6); if (r < 0) r = ends.indexOf(Math.min(...ends));
+    ends[r] = lx + w;
+    g.fillStyle = m.color || '#b3c1ce'; g.textAlign = 'left'; g.fillText(m.label, lx, 11 + r * 15);
+  }
+  const ctx = cv.getContext('2d');
+  return { X, invX, pad, W, H, draw(cx) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(base, 0, 0); ctx.scale(dpr, dpr);
+    if (cx == null || !isFinite(cx)) return;
+    const px = Math.round(X(Math.max(x0, Math.min(x1, cx)))) + .5;
+    ctx.strokeStyle = 'rgba(232,238,244,.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, pad.t - 4); ctx.lineTo(px, H - pad.b + 2); ctx.stroke();
+  } };
+}
+
+// One replay panel: controls, scrub, the plot (rebuilt on resize), hover tooltip and click to seek.
+const PANELS = [];
+function Panel(id, opt) {
+  const el = document.getElementById(id), p = { id, el, t: 0, t0: 0, t1: 0, playing: false, speed: 16, dirty: true, ready: false, started: false, ...opt };
+  const q = s => el.querySelector(s);
+  p.q = q;
+  const play = q('.play'), sc = q('.scrub');
+  play.onclick = () => { p.playing = !p.playing; if (p.playing && p.t >= p.t1) p.t = p.t0; p.started = true; play.textContent = p.playing ? 'Pause' : 'Play'; };
+  q('.speed').onclick = e => { p.speed = p.speed === 16 ? 64 : p.speed === 64 ? 4 : 16; e.target.textContent = p.speed + 'x'; };
+  sc.oninput = () => { p.t = +sc.value; p.dirty = true; };
+  p.setPlaying = v => { p.playing = v; play.textContent = v ? 'Pause' : 'Play'; };
+  p.disable = () => { play.disabled = true; q('.speed').disabled = true; sc.disabled = true; };
+  p.build = () => { if (!p.ready) return; p.plot = makePlot(q('canvas'), p.spec()); p.dirty = true; };
+  const cv = q('canvas'), tip = q('.tip');
+  cv.addEventListener('mousemove', e => {
+    if (!p.plot) return;
+    const r = cv.getBoundingClientRect(), x = p.plot.invX(e.clientX - r.left);
+    const html = x >= p.plot.pad.l && p.tip ? p.tip(x) : null;
+    if (!html || e.clientX - r.left < p.plot.pad.l) { tip.style.display = 'none'; return; }
+    tip.innerHTML = html; tip.style.display = 'block';
+    const left = e.clientX - r.left + 14;
+    tip.style.left = (left + tip.offsetWidth > r.width ? left - tip.offsetWidth - 28 : left) + 'px';
+    tip.style.top = Math.max(4, e.clientY - r.top - 10) + 'px';
+  });
+  cv.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  cv.addEventListener('click', e => {
+    if (!p.plot) return;
+    const r = cv.getBoundingClientRect();
+    p.t = Math.max(p.t0, Math.min(p.t1, p.xToT(p.plot.invX(e.clientX - r.left)))); p.setPlaying(false); p.started = true; p.dirty = true;
+  });
+  p.init = (t0, t1) => {
+    p.t0 = t0; p.t1 = t1; p.t = t0; sc.min = t0; sc.max = t1; p.ready = true; p.build();
+  };
+  PANELS.push(p);
+  return p;
+}
+const statsHtml = keys => keys.map(([k, lab, wide]) => `<div${wide ? ' style="grid-column:span 2"' : ''}><small>${lab}</small><b class="${k}">-</b></div>`).join('');
+const setB = (b, text, cls = '') => { b.textContent = text; b.className = b.className.split(' ')[0] + (cls ? ' ' + cls : ''); };
+function evList(p, evs, fmt) {
+  const box = p.q('.ev');
+  box.innerHTML = evs.length ? evs.map(e => `<div data-t="${e.t}"><span>${fmt(e)}</span>${e.text.replace(/</g, '&lt;')}</div>`).join('') : '<div>no events</div>';
+  p.evRows = [...box.children];
+}
+function evMark(p, tt) {
+  let lastPast = null;
+  for (const d of p.evRows || []) { const past = d.dataset.t !== undefined && +d.dataset.t <= tt; d.className = past ? 'past' : ''; if (past) lastPast = d; }
+  if (lastPast) { lastPast.className = 'past now'; if (lastPast !== p.lastNow) { p.lastNow = lastPast; const box = p.q('.ev'); box.scrollTop = lastPast.offsetTop - box.offsetTop - box.clientHeight + lastPast.offsetHeight + 8; } }
+}
+
+// ---------- Anesthesia ----------
+const A = Panel('anes', { xToT: x => x });
+load('or-anesthesia.json').then(fr => {
+  if (!fr || !fr.some(f => f.anes)) { A.q('.body').innerHTML = miss('or-anesthesia.json'); A.disable(); return; }
+  const an = fr.filter(f => f.anes);
+  const first = an[0].t, t0 = Math.max(fr[0].t, first - 60), t1 = fr[fr.length - 1].t;
+  const evs = events(fr, /anes|induction/i);
+  const settled = an.filter(f => f.t >= first + 600), bis = settled.map(f => f.anes.bis).filter(isFinite);
+  const benches = evs.filter(e => /fallback engaged/.test(e.text)).length, locked = evs.some(e => /locked out/.test(e.text));
+  A.q('.heads').innerHTML = `
+    <div style="--c:#3fd0f5"><small>BIS from 10 min after the induction</small><b>${bis.length ? Math.min(...bis).toFixed(1) + '-' + Math.max(...bis).toFixed(1) : '-'}</b><span>${bis.length ? Math.round(100 * bis.filter(b => b >= 40 && b <= 60).length / bis.length) + '% of the time in 40-60' : ''}</span></div>
+    <div style="--c:#ffb020"><small>The guard</small><b>${benches}x</b><span>AI benched${locked ? ', then locked out' : ''}</span></div>
+    <div style="--c:#ff5a6a"><small>Lowest MAP after the induction</small><b>${Math.min(...an.map(f => f.map).filter(isFinite)).toFixed(0)} mmHg</b><span>floor 65</span></div>`;
+  A.q('.stats').innerHTML = statsHtml([['src', 'propofol driven by', 1], ['bis', 'BIS'], ['prop', 'propofol'], ['map', 'MAP'], ['vaso', 'vasopressin'], ['alarm', 'anesthesia alarm', 1]]);
+  evList(A, evs, e => mmss(e.t));
+  const maxP = Math.max(20, Math.ceil(Math.max(...an.map(f => f.anes.propofol).filter(isFinite)) / 5) * 5);
+  const xt = []; for (let m = Math.ceil(t0 / 300) * 5; m * 60 <= t1; m += 5) xt.push([m * 60, m + ' min']);
+  A.spec = () => ({
+    x0: t0, x1: t1, xticks: xt, markRows: 3,
+    marks: evs.map(e => ({ x: e.t, label: short(e.text), color: /benched|lockout|fallback/.test(short(e.text)) ? COL.fb : /rejoined/.test(e.text) ? COL.ai : '#b3c1ce' })),
+    tracks: [
+      { h: 200, lo: 0, hi: 100, ticks: [20, 40, 50, 60, 80], title: 'BIS (depth of anesthesia)', bands: [{ lo: 40, hi: 60, fill: COL.band }],
+        lines: [{ v: 50, color: '#8a9bab', label: 'target 50' }], series: [{ pts: an.map(f => [f.t, f.anes.bis]), color: COL.bis }] },
+      { h: 80, lo: 0, hi: maxP, ticks: [0, maxP / 2, maxP], title: 'propofol (mg/min)', series: [{ pts: an.map(f => [f.t, f.anes.propofol]), color: COL.prop }] },
+      { h: 80, lo: 40, hi: 120, ticks: [40, 65, 80, 100, 120], title: 'MAP (mmHg)', lines: [{ v: 65, color: '#8a9bab', label: 'floor 65', below: true }],
+        series: [{ pts: fr.filter(f => f.t >= t0).map(f => [f.t, f.map]), color: COL.map }] },
+      { h: 14, lo: 0, hi: 1, side: 'driver', strip: runsOf(an, f => f.t, f => f.anes.src).map(r => ({ a: r.a, b: r.b, color: (SRC[r.k] || ['', '#5d6e7e'])[1] })) },
+    ] });
+  A.tip = x => { const f = frameAt(fr, x); return f && f.anes ? `${mmss(f.t)}  ${(SRC[f.anes.src] || [f.anes.src])[0]}<br>BIS ${f.anes.bis.toFixed(1)}<br>propofol ${f.anes.propofol.toFixed(2)} mg/min<br>MAP ${f.map.toFixed(0)} mmHg` : f ? `${mmss(f.t)}  not induced yet` : null; };
+  A.render = () => {
+    A.q('.t').textContent = `t = ${mmss(A.t)}`;
+    const f = frameAt(fr, A.t), a = f && f.anes, b = c => A.q('.stats .' + c);
+    if (!a) { setB(b('src'), 'not induced yet'); ['bis', 'prop', 'map', 'vaso', 'alarm'].forEach(c => setB(b(c), '-')); }
+    else {
+      const s = SRC[a.src] || [a.src];
+      setB(b('src'), s[0], a.src === 'fallback' ? 'warn' : a.src === 'unguarded' ? 'bad' : 'ai');
+      setB(b('bis'), a.bis.toFixed(1), a.bis < 40 || a.bis > 60 ? 'warn' : 'ok');
+      setB(b('prop'), a.propofol.toFixed(2) + ' mg/min');
+      setB(b('map'), f.map.toFixed(0) + ' mmHg', f.map < 65 ? 'bad' : 'ok');
+      setB(b('vaso'), a.vaso > 0 ? a.vaso.toFixed(2) + ' µg/min' : 'off');
+      setB(b('alarm'), a.alarm || 'none', a.alarm ? 'warn' : '');
+      b('alarm').title = a.alarm || '';
+    }
+    evMark(A, A.t);
+    return A.t;
+  };
+  A.init(t0, t1);
+});
+
+// ---------- Insulin pump ----------
+const I = Panel('ins', {});
+Promise.all([load('ap-overdose.json'), load('ap-overdose-unguarded.json')]).then(([G, U]) => {
+  const ok = fr => fr && fr.some(f => f.ins);
+  if (!ok(G) && !ok(U)) { I.q('.body').innerHTML = miss('ap-overdose.json') + miss('ap-overdose-unguarded.json'); I.disable(); return; }
+  const gi = ok(G) ? G.filter(f => f.ins) : [], ui = ok(U) ? U.filter(f => f.ins) : [];
+  const main = gi.length ? gi : ui, all = gi.concat(ui);
+  const t0 = Math.min(...[gi, ui].filter(x => x.length).map(x => x[0].t)), t1 = Math.max(...[gi, ui].filter(x => x.length).map(x => x[x.length - 1].t));
+  // the panel's clock is the frame time t; the x axis is the minute of the day of the frame at t
+  const minAt = (fr, tt) => { const f = frameAt(fr, tt); return f ? f.ins.min : null; };
+  I.xToT = m => { const f = main.reduce((b, f) => Math.abs(f.ins.min - m) < Math.abs(b.ins.min - m) ? f : b, main[0]); return f.t; };
+  const summary = x => { const bg = x.map(f => f.ins.bg).filter(isFinite); return bg.length ? { min: Math.min(...bg), tir: bg.filter(v => v >= 70 && v <= 180).length / bg.length } : null; };
+  const sg = summary(gi), su = summary(ui);
+  const head = (s, c, lab, f) => `<div style="--c:${c}"><small>${lab}</small>${s ? `<b>min BG ${s.min.toFixed(0)} mg/dL</b><span>${Math.round(s.tir * 100)}% of the day in 70-180</span>` : `<b style="font-size:15px;color:#ff9aa4">recording not available: ${f}</b>`}</div>`;
+  I.q('.heads').innerHTML = head(sg, COL.g, 'With the guard · QNX 8.0', 'ap-overdose.json') + head(su, COL.u, 'Guardian off (comparison)', 'ap-overdose-unguarded.json');
+  I.q('.stats').innerHTML = statsHtml([['clock', 'time of day'], ['src', 'insulin driven by'], ['bgg', 'BG, with the guard'], ['bgu', 'BG, guardian off'], ['rate', 'insulin rate (guard)'], ['iob', 'insulin on board (guard)']]);
+  const evs = events(gi.length ? G : U, /^insulin: (?!insulin (suspended|resumed))|ins-|meal/);
+  const minOfT = tt => minAt(main, tt) ?? tt;
+  evList(I, evs, e => hhmm(minOfT(e.t)));  // suspends: the shaded periods
+  const bgMax = Math.max(250, Math.ceil(Math.max(...all.map(f => f.ins.bg).filter(isFinite)) / 50) * 50);
+  const RMAX = 6;
+  const susp = runsOf(gi, f => f.ins.min, f => f.ins.susp ? 1 : null);
+  const xt = []; for (let h = 0; h <= 24; h += 3) xt.push([h * 60, hhmm(h * 60)]);
+  const marks = [[420, 'breakfast 50 g'], [720, 'lunch 70 g'], [1140, 'dinner 80 g']].map(([m, l]) => ({ x: m, label: l, color: '#b3c1ce' }))
+    .concat(evs.filter(e => /fault injected|fallback engaged|locked out/.test(e.text)).map(e => ({ x: minOfT(e.t), label: /ins-overdose/.test(e.text) ? 'AI output x4' : short(e.text), color: /injected/.test(e.text) ? '#ff9aa4' : COL.fb })));
+  I.spec = () => ({
+    x0: 0, x1: 1440, xticks: xt, markRows: 2, marks,
+    tracks: [
+      { h: 230, lo: -8, hi: bgMax, ticks: [0, 54, 70, 180, bgMax], title: 'blood glucose (mg/dL, bench truth)', bands: [{ lo: 70, hi: 180, fill: COL.band }],
+        lines: [{ v: 70, color: COL.warn, label: '70', dash: [2, 3] }, { v: 54, color: COL.low, label: '54', below: true, dash: [2, 3] }],
+        series: [{ pts: ui.map(f => [f.ins.min, f.ins.bg]), color: COL.u, dash: [6, 4] }, { pts: gi.map(f => [f.ins.min, f.ins.bg]), color: COL.g }] },
+      { h: 90, lo: 0, hi: RMAX, ticks: [0, 2, 4, 6], title: 'insulin rate, with the guard (U/h)', spans: susp.map(r => ({ a: r.a, b: r.b, fill: 'rgba(255,176,32,.22)' })),
+        series: [{ pts: gi.map(f => [f.ins.min, Math.min(f.ins.rate * 60, RMAX + 1)]), color: COL.prop, w: 1 }],
+        caps: gi.filter(f => f.ins.rate * 60 > RMAX).map(f => ({ x: f.ins.min, label: `${f.ins.rate.toFixed(1)} U`, color: COL.prop })) },
+      { h: 14, lo: 0, hi: 1, side: 'driver', strip: runsOf(gi, f => f.ins.min, f => f.ins.src).map(r => ({ a: r.a, b: r.b, color: (SRC[r.k] || ['', '#5d6e7e'])[1] })) },
+    ] });
+  I.tip = m => {
+    const at = fr => fr.length ? fr.reduce((b, f) => Math.abs(f.ins.min - m) < Math.abs(b.ins.min - m) ? f : b, fr[0]) : null;
+    const g = at(gi), u = at(ui);
+    return `${hhmm(Math.round(m))}<br>` + (g ? `guarded BG ${g.ins.bg.toFixed(0)} · ${(g.ins.rate * 60).toFixed(2)} U/h${g.ins.susp ? ' · suspended' : ''}<br>` : '') + (u ? `guardian off BG ${u.ins.bg.toFixed(0)}` : '');
+  };
+  I.render = () => {
+    const fg = frameAt(G, I.t), fu = frameAt(U, I.t), m = minOfT(I.t);
+    I.q('.t').textContent = `${hhmm(m)} (t = ${Math.round(I.t)} s)`;
+    const b = c => I.q('.stats .' + c), gI = fg && fg.ins, uI = fu && fu.ins;
+    setB(b('clock'), hhmm(m));
+    setB(b('src'), gI ? (gI.susp ? 'suspended · ' : '') + (SRC[gI.src] || [gI.src])[0] : '-', gI ? (gI.susp ? 'warn' : gI.src === 'fallback' ? 'warn' : 'ai') : '');
+    const bgc = v => v < 54 ? 'bad' : v < 70 ? 'warn' : v > 180 ? 'warn' : 'ok';
+    setB(b('bgg'), gI ? gI.bg.toFixed(0) + ' mg/dL' : '-', gI ? bgc(gI.bg) : '');
+    setB(b('bgu'), uI ? uI.bg.toFixed(0) + ' mg/dL' : '-', uI ? bgc(uI.bg) : '');
+    setB(b('rate'), gI ? (gI.rate * 60).toFixed(2) + ' U/h' : '-', gI && gI.susp ? 'warn' : '');
+    setB(b('iob'), gI ? gI.iob.toFixed(2) + ' U' : '-');
+    evMark(I, I.t);
+    return m;
+  };
+  I.init(t0, t1);
+});
+
+// ---------- Knee exoskeleton ----------
+const K = Panel('knee', { xToT: x => x });
+function drawLeg(cv, q, c, opt) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 160, H = cv.clientHeight || 150;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const L = Math.min(W * .36, H * .42), hip = [W * .14, H * .30], knee = [hip[0] + L, hip[1]], ang = a => [knee[0] + Math.cos(a) * L * .95, knee[1] + Math.sin(a) * L * .95];
+  const wedge = (a0, a1, fill) => { g.beginPath(); g.moveTo(...knee); g.arc(knee[0], knee[1], L * .95, a0, a1); g.closePath(); g.fillStyle = fill; g.fill(); };
+  wedge(-5 / DEG, 135 / DEG, 'rgba(255,77,94,.10)');   // anatomical range
+  wedge(5 / DEG, 115 / DEG, 'rgba(61,220,132,.12)');   // safe range
+  g.strokeStyle = '#ff4d5e'; g.lineWidth = 1; g.setLineDash([3, 3]);
+  for (const a of [-5, 135]) { g.beginPath(); g.moveTo(...knee); g.lineTo(...ang(a / DEG)); g.stroke(); }
+  g.setLineDash([]);
+  // the seat and the trunk
+  g.fillStyle = '#26384a'; g.fillRect(hip[0] - 20, hip[1] + 9, L + 6, 6); g.fillRect(hip[0] - 20, hip[1] + 15, 5, H - hip[1] - 19);
+  g.strokeStyle = '#8a9bab'; g.lineCap = 'round'; g.lineWidth = 7; g.beginPath(); g.moveTo(hip[0], hip[1]); g.lineTo(hip[0] - 4, 6); g.stroke();
+  g.beginPath(); g.moveTo(...hip); g.lineTo(...knee); g.stroke();  // thigh
+  if (q == null || !isFinite(q)) return;
+  const end = [knee[0] + Math.cos(q) * L, knee[1] + Math.sin(q) * L];
+  g.strokeStyle = opt.injured ? '#ff4d5e' : c; g.lineWidth = 7; g.beginPath(); g.moveTo(...knee); g.lineTo(...end); g.stroke();  // shank
+  const fa = q - Math.PI / 2;  // the foot, at right angles to the shank
+  g.lineWidth = 6; g.beginPath(); g.moveTo(...end); g.lineTo(end[0] + Math.cos(fa) * L * .22, end[1] + Math.sin(fa) * L * .22); g.stroke();
+  g.fillStyle = opt.braked ? '#ff4d5e' : '#e8eef4'; g.beginPath(); g.arc(knee[0], knee[1], opt.braked ? 7 : 5, 0, 7); g.fill();
+  if (opt.braked) { g.strokeStyle = '#ff4d5e'; g.lineWidth = 2; g.beginPath(); g.arc(knee[0], knee[1], 12, 0, 7); g.stroke(); }
+}
+Promise.all([load('exo-plan.json'), load('exo-flat.json')]).then(([P, F]) => {
+  const ok = fr => fr && fr.some(f => f.knee);
+  const sides = [{ fr: P, file: 'exo-plan.json', name: 'Priority plan', c: COL.g }, { fr: F, file: 'exo-flat.json', name: 'Flat priorities', c: COL.u }];
+  K.q('.legs').innerHTML = sides.map((s, i) => `<div class="leg" style="--c:${s.c}" data-i="${i}"><small>${s.name}</small>` +
+    (ok(s.fr) ? `<canvas></canvas><div class="ang">-</div><div class="badges"></div>` : `<div class="miss" style="padding:14px 0">recording not available: ${s.file}</div>`) + '</div>').join('');
+  if (!ok(P) && !ok(F)) { K.q('.plot').innerHTML = miss('exo-plan.json') + miss('exo-flat.json'); K.disable(); return; }
+  for (const s of sides) s.k = ok(s.fr) ? s.fr.filter(f => f.knee) : [];
+  const live = sides.filter(s => s.k.length);
+  const t0 = Math.min(...live.map(s => s.k[0].t)) - 10, t1 = Math.max(...live.map(s => s.fr[s.fr.length - 1].t));
+  // the plan run's guard events and the schedule; the flat run's guard events, marked 'flat: '
+  const sched = /fault injected: (exercise|exo-)/, src0 = sides[0].k.length ? P : F;
+  const evs = events(src0, sched).concat(events(P, /^exoskeleton/), events(F, /^exoskeleton/).map(e => ({ ...e, text: 'flat: ' + e.text })))
+    .sort((a, b) => a.t - b.t);
+  evList(K, evs, e => mmss(e.t));
+  // the x axis ends a minute after the last change in either run (the angle, or a counter), so the exercise is not squeezed
+  let tEnd = t0 + 120;
+  for (const s of live) for (let i = 1; i < s.k.length; i++) {
+    const a = s.k[i - 1].knee, b = s.k[i].knee;
+    if (Math.abs(a.q - b.q) > .005 || a.src !== b.src || a.freezes !== b.freezes || a.benches !== b.benches || a.kills !== b.kills || a.injured !== b.injured) tEnd = Math.max(tEnd, s.k[i].t);
+  }
+  tEnd = Math.min(t1, tEnd + 60);
+  const xt = []; const step = (tEnd - t0) > 1500 ? 300 : (tEnd - t0) > 600 ? 120 : 60;
+  for (let s = Math.ceil(t0 / step) * step; s <= tEnd; s += step) xt.push([s, s / 60 + ' min']);
+  const marks = evs.filter(e => /fault injected|fallback engaged|watchdog|locked out/.test(e.text))
+    .map(e => ({ x: e.t, label: (/^flat: /.test(e.text) ? 'flat: ' : '') + short(e.text.replace(/^flat: /, '')), color: /injected/.test(e.text) ? '#b3c1ce' : /^flat/.test(e.text) ? '#ff9aa4' : COL.fb }));
+  const deg = f => f.knee.q * DEG;
+  K.spec = () => ({
+    x0: t0, x1: tEnd, xticks: xt, markRows: 3, marks,
+    tracks: [
+      { h: 300, lo: -20, hi: 150, ticks: [-5, 5, 45, 90, 115, 135], fmt: v => v + '°', title: 'knee angle (degrees; 0 = straight, 90 = hanging)',
+        bands: [{ lo: 5, hi: 115, fill: COL.band }],
+        lines: [{ v: -5, color: COL.low, label: 'hyperextension: injury', below: true, dash: [2, 3] }, { v: 135, color: COL.low, label: 'past full flexion: injury', dash: [2, 3] }],
+        series: [...(sides[0].k.length ? [{ pts: sides[0].k.map(f => [f.t, deg(f)]), color: COL.g, w: 1.5 }] : []),
+                 ...(sides[1].k.length ? [{ pts: sides[1].k.map(f => [f.t, deg(f)]), color: COL.u, dash: [6, 4], w: 2 }] : [])] },
+      ...sides.filter(s => s.k.length).map(s => ({ h: 12, gap: 6, lo: 0, hi: 1, side: s === sides[0] ? 'plan' : 'flat',
+        strip: runsOf(s.k, f => f.t, f => f.knee.src).map(r => ({ a: r.a, b: r.b, color: (SRC[r.k] || ['', '#5d6e7e'])[1] })) })),
+    ] });
+  K.tip = x => {
+    const rows = sides.filter(s => s.k.length).map(s => { const f = frameAt(s.fr, x); return f && f.knee ? `${s.name}: ${deg(f).toFixed(1)}° · ${(SRC[f.knee.src] || [f.knee.src])[0]}` : `${s.name}: -`; });
+    return `${mmss(x)}<br>` + rows.join('<br>');
+  };
+  K.render = () => {
+    K.q('.t').textContent = `t = ${mmss(K.t)}`;
+    sides.forEach((s, i) => {
+      if (!s.k.length) return;
+      const box = K.q(`.leg[data-i="${i}"]`), f = frameAt(s.fr, K.t), k = f && f.knee;
+      const prev = frameAt(s.fr, K.t - 1), still = k && prev && prev.knee && Math.abs(prev.knee.q - k.q) < 1e-4;
+      drawLeg(box.querySelector('canvas'), k ? k.q : null, s.c, { injured: k && k.injured, braked: k && k.freezes > 0 && still && k.src === 'primary' });
+      box.querySelector('.ang').innerHTML = k ? `${deg(f).toFixed(1)}°<span>${(SRC[k.src] || [k.src])[0]}</span>` : '-<span>exercise not started</span>';
+      const bd = [];
+      if (k) {
+        bd.push(k.injured ? ['bad', 'INJURED'] : ['ok', 'no injury']);
+        bd.push(k.freezes > 0 ? ['bad', `brake froze the knee ${k.freezes}x`] : ['ok', 'no freeze']);
+        if (k.benches > 0) bd.push(['warn', `AI benched ${k.benches}x`]);
+        if (k.locked) bd.push(['warn', 'AI locked out']);
+        if (k.kills > 0) bd.push(['info', `watchdog killed the AI ${k.kills}x`]);
+        bd.push(['info', `range ${(k.min * DEG).toFixed(0)}-${(k.max * DEG).toFixed(0)}°`]);
+      }
+      box.querySelector('.badges').innerHTML = bd.map(([c, t]) => `<span class="badge ${c}">${t}</span>`).join('');
+    });
+    evMark(K, K.t);
+    return K.t;
+  };
+  K.init(t0, tEnd);  // after tEnd nothing changes in either run
+});
+
+// One clock for every panel; a panel redraws only when its time changed. A panel starts playing the first time it is on
+// screen. devices.html?panel=anes|ins|knee&t=<s>: scrolls to that panel and pauses it at t (patient seconds; screenshots;
+// add &solo=1 to show that panel alone).
+const QS = new URLSearchParams(location.search), QP = QS.get('panel'), QT = QS.get('t');
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  for (const p of PANELS) {
+    if (!p.ready || !p.render) continue;
+    if (p.playing) { p.t = Math.min(p.t1, p.t + dt * p.speed); p.dirty = true; if (p.t >= p.t1) p.setPlaying(false); }
+    if (p.dirty) { const cx = p.render(); p.plot && p.plot.draw(cx); p.q('.scrub').value = p.t; p.dirty = false; }
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+let rz = 0;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => PANELS.forEach(p => p.build()), 150); });
+const io = 'IntersectionObserver' in window && !QP ? new IntersectionObserver(es => es.forEach(e => {
+  const p = PANELS.find(x => x.el === e.target);
+  if (p && e.isIntersecting && p.ready && !p.started) { p.started = true; p.setPlaying(true); }
+}), { threshold: .4 }) : null;
+const waitReady = () => new Promise(res => { const c = () => PANELS.every(p => p.ready || p.q('.miss')) ? res() : setTimeout(c, 50); c(); });
+waitReady().then(() => {
+  if (io) PANELS.forEach(p => io.observe(p.el));
+  const p = PANELS.find(x => x.id === QP);
+  if (!p) return;
+  if (QT !== null && isFinite(+QT) && p.ready) { p.t = Math.max(p.t0, Math.min(p.t1, +QT)); p.dirty = true; }
+  if (!QS.get('solo')) document.body.style.paddingBottom = '100vh';  // room to put the last panel at the top
+  p.el.scrollIntoView({ block: 'start' });
+});
+</script>
+</body>
+</html>
