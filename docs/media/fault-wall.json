@@ -369,6 +369,46 @@
    }
   },
   {
+   "fault": "arm-hang",
+   "run": "flightrec-arm-hang",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 321,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/flightrec-arm-hang.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/flightrec-arm-hang.json&from=301",
+    "monitor": "web/monitor.html?run=flightrec-arm-hang&from=301"
+   }
+  },
+  {
+   "fault": "arm-hang",
+   "run": "flightrec-arm-hang",
+   "reaction": "hung arm AI killed",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 321,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/flightrec-arm-hang.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/flightrec-arm-hang.json&from=301",
+    "monitor": "web/monitor.html?run=flightrec-arm-hang&from=301"
+   }
+  },
+  {
    "fault": "flood",
    "run": "icu-bed2",
    "reaction": "fallback engaged",
@@ -2755,6 +2795,7 @@
   {
    "fault": "surgery",
    "runs": [
+    "flightrec-arm-hang",
     "or-arm-faults",
     "or-arm-guarded",
     "or-arm-hang",
@@ -3155,6 +3196,7 @@
   "exo-flat",
   "exo-plan",
   "exo-runaway-unguarded",
+  "flightrec-arm-hang",
   "hardening",
   "icu-bed1",
   "icu-bed2",
