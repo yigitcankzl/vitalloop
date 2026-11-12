@@ -109,7 +109,7 @@ list with code locations: [`docs/features.md`](docs/features.md#qnx-technologies
 | QTD, fsencrypt | binaries run from an ed448-signed container; the black-box archive is encrypted | [QTD](docs/qnx-runs/qtd-signed-binaries.txt), [fsencrypt](docs/qnx-runs/vault-fsencrypt.txt) |
 
 Checked against QNX 8.0, not assumed: adaptive partitioning was discontinued in 8.0, so CPU budgets use
-SCHED_SPORADIC and the `-P39` ceiling; HAM is not used (it is not in the SDP packages we installed). Everything, Pulse
+SCHED_SPORADIC and the `-P39` ceiling; HAM is deprecated in QNX 8.0 with PLMS as its replacement, which VitalLoop uses (`plms-guardian-secure.txt`; sources in [`docs/submission/qnx-showcase.md`](docs/submission/qnx-showcase.md)). Everything, Pulse
 included, cross-builds for aarch64 (not booted yet).
 
 ## The clinician is in charge

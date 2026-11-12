@@ -317,7 +317,7 @@ Design: [`qnx-design.md`](qnx-design.md). Diagram: [`architecture.svg`](architec
 - **aarch64:** everything, Pulse included, cross-builds for 64-bit Arm (not booted yet). **ICU mode** runs two beds on
   one target.
 - **Checked against QNX 8.0, not assumed.** Adaptive partitioning was discontinued in 8.0, so CPU budgets use
-  SCHED_SPORADIC and the `-P39` ceiling; HAM is not used (it is not in the SDP packages we installed): restarts are
+  SCHED_SPORADIC and the `-P39` ceiling; HAM is deprecated in QNX 8.0 with PLMS as its replacement, which VitalLoop uses (`plms-guardian-secure.txt`; sources in [`submission/qnx-showcase.md`](submission/qnx-showcase.md)): restarts are
   SLM's (or PLMS's). Each item above has a recorded log in the [run index](qnx-runs/).
 
 What the recordings show, feature by feature (all files in the [run index](qnx-runs/)):
