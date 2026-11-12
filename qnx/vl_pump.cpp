@@ -99,7 +99,11 @@ static int on_check(message_context_t*, int, unsigned, void*) {
         std::fprintf(stderr, "vl-pump: no ventilator update for %.1f s, holding the last settings (vent=%s)\n", kSilence, vent.c_str());
         vent_held = true;
     }
-    if ((rate > 0 || pressor > 0) && now() - last_write > kSilence) {
+    // anything still flowing: fluid, pressor, a PCA basal, or a sedative for a patient breathing alone (the ward bed,
+    // where the guardian holds fluid and pressor at 0 but the PCA basal runs)
+    bool flowing = rate > 0 || pressor > 0 || std::atof(pca.c_str()) > 0 ||
+                   (vent == "none" && !sedhold && sedrate != "none" && std::atof(sedrate.c_str()) > 0);
+    if (flowing && now() - last_write > kSilence) {
         std::fprintf(stderr, "vl-pump: no command for %.1f s, stopping (was %.1f mL/min)\n", kSilence, rate);
         rate = pressor = 0;
         size_t comma = pca.find(',');

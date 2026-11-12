@@ -883,7 +883,7 @@ static void judge_frames() {
                 // them to the same patient, or drops them for a confirmed new one)
                 g.manual = persist->manual; g.manual_rate = persist->manual_rate;
                 g.locked = persist->locked;  // a restart must not gate the infusion again
-                lineg.air_latched = persist->air_latched;  // nor resume the fluid after air without a clinician's ack
+                lineg.air_latched = persist->air_latched;  // nor resume the fluid after air without a clinician's line clear
             }
             if (restorable && !(persist->run == run && t >= persist->t)) {
                 // the bench reset the scenario while this process was down: the reset below decides what is kept

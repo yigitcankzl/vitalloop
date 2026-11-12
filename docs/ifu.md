@@ -192,8 +192,9 @@ What each limit does:
   stays at the soft limit and **!!** "norepinephrine above the soft limit: held at 30 ug/min (dose confirm nor allows
   the dose asked, up to 77)" shows. After `dose confirm nor` the dose may rise (still 2 µg/min per minute) to the dose
   the controller asked for when you confirmed, never past it nor past the hard limit; if it asks for more, it is held
-  there with the same alarm until you confirm again. Refused while the learned controller is not dosing (benched,
-  locked out, or you took over). The confirmation ends as soon as the controller asks for the soft limit or less, when
+  there with the same alarm until you confirm again. While the learned controller is not dosing (benched, locked out,
+  or you took over the fluid) it lets the guardian's own step go on up to the hard limit; refused while you set the
+  dose by hand (`manual nor N`). The confirmation ends as soon as the controller asks for the soft limit or less, when
   it stops being the source (benched, locked out, manual: a dose above the soft limit then comes down to it, logged),
   and with a new patient; a guardian restart keeps it.
 - **PCA program.** `echo "pca bolus 30" > /dev/infusion/ctl` (also `lockout`, `limit`, `basal`). Within the soft limit
@@ -231,17 +232,17 @@ belong to the patient. They are reset only when you say the patient is new, on t
   opioid count of the patient still on the line.)
 - A scenario reset without it (an accidental reset, the bench restarted) keeps the volume total, the cap and the PCA
   doses (its 4-hour dose and lockout), and the holds that only restrict: a lockout of the learned controller, an
-  air-in-line latch (fluid held until `ack`) and a PCA interlock hold (until `pca resume`). It does not keep your orders,
+  air-in-line latch (fluid held until `line clear`) and a PCA interlock hold (until `pca resume`). It does not keep your orders,
   because the patient connected may be a new one: the MAP target, the pressor order, a fluid takeover (closed loop
   restarts), a norepinephrine dose set by hand and the PCA program go back to default, each logged. It raises **!!**
   "new patient not confirmed: volume total kept". Enter `echo "same patient" > /dev/infusion/ctl` if the patient is the
   same: the alarm ends and the totals stay; order again what you want kept. If the
-  When less than 1 L of the carried volume cap is left the alarm is **!!!**; it latches like any high alarm,
-  except when `same patient` or `new patient KG` ends it (no extra `ack` needed).
   patient is new, enter `new patient KG`: here it applies at once, because the patient connected is the one that came
   with that reset. The volume carried over the reset is closed as the previous patient's; what was given since the reset
   stays with this patient (fluid, and PCA doses for the 4-hour limit), the limits are sized from KG and the orders go
   back to default. A takeover made since the reset, a lockout, an air latch or an interlock hold stay: they are about the bed now.
+  When less than 1 L of the carried volume cap is left the alarm is **!!!**; it latches like any high alarm,
+  except when `same patient` or `new patient KG` ends it (no extra `ack` needed).
 - The first patient after the device starts (or is deployed) needs no handover: there is nothing to keep.
 - A guardian restart keeps all of it, also a restart across a scenario reset.
 
@@ -267,7 +268,7 @@ restart right after it keeps it.
 | `lockout clear` | lets a locked-out learned controller rejoin after 10 valid cycles | nothing is locked out (error, logged) |
 | `target default\|permissive\|head-injury` | the MAP order (targets 74, 60, 85); the log names what follows (fallback, rejoin) | any other preset (error, logged); the same target again is logged as "already" |
 | `pressor early\|default` | the pressor order: `early` lifts the fluid-first and heart-rate gates, cap and titration limit stay | anything else (error, logged); the same order again is logged as "already" |
-| `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | breathing not back (never overridable), or SpO2 or MAP not back and no reason given (error, logged) |
+| `pca resume [reason]` | resumes a held PCA; with a reason, over a low SpO2 (85 or more) or a low MAP, the override logged | nothing held, breathing not back (never overridable), SpO2 below 85, or SpO2 or MAP not back and no reason given (error, logged) |
 | `pca bolus\|lockout\|limit\|basal N` | programs the PCA (µg, min, µg per 4 h, µg/min) against the drug library; within the limits it applies at once and replaces a setting that waits | N missing, not a number or followed by more text, or beyond the hard limit (below 3 min for the lockout) (error, logged); beyond the soft limit (below 5 min for the lockout) it waits for `dose confirm pca` |
 | `dose confirm nor\|pca\|midazolam` | confirms one dose waiting beyond a soft limit, read back in the log: `nor` norepinephrine held at its soft limit (you confirm going beyond it, not a number: under the learned controller up to the dose it asked at that moment, under the guardian's own step up to the hard limit; never past the hard limit), `pca` the PCA setting waiting, `midazolam` the order held (that order only) | plain `dose confirm` (a hint names the three), another word, or nothing of that kind waiting; `nor` also while the dose is set by hand (error, logged) |
 | `new patient KG`, `new patient [unknown]` | handover, pending (no weight, or `unknown`: the 75 kg reference weight and the 4 L cap, logged as unknown weight): the patient connected keeps everything; the bench's next reset (within 120 s, else it lapses, logged) is a new patient: the volume total closed and set to 0, the cap and weight-based limits sized from KG, MAP target and pressor order back to default, the PCA program back to the library defaults, all read back. After an unconfirmed reset it applies at once (what was given since that reset stays) | KG not a number, followed by more text, or outside 20-250 (error, logged) |
@@ -327,7 +328,7 @@ guardian restart the 5 minutes start again.
 | AI locked out: benched 3 times in 10 min | !! | a learned controller that keeps failing | the fallback doses; check the model, then `echo "lockout clear" > /dev/infusion/ctl` |
 | a-line distrusted: dosing from the cuff | !! (escalates) | line drift or a kink | check the line |
 | volume cap reached: pump held at 0 | !! (escalates) | the weight-sized cap has been given | decide on more volume yourself (take over) |
-| new patient not confirmed: volume total kept | !! (!!! when less than 1 L of the carried volume cap is left: "..., N mL left of the volume cap") | a scenario reset (or a bench restart) without `new patient KG`: the previous totals and orders are kept | `new patient KG` if the patient is new, `same patient` if not (either ends it without a latch) |
+| new patient not confirmed: volume total kept | !! (!!! when less than 1 L of the carried volume cap is left: "..., N mL left of the volume cap") | a scenario reset (or a bench restart) without `new patient KG`: the previous totals are kept, the orders go back to default | `new patient KG` if the patient is new, `same patient` if not (either ends it without a latch) |
 | norepinephrine above the soft limit: held at N ug/min | !! (escalates) | the controller asks for more than the drug library's soft limit | assess; `dose confirm nor` allows the dose asked (never past the hard limit) |
 | PCA program beyond the soft limit: ... waits for dose confirm pca | !! | you entered a PCA setting beyond its soft limit | `dose confirm pca`, or enter that setting within the limits |
 | midazolam above the soft limit: N mg/h waits for dose confirm midazolam; the previous M mg/h keeps running / above the hard limit: N mg/h refused; the previous M mg/h keeps running ("not started (no previous rate)" when nothing ran before) | !! | a sedative order beyond the library's limits: the new order is not applied, the previous accepted rate keeps running (sedation is never stopped by a library hold) | above soft: `dose confirm midazolam`; above hard: change the order |
@@ -362,7 +363,7 @@ black box.
 - an a-line artifact is held for up to 12 frames;
 - air in line and occlusion: on the frame that carries the pump's first report (the pump itself stops or holds at once);
   fluid the pump did not deliver is not added to the volume total;
-- the low-response alarm after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
+- the low-response alarm after 30 s at the pump limit with MAP falling by 3 mmHg or more, after 250 mL at the pump limit with MAP still falling (about a minute), or after 1 L with MAP up less than 5 mmHg (about 4-5 min).
 
 ## Ventilator and PCA (bedside)
 - **Ventilator.**
@@ -395,7 +396,7 @@ black box.
     benzodiazepine is running).
   - **!!** hypoventilation (RR < 9 or EtCO2 > 45); shown as **!!!** after 5 min unacknowledged.
   - **!!!** "opioid and sedative held": breathing (RR < 9, EtCO2 > 45 or 6 above baseline, SpO2 < 92) or pressure
-    (MAP < 65). Assess the patient; consider naloxone. The hold, the opioid given over the last 4 hours (counted
+    (MAP below the order's floor, 65 by default). Assess the patient; consider naloxone. The hold, the opioid given over the last 4 hours (counted
     against the 4-hour limit) and the time of the last bolus (the lockout) are kept over a guardian restart (state
     VLSA; the 4-hour history in 5-minute sums, each counted until the latest dose in it expires).
   - Resume with `echo "pca resume" > /dev/infusion/ctl` on the device console (with a reason:

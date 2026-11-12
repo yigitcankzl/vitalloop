@@ -481,6 +481,8 @@ int main() {
         assert(s2.hold && s2.resume(low_sat, "COPD, baseline SpO2 89") && !s2.hold);
         PcaGuard s3; for (double t = 1000; t < 1020; ++t) s3.bound({0.3, false}, low_sat, t, 1, &held);
         assert(!s3.resume(BedVitals{80, 70, 84, 12, 38, NAN}, "reason") && s3.hold);  // SpO2 < 85: no override
+        PcaGuard s4;  // nothing held: a resume with a reason must not pre-emptively switch the findings off
+        assert(!s4.resume(low_sat, "pre-emptive") && !s4.overridden && s4.event.find("nothing is held") != std::string::npos);
     }
     {  // driving pressure, hypercapnia rate, lost SpO2
         VentGuard vg; vg.kg = 70; vg.last = {0.5, 8, 420, 14};

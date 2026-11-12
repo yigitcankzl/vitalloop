@@ -356,6 +356,8 @@ struct PcaGuard {
     // Clinician: resume after the hold, once the breathing and pressure are back. With a reason, the clinician may
     // override a low SpO2 (85 or more) or a low MAP, never breathing that has not come back; the override is logged.
     bool resume(const BedVitals& v, const std::string& reason = "") {
+        // nothing held: an override now would only switch the SpO2/MAP findings off before they trigger
+        if (!hold) { event = "PCA resume refused: nothing is held"; return false; }
         bool breathing = v.rr >= rr_min && v.etco2 <= etco2_max && (!std::isfinite(etco2_base) || v.etco2 - etco2_base < etco2_rise);
         bool ok = breathing && v.spo2 >= spo2_min && v.map >= map_min;
         bool override_ok = !ok && !reason.empty() && breathing && v.spo2 >= 85;

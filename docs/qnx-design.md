@@ -70,7 +70,7 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
   - One therapy's controller has no channel to another's slot, to the fluid slot or to `/dev/pump0`. The
     `vent-rogue` fault tries all three (`docs/qnx-runs/secure-bed-icu.txt`).
 - **The guardian runs as root under its own type.** `vl_guardian_t` holds only what the guardian does: its slots,
-  signal 9 (a hung controller), priority 40 and its channels, all in a root-only block. We dropped it to uid 1008 for one
+  signal 9 (a hung controller), `xprocess_query:1001-1005` (the primary's CPU budget), priority 40 and its channels, all in a root-only block. We dropped it to uid 1008 for one
   evening and reverted: a `nonroot` block for `vl_guardian_t` must also be held, by the superset rule of `settypeid`, by
   every type whose non-root process can reach it, and that includes the network-facing `sshd_t` (through the operator
   type, which keeps `setuid:0` as a non-root process). `sshd_t` would then have held signal 9, priority 40 and a channel
@@ -84,8 +84,8 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
     drops to uid 1006.
   - **What it protects.** It then shares no uid with the guardian, pump or SLM, so it cannot signal them or open the
     guardian's persisted state (a root-owned `0600` object).
-  - **Reconnecting.** A second, `nonroot` allow block in the policy keeps only its read-side channels (vitals, status,
-    bench), so it can reconnect when the guardian or the patient restarts. Abilities otherwise apply to root only.
+  - **Reconnecting.** A second, `nonroot` allow block in the policy keeps only its read-side channels (vitals and
+    status), so it can reconnect when the guardian or the patient restarts. Abilities otherwise apply to root only.
   - **The superset rule.** Types that can switch into `vl_monitor_t` must hold those read channels too; that is why
     `user_root_t` and `sshd_t` list them.
   over 30 crashes. With `backoff="0"` for the guardian, the five crashes of `docs/qnx-runs/secure-guardian-restarts.txt`

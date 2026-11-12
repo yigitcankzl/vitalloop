@@ -85,3 +85,11 @@
   one vCPU the guardian, the pump, ssh and the dashboard stalled for 100+ frames. The bench now leaves the device at least
   half a period after every tick: the simulation slows down instead of the device stopping, and each run's log records
   its own validity (missing frames, freezes, effective speed, host load).
+- **A silent guardian left the ward PCA running.** The pump's silence stop only looked at the fluid and pressor rates.
+  On the ward bed the guardian holds both at 0 while the PCA basal runs, so a dead guardian left the opioid basal and an
+  unheld sedative flowing, against the pump's own fail-safe rule. The stop now fires on anything still flowing (fluid,
+  pressor, PCA basal, a sedative for a patient breathing alone). Found by a documentation-against-code audit; it is not
+  covered by a recorded run.
+- **`pca resume <reason>` with nothing held switched the interlock off in advance.** The override set itself even when
+  no hold was active, so a clinician typing it early disabled the SpO2 and MAP findings before they could trigger. A
+  resume with nothing held is now refused (host check in `tests/core_checks.cpp`).

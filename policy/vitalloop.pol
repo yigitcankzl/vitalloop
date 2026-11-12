@@ -16,7 +16,7 @@
 #                    uid 1007, so it holds signal and xprocess_query:1007 (a uid range) in a root-only block
 #   vl_guardian_t    may connect to vl_pump_t (/dev/pump0), vl_vitals_t, devb_t (model files, black box) and slogger_t
 #   vl_pump_t        is the only type allowed to attach /dev/pump0
-#   vl_guardian_ctl_t  the guardian's operator channel (/dev/infusion/ctl: guard on|off): only user_root_t,
+#   vl_guardian_ctl_t  the guardian's operator channel (/dev/infusion/ctl: guard on|off and the clinician console, docs/ifu.md): only user_root_t,
 #                      i.e. an operator logged in on the device, may connect; not controllers, not the
 #                      network-facing monitor
 #   vl_bench_ctl_t     the test bench's control channel (/dev/patient: reset, speed, fault injection): operator
