@@ -94,3 +94,45 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
 - **Persisted state.** It carries a magic number that is also the layout version (`kStateMagic`, now "VLSD") and an FNV-1a checksum, and is written byte-exact
   with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
   corruption, not a root attacker.
+
+## High-resolution 1 kHz guards and the kernel flight recorder (not yet recorded on QNX)
+Both are built and compile cleanly for QNX 8.0; neither has been run on the target yet, so no number below is a measurement.
+- **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) used to sleep
+  with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
+  - Now each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
+    set to 10 us, below the clock tick, before it is armed, and that makes it a high-resolution timer (QNX 8.0,
+    "Timer tolerance"). The kernel then programs the timer hardware for each expiry instead of rounding it to the tick.
+  - This needs the `high_resolution_timer` ability, granted to `vl_guardian_t` in its root-only block (`policy/vitalloop.pol`).
+  - A loop that overran takes one pulse and drops the pulses already queued. So it runs once and goes back to the
+    timer's grid without a catch-up burst, the same rule as `next_tick()`.
+  - If the timer cannot be set up (no ability, or `VL_HRT=0`), the guard says so once on stderr and sleeps to the clock
+    tick as before.
+- **Kernel flight recorder.** Each guardian event also goes into the kernel trace as a user event (`trace_logf`). It
+  sits between the scheduling, message and interrupt events around it.
+  - Codes are `_NTO_TRACE_USERFIRST` plus: 0 for other events, 1 fallback engaged, 2 rejoined, 3 lockout, 4 AI
+    killed, 5 trip.
+  - The 1 kHz guards mark their events in the loop, when they happen. Their black-box lines are written later, by
+    the judge loop.
+  - The secured SLM configs (one-bed, ICU, OR, AP, exo) start `tracelogger -r -w -S 8M -f /data/fr.kev` as the
+    `flightrec` component. In ring mode it holds the latest 8 MB of wide kernel events in memory. They give the
+    guardian `VL_FLIGHTREC=1`.
+  - A trip makes the guardian call `TraceEvent(_NTO_TRACE_STOP)`, and tracelogger then writes its ring to
+    `/data/fr.kev`. The trips are:
+    - an AI killed by a watchdog: the fluid primary, the anesthesia, insulin, arm or knee AI;
+    - an AI killed for going over its CPU budget;
+    - the guardian's own watchdog finding the judge loop stuck, just before it aborts.
+  - `fr_trip()` takes no lock and writes no file (its note goes to slog2), so the 1 kHz loops and the watchdog of a
+    deadlocked judge loop can call it.
+  - The guardian needs the `trace` ability, granted to `vl_guardian_t` in its root-only block.
+  - tracelogger runs as SLM's own type, the operator's `user_root_t`, which already held `trace`.
+  - SLM does not restart it (`repair none`), so a later trip cannot overwrite the first trip's recording. To re-arm it,
+    run the same command by hand.
+  - Every image built by `scripts/build-image.sh` boots `procnto-smp-instr`, the only kernel the SDP ships, and
+    carries `tracelogger`, so the recorder is on by default.
+  - `scripts/deploy-qnx.sh` leaves it out with `VL_FLIGHTREC=0`, and with `VL_QTD=1`, where SLM runs as `vl_slm_t`
+    without `trace`.
+  - What the wide ring costs the 1 kHz guards on the target is not measured yet. To compare, deploy once with
+    `VL_FLIGHTREC=0`.
+- **`arm_mu` stays a default mutex.** QNX mutexes already use priority inheritance. A `PTHREAD_PRIO_PROTECT` ceiling at 44
+  would refuse a locker above 44. `io_close_ocb` takes `arm_mu` and runs at the closing client's priority. That is 49
+  when the dashboard's reader closes its status connection after a failed read (`qnx/vl_monitor.cpp`).

@@ -847,10 +847,16 @@ allow vl_guardian_t self:ability {
     public_channel
     channel_connect:vl_pump_t,vl_vitals_t,devb_t,slogger_t,vl_plms_t,vl_signedfs_t,vl_armcmd_t,vl_armstate_t,vl_inspump_t,vl_t1dstate_t,vl_kneecmd_t,vl_kneestate_t
     plms/comp_heartbeat
+    high_resolution_timer
+    trace
 };
 # xprocess_query:1001-1011 (root only, so it does not reach the types that may switch into vl_guardian_t): the
 # guardian reads the AIs' CPU time for their CPU budget (qnx/vl_guardian.cpp CpuWatch, security review): the fluid
 # primary and the other controllers (1001-1005), the arm (1008), anesthesia (1009), insulin (1010) and knee (1011) AIs.
+# high_resolution_timer: the 1 kHz guards' timer has a tolerance below the clock tick (qnx/common.hpp Ticker; also
+# `on -T vl_guardian_t  hrt`). trace: the guardian's events go into the kernel trace (trace_logf) and a trip
+# stops it (TraceEvent(_NTO_TRACE_STOP)) so tracelogger's ring keeps the seconds before it (the flight recorder,
+# docs/qnx-design.md). Both root only, as the rest of this block.
 
 # === Rules for type vl_monitor_t ============
 # The network-facing monitor gives up root after opening its devices (uid 1006): it then shares no uid with the guardian,
@@ -1172,10 +1178,16 @@ allow vl2_guardian_t self:ability {
     public_channel
     channel_connect:vl2_pump_t,vl2_vitals_t,devb_t,slogger_t,vl2_plms_t,vl2_signedfs_t,vl2_armcmd_t,vl2_armstate_t,vl2_inspump_t,vl2_t1dstate_t,vl2_kneecmd_t,vl2_kneestate_t
     plms/comp_heartbeat
+    high_resolution_timer
+    trace
 };
 # xprocess_query:2001-2011 (root only, so it does not reach the types that may switch into vl2_guardian_t): the
 # guardian reads the AIs' CPU time for their CPU budget (qnx/vl_guardian.cpp CpuWatch, security review): the fluid
 # primary and the other controllers (2001-2005), the arm (2008), anesthesia (2009), insulin (2010) and knee (2011) AIs.
+# high_resolution_timer: the 1 kHz guards' timer has a tolerance below the clock tick (qnx/common.hpp Ticker; also
+# `on -T vl2_guardian_t  hrt`). trace: the guardian's events go into the kernel trace (trace_logf) and a trip
+# stops it (TraceEvent(_NTO_TRACE_STOP)) so tracelogger's ring keeps the seconds before it (the flight recorder,
+# docs/qnx-design.md). Both root only, as the rest of this block.
 
 
 # === Rules for type vl2_monitor_t ============
