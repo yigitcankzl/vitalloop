@@ -20,6 +20,7 @@
 #   ../vl-bench-token (outside the repository; made if missing), given to every vl-monitor through its SLM config.
 #   tests/qnx_fault_run.py and tests/twin_run.py read the same file; the dashboard asks for it once (or #bench=TOKEN).
 # VL_PF=1 loads qnx/pf.conf into the packet filter: inbound traffic other than ssh and the dashboard is dropped.
+# VL_FLIGHTREC=0 leaves out the secured configs' kernel flight recorder (tracelogger ring, /data/fr.kev; docs/qnx-design.md).
 set -euo pipefail
 KEY=${1:?usage: deploy-qnx.sh <ssh key> [pulse data dir | -] [ssh port]}
 KEY=$(realpath "$KEY"); PULSE=${2:--}; PORT=${3:-2222}
@@ -57,6 +58,13 @@ if [ -n "${VL_UNGATED:-}" ]; then
 fi
 if [ "${VL_HANDOVER:-}" = 0 ]; then
   $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<SLM:component name=\"vl-guardian\">/a\\        <SLM:envvar>VL_HANDOVER=0</SLM:envvar>" $c; done'
+fi
+# The kernel flight recorder (the secured SLM configs' "flightrec" tracelogger, and VL_FLIGHTREC=1 for the guardian):
+# the previous deploy's recorder is stopped; VL_FLIGHTREC=0 leaves it out, and so does VL_QTD=1 (SLM then runs as
+# vl_slm_t, which has no trace ability, and could only start binaries from the signed container).
+$R 'slay -f tracelogger 2>/dev/null' || true
+if [ "${VL_FLIGHTREC:-1}" = 0 ] || [ -n "${VL_QTD:-}" ]; then
+  $R 'for c in /data/vitalloop/*.slm.xml; do sed -i "/<!-- Kernel flight recorder/,/<\/SLM:component>/d; /VL_FLIGHTREC=1/d" $c; done'
 fi
 BT=$(realpath ..)/vl-bench-token
 [ -n "${VL_BENCH_TOKEN:-}" ] || { [ -s "$BT" ] || (umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$BT"); VL_BENCH_TOKEN=$(cat "$BT"); }

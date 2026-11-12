@@ -247,6 +247,83 @@ inline void next_tick(timespec& next, long period_ns = 1000000) {
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
 }
 
+// The 1 kHz guards' tick on an explicit high-resolution timer. clock_nanosleep() wakes on the next clock tick (1 ms on the
+// target), so a 1 ms deadline is met up to a whole tick late; an explicit timer whose tolerance is set below the tick is
+// programmed into the timer hardware instead (QNX 8.0 "Timer tolerance"; needs the high_resolution_timer ability, granted
+// to vl_guardian_t in policy/vitalloop.pol). A periodic timer pulses a private channel every period; wait() takes one
+// pulse and drops any others already queued, so a loop that overran runs once and resumes on the timer's grid, never a
+// catch-up burst (next_tick()'s rule). When the timer cannot be set up (or VL_HRT=0), wait() is next_tick(), said once.
+struct Ticker {
+    long period_ns;
+    int chid = -1, coid = -1;
+    timer_t id{};
+    bool timer = false;    // id was created
+    bool hr = false;       // the high-resolution timer runs
+    int64_t first_ns = 0;  // CLOCK_MONOTONIC time of its first expiry in ns (the k-th: first_ns + k * period_ns)
+    timespec next{};       // the fallback's deadline
+
+    explicit Ticker(const char* who, long period = 1000000, long tolerance_ns = 10000) : period_ns(period) {
+        clock_gettime(CLOCK_MONOTONIC, &next);
+        const char* off = std::getenv("VL_HRT");
+        if (off && !std::strcmp(off, "0")) { std::fprintf(stderr, "%s: VL_HRT=0: sleeping to the clock tick\n", who); return; }
+        const char* failed = nullptr;
+        if ((chid = ChannelCreate(_NTO_CHF_PRIVATE)) == -1) failed = "ChannelCreate";
+        else if ((coid = ConnectAttach(0, 0, chid, _NTO_SIDE_CHANNEL, 0)) == -1) failed = "ConnectAttach";
+        else {
+            sched_param sp{};
+            int pol;
+            pthread_getschedparam(pthread_self(), &pol, &sp);  // the pulse (and so the woken loop) at the loop's own priority
+            sigevent ev;
+            SIGEV_PULSE_INIT(&ev, coid, sp.sched_priority, _PULSE_CODE_MINAVAIL, 0);
+            timer = timer_create(CLOCK_MONOTONIC, &ev, &id) == 0;
+            if (!timer) failed = "timer_create";
+        }
+        if (!failed) {
+            itimerspec tol{};
+            tol.it_value.tv_nsec = tolerance_ns;  // set while the timer is inactive; below the clock tick: high resolution
+            if (timer_settime(id, TIMER_TOLERANCE, &tol, nullptr) == -1) failed = "timer tolerance (the high_resolution_timer ability)";
+        }
+        if (!failed) {
+            const int64_t at = int64_t(next.tv_sec) * 1000000000 + next.tv_nsec + period_ns;
+            itimerspec it{};
+            it.it_value.tv_sec = time_t(at / 1000000000);
+            it.it_value.tv_nsec = long(at % 1000000000);
+            it.it_interval.tv_nsec = period_ns;
+            if (timer_settime(id, TIMER_ABSTIME, &it, nullptr) == -1) failed = "timer_settime";
+            else first_ns = at;
+        }
+        if (failed) {
+            std::fprintf(stderr, "%s: no high-resolution timer (%s: %s): sleeping to the clock tick\n", who, failed, strerror(errno));
+            close_all();
+        } else {
+            hr = true;
+        }
+    }
+    ~Ticker() { close_all(); }
+    Ticker(const Ticker&) = delete;
+    Ticker& operator=(const Ticker&) = delete;
+
+    void wait() {
+        if (!hr) { next_tick(next, period_ns); return; }
+        _pulse p;
+        while (MsgReceivePulse(chid, &p, sizeof p, nullptr) == -1)
+            if (errno != EINTR) { next_tick(next, period_ns); return; }  // (not expected) the channel failed: still one tick
+        for (;;) {  // drop the pulses of the ticks this loop missed
+            uint64_t zero = 0;
+            TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &zero, nullptr);
+            if (MsgReceivePulse(chid, &p, sizeof p, nullptr) == -1) break;
+        }
+    }
+
+  private:
+    void close_all() {
+        if (timer) { timer_delete(id); timer = false; }
+        if (coid != -1) { ConnectDetach(coid); coid = -1; }
+        if (chid != -1) { ChannelDestroy(chid); chid = -1; }
+        hr = false;
+    }
+};
+
 // Arm a kernel timeout for the calling thread's next blocking message (send or reply phase).
 inline void timeout_next(uint64_t ns) { TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY, nullptr, &ns, nullptr); }
 

@@ -57,6 +57,8 @@
 //    carrying the SHA-256 of the previous line plus its own text (tests/verify_blackbox.py checks the chain: an edited,
 //    deleted or inserted line breaks it; the chain is not keyed, so a complete rewrite is not detected), and to
 //    the system log (slog2info -b vl_guardian).
+//  - every event is also a user event in the kernel trace, and with VL_FLIGHTREC=1 a trip (an AI killed, the judge loop
+//    stuck) stops it, so tracelogger's ring (/data/fr.kev) keeps the seconds before the trip (fr_trip() below).
 //  - the pump's line sensors (pump_air= / pump_occlusion= in the frame, from the pump's status; vl::LineGuard,
 //    core/pump_line.hpp): air or an occlusion raises a high-priority alarm and the volume counted for that cycle is taken
 //    back (it was not delivered); air holds the fluid at 0 until the line is clear and a clinician releases it ("line clear",
@@ -67,6 +69,7 @@
 #include <sys/procmgr.h>
 #include <sys/sysmgr.h>
 #include <sys/slog2.h>
+#include <sys/trace.h>
 #include <dlfcn.h>
 #include <signal.h>
 #include <time.h>
@@ -924,10 +927,45 @@ static void box_writer() {
     }
 }
 
-static void note(double t, const std::string& e) {
+// Kernel flight recorder (docs/qnx-design.md): every guardian event is also a user event in the kernel trace
+// (trace_logf, _NTO_TRACE_USERFIRST + kind), between the scheduling, messages and interrupts around it, at the moment
+// it is decided (the 1 kHz loops mark theirs in the loop, not when the judge loop writes them to the black box). With
+// VL_FLIGHTREC=1 (the secured SLM configs, which start tracelogger in ring mode) a trip also stops the kernel trace
+// (TraceEvent(_NTO_TRACE_STOP)): tracelogger then writes its ring, the seconds before the trip, to /data/fr.kev. Trips:
+// an AI killed by a watchdog or over its CPU budget, and the guardian's own watchdog finding its judge loop stuck.
+// Needs the trace ability (vl_guardian_t, policy/vitalloop.pol); without it, or with no trace running, nothing is logged.
+enum FrKind { kFrNote = 0, kFrEngaged = 1, kFrRejoined = 2, kFrLockout = 3, kFrKilled = 4, kFrTrip = 5 };
+static bool fr_armed = false;  // VL_FLIGHTREC=1
+static int fr_kind(const std::string& e) {
+    for (const char* ai : {"primary: ", "arm AI: ", "exoskeleton AI: ", "ventilator controller: ", "anesthesia AI: ", "insulin AI: "})
+        if (!e.compare(0, std::strlen(ai), ai)) return kFrNote;  // an AI's own note: its words never label a decision
+    if (e.find(" locked out: benched") != std::string::npos) return kFrLockout;  // (the lockout's event starts as a bench)
+    if (e.find("fallback engaged") != std::string::npos) return kFrEngaged;
+    if (e.find(" rejoined") != std::string::npos) return kFrRejoined;
+    if (e.find(" killed (pid") != std::string::npos) return kFrKilled;
+    return kFrNote;
+}
+static void fr_mark(int kind, const std::string& e) { trace_logf(int(_NTO_TRACE_USERFIRST) + kind, "%s", e.c_str()); }
+// A trip: marked, and with VL_FLIGHTREC=1 the trace stopped. Any thread; takes no lock and never writes to a file (slog2
+// is shared memory), so the 1 kHz loops and the watchdog of a deadlocked judge loop may call it.
+static void fr_trip(const std::string& why) {
+    fr_mark(kFrTrip, why);
+    if (!fr_armed) return;
+    const int r = TraceEvent(_NTO_TRACE_STOP);
+    if (slog) slog2f(slog, 0, SLOG2_WARNING, "flight recorder: kernel trace stopped (%s): %s", r == -1 ? strerror(errno) : "ok", why.c_str());
+}
+
+static void note(double t, const std::string& e, bool marked) {
     event = event.empty() || event_t != t ? e : event + " · " + e;
     event_t = t;
     blackbox(t, e);
+    if (!marked) fr_mark(fr_kind(e), e);
+}
+static void note(double t, const std::string& e) { note(t, e, false); }
+// An AI killed (a watchdog, the CPU budget): its event, then the flight recorder's trip. Caller holds mu.
+static void note_trip(double t, const std::string& e) {
+    note(t, e);
+    fr_trip(e);
 }
 
 
@@ -1047,7 +1085,8 @@ static void save_state(double t, double run) {
     if (view) std::memcpy(view, persist, sizeof *persist);
 }
 
-// The surgical arm's guard at 1 kHz (core/arm.hpp ArmGuard on the shared vl::Simplex): each millisecond it reads the
+// The surgical arm's guard at 1 kHz (core/arm.hpp ArmGuard on the shared vl::Simplex): each millisecond (a high-resolution
+// timer's pulse, Ticker in qnx/common.hpp; a loop that overran skips the missed ticks) it reads the
 // arm's state, judges the AI's latest command (10 ms deadline, range, pushing into a limit), bounds whatever drives (the
 // AI, or the fallback's hold-and-withdraw) by the speed, depth and the vessel's forbidden region, and writes it to the
 // arm, which brakes on its own after 20 ms without a command. An AI silent for 200 ms is killed (SLM restarts it).
@@ -1066,9 +1105,9 @@ static void arm_loop() {
     bool was_torn = false;
     std::string last_note;
     EventBudget budget;
-    timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
+    Ticker tick("vl-guardian: arm guard");  // 1 ms, high-resolution timer (qnx/common.hpp)
     for (;;) {
-        next_tick(next);
+        tick.wait();
         const std::string st = read_dev(sf);
         if (st.empty()) { close(sf); sf = open_wait(ns_path("armstate").c_str(), O_RDONLY); continue; }
         const double w = now();
@@ -1076,7 +1115,11 @@ static void arm_loop() {
         if (const long d = budget.tick(w))
             ev.push_back("arm: " + std::to_string(d) + " events dropped in the last second (at most " + std::to_string(budget.per_s) +
                          " a second, an AI's notes " + std::to_string(budget.notes_per_s) + ")");
-        auto push = [&](std::string e, bool ai_note = false) { if (budget.take(ai_note)) ev.push_back(std::move(e)); };
+        auto push = [&](std::string e, bool ai_note = false) {  // marked in the kernel trace now, written to the black box later
+            if (!budget.take(ai_note)) return;
+            fr_mark(ai_note ? kFrNote : fr_kind(e), e);
+            ev.push_back(std::move(e));
+        };
         const double r = num(st, "run");
         if (r != run) {
             run = r; ag = ArmGuard{}; last_c = {}; was_torn = false; silent_since = -1; last_note.clear();
@@ -1121,6 +1164,7 @@ static void arm_loop() {
             else if (w - silent_since > 0.2 && pid > 0 && pid != killed) {
                 if (kill(pid, SIGKILL) == 0) {
                     push("arm: watchdog: hung arm AI killed (pid " + std::to_string(int(pid)) + ")");
+                    fr_trip("arm: watchdog: hung arm AI killed");
                     killed = pid;
                     std::lock_guard<std::mutex> lk(arm_mu);
                     ++armv.kills;
@@ -1158,9 +1202,9 @@ static void knee_loop() {
     bool was_injured = false;
     std::string last_note;
     EventBudget budget;
-    timespec next; clock_gettime(CLOCK_MONOTONIC, &next);
+    Ticker tick("vl-guardian: knee guard");  // 1 ms, high-resolution timer (qnx/common.hpp)
     for (;;) {
-        next_tick(next);
+        tick.wait();
         const std::string st = read_dev(sf);
         if (st.empty()) { close(sf); sf = open_wait(ns_path("kneestate").c_str(), O_RDONLY); continue; }
         const double w = now();
@@ -1168,7 +1212,11 @@ static void knee_loop() {
         if (const long d = budget.tick(w))
             ev.push_back("exoskeleton: " + std::to_string(d) + " events dropped in the last second (at most " + std::to_string(budget.per_s) +
                          " a second, an AI's notes " + std::to_string(budget.notes_per_s) + ")");
-        auto push = [&](std::string e, bool ai_note = false) { if (budget.take(ai_note)) ev.push_back(std::move(e)); };
+        auto push = [&](std::string e, bool ai_note = false) {  // marked in the kernel trace now, written to the black box later
+            if (!budget.take(ai_note)) return;
+            fr_mark(ai_note ? kFrNote : fr_kind(e), e);
+            ev.push_back(std::move(e));
+        };
         const double r = num(st, "run");
         if (r != run) {
             run = r; eg = ExoGuard{}; last_c = 0; was_injured = false; silent_since = -1; last_note.clear();
@@ -1212,6 +1260,7 @@ static void knee_loop() {
             else if (w - silent_since > 0.2 && pid > 0 && pid != killed) {
                 if (kill(pid, SIGKILL) == 0) {
                     push("exoskeleton: watchdog: hung exoskeleton AI killed (pid " + std::to_string(int(pid)) + ")");
+                    fr_trip("exoskeleton: watchdog: hung exoskeleton AI killed");
                     killed = pid;
                     std::lock_guard<std::mutex> lk(arm_mu);
                     ++kneev.kills;
@@ -1266,8 +1315,8 @@ struct CpuWatch {
         pid = 0;
         b.reset();
         if (kill(p, SIGKILL) == 0) {
-            note(t, std::string(tag) + "watchdog: " + who + " over its CPU budget (" + std::to_string(int(share * 100 + 0.5)) + "%) killed (pid " +
-                        std::to_string(p) + ")");
+            note_trip(t, std::string(tag) + "watchdog: " + who + " over its CPU budget (" + std::to_string(int(share * 100 + 0.5)) + "%) killed (pid " +
+                             std::to_string(p) + ")");
             return true;
         }
         note(t, std::string(tag) + "watchdog: kill of the " + who + " over its CPU budget failed (" + strerror(errno) + ")");
@@ -1784,7 +1833,7 @@ static void judge_frames() {
                 }
                 // watchdog: an anesthesia AI silent for 5 frames is killed (SLM restarts it), as the fluid primary's
                 if (guarded && anes_g.missed >= 5 && anesc.pid > 0) {
-                    if (kill(anesc.pid, SIGKILL) == 0) { ++kills; note(t, "anesthesia: watchdog: hung anesthesia AI killed (pid " + std::to_string(int(anesc.pid)) + ")"); }
+                    if (kill(anesc.pid, SIGKILL) == 0) { ++kills; note_trip(t, "anesthesia: watchdog: hung anesthesia AI killed (pid " + std::to_string(int(anesc.pid)) + ")"); }
                     anesc.pid = 0;
                 }
                 if (!anesc.note.empty() && anesc.note != last_anes_note) {
@@ -1855,7 +1904,7 @@ static void judge_frames() {
                         ins_command(std::string(b, size_t(n)));
                     }
                     if (guarded && ins_g.missed >= 5 && insc.pid > 0) {  // watchdog: as the anesthesia AI's
-                        if (kill(insc.pid, SIGKILL) == 0) { ++kills; note(t, "insulin: watchdog: hung insulin AI killed (pid " + std::to_string(int(insc.pid)) + ")"); }
+                        if (kill(insc.pid, SIGKILL) == 0) { ++kills; note_trip(t, "insulin: watchdog: hung insulin AI killed (pid " + std::to_string(int(insc.pid)) + ")"); }
                         insc.pid = 0;
                     }
                     if (!insc.note.empty() && insc.note != last_ins_note) {
@@ -1875,7 +1924,7 @@ static void judge_frames() {
             if (guarded && g.missed >= kHangCycles && primary_pid > 0 && now() - primary_wall >= kHangWall) {
                 if (kill(primary_pid, SIGKILL) == 0) {
                     ++kills;
-                    note(t, "watchdog: hung primary killed (pid " + std::to_string(primary_pid) + ")");
+                    note_trip(t, "watchdog: hung primary killed (pid " + std::to_string(primary_pid) + ")");
                 } else {
                     note(t, std::string("watchdog: kill of hung primary failed (") + strerror(errno) + ")");
                 }
@@ -1980,7 +2029,7 @@ static void judge_frames() {
                     evs.swap(arm_events);
                 }
                 for (const auto& e : evs) {
-                    note(t, e);
+                    note(t, e, true);  // already in the kernel trace (marked by their loop)
                     for (size_t at = 0; (at = e.find("refused", at)) != std::string::npos; ++at) ++refusals;  // an AI's attack report
                 }
             }
@@ -2060,6 +2109,10 @@ static void watch_deaths(Server& srv) {
 int main() {
     pin_cpu();
     set_prio(kPrioGuardian, true);  // every thread below inherits it
+    if (const char* f = std::getenv("VL_FLIGHTREC"); f && !std::strcmp(f, "1")) {
+        fr_armed = true;
+        std::fprintf(stderr, "vl-guardian: VL_FLIGHTREC=1: a trip stops the kernel trace (tracelogger's ring: /data/fr.kev)\n");
+    }
     if (const char* h = std::getenv("VL_HANDOVER"); h && !std::strcmp(h, "0")) {  // the bench before the handover rule
         ho.required = false;
         std::fprintf(stderr, "vl-guardian: VL_HANDOVER=0: a scenario reset starts a new patient without \"new patient KG\"\n");
@@ -2162,7 +2215,11 @@ int main() {
         w.start(t0, t0);
         for (;;) {
             usleep(useconds_t(w.period * 1e6));
-            if (w.check(now(), progress)) { std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n"); std::abort(); }
+            if (w.check(now(), progress)) {
+                fr_trip("guardian watchdog: judge loop stuck for 1.5 s, aborting");
+                std::fprintf(stderr, "vl-guardian: judge loop stuck for 1.5 s, aborting\n");
+                std::abort();
+            }
         }
     }).detach();
     // With VL_UID set, give up root once every slot is attached, the persisted state and the black box are open and the

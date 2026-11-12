@@ -33,8 +33,20 @@
         <SLM:stderr iomode="a">/data/vitalloop/log/patient.log</SLM:stderr>
         <SLM:repair backoff="1">restart</SLM:repair>
     </SLM:component>
+    <!-- Kernel flight recorder (docs/qnx-design.md): tracelogger keeps the latest 8 MB of the kernel trace (wide events) in
+         a ring and writes it to /data/fr.kev when the guardian (VL_FLIGHTREC=1) stops the trace on a trip: an AI killed
+         by a watchdog or over its CPU budget, or its own judge loop stuck. It runs as SLM's type (the operator's, which
+         holds the trace ability) and is not restarted, so the first trip's recording stays (re-arm: run it again by
+         hand). scripts/deploy-qnx.sh leaves it out with VL_FLIGHTREC=0 or VL_QTD=1. -->
+    <SLM:component name="flightrec">
+        <SLM:command>/system/bin/tracelogger</SLM:command>
+        <SLM:args>-r -w -S 8M -f /data/fr.kev</SLM:args>
+        <SLM:stderr iomode="a">/data/vitalloop/log/flightrec.log</SLM:stderr>
+        <SLM:repair>none</SLM:repair>
+    </SLM:component>
     <SLM:component name="vl-guardian">
         <SLM:type>vl_guardian_t</SLM:type>
+        <SLM:envvar>VL_FLIGHTREC=1</SLM:envvar>
         <SLM:envvar>VL_ARM=1</SLM:envvar>
         <SLM:envvar>VL_CPU=0</SLM:envvar>
         <SLM:command>/data/vitalloop/bin/vl-guardian</SLM:command>
