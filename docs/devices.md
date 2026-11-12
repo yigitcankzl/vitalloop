@@ -45,7 +45,7 @@ The deployments are:
 The 1 kHz devices need two CPUs (`CPUS=2`). The patient bench runs Pulse at priority 50, and a Pulse tick takes tens of milliseconds, so on one core it would block a 1 kHz loop for its whole length. It therefore runs alone on CPU 1, as a separate machine would. Every device process is pinned to CPU 0 (`VL_CPU`), so the device itself is still one core.
 
 
-Recordings: `scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`, committed in 970a96e. The operating-room runs were deployed from build d8a3859, the insulin and knee runs from 7a0c24c, on two CPUs. Both builds run the learned policies (3bae0f6) and the arm's 5 mm margin with the vessel wall at 12 mm (5cac897). Both predate three runner fixes (b43e777, e4543ef, 8db2a84), so a few rows and counters below are given as recorded, each with its note. Every run has 0 frames missing; `exo-flat` counts only the 390 frames polled before its stall. Numbers are copied from each run's `.txt`. Reaction times are in control cycles (1 kHz devices: frames of 1 s of patient time) and host wall seconds, with the runner's budget.
+Recordings: `scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`, committed in 970a96e. All of them ran QNX binaries built from 5cac897, on two CPUs: the recording chain deployed an existing build-qnx/ without rebuilding, so the later guardian fixes (8d90241, d8a3859, 7a0c24c) were not in them; `scripts/deploy-qnx.sh` now refuses stale binaries (b0815ac). That build runs the learned policies (3bae0f6) and the arm's 5 mm margin with the vessel wall at 12 mm. Both predate three runner fixes (b43e777, e4543ef, 8db2a84), so a few rows and counters below are given as recorded, each with its note. Every run has 0 frames missing; `exo-flat` counts only the 390 frames polled before its stall. Numbers are copied from each run's `.txt`. Reaction times are in control cycles (1 kHz devices: frames of 1 s of patient time) and host wall seconds, with the runner's budget.
 
 ### Surgical arm: the twin
 
@@ -121,7 +121,7 @@ In `ap-faults`, `ins-nan` (301 s) benched in 2 cycles, 0.57 s (<= 4 cycles ok). 
 
 `ap-overdose-unguarded` has an `ins-overdose` row "no reaction seen FAIL". This is a comparison run with the whole guard off. The runner of that build still expected a reaction there; since 8db2a84 it expects none in such a run.
 
-**Open: a bench after the end of the day.** In every guarded run (`ap-day`, `ap-overdose`, `ap-faults`) the day ends at minute 1440 (t=1441 in `ap-day`'s frames). After that the guard benched the insulin AI for a missed deadline at 1444 s, and the watchdog killed it as hung at 1446 s. This happened on build 7a0c24c, which includes d8a3859, a build meant to stop a false insulin bench at the end of the day. No glucose is affected (the day is over), but the bench and the kill are false.
+**Open: a bench after the end of the day.** In every guarded run (`ap-day`, `ap-overdose`, `ap-faults`) the day ends at minute 1440 (t=1441 in `ap-day`'s frames). After that the guard benched the insulin AI for a missed deadline at 1444 s, and the watchdog killed it as hung at 1446 s. The binaries were built at 5cac897, before d8a3859's fix for exactly this (`ins_min <= 1440`); the fix was never deployed (stale build-qnx/, now refused by deploy-qnx.sh since b0815ac). No glucose is affected (the day is over), but the bench and the kill are false; re-record pending.
 
 ### Knee exoskeleton
 

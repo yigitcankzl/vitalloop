@@ -134,7 +134,7 @@ wall seconds (one frame is 0.2 s wall = 1 s of patient time). Each run fails if 
 checks that these headline numbers match the recordings they cite (`tests/claims_check.py`). All runs and the OS-side
 evidence are in the [run index](docs/qnx-runs/); full notes per row are in
 [`docs/features.md`](docs/features.md#results-on-qnx-setup-units-and-full-notes). The operating room, the insulin pump
-and the exoskeleton are recorded on two CPUs (`or-*` on build d8a3859, `ap-*` and `exo-*` on 7a0c24c); their results,
+and the exoskeleton are recorded on two CPUs (QNX binaries of 5cac897; the later guardian fixes are not in these runs); their results,
 with the rows the runner of those builds got wrong, are in [`docs/devices.md`](docs/devices.md#on-qnx), and their host
 checks are [above](#six-therapies-one-guardian-pattern).
 
@@ -204,8 +204,8 @@ tachycardia and a mean-gap under-dosing rule, transfusion advisories and ventila
 ## Honest limits
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device. The arm and knee loops
   run at 1 kHz in wall time inside QEMU with a 10 ms deadline; that is not a 1 kHz real-time claim.
-- **Four therapies were recorded on QNX after the fluid AI's runs.** They ran on builds d8a3859 and 7a0c24c. Those
-  builds predate runner fixes, so two rows are recorded as FAIL wrongly (`anes-deep` in `or-full`, `ins-overdose` in a
+- **Four therapies were recorded on QNX after the fluid AI's runs.** They ran QNX binaries built at 5cac897 (a stale build-qnx/; deploy now refuses that) and
+  predate runner fixes, so two rows are recorded as FAIL wrongly (`anes-deep` in `or-full`, `ins-overdose` in a
   guard-off run) and two arm counters include kills from earlier runs. The insulin AI is benched and killed after
   each day ends (open). Details: [`docs/devices.md`](docs/devices.md#on-qnx).
 - **The learned AIs copy hand-written teachers.** Behaviour cloning makes them as good as the teachers and no better;

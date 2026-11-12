@@ -19,7 +19,7 @@ clinically validated, and everything ran in QEMU.
   no-breath alarm (`secure-bed-apnea`); the [run index](qnx-runs/README.md) lists which run shows what. The mean-gap
   under-dosing rule and a volume cap sized for a weight other than the standard patient's are checked on the host only
   (unit checks, the Linux harness, the simplified model, some Pulse runs). The operating-room, insulin-pump and
-  exoskeleton recordings are committed (970a96e; builds d8a3859 and 7a0c24c; results in
+  exoskeleton recordings are committed (970a96e; QNX binaries of 5cac897; results in
   [`devices.md`](devices.md#on-qnx)).
   [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
   for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
@@ -123,7 +123,7 @@ clinically validated, and everything ran in QEMU.
     effective speed, host load), but the arm's and knee's 200 ms watchdogs measure wall time without that discount, so
     a pause of the whole VM can look like a silent AI.
   - **A false insulin bench after the day ends.** In every guarded insulin run (`ap-day`, `ap-overdose`, `ap-faults`,
-    build 7a0c24c) the guard benches the AI for a missed deadline at 1444 s, after the day's minute 1440, and the
+    QNX binaries of 5cac897) the guard benches the AI for a missed deadline at 1444 s, after the day's minute 1440, and the
     watchdog kills it at 1446 s. No glucose is affected. Cause: the runs deployed a stale build-qnx/ (5cac897, still `ins_min <= 1440`), not d8a3859; fixed in b0815ac (deploy refuses stale binaries); re-record pending.
   - The runner of the recorded builds predates b43e777, e4543ef and 8db2a84. So `or-full` (`anes-deep`) and
     `ap-overdose-unguarded` (`ins-overdose`) each carry a "no reaction seen FAIL" row, and `or-arm-hog` and `or-full`
