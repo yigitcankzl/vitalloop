@@ -52,7 +52,7 @@ EXTRA_OPTS="--secpol=secure --policy=$PWD/policy/vitalloop-icu.pol" scripts/buil
 BED2_PORT=8082 CPUS=2 MEM=2G scripts/run-qemu.sh vm-icu &
 SLM_CONFIG=vitalloop-icu-secpol.slm.xml scripts/deploy-qnx.sh vm-key pulse-build/install/bin
 ```
-Open `http://localhost:8080/station.html`.
+Open `http://localhost:8080/station.html`. Bed 2 runs as uids 2001-2011 (bed 1's 1001-1011 plus 1000), so no process of one bed shares a uid with the other; CI regenerates both files and checks that. The recorded two-bed runs (`icu-bed1`, `icu-bed2`) predate this regeneration: they ran an older generated policy (bed 2's controllers at uids 1011-1013, before the ventilator and PCA controllers existed).
 
 **With Pulse (the results in the README).** Build Pulse yourself (about an hour, 6 GB RAM). Once the repository is public, a prebuilt tarball made by `scripts/package-release.sh` will be attached to the GitHub release: unpack it in the repo root (it fills `build-qnx/` and `pulse-data/`) and run `scripts/deploy-qnx.sh vm-key pulse-data`.
 ```sh

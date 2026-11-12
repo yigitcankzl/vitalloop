@@ -57,7 +57,7 @@ QNX-specific safety layers:
   - The kernel refuses the controllers `/dev/pump0`, the guardian's operator channel and each other's slots.
   - The network-facing monitor cannot switch the guardian off; only an operator on the device can.
   - The policy is `policy/vitalloop.pol`: generated with `secpolgenerate`, VitalLoop types added by hand, and enforced with `mkqnximage --secpol=secure`.
-- **ICU mode:** two beds on one target, each with its own processes, channels, policy types and uids ([`scripts/icu-config.py`](../scripts/icu-config.py), central station at `web/station.html`). A compromised AI in bed 2 that goes after bed 1's pump, operator channel and slots is refused by the kernel; in the two-bed run bed 1 stays never hypotensive (on two vCPUs, so this shows isolation, not the priority plan).
+- **ICU mode:** two beds on one target, each with its own processes, channels, policy types and uids (bed 1 1001-1011, bed 2 2001-2011; [`scripts/icu-config.py`](../scripts/icu-config.py), central station at `web/station.html`). A compromised AI in bed 2 that goes after bed 1's pump, operator channel and slots is refused by the kernel; in the two-bed run bed 1 stays never hypotensive (on two vCPUs, so this shows isolation, not the priority plan).
 
 Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vitalloop.pol`](../policy/vitalloop.pol).
 

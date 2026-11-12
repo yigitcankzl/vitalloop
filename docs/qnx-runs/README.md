@@ -16,7 +16,7 @@ Builds (policy additions after these runs, for PLMS, QTD and pathtrust, only add
   guardian logic, process-death events off): `secure-1cpu-all-faults`, `blackbox.log`, `qnx-os-evidence.txt`,
   `secure-kernel-evidence.txt`. A host stall left a 14-frame gap at 2:07-2:21, before the first fault; every reaction is
   within budget. In `qnx-os-evidence.txt` the server-monitor pair (01:34:23) kills the hung pump (pid 5795862).
-- The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build.
+- The ICU runs (`icu-*`) use two vCPUs and 2 GB, two beds, on an earlier build, and predate the current `policy/vitalloop-icu.pol`: they ran an older generated policy (bed 2's controllers at uids 1011-1013, no ventilator or PCA controllers); the regenerated one puts bed 2 at uids 2001-2011 and has not been run.
 - The twin (`twin-cpu-hog*`) uses the final build on two images without the policy (left `VL_FLAT_PRIO=1`).
 - `plain-*` ran on earlier builds: PI primary, fallback at priority 18 instead of 39.
 - **Newer device behaviour:** seven runs of `scripts/qnx-evidence.sh` (`secure-line-faults`, `secure-bed-icu-restart`,
