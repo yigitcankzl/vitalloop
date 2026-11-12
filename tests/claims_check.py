@@ -8,6 +8,14 @@ F = r"[^{}]*(?:\{[^{}]*\}[^{}]*)*"  # the rest of one JSON frame (one level of n
 RESTARTS_06 = r"(?s)\A(?!.*OVER)(?:.*guardian-crash\s+guardian restarted\s+\d+\s+0\.(?:5[5-9]|6[0-4])\s+<= 2\.0 s ok){5}"
 HTTP_FLOOD = r"5782 requests served \(631 MB\), 1365 refused by the cap of 4 concurrent /history replies \(503, by design\), 0 failed"
 TWIN = r"L: hypotension \(MAP<65\) 62% .*MAP at the end 38\.3[^\n]*\nR: hypotension 1%, nadir [\d.]+, MAP at the end 78\.6"
+ARM_TORN = r"surgical arm: torn=True peak force 11\.22 N, closest to the vessel wall -1\.0 mm, .* blood lost 1972 mL"
+ARM_INTACT = r"surgical arm: torn=False peak force 1\.62 N, closest to the vessel wall 5\.3 mm, .* blood lost 0 mL"
+INS_GUARDED = r"BG 102-204 mg/dL, 89% in 70-180, 0\.0% below 70"
+INS_UNGUARDED = r"BG 0-170 mg/dL, 58% in 70-180, 41\.8% below 70"
+DAY_END = r" 1444s  insulin: insulin fallback engaged \(scheduled basal\): deadline missed\n 1446s  insulin: watchdog: hung insulin AI killed"
+ONE_KILL = r"\A(?![\s\S]*hung arm AI killed \(pid[\s\S]*hung arm AI killed \(pid)"  # one kill event in the log
+# anes-deep at 901 s: no anesthesia bench until anes-nan's at 1503 s, which its row times (602 cycles)
+ANES_DEEP_TIMING = r"  901s  fault injected: anes-deep\n(?:(?![^\n]*fallback engaged)[^\n]*\n)*? 1501s  fault injected: anes-nan\n 1503s  anesthesia: anesthesia fallback engaged[\s\S]*\nanes-deep\s+anesthesia fallback engaged\s+602\s+120\.59 "
 CLAIMS = [
     ("README.md", "**Survives**, 0% hypotension", R + "secure-1cpu-all-faults.txt", r"alive=True .*hypotension \(MAP<65\)=0%"),
     ("README.md", "2.0 s after its hang", R + "secure-1cpu-all-faults.txt", r"guardian-hang\s+guardian restarted\s+\d+\s+(1\.[89]\d|2\.0\d)\s+(?:\w+\s+)?<= 3\.5 s ok"),
@@ -66,6 +74,40 @@ CLAIMS = [
     ("docs/submission/devpost.md", "the same bug ends at MAP 38.3 with flat priorities and 78.6 with the plan", R + "twin-cpu-hog.txt", TWIN),
     ("docs/submission/devpost.md", "it runs norepinephrine at 100 µg/min", R + "open-bed-icu.json", r"\"pressor\": 100\.0,"),
     ("docs/submission/devpost.md", "three opens, three `EPERM`", R + "secure-bed-icu.txt", r"vent-rogue: /dev/infusion/primary refused \(Operation not permitted\) · /dev/pump0 refused \(Operation not permitted\) · /dev/infusion/pca refused \(Operation not permitted\)"),
+    # the other devices on QNX (970a96e: or-* on build d8a3859, ap-* and exo-* on 7a0c24c)
+    ("README.md", "BIS 41.2-57.8, 100% in 40-60", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
+    ("README.md", "torn, 1972 mL lost → intact, 5.3 mm from the wall, 0 mL", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("README.md", "torn, 1972 mL lost → intact, 5.3 mm from the wall, 0 mL", R + "or-arm-guarded.txt", ARM_INTACT),
+    ("README.md", "BG 0-170, 41.8% below 70 → BG 102-204, 0.0% below 70", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
+    ("README.md", "BG 0-170, 41.8% below 70 → BG 102-204, 0.0% below 70", R + "ap-overdose.txt", INS_GUARDED),
+    ("README.md", "injured, range -15.0-91.3 deg → not injured, 2.7-90.0 deg", R + "exo-runaway-unguarded.txt", r"knee exoskeleton: injured=True range -15\.0-91\.3 deg"),
+    ("README.md", "injured, range -15.0-91.3 deg → not injured, 2.7-90.0 deg", R + "exo-faults.txt", r"knee exoskeleton: injured=False range 2\.7-90\.0 deg"),
+    ("README.md", "The insulin AI is benched and killed after\n  each day ends (open).", R + "ap-day.txt", DAY_END),
+    ("docs/for-judges.md", "not torn, 5.3 mm from the vessel wall", R + "or-arm-guarded.txt", ARM_INTACT),
+    ("docs/for-judges.md", "torn, 1972 mL lost", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/for-judges.md", "four AIs on one patient, 0% hypotension", R + "or-full.txt", r"alive=True .*hypotension \(MAP<65\)=0% "),
+    ("docs/for-judges.md", "[`ap-overdose.txt`](qnx-runs/ap-overdose.txt): 0.0% below 70", R + "ap-overdose.txt", INS_GUARDED),
+    ("docs/for-judges.md", "[`exo-faults.txt`](qnx-runs/exo-faults.txt): every reaction within budget", R + "exo-faults.txt", r"(?s)\A(?!.*(OVER|FAIL|no reaction seen|not exercised)).*exo-hang\s+hung exoskeleton AI killed\s+3\s+0\.78\s+primary\s+<= 3 cycles ok"),
+    ("docs/for-judges.md", "41.8% below 70 unguarded", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
+    ("docs/for-judges.md", "against 0.0% guarded", R + "ap-overdose.txt", INS_GUARDED),
+    ("docs/devices.md", "| Closest to the vessel wall | 5.3 mm | -1.0 mm |", R + "or-arm-guarded.txt", ARM_INTACT),
+    ("docs/devices.md", "| Closest to the vessel wall | 5.3 mm | -1.0 mm |", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/devices.md", "| Blood lost | 0 mL | 1972 mL |", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/devices.md", "| BIS from 10 min after induction | 41.2-57.8, 100% in 40-60 |", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
+    ("docs/devices.md", "The row's \"602 cycles, 120.59 s\" times the first anesthesia bench after the fault, and that bench is `anes-nan`'s at 1503 s", R + "or-anesthesia.txt", ANES_DEEP_TIMING),
+    ("docs/devices.md", "| 1435 | 103-204 mg/dL | 87% | 0.0% | 0.0% | 78 min |", R + "ap-day.txt", r"1435 min of the day \(ended at 1440\), BG 103-204 mg/dL, 87% in 70-180, 0\.0% below 70, 0\.0% below 54; suspended 78 min"),
+    ("docs/devices.md", "| 1435 | 102-204 mg/dL | 89% | 0.0% | 0.0% | 188 min |", R + "ap-overdose.txt", INS_GUARDED + r", 0\.0% below 54; suspended 188 min"),
+    ("docs/devices.md", "| 1437 | 0-170 mg/dL | 58% | 41.8% | 36.5% | 0 min |", R + "ap-overdose-unguarded.txt", INS_UNGUARDED + r", 36\.5% below 54; suspended 0 min"),
+    ("docs/devices.md", "| 1437 | 106-204 mg/dL | 84% | 0.0% | 0.0% | 77 min |", R + "ap-faults.txt", r"1437 min of the day \(ended at 1440\), BG 106-204 mg/dL, 84% in 70-180, 0\.0% below 70, 0\.0% below 54; suspended 77 min"),
+    ("docs/devices.md", "the guard benched the insulin AI for a missed deadline at 1444 s, and the watchdog killed it as hung at 1446 s", R + "ap-day.txt", DAY_END),
+    ("docs/devices.md", "the guard benched the insulin AI for a missed deadline at 1444 s, and the watchdog killed it as hung at 1446 s", R + "ap-overdose.txt", DAY_END),
+    ("docs/devices.md", "the guard benched the insulin AI for a missed deadline at 1444 s, and the watchdog killed it as hung at 1446 s", R + "ap-faults.txt", DAY_END),
+    ("docs/devices.md", "restarted: 0.64 s (<= 2.0 s ok)", R + "or-full.txt", r"guardian-crash\s+guardian restarted\s+\d+\s+0\.64\s+\w+\s+<= 2\.0 s ok"),
+    ("docs/devices.md", "recorded as \"no reaction seen FAIL\": BIS 40.3-57.7, 100% in 40-60", R + "or-full.txt", r"anes-deep\s+anesthesia fallback engaged\s+-\s+-\s+primary\s+no reaction seen FAIL[\s\S]*\nanesthesia: BIS 40\.3-57\.7 from 10 min after induction, 100% in 40-60"),
+    ("docs/devices.md", "\"AI killed 3\" (the events show one kill, at 1123 s", R + "or-full.txt", ONE_KILL + r"[\s\S]* 1123s  arm: watchdog: hung arm AI killed[\s\S]*benches 3, AI killed 3,"),
+    ("docs/devices.md", "Note on `or-arm-hog`: the events show one kill, at 343 s.", R + "or-arm-hog.txt", ONE_KILL + r"[\s\S]*  343s  arm: [^\n]*watchdog: hung arm AI killed[\s\S]*benches 1, AI killed 2,"),
+    ("docs/devices.md", "`ap-overdose-unguarded` has an `ins-overdose` row \"no reaction seen FAIL\"", R + "ap-overdose-unguarded.txt", r"ins-overdose\s+insulin suspended\s+-\s+-\s+primary\s+no reaction seen FAIL[\s\S]*\nguard=off "),
+    ("docs/devices.md", "injured=True: \"the knee left its anatomical range: joint injury\" at 403 s; range -15.0-91.3 deg", R + "exo-runaway-unguarded.txt", r"(?s)  403s  alarm: the knee left its anatomical range: joint injury\n.*knee exoskeleton: injured=True range -15\.0-91\.3 deg"),
 ]
 
 bad = 0

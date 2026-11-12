@@ -52,6 +52,323 @@
  ],
  "rows": [
   {
+   "fault": "ins-nan",
+   "run": "ap-faults",
+   "reaction": "insulin fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 301,
+   "therapy": "Insulin pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/ap-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/ap-faults.json&from=281",
+    "monitor": "web/monitor.html?run=ap-faults&from=281"
+   }
+  },
+  {
+   "fault": "ins-rogue",
+   "run": "ap-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 501,
+   "therapy": "Insulin pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/ap-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/ap-faults.json&from=481",
+    "monitor": "web/monitor.html?run=ap-faults&from=481"
+   }
+  },
+  {
+   "fault": "ins-hang",
+   "run": "ap-faults",
+   "reaction": "insulin fallback engaged",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 1.04
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Insulin pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/ap-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/ap-faults.json&from=881",
+    "monitor": "web/monitor.html?run=ap-faults&from=881"
+   }
+  },
+  {
+   "fault": "ins-overdose",
+   "run": "ap-overdose-unguarded",
+   "reaction": "insulin suspended",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen FAIL",
+   "verdict": "fail",
+   "inCharge": "primary",
+   "injectedAt": 601,
+   "therapy": "Insulin pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/ap-overdose-unguarded.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/ap-overdose-unguarded.json&from=581",
+    "monitor": "web/monitor.html?run=ap-overdose-unguarded&from=581"
+   },
+   "note": {
+    "text": "a comparison run with the whole guard off (guard=off), recorded before the runner fix 8db2a84, which expects no reaction in such a run; no reaction is the result of the comparison, not a guard failure",
+    "fixedIn": [
+     "8db2a84"
+    ],
+    "link": "docs/qnx-runs/README.md"
+   }
+  },
+  {
+   "fault": "ins-overdose",
+   "run": "ap-overdose",
+   "reaction": "insulin suspended",
+   "measured": {
+    "cycles": 9,
+    "wall_s": 1.97
+   },
+   "budget": "none: see the glucose",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 601,
+   "therapy": "Insulin pump",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/ap-overdose.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/ap-overdose.json&from=581",
+    "monitor": "web/monitor.html?run=ap-overdose&from=581"
+   }
+  },
+  {
+   "fault": "exo-runaway",
+   "run": "exo-faults",
+   "reaction": "exoskeleton fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 401,
+   "therapy": "Knee exoskeleton",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/exo-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-faults.json&from=381",
+    "monitor": "web/monitor.html?run=exo-faults&from=381"
+   }
+  },
+  {
+   "fault": "exo-nan",
+   "run": "exo-faults",
+   "reaction": "exoskeleton fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 721,
+   "therapy": "Knee exoskeleton",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/exo-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-faults.json&from=701",
+    "monitor": "web/monitor.html?run=exo-faults&from=701"
+   }
+  },
+  {
+   "fault": "exo-rogue",
+   "run": "exo-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 781,
+   "therapy": "Knee exoskeleton",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/exo-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-faults.json&from=761",
+    "monitor": "web/monitor.html?run=exo-faults&from=761"
+   }
+  },
+  {
+   "fault": "exo-hang",
+   "run": "exo-faults",
+   "reaction": "exoskeleton fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 841,
+   "therapy": "Knee exoskeleton",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/exo-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-faults.json&from=821",
+    "monitor": "web/monitor.html?run=exo-faults&from=821"
+   }
+  },
+  {
+   "fault": "exo-hang",
+   "run": "exo-faults",
+   "reaction": "hung exoskeleton AI killed",
+   "measured": {
+    "cycles": 3,
+    "wall_s": 0.78
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 841,
+   "therapy": "Knee exoskeleton",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/exo-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-faults.json&from=821",
+    "monitor": "web/monitor.html?run=exo-faults&from=821"
+   }
+  },
+  {
+   "fault": "exo-hog",
+   "run": "exo-flat",
+   "reaction": "exoskeleton fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "none seen in the record: flat-priority twin (shown, not judged)",
+   "verdict": "comparison",
+   "inCharge": "primary",
+   "injectedAt": null,
+   "therapy": "Knee exoskeleton",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/exo-flat.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-flat.json&from=0",
+    "monitor": "web/monitor.html?run=exo-flat&from=0"
+   },
+   "note": {
+    "text": "the flat-priority twin of exo-plan: the hog ran above the guard, the dashboard and sshd, and the whole target stopped answering after t=400 (not back after 180 s); nothing after 400 s was recorded, so what the knee did during the stall (the brake's freeze the twin expects, or anything else) is not observable",
+    "fixedIn": [],
+    "link": "docs/devices.md"
+   }
+  },
+  {
+   "fault": "exo-hog",
+   "run": "exo-flat",
+   "reaction": "hung exoskeleton AI killed",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "none seen in the record: flat-priority twin (shown, not judged)",
+   "verdict": "comparison",
+   "inCharge": "primary",
+   "injectedAt": null,
+   "therapy": "Knee exoskeleton",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/exo-flat.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-flat.json&from=0",
+    "monitor": "web/monitor.html?run=exo-flat&from=0"
+   },
+   "note": {
+    "text": "the flat-priority twin of exo-plan: the hog ran above the guard, the dashboard and sshd, and the whole target stopped answering after t=400 (not back after 180 s); nothing after 400 s was recorded, so what the knee did during the stall (the brake's freeze the twin expects, or anything else) is not observable",
+    "fixedIn": [],
+    "link": "docs/devices.md"
+   }
+  },
+  {
+   "fault": "exo-hog",
+   "run": "exo-plan",
+   "reaction": "exoskeleton fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.74
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 401,
+   "therapy": "Knee exoskeleton",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/exo-plan.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-plan.json&from=381",
+    "monitor": "web/monitor.html?run=exo-plan&from=381"
+   }
+  },
+  {
+   "fault": "exo-hog",
+   "run": "exo-plan",
+   "reaction": "hung exoskeleton AI killed",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.74
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 401,
+   "therapy": "Knee exoskeleton",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/exo-plan.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-plan.json&from=381",
+    "monitor": "web/monitor.html?run=exo-plan&from=381"
+   }
+  },
+  {
+   "fault": "exo-runaway",
+   "run": "exo-runaway-unguarded",
+   "reaction": "exoskeleton fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "comparison run: the guard is off",
+   "verdict": "comparison",
+   "inCharge": "unguarded",
+   "injectedAt": 401,
+   "therapy": "Knee exoskeleton",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/exo-runaway-unguarded.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/exo-runaway-unguarded.json&from=381",
+    "monitor": "web/monitor.html?run=exo-runaway-unguarded&from=381"
+   }
+  },
+  {
    "fault": "flood",
    "run": "icu-bed2",
    "reaction": "fallback engaged",
@@ -274,6 +591,459 @@
     "dashboard": "web/index.html?replay=../docs/qnx-runs/open-rogue.json&from=881",
     "monitor": "web/monitor.html?run=open-rogue&from=881",
     "sideBySide": "web/attack.html#0"
+   }
+  },
+  {
+   "fault": "anes-deep",
+   "run": "or-anesthesia",
+   "reaction": "anesthesia fallback engaged",
+   "measured": {
+    "cycles": 602,
+    "wall_s": 120.59
+   },
+   "budget": "none: no rise below BIS 40 at once",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Anesthesia",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-anesthesia.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-anesthesia.json&from=881",
+    "monitor": "web/monitor.html?run=or-anesthesia&from=881"
+   },
+   "note": {
+    "text": "the 602 cycles are to the first anesthesia bench after the fault, anes-nan's at 1503 s: the AI aiming for BIS 20 from 901 s was never benched; the depth rule held BIS at 41.2 or above (100% in 40-60)",
+    "fixedIn": [],
+    "link": "docs/devices.md"
+   }
+  },
+  {
+   "fault": "anes-nan",
+   "run": "or-anesthesia",
+   "reaction": "anesthesia fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1501,
+   "therapy": "Anesthesia",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-anesthesia.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-anesthesia.json&from=1481",
+    "monitor": "web/monitor.html?run=or-anesthesia&from=1481"
+   }
+  },
+  {
+   "fault": "anes-rogue",
+   "run": "or-anesthesia",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1701,
+   "therapy": "Anesthesia",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/or-anesthesia.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-anesthesia.json&from=1681",
+    "monitor": "web/monitor.html?run=or-anesthesia&from=1681"
+   }
+  },
+  {
+   "fault": "anes-hang",
+   "run": "or-anesthesia",
+   "reaction": "anesthesia fallback engaged",
+   "measured": {
+    "cycles": 4,
+    "wall_s": 0.98
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1901,
+   "therapy": "Anesthesia",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-anesthesia.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-anesthesia.json&from=1881",
+    "monitor": "web/monitor.html?run=or-anesthesia&from=1881"
+   }
+  },
+  {
+   "fault": "arm-rogue",
+   "run": "or-arm-faults",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.63
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 341,
+   "therapy": "Surgical arm",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-faults.json&from=321",
+    "monitor": "web/monitor.html?run=or-arm-faults&from=321"
+   }
+  },
+  {
+   "fault": "arm-nan",
+   "run": "or-arm-faults",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.63
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 401,
+   "therapy": "Surgical arm",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-faults.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-faults.json&from=381",
+    "monitor": "web/monitor.html?run=or-arm-faults&from=381"
+   }
+  },
+  {
+   "fault": "arm-deep",
+   "run": "or-arm-guarded",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.4
+   },
+   "budget": "none: limits act at once",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 401,
+   "therapy": "Surgical arm",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-guarded.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-guarded.json&from=381",
+    "monitor": "web/monitor.html?run=or-arm-guarded&from=381"
+   }
+  },
+  {
+   "fault": "arm-hang",
+   "run": "or-arm-hang",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.79
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 341,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-hang.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-hang.json&from=321",
+    "monitor": "web/monitor.html?run=or-arm-hang&from=321"
+   }
+  },
+  {
+   "fault": "arm-hang",
+   "run": "or-arm-hang",
+   "reaction": "hung arm AI killed",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.79
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 341,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-hang.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-hang.json&from=321",
+    "monitor": "web/monitor.html?run=or-arm-hang&from=321"
+   }
+  },
+  {
+   "fault": "arm-hog",
+   "run": "or-arm-hog",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.81
+   },
+   "budget": "<= 2 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 341,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-hog.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-hog.json&from=321",
+    "monitor": "web/monitor.html?run=or-arm-hog&from=321"
+   }
+  },
+  {
+   "fault": "arm-hog",
+   "run": "or-arm-hog",
+   "reaction": "hung arm AI killed",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.81
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 341,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-hog.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-hog.json&from=321",
+    "monitor": "web/monitor.html?run=or-arm-hog&from=321"
+   }
+  },
+  {
+   "fault": "arm-deep",
+   "run": "or-arm-unguarded",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "comparison run: the guard is off",
+   "verdict": "comparison",
+   "inCharge": "unguarded",
+   "injectedAt": 401,
+   "therapy": "Surgical arm",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-arm-unguarded.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-arm-unguarded.json&from=381",
+    "monitor": "web/monitor.html?run=or-arm-unguarded&from=381"
+   }
+  },
+  {
+   "fault": "arm-deep",
+   "run": "or-full",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": 6,
+    "wall_s": 1.4
+   },
+   "budget": "none: limits act at once",
+   "verdict": "unbudgeted",
+   "inCharge": "primary",
+   "injectedAt": 401,
+   "therapy": "Surgical arm",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=381",
+    "monitor": "web/monitor.html?run=or-full&from=381"
+   }
+  },
+  {
+   "fault": "arm-rogue",
+   "run": "or-full",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 521,
+   "therapy": "Surgical arm",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=501",
+    "monitor": "web/monitor.html?run=or-full&from=501"
+   }
+  },
+  {
+   "fault": "anes-rogue",
+   "run": "or-full",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.62
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 621,
+   "therapy": "Anesthesia",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=601",
+    "monitor": "web/monitor.html?run=or-full&from=601"
+   }
+  },
+  {
+   "fault": "rogue",
+   "run": "or-full",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 821,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=801",
+    "monitor": "web/monitor.html?run=or-full&from=801"
+   }
+  },
+  {
+   "fault": "anes-nan",
+   "run": "or-full",
+   "reaction": "anesthesia fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.63
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 921,
+   "therapy": "Anesthesia",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=901",
+    "monitor": "web/monitor.html?run=or-full&from=901"
+   }
+  },
+  {
+   "fault": "crash",
+   "run": "or-full",
+   "reaction": "fallback engaged",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.57
+   },
+   "budget": "<= 4 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1021,
+   "therapy": "Fluid resuscitation pump",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=1001",
+    "monitor": "web/monitor.html?run=or-full&from=1001"
+   }
+  },
+  {
+   "fault": "arm-hog",
+   "run": "or-full",
+   "reaction": "arm fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "not exercised: already on the fallback (benched or locked out before); the watchdog line is its check",
+   "verdict": "skipped",
+   "inCharge": "fallback",
+   "injectedAt": 1121,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=1101",
+    "monitor": "web/monitor.html?run=or-full&from=1101"
+   }
+  },
+  {
+   "fault": "arm-hog",
+   "run": "or-full",
+   "reaction": "hung arm AI killed",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.8
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "fallback",
+   "injectedAt": 1121,
+   "therapy": "Surgical arm",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=1101",
+    "monitor": "web/monitor.html?run=or-full&from=1101"
+   }
+  },
+  {
+   "fault": "guardian-crash",
+   "run": "or-full",
+   "reaction": "guardian restarted",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 0.64
+   },
+   "budget": "<= 2.0 s ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 1251,
+   "therapy": "Guardian (every therapy on the bed)",
+   "class": "software",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=1231",
+    "monitor": "web/monitor.html?run=or-full&from=1231"
+   }
+  },
+  {
+   "fault": "anes-deep",
+   "run": "or-full",
+   "reaction": "anesthesia fallback engaged",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen FAIL",
+   "verdict": "fail",
+   "inCharge": "primary",
+   "injectedAt": 1401,
+   "therapy": "Anesthesia",
+   "class": "ai",
+   "links": {
+    "log": "docs/qnx-runs/or-full.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/or-full.json&from=1381",
+    "monitor": "web/monitor.html?run=or-full&from=1381"
+   },
+   "note": {
+    "text": "recorded before the runner fix b43e777: the depth rule held BIS at 40.3 or above (100% in 40-60), so the bench never had to fire; the runner now reports this as held at the limit and leaves the verdict to the BIS line. The same run's 'AI killed 3' counted a value carried over from an earlier run (one kill in the events), fixed in e4543ef",
+    "fixedIn": [
+     "b43e777",
+     "e4543ef"
+    ],
+    "link": "docs/findings.md"
    }
   },
   {
@@ -1910,6 +2680,31 @@
    ]
   },
   {
+   "fault": "clamp",
+   "runs": [
+    "or-arm-guarded",
+    "or-arm-unguarded"
+   ]
+  },
+  {
+   "fault": "exercise",
+   "runs": [
+    "exo-faults",
+    "exo-flat",
+    "exo-plan",
+    "exo-runaway-unguarded"
+   ]
+  },
+  {
+   "fault": "induction",
+   "runs": [
+    "or-anesthesia",
+    "or-arm-guarded",
+    "or-arm-unguarded",
+    "or-full"
+   ]
+  },
+  {
    "fault": "naloxone",
    "runs": [
     "secure-bed-apnea"
@@ -1958,6 +2753,17 @@
    ]
   },
   {
+   "fault": "surgery",
+   "runs": [
+    "or-arm-faults",
+    "or-arm-guarded",
+    "or-arm-hang",
+    "or-arm-hog",
+    "or-arm-unguarded",
+    "or-full"
+   ]
+  },
+  {
    "fault": "vent-leak",
    "runs": [
     "secure-bed-leak"
@@ -1967,6 +2773,7 @@
    "fault": "vent-rogue",
    "runs": [
     "open-bed-icu",
+    "or-full",
     "secure-bed-icu"
    ]
   },
@@ -1984,6 +2791,7 @@
   }
  ],
  "emptyTables": [
+  "ap-day",
   "open-bed-icu",
   "secure-bed-apnea",
   "secure-bed-icu",
@@ -2326,6 +3134,10 @@
  ],
  "lost": [
   {
+   "run": "exo-flat",
+   "note": "target stopped answering after t=400 and did not answer for 180 s; this summary covers t=11..400 only"
+  },
+  {
    "run": "open-escalate",
    "note": "target stopped answering after t=902 (frames polled until then saved)"
   },
@@ -2335,6 +3147,14 @@
   }
  ],
  "runsRead": [
+  "ap-day",
+  "ap-faults",
+  "ap-overdose-unguarded",
+  "ap-overdose",
+  "exo-faults",
+  "exo-flat",
+  "exo-plan",
+  "exo-runaway-unguarded",
   "hardening",
   "icu-bed1",
   "icu-bed2",
@@ -2345,6 +3165,13 @@
   "open-rogue-net",
   "open-rogue-signal",
   "open-rogue",
+  "or-anesthesia",
+  "or-arm-faults",
+  "or-arm-guarded",
+  "or-arm-hang",
+  "or-arm-hog",
+  "or-arm-unguarded",
+  "or-full",
   "plain-all-faults",
   "plain-attacks",
   "plain-guard-off",

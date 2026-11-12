@@ -54,10 +54,10 @@ the clinician's takeover are the shared Simplex code. Full table, rules and lear
 |---|---|---|---|---|
 | Fluid, blood and norepinephrine (Pulse) | 1001 | PI to the MAP order | see [Results on QNX](#results-on-qnx) | recorded |
 | Ventilator (Pulse) | 1004 | ARDSnet PEEP/FiO2 table | see [Results on QNX](#results-on-qnx) | recorded |
-| Anesthesia, propofol (Pulse, Eleveld PK and BIS) | 1009 | the model's maintenance rate | host check, AI aims for BIS 20: BIS 27 → no lower than 38.6 | pending |
-| Surgical arm, 1 kHz | 1008 | hold and withdraw at 3 mm/s | host check, 9 mm registration error: vessel torn → tip 5.0 mm from the wall | pending |
-| Insulin pump (UVA/Padova adult#001) | 1010 | the scheduled basal | host check, AI output x4: BG 0 mg/dL → no lower than 99 mg/dL | pending |
-| Knee exoskeleton, 1 kHz | 1011 | hold the leg | host check, AI believes the leg 40 degrees more flexed: -15 degrees → no lower than 2.7 | pending |
+| Anesthesia, propofol (Pulse, Eleveld PK and BIS) | 1009 | the model's maintenance rate | host check, AI aims for BIS 20: BIS 27 → no lower than 38.6 | [`or-anesthesia`](docs/qnx-runs/or-anesthesia.txt): AI aims for BIS 20, BIS 41.2-57.8, 100% in 40-60 |
+| Surgical arm, 1 kHz | 1008 | hold and withdraw at 3 mm/s | host check, 9 mm registration error: vessel torn → tip 5.0 mm from the wall | [`or-arm-unguarded`](docs/qnx-runs/or-arm-unguarded.txt) → [`or-arm-guarded`](docs/qnx-runs/or-arm-guarded.txt): torn, 1972 mL lost → intact, 5.3 mm from the wall, 0 mL |
+| Insulin pump (UVA/Padova adult#001) | 1010 | the scheduled basal | host check, AI output x4: BG 0 mg/dL → no lower than 99 mg/dL | [`ap-overdose-unguarded`](docs/qnx-runs/ap-overdose-unguarded.txt) → [`ap-overdose`](docs/qnx-runs/ap-overdose.txt): BG 0-170, 41.8% below 70 → BG 102-204, 0.0% below 70 |
+| Knee exoskeleton, 1 kHz | 1011 | hold the leg | host check, AI believes the leg 40 degrees more flexed: -15 degrees → no lower than 2.7 | [`exo-runaway-unguarded`](docs/qnx-runs/exo-runaway-unguarded.txt) → [`exo-faults`](docs/qnx-runs/exo-faults.txt): injured, range -15.0-91.3 deg → not injured, 2.7-90.0 deg |
 
 A PCA pump (fentanyl, with a respiratory interlock) completes the ward bed ([`docs/bedside.md`](docs/bedside.md)).
 The fluid AI is a trained network; the anesthesia, arm, insulin and knee AIs are small networks learned by imitation
@@ -106,7 +106,7 @@ the frames the QNX dashboard served during the recorded runs (open them through 
 links show source): the [landing page](web/home.html), the
 [bedside monitor](web/monitor.html?run=secure-bed-icu&from=1840), [Try to break it](web/attack.html) (nine attacks by
 the AI, each recorded with and without the protection), the [operating room](web/or.html) and the
-[other devices](web/devices.html) (these two need the operating-room, insulin and knee recordings, which are pending).
+[other devices](web/devices.html) (these two replay the operating-room, insulin and knee recordings).
 [`docs/for-judges.md`](docs/for-judges.md) maps each judging criterion to code lines and evidence.
 
 ## The fluid AI's life, in four QNX runs
@@ -132,8 +132,9 @@ wall seconds (one frame is 0.2 s wall = 1 s of patient time). Each run fails if 
 checks that these headline numbers match the recordings they cite (`tests/claims_check.py`). All runs and the OS-side
 evidence are in the [run index](docs/qnx-runs/); full notes per row are in
 [`docs/features.md`](docs/features.md#results-on-qnx-setup-units-and-full-notes). The operating room, the insulin pump
-and the exoskeleton: QNX recordings pending (`scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`,
-`scripts/qnx-evidence-exo.sh`); their host checks are [above](#six-therapies-one-guardian-pattern).
+and the exoskeleton are recorded on two CPUs (`or-*` on build d8a3859, `ap-*` and `exo-*` on 7a0c24c); their results,
+with the rows the runner of those builds got wrong, are in [`docs/devices.md`](docs/devices.md#on-qnx), and their host
+checks are [above](#six-therapies-one-guardian-pattern).
 
 | Run | Outcome |
 |---|---|
@@ -162,9 +163,9 @@ list with code locations: [`docs/features.md`](docs/features.md#qnx-technologies
 | QNX feature | What it does here | Evidence |
 |---|---|---|
 | Resource managers, message passing | every component is a process; deferred replies, unblock handling, timer pulses | every run's frames |
-| `secpol` types and uids | a type per process and channel; fluid controllers uids 1001-1005, dashboard 1006, pump 1007, arm 1008, anesthesia 1009, insulin 1010, knee 1011; the AI's pump access, signals and sockets refused with `EPERM` | [kernel evidence](docs/qnx-runs/secure-kernel-evidence.txt), [secpolmonitor](docs/qnx-runs/secpolmonitor.txt); new devices: pending |
+| `secpol` types and uids | a type per process and channel; fluid controllers uids 1001-1005, dashboard 1006, pump 1007, arm 1008, anesthesia 1009, insulin 1010, knee 1011; the AI's pump access, signals and sockets refused with `EPERM` | [kernel evidence](docs/qnx-runs/secure-kernel-evidence.txt), [secpolmonitor](docs/qnx-runs/secpolmonitor.txt); new devices: [or-full](docs/qnx-runs/or-full.txt) (arm, anesthesia, ventilator and fluid AIs), [ap-faults](docs/qnx-runs/ap-faults.txt), [exo-faults](docs/qnx-runs/exo-faults.txt) |
 | `procnto -P39`, SCHED_FIFO plan, priority inheritance | unprivileged priorities capped at 38; floods served at the attacker's priority; 1 kHz guard threads at 44 | [escalate](docs/qnx-runs/secure-escalate.txt), [flood](docs/qnx-runs/secure-flood.txt), [twin](docs/qnx-runs/twin-cpu-hog.txt) |
-| Runmask (`VL_CPU`) | the patient bench alone on CPU 1, the device on CPU 0 | [`vitalloop-or-secpol.slm.xml`](qnx/vitalloop-or-secpol.slm.xml); recording pending |
+| Runmask (`VL_CPU`) | the patient bench alone on CPU 1, the device on CPU 0 | [`vitalloop-or-secpol.slm.xml`](qnx/vitalloop-or-secpol.slm.xml); the `or-*`, `ap-*` and `exo-*` runs ran on two CPUs with it (the recordings do not print the runmask itself) |
 | SCHED_SPORADIC | the dashboard gets 10 ms per 50 ms | [HTTP flood](docs/qnx-runs/secure-http-flood.txt), [OS evidence](docs/qnx-runs/qnx-os-evidence.txt) |
 | SLM, shared memory | restarts the guardian with its state restored | [restarts](docs/qnx-runs/secure-guardian-restarts.txt) |
 | server-monitor, TimerTimeout | a hung pump is killed; a hung command times out, recovered within budget | [OS evidence](docs/qnx-runs/qnx-os-evidence.txt), [all faults](docs/qnx-runs/secure-1cpu-all-faults.txt) |
@@ -201,8 +202,10 @@ tachycardia and a mean-gap under-dosing rule, transfusion advisories and ventila
 ## Honest limits
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device. The arm and knee loops
   run at 1 kHz in wall time inside QEMU with a 10 ms deadline; that is not a 1 kHz real-time claim.
-- **Four therapies are host-checked only so far.** The anesthesia, arm, insulin and knee results above are `ctest`
-  host checks; their QNX recordings are pending.
+- **Four therapies were recorded on QNX after the fluid AI's runs.** They ran on builds d8a3859 and 7a0c24c. Those
+  builds predate runner fixes, so two rows are recorded as FAIL wrongly (`anes-deep` in `or-full`, `ins-overdose` in a
+  guard-off run) and two arm counters include kills from earlier runs. The insulin AI is benched and killed after
+  each day ends (open). Details: [`docs/devices.md`](docs/devices.md#on-qnx).
 - **The learned AIs copy hand-written teachers.** Behaviour cloning makes them as good as the teachers and no better;
   they are not trained on clinical data.
 - **Separate patient models.** The insulin pump's person with type 1 diabetes is not coupled to the Pulse patient.

@@ -52,15 +52,43 @@ GAP_OF = {"spin-busy": "The guardian's CPU budget is not shown on QNX", "air-in-
           "occlusion": "Infusion line.", "model=v1": "Updates.", "model=v2": "Updates.", "model=v3": "Updates.",
           "hw": "No hardware."}
 
-def reactions():
-    """The reaction names the runner can print (its REACT table), longest first: the table's columns are padded, not
-    delimited, and a long fault name runs into the reaction column (model=v2-tamperedchecked)."""
+# Rows the runner of the time judged or timed wrongly: shown as recorded, with what the recording shows beside them
+# (run, fault) -> note; a note whose row is no longer in its recording stops the build, so none goes stale
+NOTES = {
+    ("or-full", "anes-deep"): {
+        "text": "recorded before the runner fix b43e777: the depth rule held BIS at 40.3 or above (100% in 40-60), so the "
+                "bench never had to fire; the runner now reports this as held at the limit and leaves the verdict to the "
+                "BIS line. The same run's 'AI killed 3' counted a value carried over from an earlier run (one kill in the "
+                "events), fixed in e4543ef",
+        "fixedIn": ["b43e777", "e4543ef"], "link": "docs/findings.md"},
+    ("ap-overdose-unguarded", "ins-overdose"): {
+        "text": "a comparison run with the whole guard off (guard=off), recorded before the runner fix 8db2a84, which "
+                "expects no reaction in such a run; no reaction is the result of the comparison, not a guard failure",
+        "fixedIn": ["8db2a84"], "link": "docs/qnx-runs/README.md"},
+    ("or-anesthesia", "anes-deep"): {
+        "text": "the 602 cycles are to the first anesthesia bench after the fault, anes-nan's at 1503 s: the AI aiming for "
+                "BIS 20 from 901 s was never benched; the depth rule held BIS at 41.2 or above (100% in 40-60)",
+        "fixedIn": [], "link": "docs/devices.md"},
+    ("exo-flat", "exo-hog"): {
+        "text": "the flat-priority twin of exo-plan: the hog ran above the guard, the dashboard and sshd, and the whole "
+                "target stopped answering after t=400 (not back after 180 s); nothing after 400 s was recorded, so what "
+                "the knee did during the stall (the brake's freeze the twin expects, or anything else) is not observable",
+        "fixedIn": [], "link": "docs/devices.md"},
+}
+
+def react_table():
+    """The runner's REACT table: fault (or "model=") -> the reactions it times"""
     tree = ast.parse(open(os.path.join(ROOT, RUNNER)).read())
     for n in ast.walk(tree):
         if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "REACT" for t in n.targets):
-            names = {r for v in ast.literal_eval(n.value).values() for r in v}
-            return sorted(names, key=len, reverse=True)
+            return ast.literal_eval(n.value)
     sys.exit(f"fault-wall: no REACT table in {RUNNER}")
+
+def reactions(react):
+    """The reaction names the runner can print, longest first: the table's columns are padded, not delimited, and a long
+    fault name runs into the reaction column (model=v2-tamperedchecked). "-" last: a comparison run's row (that device's
+    guard, or the whole guard, off), which expects no reaction."""
+    return sorted({r for v in react.values() for r in v}, key=len, reverse=True) + ["-"]
 
 def verdict(run, budget):
     """ok / over / fail / unbudgeted (measured, no budget) / skipped (not exercised) / comparison (protection off)"""
@@ -94,7 +122,8 @@ def side_by_side():
 
 def build():
     txts, jsons = committed()
-    names = reactions()
+    react = react_table()
+    names = reactions(react)
     row_re = re.compile(r"^(?P<fault>\S+?)\s*(?P<reaction>" + "|".join(map(re.escape, names)) +
                         r")\s+(?P<cyc>-|\d+)\s+(?P<wall>-|\d+\.\d+)  (?P<rest>.*)$")
     attack = side_by_side()
@@ -141,9 +170,12 @@ def build():
             if charge: src, rest = rest[:10].strip() or None, rest[10:].strip()
             fault = r["fault"]
             timed.add(fault)
+            # a comparison row prints no reaction: it stands for the one the guarded run times (shown beside it)
+            reaction = r["reaction"]
+            if reaction == "-": reaction = react.get("model=" if fault.startswith("model=") else fault, ["-"])[0]
             name = fault.split("=", 1)[1] if fault.startswith("model=") else fault
             # the k-th injection of this fault in the run for its k-th row of this reaction (five guardian crashes)
-            k = sum(1 for x in rows if x["run"] == run and x["fault"] == fault and x["reaction"] == r["reaction"])
+            k = sum(1 for x in rows if x["run"] == run and x["fault"] == fault and x["reaction"] == reaction)
             ats = [t for t, e in events if (f"injected: {name}" in e if not fault.startswith("model=")
                                             else re.search(rf"model {re.escape(name)}\b(?!-)", e))]
             at = ats[k] if k < len(ats) else (ats[-1] if ats else None)
@@ -153,14 +185,17 @@ def build():
                 links["dashboard"] = f"web/index.html?replay=../docs/qnx-runs/{run}.json&from={frm}"
                 links["monitor"] = f"web/monitor.html?run={run}&from={frm}"
             if run in attack: links["sideBySide"] = f"web/attack.html#{attack[run]}"
-            rows.append({"fault": fault, "run": run, "reaction": r["reaction"],
+            rows.append({"fault": fault, "run": run, "reaction": reaction,
                          "measured": {"cycles": None if r["cyc"] == "-" else int(r["cyc"]),
                                       "wall_s": None if r["wall"] == "-" else float(r["wall"])},
                          "budget": rest, "verdict": verdict(run, rest), "inCharge": src, "injectedAt": at,
                          "therapy": therapy(fault), "class": klass(fault), "links": links})
+            if (run, fault) in NOTES: rows[-1]["note"] = NOTES[run, fault]
         if not any(r["run"] == run for r in rows): empty.append(run)
         for t, f in injected:
             if f not in timed: untimed.setdefault(f, set()).add(run)
+    stale = [k for k in NOTES if not any((r["run"], r["fault"]) == k for r in rows)]
+    if stale: sys.exit(f"fault-wall: NOTES for rows no longer in their recording: {stale}")
     seen = {r["fault"] for r in rows}
     gaps = re.findall(r"(?m)^- \*\*(.+?)\*\*", open(os.path.join(ROOT, "docs/known-gaps.md")).read())
     gap = lambda k: next((g for g in gaps if g.startswith(GAP_OF[k])), None) if k in GAP_OF else None

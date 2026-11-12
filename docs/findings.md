@@ -179,6 +179,6 @@
     the vessel lies deeper (wall at 12 mm, not 9) so the planned 4 mm cut stays 3 mm clear of it, and the bench fault
     is a 9 mm registration error (8 mm now only grazes the wall). Host checks: the guarded tip stays 5.0 mm from the
     wall (was 2.0), benched after 851 ms as before; no error from 1 to 15 mm at any time of the cut tears it. The
-    learned arm AI needed no retraining (benched after 852 ms). The QNX recordings of the operating room predate these
-    changes.
+    learned arm AI needed no retraining (benched after 852 ms). The first QNX recordings of the operating room predated these
+    changes; those committed in 970a96e (build d8a3859) include them.
 - **A guard that holds an AI at its limit has reacted, even without a bench.** In the first `or-full` recording the anesthesia AI aimed for BIS 20 at 1401 s; the depth rule kept BIS at 40.3 or above (100% of the run in 40-60), so the "not easing off below 40" bench never fired, and the runner marked `anes-deep` "no reaction seen FAIL". The runner (since b43e777) now reports such a case as "held at the limit, no bench needed" and leaves the verdict to the BIS line (`VL_BIS_MIN`), which still fails the run if BIS falls too low; the same for `arm-deep` and the arm line. The runner also counted guard counters from a value left over from an earlier run (`AI killed 3` where the events show one kill); it now subtracts the counter's value at the start.

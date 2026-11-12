@@ -6,7 +6,8 @@ clinically validated, and everything ran in QEMU.
 
 - **The guardian's CPU budget is not shown on QNX** (the primary's, nor the arm, knee, anesthesia and insulin AIs' added since). The bench channel's token, the controllers' rlimits
   and the policy changes are in every recorded run; the `spin-busy` run ends with the primary killed as hung after 6
-  frames, not by its CPU budget (the commander stops once the spinners start; cause open, run index). The dashboard is a bench interface (token over plain HTTP, read endpoints open to
+  frames, not by its CPU budget (the commander stops once the spinners start; cause open, run index); `or-arm-hog` and
+  `exo-plan` likewise end with the hogging AI killed as hung by the watchdog, not by its CPU budget. The dashboard is a bench interface (token over plain HTTP, read endpoints open to
   any origin); a device would need authenticated TLS. Not fixed, documented in H14: the QTD trust anchor lives on
   writable `/data`, the SLM configs are not signed, root over ssh can `mount -o trusted`, and pf is loaded by deploy,
   not at boot. Also open: bench-only pump commands (`sensor`, `hang`) share `/dev/pump0` with the guardian (root-only 0600 in the source since the hardening pass; the recorded runs had 0666), and
@@ -18,7 +19,8 @@ clinically validated, and everything ran in QEMU.
   no-breath alarm (`secure-bed-apnea`); the [run index](qnx-runs/README.md) lists which run shows what. The mean-gap
   under-dosing rule and a volume cap sized for a weight other than the standard patient's are checked on the host only
   (unit checks, the Linux harness, the simplified model, some Pulse runs). The operating-room, insulin-pump and
-  exoskeleton recordings are not committed yet.
+  exoskeleton recordings are committed (970a96e; builds d8a3859 and 7a0c24c; results in
+  [`devices.md`](devices.md#on-qnx)).
   [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
   for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
   biomedical engineer; no clinician has reviewed VitalLoop yet.
@@ -109,9 +111,10 @@ clinically validated, and everything ran in QEMU.
     about +9 mmHg), not the clinical 0.03 U/min.
   - The person with type 1 diabetes is a separate model from the Pulse patient: the insulin pump's deployment runs a
     Pulse trauma patient who is not bleeding and plays no part; the two models are not coupled.
-  - The fixes from the adversarial review of these AIs ([finding](findings.md)) are host-checked only: the guards'
-    persisted lockout, bench and insulin on board, `lockout clear` for every AI, the event and CPU budgets, the pump's
-    one-minute insulin command. A new induction or day still resets a lockout, and the insulin guard's CGM trend is not
+  - The fixes from the adversarial review of these AIs ([finding](findings.md)): two are recorded on QNX, the arm
+    AI's lockout kept over a guardian restart (`or-full`) and `lockout clear` for the knee AI (`exo-faults`). The rest
+    are host-checked only: the persisted bench and insulin on board, `lockout clear` for the other AIs, the event and
+    CPU budgets, the pump's one-minute insulin command. A new induction or day still resets a lockout, and the insulin guard's CGM trend is not
     persisted (a restarted guard predicts without a trend for its first 3 readings).
   - The dashboard has no arm, anesthesia, insulin or knee panel: these devices show on the alarm list and in the
     status line only.
@@ -119,8 +122,15 @@ clinically validated, and everything ran in QEMU.
     discounts such pauses ([finding](findings.md)), and each run's log records its validity (missing frames, freezes,
     effective speed, host load), but the arm's and knee's 200 ms watchdogs measure wall time without that discount, so
     a pause of the whole VM can look like a silent AI.
-  - The recordings (`scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`) are not
-    all made yet; the risk file cites none of their results.
+  - **A false insulin bench after the day ends.** In every guarded insulin run (`ap-day`, `ap-overdose`, `ap-faults`,
+    build 7a0c24c) the guard benches the AI for a missed deadline at 1444 s, after the day's minute 1440, and the
+    watchdog kills it at 1446 s. Build d8a3859 was meant to stop this. No glucose is affected; cause open.
+  - The runner of the recorded builds predates b43e777, e4543ef and 8db2a84. So `or-full` (`anes-deep`) and
+    `ap-overdose-unguarded` (`ins-overdose`) each carry a "no reaction seen FAIL" row, and `or-arm-hog` and `or-full`
+    have arm "AI killed" counters that include earlier runs' kills. The runner is fixed; these runs are not re-recorded
+    ([`devices.md`](devices.md#on-qnx), [findings](findings.md)).
+  - The flat-priority twin `exo-flat` stalls the whole target after t=400. It shows the guard starved (no bench, no
+    kill), but not what the knee did: the brake's freeze it is meant to show is not observable from the recording.
 - **Residual risk.** [`risk.md`](risk.md) grades a number of hazards not yet acceptable and the OPEN ones
   (no verification yet) not acceptable, so the overall residual risk is not acceptable, even on the bench.
 
