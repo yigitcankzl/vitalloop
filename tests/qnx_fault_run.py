@@ -354,7 +354,9 @@ def started(ev):  # frames from the bench event that starts a device (an earlier
     return (lambda f: t0 is not None and f["t"] >= t0)
 in_surgery, in_exercise = started("surgery"), started("exercise")
 def total(vals):  # a guard's counter over the run: a guardian restart starts it again from 0, so sum each stretch's last value
-    vals, n = list(vals), 0
+    # minus what the counter already held at the start (it is not reset with the scenario: a value left from an earlier run)
+    vals = list(vals)
+    n = -vals[0] if vals else 0
     for a, b in zip(vals, vals[1:] + [None]):
         if b is None or b < a: n += a
     return n
