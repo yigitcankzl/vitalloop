@@ -460,7 +460,7 @@ Rec.load('or-anesthesia.json').then(rec => {
     const f = frameAt(fr, x); return f && f.t >= first && f.anes ? `${mmss(f.t)}  ${(SRC[f.anes.src] || [f.anes.src])[0]}<br>BIS ${f.anes.bis.toFixed(1)}<br>propofol ${f.anes.propofol.toFixed(2)} mg/min<br>MAP ${f.map.toFixed(0)} mmHg` : f ? `${mmss(f.t)}  not induced yet` : null;
   };
   A.render = () => {
-    A.q('.t').textContent = `t = ${mmss(A.t)}`;
+    A.q('.t').textContent = `${mmss(A.t)} / ${mmss(+A.q('.scrub').max)}`;
     const f = frameAt(fr, A.t), a = f && f.t >= first && f.anes, b = c => A.q('.stats .' + c);
     if (!a) { setB(b('src'), 'not induced yet'); ['bis', 'prop', 'map', 'vaso', 'alarm'].forEach(c => setB(b(c), '-')); }
     else {
@@ -562,7 +562,7 @@ Promise.all([Rec.load('ap-overdose.json'), Rec.load('ap-overdose-unguarded.json'
     const m = minOfT(I.t);
     // a side whose day ended earlier than the clock shows nothing, not its last frame
     const fg = gi.length && I.t <= gi[gi.length - 1].t + 1 ? frameAt(gi, I.t) : null, fu = ui.length && I.t <= ui[ui.length - 1].t + 1 ? frameAt(ui, I.t) : null;
-    I.q('.t').textContent = `${hhmm(m)} (t = ${Math.round(I.t)} s)`;
+    I.q('.t').textContent = `${hhmm(m)} / 24:00`;
     const b = c => I.q('.stats .' + c), gI = fg && fg.ins, uI = fu && fu.ins;
     const none = r => r.day ? 'no frames' : 'pending';
     setB(b('clock'), hhmm(m));
@@ -656,7 +656,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
     return `${mmss(x)}<br>` + rows.join('<br>');
   };
   K.render = () => {
-    K.q('.t').textContent = `t = ${mmss(K.t)}`;
+    K.q('.t').textContent = `${mmss(K.t)} / ${mmss(+K.q('.scrub').max)}`;
     sides.forEach((s, i) => {
       if (!s.k.length) return;
       const box = K.q(`.leg[data-i="${i}"]`), cv = box.querySelector('canvas'), past = s.rec.partial && K.t > s.end + 1, tt = Math.min(K.t, s.end);

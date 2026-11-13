@@ -122,7 +122,7 @@ function facts(s) {
     (ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start)})`) + '.';
 }
 function render() {
-  document.getElementById('time').textContent = `t = ${Math.round(t)} s (${mmss(t)})`;
+  document.getElementById('time').textContent = `${mmss(t)} / ${mmss(t1)}`;
   const sc = document.getElementById('scrub'); sc.value = Math.round(t); sc.setAttribute('aria-valuetext', `${mmss(t)}, ${Math.round(t)} s`);
   for (const s of SIDES) {
     if (!s.cv) continue;
@@ -133,7 +133,7 @@ function render() {
     ArmField.draw(s.cv, arms, past ? null : a, { enforced: s.enforced, torn, bleeding: f && f.tear > 0,
       tornFor: torn && s.tornAt != null ? tt - s.tornAt : 0, note: past ? `no frames after ${mmss(s.end)} · see above` : '' });
     const q = c => s.el.querySelector(c);
-    q('.ev').textContent = s.evs.filter(x => x.t <= t).slice(-2).map(x => `${x.t}s  ${x.text}`).join('\n') || ' ';
+    q('.ev').textContent = s.evs.filter(x => x.t <= t).slice(-2).map(x => `${mmss(x.t)}  ${x.text}`).join('\n') || ' ';
     if (past || !f) {
       for (const c of ['.src', '.force', '.map', '.lost']) { q(c).textContent = '-'; q(c).className = c.slice(1); }
       q('.out').textContent = past ? Rec.ending(s.rec, 'arm-deep') : 'waiting for the surgery';
