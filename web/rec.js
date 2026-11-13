@@ -49,5 +49,5 @@
   // the label of a recording with its coverage
   const label = rec => `<a href="${DIR + rec.file}">${esc(rec.file)}</a>` + (rec.partial ? ` <em class="vl-partial">${esc(rec.cover || `partial: frames to ${mmss(rec.end)} of ${mmss(END)}`)}</em>` : '');  // cover: the panel's own words
   const reducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  window.Rec = { DIR, END, load, since, ending, endsBefore, pending, label, mmss, esc, reducedMotion };
+  window.Rec = { DIR, END, load, since, ending, endsBefore, stalledAt, pending, label, mmss, esc, reducedMotion };
 })();

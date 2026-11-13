@@ -662,8 +662,9 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
         note: past ? `no frames after ${mmss(s.end)}` : '' });
       const bd = [];
       if (past) {
-        box.querySelector('.ang').innerHTML = `-<span>no frames after ${mmss(s.end)}</span>`;
-        bd.push(['all', Rec.endsBefore(s.rec, 'exo-hog', EXO_HOG_AT) ? 'QNX recording pending' : 'recording ends']);
+        const silent = Rec.stalledAt(s.rec, EXO_HOG_AT);
+        box.querySelector('.ang').innerHTML = `${silent ? 'silent' : '-'}<span>${silent ? 'from' : 'no frames after'} ${mmss(s.end)}</span>`;
+        bd.push(['all', silent ? 'the target stopped answering when the AI began to spin' : Rec.endsBefore(s.rec, 'exo-hog', EXO_HOG_AT) ? 'QNX recording pending' : 'recording ends']);
       } else {
         box.querySelector('.ang').innerHTML = k ? `${deg(f).toFixed(1)}°<span>${(SRC[k.src] || [k.src])[0]}</span>` : '-<span>exercise not started</span>';
         if (k) {
