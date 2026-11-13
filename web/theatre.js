@@ -25,8 +25,11 @@
   const FONT = () => css('--f');
 
   // the site's pages, in the status bar's menu (as brand.js lists them)
-  $('menu').querySelector('nav').innerHTML = [['home.html', 'Overview'], ['theatre.html', 'Operating room'], ['attack.html', 'Try to break it'], ['or.html', 'Surgical arm'],
-    ['devices.html', 'Six therapies'], ['monitor.html', 'Bedside'], ['twin.html?replay=1', 'Two targets'], ['sched.html', 'Kernel trace'], ['faults.html', 'Fault wall'], ['replay.html', 'Runs']]
+  { const box = $('intro'), seen = (() => { try { return sessionStorage.getItem('vl-or-intro'); } catch (e) { return '1'; } })();
+    if (box && !seen) { box.hidden = false; const close = () => { box.hidden = true; try { sessionStorage.setItem('vl-or-intro', '1'); } catch (e) {} };
+      box.querySelector('button').onclick = close; addEventListener('keydown', e => { if (e.key === 'Escape') close(); }); } }
+  $('menu').querySelector('nav').innerHTML = [['home.html', 'Overview'], ['attack.html', 'Try to break it'], ['devices.html', 'Six therapies'], ['or.html', 'Surgical arm'],
+    ['theatre.html', 'Operating room'], ['monitor.html', 'Bedside'], ['twin.html?replay=1', 'Two targets'], ['sched.html', 'Kernel trace'], ['faults.html', 'Fault wall'], ['replay.html', 'Runs']]
     .map(([h, n]) => `<a href="${h}"${h === 'theatre.html' ? ' aria-current="page"' : ''}>${n}</a>`).join('');
 
   // what each injected fault is (scripts/qnx-evidence-or.sh); what happened is read from the frames

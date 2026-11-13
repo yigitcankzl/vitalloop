@@ -238,6 +238,11 @@
     .nb .sub { margin-top:4px; flex-wrap:wrap; white-space:normal; }
     .al { white-space:normal; } #legend { white-space:normal; flex-basis:100%; margin-left:0; }
   }
+  /* first visit: what this display is, until dismissed (sessionStorage) */
+  #intro { position:fixed; z-index:40; top:52px; left:50%; transform:translateX(-50%); max-width:min(760px, calc(100vw - 24px)); display:flex; gap:14px; align-items:center;
+    padding:10px 14px; background:#0d1a24; border:1px solid #2a4a5e; border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,.6); font-size:14px; line-height:1.4; color:#d7e2ec; }
+  #intro[hidden] { display:none; } #intro b { color:#fff; } #intro a { color:#8FD8FF; }
+  #intro button { flex:none; background:#16303f; color:#fff; border:1px solid #2a4a5e; border-radius:4px; padding:5px 12px; font:inherit; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -257,6 +262,9 @@
     <div id="clock" aria-hidden="true">--:--<small>case time</small></div>
   </div>
 </header>
+<div id="intro" role="note" hidden><span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs (fluid and pressor, ventilator, anesthesia,
+  the surgical arm) treat one simulated patient while faults and attacks are injected; the timeline at the bottom marks each one. The guardian
+  benches an AI that misbehaves; the kernel refuses its attacks. Use <b>Next fault</b> to step through. <a href="home.html">Overview</a></span><button type="button">OK</button></div>
 
 <div id="main">
   <section id="z1" aria-label="Patient monitor: recorded 1 Hz trends">

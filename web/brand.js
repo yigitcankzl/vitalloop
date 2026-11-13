@@ -1,8 +1,8 @@
 // Shared VitalLoop brand bar. Usage: <script src="brand.js" data-page="monitor"></script> as the first element of <body>.
 (function () {
   const me = document.currentScript, page = me && me.dataset.page;
-  const links = [['home', 'home.html', 'Overview'], ['theatre', 'theatre.html', 'Operating room'], ['attack', 'attack.html', 'Try to break it'],
-                 ['or', 'or.html', 'Surgical arm'], ['devices', 'devices.html', 'Six therapies'], ['monitor', 'monitor.html', 'Bedside'],
+  const links = [['home', 'home.html', 'Overview'], ['attack', 'attack.html', 'Try to break it'], ['devices', 'devices.html', 'Six therapies'],
+                 ['or', 'or.html', 'Surgical arm'], ['theatre', 'theatre.html', 'Operating room'], ['monitor', 'monitor.html', 'Bedside'],
                  ['twin', 'twin.html?replay=1', 'Two targets'], ['sched', 'sched.html', 'Kernel trace'], ['faults', 'faults.html', 'Fault wall'],
                  ['replay', 'replay.html', 'Runs']];
   const bar = document.createElement('div');
