@@ -24,7 +24,7 @@
   .bed .tag span { color:#b3c1ce; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .bed.atk { --c:#ffb020; } .bed.atk .tag { background:rgba(255,176,32,.07); } .bed.atk .tag span { color:#ffd27a; }
   .bed .fr { flex:1; min-height:0; position:relative; overflow:hidden; }
-  @media (max-width:900px) { header { flex-wrap:wrap; white-space:normal; height:auto; padding:8px 16px; } main { grid-template-columns:1fr; grid-auto-rows:80vh; } html, body { height:auto; } }
+  @media (max-width:900px) { header { flex:none; flex-wrap:wrap; white-space:normal; height:auto; padding:8px 16px; } header .rp { flex:1 1 100%; margin-left:0; } main { grid-template-columns:minmax(0, 1fr); grid-auto-rows:80vh; } html, body { height:auto; } }
 </style>
 </head>
 <body>
