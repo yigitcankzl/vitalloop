@@ -592,7 +592,9 @@ addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { simT = Math.max(H[0].t, Math.min(H[H.length - 1].t, simT + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 300 : 30))); setIdx(seekIndex(simT)); syncURL(); }
   else if (['1', '2', '3'].includes(e.key)) { speed = [1, 5, 20][+e.key - 1]; renderSpeeds(); syncURL(); }
 });
-$('pick').innerHTML = RUNS.map(([n, d]) => `<option value="${n}"${n === RUN ? ' selected' : ''}>${d}</option>`).join('');
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);  // RUN comes from the URL
+$('pick').innerHTML = (RUNS.some(([n]) => n === RUN) ? RUNS : [[RUN, RUN]].concat(RUNS))  // a run from the Runs page that is not in this list: shown by its name
+  .map(([n, d]) => `<option value="${esc(n)}"${n === RUN ? ' selected' : ''}>${esc(d)}</option>`).join('');
 $('pick').onchange = e => location.search = `?run=${e.target.value}&x=${speed}`;
 
 // scrub bar: MAP over the whole run, who drove the pump, injected faults, playhead

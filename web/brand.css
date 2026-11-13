@@ -32,7 +32,7 @@ a:focus-visible, button:focus-visible, select:focus-visible { outline:2px solid 
 @media (max-width:1240px) { .vl-bar { gap:12px; padding:0 12px; } .vl-bar .vl-right { display:none; } .vl-bar nav { overflow-x:auto; scrollbar-width:none; min-width:0; -webkit-mask-image:linear-gradient(90deg,#000 80%,transparent); mask-image:linear-gradient(90deg,#000 80%,transparent); } }
 
 /* Shared page frame for the long-read pages (fault wall, kernel trace): one container width, one title block.
-   The eyebrow is the page's name in the nav; the h1 is what the page shows; the lede says where the numbers come from. */
+   An eyebrow, when used, adds what the nav does not say; the h1 is what the page shows; the lede says where the numbers come from. */
 .vl-page { box-sizing:border-box; max-width:1360px; margin:0 auto; padding:34px 40px 64px; }
 .vl-head { margin:0; }
 .vl-head .vl-eyebrow { margin:0 0 10px; font:600 14px/1.2 var(--sans); color:var(--brand); letter-spacing:.01em; }
