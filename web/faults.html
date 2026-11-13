@@ -220,10 +220,8 @@ function render(d) {
     `<span>${num(n('over'), n('over'))}over budget</span>` +
     `<span>${num(n('fail'), n('fail'))}failed (no reaction seen)</span>` +
     `<span>${num(rows.length)}recorded reactions · ${plural(faults.length, 'fault type', 'fault types')} · ${plural(runs.size, 'run', 'runs')}</span></p>` +
-    `<p class="rest">Also on the wall: ${n('unbudgeted')} measured without a budget, ${n('skipped')} not exercised, ` +
-    `${n('comparison')} in comparison runs with the protection off.` +
-    (offOver ? ` <span class="bad">${offOver} more over budget in an earlier hand-collected series, not on the wall: listed under Reds and gaps.</span>` : '') +
-    (d.untimed.length ? ` ${plural(d.untimed.length, 'more fault or event was', 'more faults and events were')} injected but not timed, so they have no cell.` : '') + `</p>`;
+    `<p class="rest">Also on the wall: ${n('unbudgeted')} without a budget, ${n('skipped')} not exercised, ${n('comparison')} from comparison runs.` +
+    (offOver ? ` <span class="bad">Off the wall: <a href="#h-reds">${offOver} over budget</a> in an earlier hand-collected series.</span>` : '') + `</p>`;
 
   const order = d.classes.map(c => c.id);
   const byClass = id => faults.filter(f => rows.find(r => r.fault === f).class === id);
@@ -339,12 +337,12 @@ function tail(d) {
       <p style="margin-top:14px">All open gaps, including the ones without a red row here: <a href="../docs/known-gaps.md">docs/known-gaps.md</a>.</p></section>
     <section class="tail" aria-labelledby="h-untimed"><h2 id="h-untimed">Injected, not timed</h2>
       <p>Bench faults and patient events in the committed runs' event logs that no reaction table times (the runner has no reaction or budget for them), so they have no cell; their outcome is in each log.</p>
-      <ul>${untimed.join('')}</ul></section>
+      <details class="tn"><summary>${plural(untimed.length, 'fault or event', 'faults and events')}, with their runs</summary><ul>${untimed.join('')}</ul></details></section>
     <section class="tail" aria-labelledby="h-src"><h2 id="h-src">Source</h2><p>${esc(d.source)}. Runs read: ${d.runsRead.length} committed logs;
       recordings not yet committed are not shown. Times are simulated control cycles (one frame per patient second at 5× speed)
       or host wall-clock seconds, as each budget is set.</p>
-      <p>Read but not on the wall (${d.excluded.length} logs without the runner's reaction table):</p>
-      <ul class="files">${files.join('')}</ul></section>`;
+      <details class="tn"><summary>Read but not on the wall: ${d.excluded.length} logs without the runner's reaction table</summary>
+      <ul class="files">${files.join('')}</ul></details></section>`;
 }
 
 function open_(f, d) {
