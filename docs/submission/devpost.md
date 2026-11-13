@@ -159,6 +159,7 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/exo-flat.txt)).
 - The ventilator's AI attacks the other therapies: without the policy it runs norepinephrine at 100 µg/min, over 3 times
   the label cap of 30; with it, three opens, three `EPERM`.
+- Reactions timed from outside the guest, on the host's clock over the second serial port (both transits included):
 - On the FDA cohort's 73 most comparable subjects the guardian keeps every one inside its volume cap
   ([FDA cohort](https://github.com/yigitcankzl/vitalloop/blob/main/docs/fda-cohort.md)).
 
