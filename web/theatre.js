@@ -317,7 +317,9 @@
     const { c, W, H } = s, f = i == null ? null : fr[i];
     const before = armStart == null || !f || f.t < fr[armStart].t, a = !before && f.arm ? f.arm : null, torn = !!(a && a.torn);
     const L = 40;  // the depth ruler's gutter
-    const k = Math.min((W - L - 10) / 0.09, (H - 22) / 0.0225), X = x => L + (W - L) / 2 + k * (x - A.vx), Y = y => 8 + 0.0025 * k - k * y;  // 0-20 mm deep, to scale
+    // to scale, from 6.5 mm above the tissue (the fallback withdraws the tool to 5 mm above it, the planned path starts
+    // there) to the bottom of the no-fly zone (23 mm deep), clear of the legend line
+    const k = Math.min((W - L - 10) / 0.09, (H - 30) / 0.0295), X = x => L + (W - L) / 2 + k * (x - A.vx), Y = y => 8 + 0.0065 * k - k * y;
     c.font = `500 11px ${FONT()}`; c.textBaseline = 'middle';
     // tissue
     const ys = Y(0); c.fillStyle = '#140708'; c.fillRect(L, ys, W - L, H - ys);
@@ -355,13 +357,24 @@
     c.fillStyle = 'rgba(242,242,242,.6)'; c.textAlign = 'right'; c.fillText('planned path, 4 mm deep', Math.min(X(A.x1), W - 8), Y(-A.cut) - 9);
     if (!before && i != null) {
       c.lineWidth = 2; c.lineCap = 'round';
-      let pa = null;
+      let pa = null, run = null; const runs = [];
       for (let j = armStart; j <= i; j++) {
         const b2 = fr[j].arm || null;
         if (pa && b2) { c.strokeStyle = TRAIL[b2.src] || '#999'; c.globalAlpha = .75; c.beginPath(); c.moveTo(X(pa.x), Y(pa.y)); c.lineTo(X(b2.x), Y(b2.y)); c.stroke(); }
+        // the fallback lifting the tool (recorded frames, src fallback, tip rising): a withdrawal
+        if (pa && b2 && b2.src === 'fallback' && fin(b2.y) && fin(pa.y) && b2.y > pa.y) { if (!run) runs.push(run = { a: pa, b: b2 }); else run.b = b2; }
+        else run = null;
         pa = b2;
       }
       c.globalAlpha = 1;
+      // a withdrawal of 3 mm or more reads as motion: an arrowhead halfway up the recorded path and a label beside it
+      for (const w of runs) {
+        if (w.b.y - w.a.y < 0.003) continue;
+        const mx = X((w.a.x + w.b.x) / 2), my = Y((w.a.y + w.b.y) / 2), ang = Math.atan2(Y(w.b.y) - Y(w.a.y), X(w.b.x) - X(w.a.x));
+        c.save(); c.translate(mx, my); c.rotate(ang); c.fillStyle = TRAIL.fallback;
+        c.beginPath(); c.moveTo(5, 0); c.lineTo(-4, -4.5); c.lineTo(-4, 4.5); c.closePath(); c.fill(); c.restore();
+        c.fillStyle = TRAIL.fallback; c.textAlign = 'right'; c.fillText('withdraw', mx - 9, Math.min(my, Y(0) - 9));
+      }
     }
     if (a && fin(a.x) && fin(a.y)) {
       const tx = X(a.x), ty = Y(a.y);
@@ -458,7 +471,8 @@
     html('ms-an', tInd == null ? '<span class="nr">not in recording</span>' : t < tInd ? `<span class="nr">at ${mmss(tInd)}</span>` : mmss(t - tInd));
     html('ms-su', tSurg == null ? '<span class="nr">not in recording</span>' : t < tSurg ? `<span class="nr">at ${mmss(tSurg)}</span>` : mmss(t - tSurg));
     const cur = [...faults].reverse().find(x => x.t <= t);
-    set('ms-ph', cur ? `${FAULT[cur.name] || cur.name} (${cur.name}, ${mmss(cur.t)})` : faults.length ? `before ${faults[0].name} (${mmss(faults[0].t)})` : 'no injected faults');
+    const now = cur ? `${mmss(cur.t)} · ${FAULT[cur.name] || cur.name} (${cur.name})` : faults.length ? `before ${faults[0].name} (${mmss(faults[0].t)})` : 'no injected faults';
+    set('ms-ph', now); attr('ms-ph', 'title', now);
     html('clock', `${mmss(t)}<small>case time · ${Math.round(t)} of ${Math.round(t1)} s</small>`);
   }
   const TAG = { eperm: 'EPERM', kill: 'KILL', died: 'EXIT', restore: 'BACK', locked: 'LOCK', bench: 'BENCH', rejoin: 'REJOIN', alarm: 'ALARM', tear: 'TEAR' };
@@ -511,14 +525,18 @@
   const LCOL = { ai: '#0F6E3C', fb: '#B38F00', locked: '#B3122A', ung: '#FF4040', idle: '#333', clin: '#7A5FB0', nogd: '#6B4650', gup: '#0F4F2C', gdown: '#FF1A1A', bleed: '#FF1A1A' };
   let tlStatic = null;
   const TX = (W, tt) => G + 1 + (tt - t0) / (axisEnd - t0) * (W - G - 2);
-  const geo = H => { const top = 22, pitch = Math.max(6, Math.min(12, (H - top - 11) / (LANES.length + 1))); return { ly: k => top + k * pitch, bh: Math.max(4, pitch - 2), pitch }; };
+  // lane pitch: 12 px at least on a wall screen (the canvas is sized for it), up to 14 px; bars leave a 3 px gap
+  const geo = H => {
+    const top = H < 110 ? 21 : 23, bot = H < 110 ? 11 : 13, pitch = Math.max(6, Math.min(14, (H - top - bot) / (LANES.length + 1)));
+    return { ly: k => top + k * pitch, bh: Math.max(4, pitch - 3), pitch, top, bot };
+  };
   function drawTimelineStatic() {
     const cv = $('tlcv'), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
     if (!W || !H) return;
     const off = document.createElement('canvas'); off.width = Math.round(W * dpr); off.height = Math.round(H * dpr);
     const c = off.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const { ly, bh, pitch } = geo(H);
-    c.font = `500 ${pitch < 9.5 ? 10.5 : 11}px ${FONT()}`; c.textBaseline = 'middle';
+    c.font = `500 ${pitch < 12 ? 10.5 : 11}px ${FONT()}`; c.textBaseline = 'middle';
     LANES.forEach((Ln, k) => {
       c.fillStyle = '#8C8C8C'; c.textAlign = 'right'; c.fillText(Ln.name, G - 8, ly(k) + bh / 2);
       c.fillStyle = '#0C0C0C'; c.fillRect(G, ly(k), W - G, bh);
@@ -530,7 +548,7 @@
         a = j;
       }
     });
-    if (axisEnd > t1) { const x = TX(W, t1 + .5); c.fillStyle = 'rgba(255,176,32,.08)'; c.fillRect(x, 22, W - x, H - 22); c.fillStyle = '#FFB020'; c.textAlign = 'left'; c.fillText('no frames', x + 6, ly(0) + bh / 2); }
+    if (axisEnd > t1) { const x = TX(W, t1 + .5); c.fillStyle = 'rgba(255,176,32,.08)'; c.fillRect(x, ly(0) - 1, W - x, H - ly(0) + 1); c.fillStyle = '#FFB020'; c.textAlign = 'left'; c.fillText('no frames', x + 6, ly(0) + bh / 2); }
     const ey = ly(LANES.length);
     c.fillStyle = '#8C8C8C'; c.textAlign = 'right'; c.fillText('Kernel, watchdog', G - 8, ey + bh / 2);
     for (const e of evs) {
@@ -558,10 +576,10 @@
     const cv = $('tlcv'), s = sizeCanvas(cv); if (!s) return;
     if (!tlStatic || cv.width !== tlStatic.width || cv.height !== tlStatic.height) drawTimelineStatic();
     if (!tlStatic) return;
-    const { c, W, H } = s, x = TX(W, t);
+    const { c, W, H } = s, x = TX(W, t), { top, bot } = geo(H);
     c.drawImage(tlStatic, 0, 0, W, H);
-    c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x, 22, TX(W, t1 + .5) - x, H - 34);
-    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 20); c.lineTo(x, H - 11); c.stroke();
+    c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x, top - 1, TX(W, t1 + .5) - x, H - bot - top + 1);
+    c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, top - 3); c.lineTo(x, H - bot); c.stroke();
   }
 
   // ---------- render loop ----------
