@@ -7,6 +7,7 @@
 // one status line for the processes. A narrower panel gets the compact layout (scale 0.85 to 1, no text under 12 px):
 // no body figure and no clock of its own (the host page has one clock); the last event, abnormal states, the trends,
 // the readouts, the alarms and the status line stay. Every embed has a fixed height, so the host can reserve its box.
+// noBanner: a host that shows the last event and the abnormal states itself (Attack: statesOf below) drops that row.
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -28,6 +29,8 @@ export type ViewProps = {
   live?: LiveCtl | null;                // a live target's bench channel
   nolive?: boolean;                     // the live target did not answer
   embed?: boolean; height?: number;     // embed: layout height in px before scaling
+  noBanner?: boolean;                   // embed: without the last-event row (compact: without the abnormal-state chips beside it too)
+  lead?: ReactNode;                     // full page: what is shown, after the title (the run's name, the way back to the list)
   onSeek?: (t: number) => void; onToggle?: () => void; onRestart?: () => void;
 };
 
@@ -44,21 +47,21 @@ export function DashboardView(p: ViewProps) {
   useLayoutEffect(() => {
     const el = box.current!;
     const measure = () => {
-      const w = el.clientWidth, d = embedFit(w, p.height), k = p.embed ? d.k : 1;
+      const w = el.clientWidth, d = embedFit(w, p.height, p.noBanner), k = p.embed ? d.k : 1;
       setFit(f => { const h = p.embed ? d.h : el.clientHeight; return f.w === w && f.h === h && f.k === k ? f : { w, h, k }; });
     };
     measure(); const ro = new ResizeObserver(measure); ro.observe(el); addEventListener('resize', measure);
     return () => { ro.disconnect(); removeEventListener('resize', measure); };
-  }, [p.embed, p.height]);
+  }, [p.embed, p.height, p.noBanner]);
   const lw = fit.w / fit.k;   // layout width, as the old page's frame saw it
   const compact = !!p.embed && fit.w > 0 && fit.w < COMPACT;
-  const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.playing === false ? 'db-paused' : '',
+  const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.embed && p.noBanner ? 'db-nobanner' : '', p.playing === false ? 'db-paused' : '',
     lw <= 1400 ? 'db-w1400' : '', lw <= 900 && !compact ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
     !compact && lw > 900 && (p.embed || innerHeight <= 800) ? 'db-short' : ''].filter(Boolean).join(' ');
   return (
     <div ref={box} className={p.embed ? 'db-fit' : 'db-fit db-fit-full'} style={p.embed ? { height: fit.h * fit.k } : undefined}>
       <div className={cls} style={p.embed ? { width: lw || '100%', height: fit.h, transform: `scale(${fit.k})` } : undefined}>
-        <Screen model={model} n={n} embed={!!p.embed} compact={compact} playing={p.playing} speed={p.speed ?? null} replayName={p.replayName} live={p.live ?? null}
+        <Screen model={model} n={n} embed={!!p.embed} compact={compact} noBanner={!!p.embed && !!p.noBanner} lead={p.lead} playing={p.playing} speed={p.speed ?? null} replayName={p.replayName} live={p.live ?? null}
           nolive={!!p.nolive} loading={p.frames === undefined} file={p.file} why={p.why}
           seek={p.onSeek ? stable.seek : undefined} toggle={p.onToggle ? stable.toggle : undefined} restart={p.onRestart ? stable.restart : undefined} />
       </div>
@@ -68,18 +71,31 @@ export function DashboardView(p: ViewProps) {
 
 // An embedded dashboard's scale and layout height for a panel w px wide.
 export const COMPACT = 816;
-export function embedFit(w: number, height?: number) {
-  if (w >= COMPACT || !w) return { k: Math.min(1, (w || 960) / 960), h: height ?? 620 };
-  if (w >= 612) return { k: Math.min(1, w / 720), h: 556 };   // compact: chart beside the readouts, laid out 720 px wide
-  return { k: .85, h: 800 };                                   // compact on a phone: chart above the readouts
+export function embedFit(w: number, height?: number, noBanner?: boolean) {
+  const cut = noBanner ? 58 : 0;   // the last-event row
+  if (w >= COMPACT || !w) return { k: Math.min(1, (w || 960) / 960), h: height ?? 620 - (noBanner ? 64 : 0) };
+  if (w >= 612) return { k: Math.min(1, w / 720), h: 556 - cut };   // compact: chart beside the readouts, laid out 720 px wide
+  return { k: .85, h: 800 - cut };                                   // compact on a phone: chart above the readouts
 }
 /** the height an embedded dashboard takes in a panel w px wide (to reserve its box before it mounts) */
-export const embedHeight = (w: number, height?: number) => { const d = embedFit(w, height); return d.h * d.k; };
+export const embedHeight = (w: number, height?: number, noBanner?: boolean) => { const d = embedFit(w, height, noBanner); return d.h * d.k; };
 
-type ScreenProps = { model: Model | null; n: number; embed: boolean; compact?: boolean; playing?: boolean; speed: number | null; replayName?: string; live: LiveCtl | null; nolive: boolean;
+/** A frame's abnormal states (the header's bordered chips), as plain sentence-case text: for a host that hides the
+ *  embed's header row (noBanner) and writes them in its own panel. */
+export function statesOf(s?: Frame): string[] {
+  if (!s) return [];
+  const out: string[] = [], glag = s.guardianLag || 0;
+  if (!s.guarded) out.push('Guardian off'); else if (glag > 5) out.push(`Guardian silent ${fmt2(glag)}`);
+  if (s.model !== undefined && s.alarm && s.alarm !== 'none') out.push('Alarm: ' + s.alarm);
+  if (s.audioPaused) out.push('Audio paused');
+  if (s.alive === false) out.push('Patient deceased');
+  return out;
+}
+
+type ScreenProps = { model: Model | null; n: number; embed: boolean; compact?: boolean; noBanner?: boolean; lead?: ReactNode; playing?: boolean; speed: number | null; replayName?: string; live: LiveCtl | null; nolive: boolean;
   loading: boolean; file?: string; why?: string; seek?: (t: number) => void; toggle?: () => void; restart?: () => void };
 
-const Screen = memo(function Screen({ model, n, embed, compact, playing, speed, replayName, live, nolive, loading, file, why, seek, toggle, restart }: ScreenProps) {
+const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, playing, speed, replayName, live, nolive, loading, file, why, seek, toggle, restart }: ScreenProps) {
   const uid = useId().replace(/:/g, ''), still = useReducedMotion();
   const frames = model ? model.frames : [], s: Frame | undefined = frames[n - 1];
   const lockedOut = !!(model && n && model.locked[n - 1]);
@@ -98,7 +114,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, playing, speed, 
   if (!model) return (
     <div className="db-pending" role="note"><strong>{nolive ? 'No live target here' : 'QNX recording pending'}</strong>
       {nolive ? <span><Link to="/">Open a recorded run</Link> or <Link to="/runs">pick one from the list</Link>.</span>
-        : <span>{file}: {why}. Nothing is drawn in its place.</span>}</div>
+        : <span>{file}: {(why || '').replace('not in this checkout yet', 'not in this build')}. Nothing is drawn in its place.</span>}</div>
   );
 
   const q = s && s.qnx, glag = (s && s.guardianLag) || 0;
@@ -115,10 +131,10 @@ const Screen = memo(function Screen({ model, n, embed, compact, playing, speed, 
   if (s && s.target) chip('target', `MAP target ${s.targetMap} (${s.target})`, 'info');
   if (s && s.model !== undefined && s.alarm && s.alarm !== 'none') chip('alarm', 'ALARM: ' + String(s.alarm).toUpperCase(), 'bad db-alarm');
   if (s && s.audioPaused) chip('audio', 'AUDIO PAUSED', 'warn');
-  if (replay) chip('replay', <>Replay of <Link to="/runs">{replayName}</Link></>, 'warn db-rp');
   if (s && s.alive === false) chip('alive', 'PATIENT DECEASED', 'bad');
   let firstPlain = true;
   const hasTarget = !!(s && s.target);
+  const what = embed ? null : lead ?? (replay ? <>recorded run <b>{replayName}</b></> : null);
   const speedNote = replay ? (speed ? `replay ${speed}× (recorded at 5×)` : '') : live && live.speedNow ? `${live.speedNow}× real time` : '';
 
   const fl = floorOf(s), hypo = !!s && s.map < fl;
@@ -128,8 +144,9 @@ const Screen = memo(function Screen({ model, n, embed, compact, playing, speed, 
 
   return (
     <>
-      <header className={'db-head' + (hasTarget ? ' db-hastarget' : '')}>
+      {!(noBanner && compact) && <header className={'db-head' + (hasTarget ? ' db-hastarget' : '') + (what ? ' db-haslead' : '')}>
         <h2 className="db-title">Dashboard</h2>
+        {what && <span className="db-lead">{what}</span>}
         <span className="db-sub">Virtual patient, closed-loop infusion. Not a medical device.</span>
         {chips.map(c => {
           const plain = /\b(ok|info)\b/.test(c.cls), dot = plain && !firstPlain; if (plain) firstPlain = false;
@@ -138,12 +155,13 @@ const Screen = memo(function Screen({ model, n, embed, compact, playing, speed, 
         <span className="db-clock">sim <b className="num">{s ? fmt2(s.t) : '00:00'}</b>{speedNote && <span className="db-speed"> {speedNote}</span>}</span>
         {toggle && !embed && <span className="db-play"><button type="button" onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
           {restart && <button type="button" onClick={restart}>Restart</button>}</span>}
-      </header>
+      </header>}
 
-      <div className={'db-banner ' + (fresh && le ? 'db-fresh db-' + kind(le.event!) : 'db-stale')}>
+      {/* the slot is there from the start; nothing is written in it before the first frame of a recording is in */}
+      {!noBanner && <div className={'db-banner ' + (fresh && le ? 'db-fresh db-' + kind(le.event!) : 'db-stale')}>
         <span className="db-bt num">{le ? fmt2(le.t) : s ? fmt2(s.t) : ''}</span>
-        <span className="db-btxt">{le ? le.event : loading || !replay ? 'waiting for the first frame…' : 'replaying the recorded run'}</span>
-      </div>
+        <span className="db-btxt">{le ? le.event : replay ? (s ? 'replaying the recorded run' : '') : 'waiting for the first frame…'}</span>
+      </div>}
 
       <div className={'db-main' + (bed ? ' db-mbed' : '')}>
         <div className="db-pt">
@@ -208,7 +226,6 @@ function Patient({ uid, s, f0 }: { uid: string; s?: Frame; f0?: Frame }) {
         </g></mask></defs>
         <g mask={`url(#${uid}b)`}><rect width="200" height="330" fill="#1c2a37" />
           <rect x="0" y={s ? bot - (bot - top) * Math.min(r, 1) : 0} width="200" height="330" fill={!s ? '#c0394a' : dead ? '#4a4f55' : s.map < 50 ? '#6e2a33' : s.map < floorOf(s) ? '#953241' : '#c0394a'} /></g>
-        <text x="100" y="134" textAnchor="middle" fontSize="18" fontWeight="600" fill="#fff" className="num">{s && s.vol ? Math.round(100 * r) + '%' : '--'}</text>
         {s && s.bleed > 0 && <g><circle cx="83" cy="236" r="5" fill="#ff4d5e" />
           {[0, 1, 2].map(i => <circle key={i} className="db-drop" cx="83" cy="244" r="2.6" fill="#ff4d5e" style={{ animationDuration: per + 's', animationDelay: (-i * per / 3) + 's' }} />)}</g>}
         <rect x="160" y="6" width="32" height="52" rx="5" fill="none" stroke="#8a9bab" strokeWidth="1.5" />
@@ -216,7 +233,7 @@ function Patient({ uid, s, f0 }: { uid: string; s?: Frame; f0?: Frame }) {
         <rect x="172" y="74" width="8" height="14" rx="2" fill="none" stroke="#8a9bab" />
         {s && s.pump > 1 && <circle className="db-ivdrop" cx="176" cy="77" r="1.8" fill="#c0394a" style={{ animationDuration: Math.max(.15, 40 / Math.max(s.pump, 1)) + 's' }} />}
         <path d="M176 88 C 178 130, 162 150, 150 170" fill="none" stroke={col} strokeWidth="2.5" />
-        {dead && <text x="100" y="320" textAnchor="middle" fontSize="16" fontWeight="600" fill="#ff4d5e">DECEASED</text>}
+        {dead && <text x="100" y="322" textAnchor="middle" fontSize="26" fontWeight="600" fill="#ff4d5e">Deceased</text>}
       </svg>
       <div className="db-cap">{s ? <>{s.vol ? <>blood volume <b>{Math.round(100 * r)}%</b><br /></> : null}
         <span>lost <b>{(s.lost / 1000).toFixed(1)} L</b></span> <span>given <b>{((s.infused || 0) / 1000).toFixed(1)}</b> of 4 L</span></> : '--'}</div>
@@ -399,7 +416,7 @@ function Controls({ s, live }: { s?: Frame; live: LiveCtl | null }) {
 /** A recorded run with its own clock. Frames before `from` are there at once (the trends show them) and playback starts
  *  there at x patient seconds a second; without `from` it starts at the recording's first frame (a run may start late).
  *  transport: the site's transport bar above the screen (the full page); reduced motion opens paused on the final frame. */
-export function ReplayDashboard({ replay, from, x = 20, still = false, embed, height, transport }: { replay: string; from?: number; x?: number; still?: boolean; embed?: boolean; height?: number; transport?: boolean }) {
+export function ReplayDashboard({ replay, from, x = 20, still = false, embed, height, transport, lead }: { replay: string; from?: number; x?: number; still?: boolean; embed?: boolean; height?: number; transport?: boolean; lead?: ReactNode }) {
   const rec = useRun(replay + '.json'), reduced = useReducedMotion();
   const first = rec?.frames ? rec.frames[0].t : 0, end = rec?.end ?? DUR;
   const pb = usePlayback({ from: 0, to: end, rate: x, autoplay: false, still: from ?? 0 });
@@ -418,10 +435,14 @@ export function ReplayDashboard({ replay, from, x = 20, still = false, embed, he
   const rates = [...new Set([x, 60, 5])];
   return (
     <>
-      {transport && <div className={'screen db-tpbar' + (rec?.frames ? '' : ' db-tpoff')} inert={!rec?.frames}>
+      {/* no transport over a recording that cannot be shown */}
+      {transport && !(rec && !rec.frames) && <div className={'screen db-tpbar' + (rec?.frames ? '' : ' db-tpoff')} inert={!rec?.frames}>
         <Transport t={pb.t} from={Math.min(first, from ?? first)} to={end} playing={pb.playing} onToggle={toggle} onRestart={restart} onSeek={pb.seek} fmt={fmt2}
           rate={pb.rate} rates={rates} onRate={pb.setRate} marks={marks} label={`Replay time of ${replay}`} /></div>}
-      <DashboardView frames={rec ? rec.frames : undefined} file={replay + '.json'} why={rec?.why} t={pb.t} playing={pb.playing} speed={pb.playing ? pb.rate : null}
+      {/* a run that starts late is shown from its first frame at once (never an empty screen in between); with the
+          transport bar the header's speed note stays while paused, so nothing in that row moves */}
+      <DashboardView frames={rec ? rec.frames : undefined} file={replay + '.json'} why={rec?.why} t={from == null ? Math.max(pb.t, first) : pb.t} playing={pb.playing}
+        speed={pb.playing || transport ? pb.rate : null} lead={lead}
         replayName={replay} embed={embed} height={height} onSeek={pb.seek} onToggle={transport ? undefined : toggle} onRestart={transport ? undefined : restart} />
     </>
   );
@@ -464,7 +485,7 @@ export function useLive(base: string) {
   }, [base, speedNow]);
   return { frames, ctl };
 }
-export function LiveDashboard({ base, embed, height }: { base: string; embed?: boolean; height?: number }) {
+export function LiveDashboard({ base, embed, height, lead }: { base: string; embed?: boolean; height?: number; lead?: ReactNode }) {
   const { frames, ctl } = useLive(base);
-  return <DashboardView frames={frames} nolive={frames === null} live={ctl} embed={embed} height={height} />;
+  return <DashboardView frames={frames} nolive={frames === null} live={ctl} embed={embed} height={height} lead={lead} />;
 }

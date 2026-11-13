@@ -10,16 +10,6 @@ import './home/home.css';
 
 const ALL = 'secure-1cpu-all-faults';
 
-// one therapy: name and its page, what the guard enforces, the fallback, the QNX run that recorded it
-const THERAPIES: [string, string, string, string, string][] = [
-  ['Fluid + pressor', `/bedside?run=${ALL}`, 'No under-dosing a hypotensive patient; volume cap; norepinephrine within the drug library.', 'PI to the ordered MAP', ALL],
-  ['Ventilator', '/bedside?run=secure-bed-icu', 'Plateau and driving-pressure limits; the AI is locked out after repeated benches.', 'ARDSnet PEEP/FiO2 table', 'secure-bed-icu'],
-  ['Anesthesia', '/therapies?panel=anes', 'No dose increase below BIS 40; hypotension interlock.', "The model's maintenance rate", 'or-anesthesia'],
-  ['Surgical arm', '/arm', 'At 1 kHz: depth limit and a forbidden zone around the vessel.', 'Hold and withdraw at 3 mm/s', 'or-arm-guarded'],
-  ['Insulin pump', '/therapies?panel=ins', 'Predictive low-glucose suspend; bolus only with a meal.', 'The scheduled basal', 'ap-overdose'],
-  ['Knee exoskeleton', '/therapies?panel=knee', 'At 1 kHz: 25 N m, 3 rad/s and a damped wall at 5-115°.', 'Hold the leg (gravity compensation, damping)', 'exo-faults'],
-];
-
 // a result: the number links to its log (or its page); it rolls or fades in once, row after row
 function Row({ n, href, to, t, d }: { n: string; href?: string; to?: string; t: string; d: string }) {
   const num: ReactNode = <Roll value={n} />;
@@ -64,7 +54,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="hm-blk hm-alt" id="how">
+      <section className="hm-blk" id="how">
         <div className="wrap">
           <h2 className="hm-h2 h2-lg">The AI is treated as untrusted. QNX makes the guardian trustworthy.</h2>
           <p className="hm-sub">The dosing brain is a learned controller: nothing inside it guarantees a sane dose. Every command passes a guardian, and a simpler
@@ -94,25 +84,25 @@ export default function Home() {
 
       <section className="hm-blk" id="monitor"><BedsidePreview /></section>
 
-      <section className="hm-blk hm-alt" id="six">
-        <div className="wrap">
+      {/* two short statements side by side, each with its way in */}
+      <section className="hm-blk">
+        <div className="wrap hm-pair">
+        <div id="six">
           <h2 className="hm-h2 h2-lg">Six therapies switch through one file.</h2>
-          <p className="hm-sub">Every therapy pairs an untrusted AI with a simple fallback. The switching between them is one file, <code>core/simplex.hpp</code>: the same{' '}
+          <p className="hm-sub">Every therapy pairs an untrusted AI with a simple fallback, and the switching between them is one file, <code>core/simplex.hpp</code>: the same{' '}
             <code>vl::Simplex</code> decides who drives each actuator, the AI or its fallback (deadline, bench, rejoin, lockout, envelope, clinician takeover).
-            Each therapy adds only its own rules.</p>
-          <table className="tbl hm-tx">
-            <colgroup><col style={{ width: '17%' }} /><col /><col style={{ width: '24%' }} /><col style={{ width: '17%' }} /></colgroup>
-            <thead><tr><th scope="col">Therapy</th><th scope="col">What the guard enforces</th><th scope="col">Fallback</th><th scope="col">Recorded on QNX</th></tr></thead>
-            <tbody>
-              {THERAPIES.map(([name, to, guard, fallback, run]) => (
-                <tr key={name}><td className="hm-th"><Link to={to}>{name}</Link></td><td>{guard}</td>
-                  <td data-h="Fallback">{fallback}</td><td className="hm-run" data-h="Run"><a href={runLog(run)}>{run}</a></td></tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="cap hm-tx-foot">On the ward bed one QNX target runs four of these at once, with a PCA opioid pump guarded the same way; the ventilator's AI cannot
-            reach the fluid pump or the PCA, because the kernel refuses the open. Thresholds and models are illustrative.{' '}
-            <Link to="/therapies">All six therapies and their guards</Link>, <Link to="/arm">the surgical arm in two recorded runs</Link>.</p>
+            Each therapy adds only its own rules; thresholds and models are illustrative.</p>
+          <p className="hm-go"><Link to="/therapies">All six therapies and their guards</Link></p>
+        </div>
+        <div id="clinician">
+          <h2 className="hm-h2 h2-lg">The AI proposes, the guardian bounds, the clinician orders.</h2>
+          <p className="hm-sub">Orders go in on the device console, an operator channel that neither the AI nor the network dashboard can open. Every command and every
+            refusal is written to the black box.</p>
+          <p className="hm-body">There the clinician sets the MAP target (default 74, permissive 60, head-injury 85), confirms a model update before it goes live and clears a lockout.
+            Most of the guardian's rules were added in answer to a clinical review, checked on the host and recorded on QNX; the overall residual risk (ISO 14971) is graded not acceptable yet.</p>
+          <p className="hm-go"><a href={doc('ifu.md') + '#console-commands'}>Console commands in the instructions for use</a><a href={doc('clinical-review.md')}>The clinical review, point by point</a></p>
+          <p className="cap hm-note">Also: <a href={doc('falsification.md') + '#around-a-given-model'}>falsification around a given model</a>, <a href={doc('risk.md')}>risk file</a>, <a href={doc('codelab.md')}>codelab: try it in an hour</a></p>
+        </div>
         </div>
       </section>
 
@@ -128,40 +118,6 @@ export default function Home() {
               <p>A virtual patient (the open Pulse engine) and QNX 8.0 in QEMU. QNX already ships in medical devices and has a safety-certified variant;
                 these runs use the standard QNX SDP 8.0 in QEMU, not that variant.</p></li>
           </ul>
-        </div>
-      </section>
-
-      <section className="hm-blk hm-alt hm-clin" id="clinician">
-        <div className="wrap">
-          <h2 className="hm-h2 h2-lg">The AI proposes, the guardian bounds, the clinician orders.</h2>
-          <p className="hm-sub">Orders go in on the device console, an operator channel that neither the AI nor the network dashboard can open. Every command and every
-            refusal is written to the black box. Most of what follows was added in answer to a <a href={doc('clinical-review.md')}>clinical review</a>: checked on the host and recorded on QNX.</p>
-          <div className="hm-clin-grid">
-            <div>
-              <h3>Orders on the console</h3>
-              <dl className="hm-cmd">
-                <div><dt><code>target permissive</code></dt><dd>the MAP target (default 74, permissive 60, head-injury 85); the guardian and the fallback follow it, the dashboard shows it</dd></div>
-                <div><dt><code>pressor early</code></dt><dd>lifts the fluid-first and tachycardia gates on norepinephrine, for vasoplegia</dd></div>
-                <div><dt><code>model confirm</code></dt><dd>a model update goes live only on this</dd></div>
-                <div><dt>Also</dt><dd><code>lockout clear</code>, <code>dose confirm nor|pca|midazolam</code>, <code>new patient KG</code>, <code>pca bolus N</code>, <code>pca resume REASON</code></dd></div>
-              </dl>
-            </div>
-            <div>
-              <h3>Guardian rules, ventilator, privileges, risk</h3>
-              <ul className="hm-rules">
-                <li>Decides every alarm and its IEC 60601-1-8 priority; the dashboard only shows them</li>
-                <li>Volume cap sized to the weight; drug library with soft and hard limits</li>
-                <li>Air in the line and occlusion; locks out an AI benched 3 times in 10 min</li>
-                <li>Under-dosing on tachycardia and on the mean gap to the fallback: a hole our own falsification search found</li>
-                <li>Massive-transfusion and low-Hb advisories; a medium alarm unacknowledged for 5 min becomes high</li>
-                <li>High airway pressure and no-breath alarms, a hyperoxia ceiling on FiO2, tidal volume raised in small steps</li>
-                <li>Every device process under its own security type; all but the guardian drop root (uids 1001-1011 across the deployments; the simulated patient and arm tissue are test benches, not device code, and run as root)</li>
-                <li>ISO 14971 residual risk per hazard; the overall residual risk is graded not acceptable yet</li>
-              </ul>
-            </div>
-          </div>
-          <p className="cap hm-note">Sources: <a href={doc('ifu.md') + '#console-commands'}>console commands (IFU)</a>, <a href={doc('clinical-review.md')}>clinical review, point by point</a>,{' '}
-            <a href={doc('falsification.md') + '#around-a-given-model'}>falsification around a given model</a>, <a href={doc('risk.md')}>risk file</a>, <a href={doc('codelab.md')}>codelab: try it in an hour</a></p>
         </div>
       </section>
     </div>

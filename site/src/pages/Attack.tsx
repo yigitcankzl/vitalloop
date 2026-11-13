@@ -8,7 +8,7 @@ import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react
 import { RUNS, runLog, useRun, type Rec } from '../lib/rec';
 import { frameAt, usePlayback } from '../lib/playback';
 import Transport, { type Mark } from '../ui/Transport';
-import { DashboardView } from './dashboard/DashboardView';
+import { DashboardView, statesOf } from './dashboard/DashboardView';
 import { DUR, fmt2 } from './dashboard/model';
 import { ATTACKS, TR, answeredAt, injectedAt, reactions, useLedger, type Attack as A, type Ledger } from './attack/data';
 import './attack/attack.css';
@@ -20,12 +20,15 @@ type View = { tab: number; a: A; L: Rec; R: Rec; led: Ledger | null };
 function Stack({ on, className, render }: { on: number; className: string; render: (a: A, i: number) => ReactNode }) {
   return <div className={'atk-stack ' + className}>{ATTACKS.map((x, i) => <div key={i} className={'atk-st' + (i === on ? ' atk-st-on' : '')} aria-hidden={i !== on}>{render(x, i)}</div>)}</div>;
 }
-// Keyed content crossfading (.2 s) in one cell of a box that stays.
+// Keyed content crossfading (.2 s) in one cell of a box that stays. Only the wrapper's own first fade is left out:
+// AnimatePresence initial={false} would also switch off `initial` for everything mounted later inside the first
+// child (the stamps), so it is not used here.
 function Swap({ k, className, children }: { k: string | number; className: string; children: ReactNode }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotion(), first = useRef(true);
+  useEffect(() => { first.current = false; }, []);
   return (
-    <div className={'atk-swap ' + className}><AnimatePresence initial={false}>
-      <motion.div key={k} className="atk-swap-in" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .2 }}>{children}</motion.div>
+    <div className={'atk-swap ' + className}><AnimatePresence>
+      <motion.div key={k} className="atk-swap-in" initial={first.current ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduced ? 0 : .2 }}>{children}</motion.div>
     </AnimatePresence></div>
   );
 }
@@ -68,7 +71,9 @@ export default function Attack() {
   // A left recording that stops early (the open target hung and never answered again): once the replay has passed its
   // last frame, say so, with the time of that last frame taken from the recording itself.
   const lastL = Lf ? view!.L.end! : null, hung = lastL != null && lastL < DUR - 5 && pb.t > lastL;
-  const rt = (Rf && frameAt(Rf, pb.t)?.t) ?? -1, lt = (Lf && frameAt(Lf, pb.t)?.t) ?? -1;
+  const lf = Lf ? frameAt(Lf, pb.t) : undefined, rf = Rf ? frameAt(Rf, pb.t) : undefined, rt = rf?.t ?? -1, lt = lf?.t ?? -1;
+  // the abnormal states the embedded dashboards would show in their own header row (hidden here), in each column's strip
+  const lst = statesOf(lf), rst = statesOf(rf);
 
   // The attack instant. The unprotected screen takes the hit when the clock crosses the injection; the protected one
   // answers when its recording logs the refusal (or the fallback, the rejection, the watchdog). A seek is not an attack.
@@ -95,14 +100,14 @@ export default function Attack() {
   const toggle = () => { if (!pb.playing && pb.t >= DUR) return restart(); if (reduced) setConsent(true); pb.toggle(); };
   const power = (d: number) => (reduced ? {} : { initial: { opacity: 0, scaleY: .92 }, animate: { opacity: 1, scaleY: 1 }, transition: { duration: .38, delay: d, ease: [.2, .7, .2, 1] as any } });
   const moving = pb.playing && !quiet;
+  const stamps = useStamps(led, rt, moving);
 
   return (
     <div className="atk">
       <div className="wrap">
-        <header className="ph atk-ph">
+        <header className="ph ph-stage">
           <h1>Try to break it</h1>
           <p className="lede">Nine attacks, each recorded twice on QNX 8.0: once with one protection layer removed, once with it.</p>
-          <Stack on={vt} className="facts atk-facts" render={x => <><b>Layer removed:</b> <span className="atk-fbad">{x.lo}</span>. <b>With it:</b> <span className="atk-fok">{x.ro}</span>.</>} />
         </header>
 
         <section className="screen atk-stage" aria-label="The two recorded runs of the selected attack">
@@ -114,7 +119,7 @@ export default function Attack() {
               </button>
             ))}
           </div>
-          <div className={view ? undefined : 'atk-off'} inert={!view}><Transport t={pb.t} from={start} to={DUR} playing={pb.playing} onToggle={toggle} onRestart={restart} onSeek={pb.seek} fmt={fmt2}
+          <div className={view ? undefined : 'atk-off'} inert={!view}><Transport t={pb.t} from={start} to={DUR} playing={pb.playing} onToggle={toggle} onSeek={pb.seek} fmt={fmt2}
             rate={pb.rate} rates={RATES} onRate={pb.setRate} marks={marks} jumps={[{ t: start, label: 'replay starts' }, ...marks]} label="Replay time of both runs" /></div>
           {/* a phone shows one run at a time, full width; the clock is one for both */}
           <div className="atk-sides" role="group" aria-label="Which run to show">
@@ -127,33 +132,40 @@ export default function Attack() {
                 <Stack on={vt} className="atk-who" render={x => <><span>{x.tl}</span> <a href={RUNS + x.l[0] + '.json'}>{x.l[0]}.json</a></>} />
                 <Stack on={vt} className="atk-out" render={x => x.lo} />
                 <Swap k={vt} className="atk-strip">
-                  <p className="atk-rm">Removed: {va.own}.{led && <> Kernel refusals <b className="num">{led.left.refusals}</b> {led.left.hasLog ? "in this run's log" : '(no event log for this run)'}.</>}</p>
-                  {led?.left.did && lt >= led.left.did.t && <p className="atk-did"><span className="num">{fmt2(led.left.did.t)}</span> {led.left.did.text}</p>}
+                  <p className="atk-rm">Removed: {va.own}.{led && <> Kernel refusals <b className="num">{led.left.refusals}</b> {led.left.hasLog ? "in this run's log" : '(no event log for this run)'}.</>}
+                    {lst.length > 0 && <> <span className="atk-state">{lst.join('. ')}.</span></>}</p>
+                  {/* what the attack did here keeps its lines from the start, so the screens do not move when it appears */}
+                  {led?.left.did && <p className="atk-did" style={lt >= led.left.did.t ? undefined : { visibility: 'hidden' }} aria-hidden={lt < led.left.did.t}><span className="num">{fmt2(led.left.did.t)}</span> {led.left.did.text}</p>}
                   {hung && <p className="atk-hung" role="status" title={`The recording ends at ${fmt2(lastL!)} of ${fmt2(DUR)}: the open target stopped answering the dashboard after the attack.`}>
                     The unprotected target stopped answering at {fmt2(lastL!)}: no frames after this (<a href={runLog(va.l[0])}>log</a>)</p>}
                 </Swap>
               </header>
               <motion.div className="atk-shell" {...power(0)}><div ref={lref} className="atk-shake">
                 <Swap k={vt} className="atk-dash">
-                  <DashboardView frames={view ? view.L.frames : undefined} file={va.l[0] + '.json'} why={view?.L.why} t={pb.t} playing={moving && !hung} speed={pb.playing ? pb.rate : null} replayName={va.l[0]} embed />
+                  <DashboardView frames={view ? view.L.frames : undefined} file={va.l[0] + '.json'} why={view?.L.why} t={pb.t} playing={moving && !hung} speed={pb.playing ? pb.rate : null} replayName={va.l[0]} embed noBanner />
                 </Swap>
                 {hit > 0 && <Flash key={hit} tone="bad" />}
               </div></motion.div>
             </div>
             <div className="atk-col atk-r" role="group" aria-label="Right: recorded run on QNX 8.0 with the protection">
               <header className="atk-tag">
-                <Stack on={vt} className="atk-who" render={x => <><span>{x.tr || TR}</span> <a href={RUNS + x.r[0] + '.json'}>{x.r[0]}.json</a></>} />
+                <div className="atk-top">
+                  <Stack on={vt} className="atk-who" render={x => <><span>{x.tr || TR}</span> <a href={RUNS + x.r[0] + '.json'}>{x.r[0]}.json</a></>} />
+                  {/* the slot is kept for a pair without a ledger, so where this wraps (a narrow column) every tab has the same lines */}
+                  <p className="atk-count" style={led ? undefined : { visibility: 'hidden' }} aria-hidden={!led}>Kernel refusals <b className="num">{stamps.n} / {led ? led.rows.length : 0}</b></p>
+                </div>
                 <Stack on={vt} className="atk-out" render={x => x.ro} />
                 <Swap k={vt} className="atk-strip">
                   <div aria-live="polite" className="atk-live">
-                    {led ? <Refusals led={led} t={rt} playing={moving} />
+                    {led ? <Stamps led={led} n={stamps.n} from={stamps.from} playing={moving} />
                       : inj != null && ans != null ? <p className="atk-wait">Attack at {fmt2(inj)}; the protected side's first recorded reaction is at {fmt2(ans)}. No kernel refusal is logged for this pair.</p> : null}
+                    {rst.length > 0 && <p className="atk-state">{rst.join('. ')}</p>}
                   </div>
                 </Swap>
               </header>
               <motion.div className="atk-shell" {...power(.08)}><div ref={rref} className="atk-shake">
                 <Swap k={vt} className="atk-dash">
-                  <DashboardView frames={view ? view.R.frames : undefined} file={va.r[0] + '.json'} why={view?.R.why} t={pb.t} playing={moving} speed={pb.playing ? pb.rate : null} replayName={va.r[0]} embed />
+                  <DashboardView frames={view ? view.R.frames : undefined} file={va.r[0] + '.json'} why={view?.R.why} t={pb.t} playing={moving} speed={pb.playing ? pb.rate : null} replayName={va.r[0]} embed noBanner />
                 </Swap>
                 {held > 0 && <Flash key={held} tone="ok" />}
               </div></motion.div>
@@ -162,7 +174,7 @@ export default function Attack() {
         </section>
         <p className="cap">One clock for both sides, {pb.rate} patient seconds a second (the runs were recorded at 5× real time). Left and right are two separate recordings of the same software; the left one has the named layer removed.</p>
 
-        <div className="atk-below">
+        <div className={'atk-below' + (view ? '' : ' atk-loading')}>
           <section className="atk-ev">
             <Swap k={vt} className="atk-evswap"><Evidence a={va} led={led} rows={led ? [] : reactions(Rf, inj)} /></Swap>
           </section>
@@ -181,24 +193,25 @@ const Flash = memo(function Flash({ tone }: { tone: 'bad' | 'ok' }) {
   return <motion.span className={'atk-flash atk-flash-' + tone} initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: .7, ease: 'easeIn' }} />;
 });
 
-// Each refusal in the right run's log is stamped here when the right replay reaches the time it was logged: one by
-// one, 0.45 s apart, while it plays; a paused or scrubbed view shows the ledger as it stood.
-function Refusals({ led, t, playing }: { led: Ledger; t: number; playing: boolean }) {
-  const rows = led.rows, due = rows.filter(r => r.t <= t).length;
+// Each refusal in the right run's log is stamped when the right replay reaches the time it was logged: one by one,
+// 0.45 s apart, while it plays; a paused or scrubbed view shows the ledger as it stood. n: how many are stamped so far
+// (the count on the column's title line); from: the first one that arrived while playing (those before it are at rest).
+const NONE: Ledger['rows'] = [];
+function useStamps(led: Ledger | null, t: number, playing: boolean) {
+  const rows = led ? led.rows : NONE, due = rows.filter(r => r.t <= t).length;
   const [shown, setShown] = useState(due), stampFrom = useRef(due);
   useEffect(() => {
     if (due < shown || !playing) { stampFrom.current = due; setShown(due); return; }
     if (due > shown) { const id = setTimeout(() => setShown(s => Math.min(due, s + 1)), shown === stampFrom.current ? 0 : 450); return () => clearTimeout(id); }
   }, [due, shown, playing]);
-  const n = Math.min(shown, due);
+  return { n: Math.min(shown, due), from: stampFrom.current };
+}
+function Stamps({ led, n, from, playing }: { led: Ledger; n: number; from: number; playing: boolean }) {
+  if (!n) return null;
   return (
-    <>
-      <p className="atk-count">Kernel refusals <b className="num">{n} / {rows.length}</b> <small>as reported by the refused process</small></p>
-      {n === 0 ? <p className="atk-wait">Attack at {fmt2(led.injT)}; the {rows.length === 1 ? 'refusal' : `${rows.length} refusals`} logged at {led.at} {rows.length === 1 ? 'is' : 'are'} stamped here when the replay reaches {rows.length === 1 ? 'it' : 'them'}.</p>
-        : <ol className="atk-stamps">{rows.slice(0, n).map((r, i) => (
-          <motion.li key={i} title={r.text} initial={i >= stampFrom.current && playing ? { opacity: 0, scale: 1.7, rotate: -9 } : false} animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 17 }}><code>EPERM</code>{r.short}</motion.li>))}</ol>}
-    </>
+    <ol className="atk-stamps">{led.rows.slice(0, n).map((r, i) => (
+      <motion.li key={i} title={r.text} initial={i >= from && playing ? { opacity: 0, scale: 1.7, rotate: -9 } : false} animate={{ opacity: 1, scale: 1, rotate: 0 }}
+        transition={{ type: 'spring', stiffness: 520, damping: 22, opacity: { duration: .12 } }}><code>EPERM</code>{r.short}</motion.li>))}</ol>
   );
 }
 
@@ -218,7 +231,8 @@ function Evidence({ a, led, rows }: { a: A; led: Ledger | null; rows: { t: numbe
       <h2>What the kernel refused</h2>
       <table className="tbl atk-table"><thead><tr><th>Logged</th><th>Refused operation{led.who ? `, as reported by ${led.who}` : ''}</th></tr></thead>
         <tbody>{led.rows.map((r, i) => <tr key={i}><td><span className="num">{fmt2(r.t)}</span></td><td>{r.text}</td></tr>)}</tbody></table>
-      <p className="cap">{led.react ? `Reaction table of the run: ${led.react}. ` : ''}From <a href={runLog(a.r[0])}>{a.r[0]}.txt</a>, wording as logged: the refused process's own report of each call's error (strerror), relayed by the guardian;{' '}
+      <p className="cap">Attack at {fmt2(led.injT)}; the {led.rows.length === 1 ? 'refusal' : `${led.rows.length} refusals`} logged at {led.at} {led.rows.length === 1 ? 'is' : 'are'} stamped on the right screen's panel when the replay reaches {led.rows.length === 1 ? 'it' : 'them'}.{' '}
+        {led.react ? `Reaction table of the run: ${led.react}. ` : ''}From <a href={runLog(a.r[0])}>{a.r[0]}.txt</a>, wording as logged: the refused process's own report of each call's error (strerror), relayed by the guardian;{' '}
         {led.rows.length === 1 ? `logged at ${led.at}` : led.lines === 1 ? `all ${led.rows.length} are one log line at ${led.at}, stamped one by one in its order` : 'stamped in log order'}.</p>
       {led.audit && <div className="atk-audit">
         <p className="cap">The kernel's own side of the same attack, from a different session: <a href={RUNS + 'secpolmonitor.txt'}>secpolmonitor.txt</a> (QNX's secpolmonitor on the secured image, 8 Nov, while the primary ran rogue, rogue-signal and escalate; counts are for that whole session{led.audit.sig ? `; in QNX's signal.h ${led.audit.sig}` : ''}):</p>

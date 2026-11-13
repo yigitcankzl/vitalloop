@@ -16,6 +16,8 @@ export type TransportProps = {
   onRestart?: () => void;
   fmt?: (t: number) => string;                                     // clock format, default m:ss
   tone?: 'screen' | 'paper'; right?: ReactNode; label?: string;
+  under?: ReactNode;                                               // a page's own minimap or band, directly under the rail inside the track (pointer-events none)
+  trackHeight?: number;                                            // px height of the track area, default 32 (56 with `under`)
 };
 
 export default function Transport(p: TransportProps) {
@@ -29,14 +31,15 @@ export default function Transport(p: TransportProps) {
   const still = useReducedMotion();
   const [held, setHeld] = useState(false);
   const frac = Math.max(0, Math.min(1, (p.t - p.from) / span));
-  const pos = useMotionValue(frac), left = useTransform(pos, v => `${v * 100}%`);
+  const unit = (v: number) => Math.max(0, Math.min(1, v));   // the knob and the fill never leave the rail, whatever the spring does
+  const pos = useMotionValue(frac), left = useTransform(pos, v => `${unit(v) * 100}%`), fill = useTransform(pos, unit);
   const drag = useRef(false), springUntil = useRef(0), anim = useRef<{ stop: () => void } | null>(null), first = useRef(true);
   const jump = () => { springUntil.current = performance.now() + 320; };
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     const spring = !still && !drag.current && (!p.playing || performance.now() < springUntil.current);
     anim.current?.stop(); anim.current = null;
-    if (spring && Math.abs(frac - pos.get()) > .004) anim.current = animate(pos, frac, { type: 'spring', stiffness: 520, damping: 34 });
+    if (spring && Math.abs(frac - pos.get()) > .004) anim.current = animate(pos, frac, { type: 'spring', stiffness: 520, damping: 46 });
     else pos.set(frac);
   }, [frac, p.playing, still]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => anim.current?.stop(), []);
@@ -53,17 +56,18 @@ export default function Transport(p: TransportProps) {
     <div className={`tp tp-${p.tone || 'screen'}`}>
       <div className="tp-row">
         <button type="button" className="btn tp-play" onClick={p.onToggle}>{p.playing ? 'Pause' : 'Play'}</button>
-        {p.onRestart && <button type="button" className="btn ghost" onClick={p.onRestart}>Restart</button>}
+        {p.onRestart && <button type="button" className="btn ghost" onClick={() => { jump(); p.onRestart!(); }}>Restart</button>}
         {p.rates && p.onRate && <button type="button" className="btn ghost tp-rate" onClick={next} aria-label={`Speed ${p.rate}×, change`}>{p.rate}×</button>}
-        <div className={`tp-track${held ? ' held' : ''}`} ref={track}
+        <div className={`tp-track${held ? ' held' : ''}${p.under ? ' tp-has-under' : ''}`} ref={track} style={p.trackHeight ? { height: p.trackHeight } : undefined}
           onPointerDown={e => { if (e.button) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setHeld(true); jump(); p.onSeek(at(e)); }}
           onPointerMove={e => { if (held && e.buttons & 1) { drag.current = true; p.onSeek(at(e)); } }}
           onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
-          <div className="tp-rail"><motion.div className="tp-fill" style={{ scaleX: pos }} /></div>
+          <div className="tp-rail"><motion.div className="tp-fill" style={{ scaleX: fill }} /></div>
           {p.marks?.map((m, i) => <i key={i} className={`tp-mark ${m.tone || ''}`} style={{ left: pct(m.t) }} title={m.label ? `${fmt(m.t)} ${m.label}` : undefined} />)}
           <input type="range" className="tp-range" aria-label={p.label || 'Replay time'} min={p.from} max={p.to} step={1} value={Math.round(p.t)}
             aria-valuetext={`${fmt(p.t)} of ${fmt(p.to)}`} onChange={e => { if (!held) p.onSeek(+e.target.value); }} onKeyDown={key} />
           <motion.span className="tp-knob" style={{ left }} />
+          {p.under && <div className="tp-under">{p.under}</div>}
         </div>
         <span className="tp-time num">{fmt(p.t)} / {fmt(p.to)}</span>
         {p.right}

@@ -2,13 +2,15 @@
 .rn-page { padding-bottom:96px; min-height:100vh; }
 
 /* the shared .tabs; the selected tab's underline is the sliding .rn-ul instead of the static one */
-.rn-ctl { display:flex; justify-content:space-between; align-items:flex-end; gap:0 32px; border-bottom:1px solid var(--rule); }
-.rn-devs { border-bottom:0; min-width:0; }
+/* the search field sits on the h1's row, right-aligned (as the run picker on the bedside page); the tabs have the full width */
+.rn-top { display:flex; align-items:flex-end; justify-content:space-between; gap:14px 40px; flex-wrap:wrap; }
+.rn-devs.rn-more { mask-image:linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
 .rn-devs > button > span { color:var(--ink3); font-variant-numeric:tabular-nums; margin-left:3px; }
 .rn-devs > .on::after { content:none; }
-.rn-ul { position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--ink); }
-.rn-find { display:flex; align-items:center; gap:10px; padding-bottom:6px; font-size:15px; color:var(--ink2); white-space:nowrap; flex:0 1 280px; }
+.rn-ul { position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--ink); }
+.rn-find { display:flex; align-items:center; gap:12px; padding-bottom:4px; font-size:15px; color:var(--ink2); white-space:nowrap; flex:0 1 340px; min-width:0; }
 .rn-find input { flex:1; min-width:0; height:32px; font:15px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:var(--r-ctl); padding:0 10px; }
+.rn-find input:hover { border-color:var(--ink); }
 .rn-n { font-variant-numeric:tabular-nums; max-width:110ch; }
 
 .rn-grp { margin-top:44px; }
@@ -23,14 +25,23 @@
 .rn-name:hover { color:var(--link); text-decoration-color:currentColor; }
 .rn-desc { margin:0; color:var(--ink2); font-size:15.5px; line-height:22px; }
 .rn-open { display:flex; gap:16px; justify-content:flex-end; min-width:300px; font-size:14.5px; line-height:22px; white-space:nowrap; }
+/* the run's name is the row's one standing link; its other views are ink until the row is pointed at or holds the focus */
+.rn-open a { color:var(--ink2); text-decoration-line:none; }
+.rn-row:hover .rn-open a, .rn-row:focus-within .rn-open a { text-decoration-line:underline; }
+.rn-open a:hover { color:var(--ink); }
+@media (hover:none) { .rn-open a { text-decoration-line:underline; text-decoration-color:var(--rule2); } }
 .rn-none { margin:40px 0 0; color:var(--ink2); }
 .rn-foot { margin:48px 0 0; padding-top:16px; border-top:1px solid var(--rule2); color:var(--ink2); font-size:15px; max-width:110ch; }
 
 @media (max-width:1100px) {
-  .rn-ctl { display:block; border-bottom:0; } .rn-devs { border-bottom:1px solid var(--rule); } .rn-find { padding:12px 0 0; max-width:360px; }
   .rn-row { grid-template-columns:220px minmax(0, 1fr); } .rn-open { grid-column:2; justify-content:flex-start; min-width:0; }
 }
 @media (max-width:700px) {
   .rn-row { grid-template-columns:minmax(0, 1fr); min-height:0; } .rn-open { grid-column:1; margin-top:2px; }
-  .rn-find { white-space:normal; max-width:none; }
+  .rn-find { flex:1 1 100%; }
+}
+/* touch widths: the field's text at 16px (no zoom on focus), the row's links 32px tall and 20px apart */
+@media (max-width:900px) { .rn-find input { font-size:16px; height:36px; } }
+@media (max-width:560px) {
+  .rn-open { gap:0 20px; flex-wrap:wrap; } .rn-open a { line-height:32px; min-height:32px; }
 }

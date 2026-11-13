@@ -11,8 +11,9 @@ export const f3 = (x: number) => x.toFixed(3), pct = (x: number) => Math.round(x
 const VL = ['patient', 'pump', 'guardian', 'monitor', 'fallback', 'primary', 'primary-restarted'];
 export const laneOf = (p: Proc, tid: number) => p.role === 'kernel' && tid === 1 ? 'idle' : VL.includes(p.role) ? (p.role === 'primary-restarted' ? 'primary' : p.role) : 'other';
 
-export const W = 1380, LX = 178, RX = W - 16, TOP = 30;   // the main timeline's own coordinates
-export const ZW = 760, ZL = 112, ZR = ZW - 10, SPAN = .02; // the zoom's
+// the drawings' own coordinates, about one unit per CSS px at the page's width, so their 13-unit text is never under 12 px
+export const W = 1240, LX = 216, RX = W - 16, TOP = 30;   // the main timeline
+export const ZW = 660, ZL = 112, ZR = ZW - 22, SPAN = .02; // the zoom
 
 export function build(D: any) {
   const P: Proc[] = D.processes, one = (r: string) => P.filter(p => p.role === r)[0];

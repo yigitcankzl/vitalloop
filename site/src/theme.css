@@ -28,6 +28,9 @@
 html { scroll-behavior:smooth; }
 body { margin:0; background:var(--paper); color:var(--ink); font:400 17px/1.55 var(--body); -webkit-font-smoothing:antialiased; }
 a { color:var(--link); text-underline-offset:3px; text-decoration-thickness:1px; }
+/* --sub is a registered length so the sub-tab row can ease open and shut (Layout adds .sub-ease after the first paint) */
+@property --sub { syntax:'<length>'; inherits:true; initial-value:0px; }
+html.sub-ease { transition:--sub var(--t-state) var(--ease); }
 code { font:.86em var(--mono); }
 h1, h2, h3 { font-family:var(--head); font-weight:600; color:var(--ink); margin:0; }
 h1 { font-size:clamp(38px, 4.7vw, 68px); line-height:1; letter-spacing:-.012em; }
@@ -47,10 +50,15 @@ button { font:inherit; }
 .screen .btn { background:none; color:var(--s-txt); border-color:#3a4a59; } .screen .btn:hover { border-color:var(--s-txt); }
 
 /* every control answers the pointer */
-.btn, .bar nav a, [role=tab], button { transition:background-color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-press) var(--ease), opacity var(--t-hover) var(--ease); }
+.btn, .bar nav a, [role=tab], button, .tabs > * { transition:background-color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-press) var(--ease), opacity var(--t-hover) var(--ease); }
 .btn:hover { background:#22313f; } .btn.ghost:hover { background:rgba(20,32,43,.05); border-color:var(--ink); }
 .screen .btn:hover { background:rgba(232,238,244,.08); }
-.btn:active { transform:translateY(1px) scale(.98); } [role=tab]:active { opacity:.7; }
+.btn:active { transform:translateY(1px) scale(.98); } [role=tab]:active, .tabs > *:active, button[aria-pressed]:not(.btn):active, .link-btn:active, main a:not(.btn):active { opacity:.7; }
+.tabs > *:active, button[aria-pressed]:not(.btn):active { transform:translateY(1px); }
+/* inline links answer too */
+main a:not(.btn):hover, .link-btn:hover { text-decoration-thickness:2px; }
+/* a control that reads as a text link (it does something here instead of going somewhere) */
+.link-btn { background:none; border:0; padding:0; font:inherit; color:var(--link); cursor:pointer; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
 .btn:disabled { opacity:.45; cursor:default; transform:none; }
 /* the screen's edge on paper: one soft bezel, no glow */
 .screen { box-shadow:0 0 0 1px #0b1118, 0 1px 2px rgba(20,32,43,.08), 0 12px 32px -12px rgba(20,32,43,.28); }
@@ -60,6 +68,8 @@ button { font:inherit; }
 .ph h1 { font:600 44px/1.05 var(--head); letter-spacing:-.01em; max-width:24ch; text-wrap:balance; }
 .ph .lede { font-size:18px; line-height:1.5; max-width:68ch; margin-top:12px; }
 .ph .facts { font-size:17px; color:var(--ink); max-width:86ch; margin:10px 0 0; }
+/* the tight header of a page whose stage sits beside or right under it */
+.ph.ph-stage { padding:28px 0 18px; } .ph-stage h1, .ph-stage .lede { max-width:none; }
 h2 { font:600 30px/1.1 var(--head); } h2.h2-lg { font-size:clamp(30px, 2.7vw, 37px); line-height:1.08; }
 /* evidence table, caption, tabs */
 .tbl { width:100%; border-collapse:collapse; }
@@ -86,8 +96,8 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 .bar-r { margin-left:auto; display:flex; align-items:center; gap:20px; white-space:nowrap; }
 .bar-r a { color:var(--ink2); text-decoration:none; } .bar-r a:hover { color:var(--ink); }
 .bar .nmd { color:var(--ink3); font-size:14px; }
-.subbar { height:var(--sub); padding:0 24px; background:var(--card); border-bottom:1px solid var(--rule); }
-.subbar .tabs { height:100%; border-bottom:0; gap:22px; }
+.subbar { height:var(--sub); overflow:hidden; padding:0 24px; background:var(--card); box-shadow:inset 0 -1px 0 var(--rule); }
+.subbar .tabs { height:36px; border-bottom:0; gap:22px; }
 .subbar .tabs > * { display:flex; align-items:center; padding:0; font-size:14.5px; line-height:1; }
 .subbar .tabs > .on::after { content:none; }
 .subbar .tabs > *::after { bottom:0; }
@@ -96,19 +106,20 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
   .subbar { padding:0; } .subbar .tabs { padding:0 28px 0 14px; mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent); } }
 @media (max-width:560px) { .bar { gap:6px; padding:0 10px; font-size:14px; } .bar .logo span, .bar-r { display:none; } .bar nav { flex:1; justify-content:space-between; } .bar nav a { padding:0 6px; } .bar nav .ul { left:6px; right:6px; } }
 @media (max-width:900px) { :root { --pad:16px; } body { font-size:16.5px; } }
-@keyframes page-in { from { opacity:.35; } }
+@keyframes page-in { from { opacity:.6; } }
 .page-in { animation:page-in .18s ease-out; }
 
-/* footer of every reading page */
-.foot { margin-top:64px; border-top:1px solid var(--rule); padding:28px 0 36px; font-size:15px; line-height:1.5; color:var(--ink2); }
-.foot-note { max-width:86ch; margin:0; }
-.foot-cols { display:grid; grid-template-columns:repeat(3, minmax(0, 220px)); gap:24px 56px; margin-top:28px; }
-.foot h2 { font:600 15px/1.3 var(--body); letter-spacing:0; color:var(--ink); margin:0 0 8px; }
-.foot ul { list-style:none; margin:0; padding:0; } .foot li { padding:3px 0; }
-.foot a { color:var(--ink2); text-decoration:none; border-bottom:1px solid transparent; transition:color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease); }
-.foot a:hover { color:var(--ink); border-bottom-color:currentColor; }
-.foot-lic { margin:28px 0 0; color:var(--ink3); font-size:14px; }
-@media (max-width:640px) { .foot-cols { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:24px 20px; } }
+/* footer of every reading page: the navigation again as five columns, the disclaimer and the licence on the last line */
+.foot { margin-top:64px; border-top:1px solid var(--rule); padding:28px 0 24px; font-size:14.5px; line-height:1.45; color:var(--ink2); }
+.foot-cols { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:24px 32px; }
+.foot h2 { font:600 15px/1.3 var(--body); letter-spacing:0; color:var(--ink); margin:0 0 6px; }
+.foot ul { list-style:none; margin:0; padding:0; } .foot li { padding:2px 0; }
+.foot a { color:var(--ink2); text-decoration:none; border-bottom:1px solid transparent; transition:color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease), opacity var(--t-hover) var(--ease); }
+.foot a:hover { color:var(--ink); border-bottom-color:currentColor; } .foot a:active { opacity:.7; }
+.foot-end { display:flex; align-items:baseline; justify-content:space-between; gap:16px 40px; margin-top:22px; padding-top:14px; border-top:1px solid var(--rule); color:var(--ink3); font-size:14px; }
+.foot-end p { margin:0; } .foot-lic { flex:none; }
+@media (max-width:900px) { .foot-cols { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+@media (max-width:640px) { .foot-cols { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:20px; } .foot-cols nav:last-child { grid-column:1 / -1; } .foot-cols nav:last-child ul { columns:2; column-gap:20px; } .foot-end { flex-direction:column; gap:8px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
 
 /* keyboard: jump over the navigation */
@@ -116,3 +127,5 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 .skip:focus { top:8px; } main:focus { outline:none; }
 /* the footer must not sit at the top while a lazy page loads */
 main { min-height:calc(100vh - var(--bar) - var(--sub, 0px)); }
+/* touch widths: targets a finger can hit */
+@media (max-width:560px) { .tp-jump { min-height:36px; } .foot li a { display:inline-block; padding:6px 0; } }

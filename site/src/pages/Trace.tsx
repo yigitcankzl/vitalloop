@@ -1,14 +1,20 @@
 // Kernel trace: the scheduler timeline around the kill of a runaway AI. Port of web/sched.html.
 // Data: docs/media/trace-cpu-hog-plan.json (scripts/kev-timeline.py from docs/qnx-runs/trace-cpu-hog-plan.kev).
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { animate, useInView, useReducedMotion } from 'motion/react';
 import { REPO, RUNS, doc } from '../lib/rec';
+import { usePlayback } from '../lib/playback';
+import Transport, { type Mark } from '../ui/Transport';
 import { LX, RX, SPAN, TOP, W, ZL, ZR, ZW, build, colOf, f3, laneOf, nf, type Model } from './trace/model';
 import './trace/trace.css';
 
 const SRC = 'media/trace-cpu-hog-plan.json';
 const us = (x: number) => Math.round(x) + ' µs';
+// the shared transport counts in whole units and steps by 5: it is given milliseconds and shows seconds of the trace
+const sec = (ms: number) => f3(ms / 1e3);
+const noop = () => {};
+const JUMPS = ['spin starts', 'SIGKILL'];
 const rng = (a: number[]) => Math.min(...a) === Math.max(...a) ? String(a[0]) : `${Math.min(...a)} to ${Math.max(...a)}`;
 
 // every RUNNING interval in the window. Drawn once; the replay only moves the clip in front of it.
@@ -36,11 +42,7 @@ const Bars = memo(function Bars({ m, min }: { m: Model; min: number }) {
 function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: number) => void; still: boolean }) {
   const { LANES, lanesBy, X, x0, x1, y, H, S, sig, restart, ticks, gIn } = m, pl = lanesBy.primary, gl = lanesBy.guardian;
   const svg = useRef<SVGSVGElement>(null), plot = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null);
-  const clip = useRef<SVGRectElement>(null), head = useRef<SVGLineElement>(null), count = useRef<SVGTextElement>(null), clock = useRef<HTMLSpanElement>(null);
   const [min, setMin] = useState(3);             // 3 CSS px in the drawing's own units
-  const [killed, setKilled] = useState(true);    // the kill marker shows once the replay has passed the signal
-  const [playing, setPlaying] = useState(false);
-  const run = useRef<{ stop: () => void } | null>(null);
   const seen = useInView(plot, { once: true, amount: .4 });
   const started = useRef(false);
 
@@ -49,22 +51,18 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
     fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
   }, []);
 
-  // the replay: time runs left to right through the window; nothing is drawn before its time, and the count is the trace's own dispatches so far
-  const show = useCallback((t: number, live: boolean) => {
-    clip.current?.setAttribute('width', String(Math.max(0, X(t) - LX)));
-    if (head.current) { head.current.setAttribute('x1', String(X(t))); head.current.setAttribute('x2', String(X(t))); head.current.style.display = live ? '' : 'none'; }
-    const n = live ? gIn.filter(v => v.a <= t).length : S.dispatches_in_window.guardian;
-    if (count.current) count.current.textContent = `guardian ran ${n}× during the spin`;
-    if (clock.current) clock.current.textContent = live ? `${f3(t)} s` : '';
-    setKilled(!sig || t >= sig.t);
-  }, [m]);
-  const play = useCallback((seconds: number) => {
-    run.current?.stop(); setPlaying(true); show(x0, true);
-    run.current = animate(x0, x1, { duration: seconds, ease: 'linear', onUpdate: t => show(t, true), onComplete: () => { show(x1, false); setPlaying(false); } });
-  }, [m, show]);
-  useEffect(() => { show(x1, false); }, [show]);
-  useEffect(() => { if (!still && seen && !started.current) { started.current = true; play(1.7); } }, [seen, still, play]);
-  useEffect(() => () => run.current?.stop(), []);
+  // The replay: time runs left to right through the window, in the trace's own seconds (1×: as fast as it happened). Nothing is
+  // drawn before its time, and the count is the trace's own dispatches so far. At the window's end (where the page opens, and
+  // where it stays with reduced motion until Play) the whole window is shown.
+  const pb = usePlayback({ from: x0, to: x1, rate: still ? .25 : 1, still: x1 });
+  const { t, playing } = pb, live = t < x1;
+  // once, when the chart is first on screen, the window is swept at 1×; after that Play is the slow replay
+  const sweep = useRef(false);
+  useEffect(() => { if (!still && seen && !started.current) { started.current = sweep.current = true; pb.seek(x0); pb.play(); } }, [seen, still]);
+  useEffect(() => { if (sweep.current && !playing && t >= x1) { sweep.current = false; pb.setRate(.25); } }, [playing, t]);
+  const n = live ? gIn.filter(v => v.a <= t).length : S.dispatches_in_window.guardian;
+  const killed = !sig || !live || t >= sig.t - 1e-6;   // the kill marker shows once the replay has passed the signal
+  const jumps = [{ t: S.from * 1e3, label: JUMPS[0] }, sig && { t: sig.t * 1e3, label: JUMPS[1] }].filter(Boolean) as Mark[];
 
   const tAt = (ev: React.MouseEvent) => { const r = svg.current!.getBoundingClientRect(); return x0 + ((ev.clientX - r.left) / r.width * W - LX) / (RX - LX) * (x1 - x0); };
   // hover: what ran at that instant
@@ -78,10 +76,9 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
 
   return (
     <figure className="tr-fig">
-      <div className="tr-bar">
-        <button type="button" className="btn ghost tr-btn" onClick={() => play(6)}>{playing ? 'Restart the replay' : 'Replay the kill slowly'}</button>
-        <span className="tr-clock" ref={clock} aria-hidden="true" />
-      </div>
+      <Transport tone="paper" t={t * 1e3} from={x0 * 1e3} to={x1 * 1e3} playing={playing} onSeek={v => { sweep.current = false; pb.seek(v / 1e3); }}
+        onToggle={() => { sweep.current = false; if (!playing && t >= x1) pb.seek(x0); pb.toggle(); }} rate={pb.rate} rates={[.25, 1]} onRate={r => { sweep.current = false; pb.setRate(r); }}
+        fmt={sec} marks={jumps} jumps={jumps} label="Replay time, seconds of the trace" right={<span className="tr-unit">seconds of the trace</span>} />
       <div className="tr-plot" ref={plot}>
         <svg ref={svg} className="tr-svg tr-main" role="img" aria-labelledby="tr-main-t" viewBox={`0 0 ${W} ${H}`}>
           <title id="tr-main-t">Running threads, one lane per process</title>
@@ -89,7 +86,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
             <pattern id="tr-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="6" height="6" className="tr-h0" /><line x1="0" y1="0" x2="0" y2="6" className="tr-h1" />
             </pattern>
-            <clipPath id="tr-clip"><rect ref={clip} x={LX} y={0} width={RX - LX} height={H} /></clipPath>
+            <clipPath id="tr-clip"><rect x={LX} y={0} width={live ? Math.max(0, X(t) - LX) : RX - LX} height={H} /></clipPath>
           </defs>
           {LANES.map(l => {
             const big = l.h >= 24;
@@ -112,7 +109,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
             <line x1={X(S.from)} x2={X(S.to)} y1={pl.y + pl.h + 5} y2={pl.y + pl.h + 5} className="tr-spin" />
           </g>
           {/* how often the kernel ran the guardian while the runaway spun, from the trace's own count */}
-          <text ref={count} x={X(S.from) + 10} y={gl.y + gl.h / 2 + 5} className="tr-gcount">guardian ran {S.dispatches_in_window.guardian}× during the spin</text>
+          <text x={X(S.from) + 10} y={gl.y + gl.h / 2 + 5} className="tr-gcount">guardian ran {n}× during the spin</text>
           <text x={X(S.from)} y={TOP - 12} className="tr-note">spins from {f3(S.from)} s</text>
           {sig && (
             <g className={'tr-killg' + (killed ? ' tr-in' : '')}>
@@ -123,7 +120,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
               <text x={X(sig.t) + 12} y={pl.y + pl.h / 2 + 20} className="tr-sub">restarted at {restart ? f3(restart.t) + ' s' : '?'}</text>
             </g>
           )}
-          <line ref={head} y1={TOP - 4} y2={y - 4} className="tr-headline" style={{ display: 'none' }} />
+          {live && <line x1={X(t)} x2={X(t)} y1={TOP - 4} y2={y - 4} className="tr-headline" />}
           {/* zoom window marker (moved by the controls) */}
           {zoomOn && <rect x={X(Math.max(za, x0))} width={Math.max(2, X(Math.min(zb, x1)) - X(Math.max(za, x0)))} y={TOP - 4} height={y - TOP} className="tr-zoomwin" />}
           <rect x={LX} y={TOP} width={RX - LX} height={y - TOP} className="tr-hit" onMouseMove={hover} onMouseLeave={() => { tip.current!.style.display = 'none'; }} onClick={ev => onPick(tAt(ev) - .01)} />
@@ -184,13 +181,26 @@ export default function Trace() {
   const a = m ? (za ?? m.killAt) : 0;
   const fly = useRef<{ stop: () => void } | null>(null), cur = useRef(0); cur.current = a;
   const clamp = (v: number) => Math.max(0, Math.min(m!.zmax, v));
-  // the window glides to where it was sent (a spring on its start time); the slider moves it directly
+  // the window glides to where it was sent (a spring on its start time: a jump, a click on a chart or on the track); a drag moves it directly
+  const [zplay, setZplay] = useState(false), [zrate, setZrate] = useState(.02);
   const flyTo = (v: number) => {
-    fly.current?.stop(); const to = clamp(v);
+    fly.current?.stop(); setZplay(false); const to = clamp(v);
     if (still) return setZa(to);
     fly.current = animate(cur.current, to, { type: 'spring', stiffness: 150, damping: 24, restDelta: .00005, onUpdate: x => setZa(clamp(x)), onComplete: () => setZa(to) });
   };
   useEffect(() => () => fly.current?.stop(), []);
+  // Play slides the window on through the trace (0.02×: one window's width a second)
+  useEffect(() => {
+    if (!zplay || !m) return;
+    let raf = 0, last = performance.now();
+    const tick = (now: number) => { const next = Math.min(m.zmax, cur.current + (now - last) / 1e3 * zrate); last = now; cur.current = next; setZa(next);
+      if (next >= m.zmax) setZplay(false); else raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [zplay, zrate, m]);
+  const press = useRef(0);   // seeks since the pointer went down on the zoom's track (0: it is not down); from the second on it is a drag
+  const zseek = (ms: number) => { const to = ms / 1e3 - SPAN / 2;
+    if (press.current > 1) { fly.current?.stop(); setZa(clamp(to)); } else { if (press.current) press.current++; flyTo(to); } };
 
   const h1 = <h1>The runaway AI only gets the CPU nobody above it wants</h1>;
   if (err) return (
@@ -199,9 +209,11 @@ export default function Trace() {
         docs/qnx-runs/trace-cpu-hog-plan.kev -o docs/media/trace-cpu-hog-plan.json</code>. Nothing is drawn in its place.</p></div>
   );
   if (!m) return (
-    <div className="wrap tr-page"><header className="ph">{h1}
+    <div className="wrap tr-page tr-loading"><header className="ph">{h1}
       <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p></header>
-      <div className="tr-fig"><div className="tr-bar" /><div className="tr-plot tr-hold" role="status">Loading recording trace-cpu-hog-plan.json</div></div></div>
+      {/* the chart's final box while the trace loads: its transport, disabled, and the room of the drawing */}
+      <div className="tr-fig" aria-busy="true"><div className="tr-wait" inert><Transport tone="paper" t={0} from={0} to={1} playing={false} onToggle={noop} onSeek={noop} rate={1} rates={[1]} onRate={noop} jumps={JUMPS.map(label => ({ t: 0, label }))} /></div>
+        <div className="tr-plot tr-hold" role="status">Loading recording trace-cpu-hog-plan.json</div></div></div>
   );
 
   const { S, sig, death, rsp, restart, prio, gd, lastBefore, inSpin, afterSig, fbSends, IV, secs, dps, before, fnSec, fnMs, spinSec, rows, hz } = m, h = D.header;
@@ -229,13 +241,14 @@ export default function Trace() {
         <section>
           <h2>20 ms under the microscope</h2>
           <p className="tr-h">{f3(a)} to {f3(a + SPAN)} s: guardian dispatched {nIn('guardian')} times, patient model {nIn('patient')}, primary {nIn('primary')}. Dots: messages a process
-            sent (hollow: pulses). Click the trace above or use the slider to move the window.</p>
-          <div className="tr-plot"><Zoom m={m} a={a} /></div>
-          <div className="tr-ctl">
-            <label htmlFor="tr-zr">Window start</label>
-            <input id="tr-zr" type="range" aria-label="Window start" aria-valuetext={`${f3(a)} to ${f3(a + SPAN)} s`} min={0} max={m.zmax.toFixed(3)} step={0.001} value={a.toFixed(3)} onChange={e => { fly.current?.stop(); setZa(clamp(+e.target.value)); }} />
-            <span className="tr-zv">{f3(a)} to {f3(a + SPAN)} s</span>
-            <button type="button" className="btn ghost tr-btn" onClick={() => flyTo(m.killAt)}>The kill</button>
+            sent (hollow: pulses). Click the trace above or drag the bar to move the window; its time is the window's centre.</p>
+          {/* the window's transport: its clock is the window's centre, so a jump lands the event in the middle */}
+          <div className="tr-fig" onPointerDownCapture={e => { if ((e.target as HTMLElement).closest('.tp-track')) press.current = 1; }}
+            onPointerUpCapture={() => { press.current = 0; }} onPointerCancelCapture={() => { press.current = 0; }}>
+            <Transport tone="paper" t={(a + SPAN / 2) * 1e3} from={SPAN / 2 * 1e3} to={(m.zmax + SPAN / 2) * 1e3} playing={zplay} onSeek={zseek}
+              onToggle={() => { fly.current?.stop(); if (!zplay && a >= m.zmax) setZa(0); setZplay(p => !p); }} rate={zrate} rates={[.02, .1]} onRate={setZrate}
+              fmt={sec} jumps={[{ t: S.from * 1e3, label: JUMPS[0] }, ...(sig ? [{ t: sig.t * 1e3, label: JUMPS[1] }] : [])]} label={`Centre of the 20 ms window, seconds of the trace`} />
+            <div className="tr-plot"><Zoom m={m} a={a} /></div>
           </div>
         </section>
         <section>

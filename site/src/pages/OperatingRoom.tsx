@@ -8,6 +8,7 @@ import { END, REPO, RUNS, mmss, runLog, useRun } from '../lib/rec';
 import { CHIP, DEFAULT, FAULT, HIT, LEAD, WHO, actAt, alarmsAt, build, drvOf, fin, frameAt, fx, hitsOf, pretty, short, teamAt, verdict, type Flag, type Model } from './or/model';
 import { STRIPS, drawArm, drawStrip, palette, type Pal } from './or/draw';
 import Timeline, { type TimelineApi } from './or/Timeline';
+import Transport from '../ui/Transport';
 import './or/or.css';
 
 // the operating-room recordings and what each one is (the Runs page's words)
@@ -88,16 +89,24 @@ function RunMenu({ run }: { run: string }) {
     </div>
   );
 }
-// first visit: what this display is, until dismissed (sessionStorage). A slim strip between the site bar and the display, so it covers nothing.
-function Intro() {
+// first visit: what this display is, until dismissed (OK, Escape, or the first Play / Next fault; sessionStorage). On the wall it
+// is one line in the footer's caption row, in place of the caption, so it takes no height and covers no instrument; where the
+// display scrolls (a narrow or short window) it is a strip in the flow above the display.
+const SCROLLS = '(max-width:1199px), (max-height:732px)';
+function useIntro() {
   const [show, setShow] = useState(() => { try { return !sessionStorage.getItem('vl-or-intro'); } catch { return false; } });
-  const still = useReducedMotion();
+  const [flow, setFlow] = useState(() => matchMedia(SCROLLS).matches);
   const close = useCallback(() => { setShow(false); try { sessionStorage.setItem('vl-or-intro', '1'); } catch { /* private mode */ } }, []);
+  useEffect(() => { const mq = matchMedia(SCROLLS), f = () => setFlow(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
   useEffect(() => {
     if (!show) return;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   }, [show, close]);
+  return { show, flow, close };
+}
+function Intro({ show, close }: { show: boolean; close: () => void }) {
+  const still = useReducedMotion();
   return (
     <AnimatePresence initial={false}>
       {show && (
@@ -113,6 +122,7 @@ function Intro() {
     </AnimatePresence>
   );
 }
+const INTRO = 'Operating room wall display. A recorded QNX 8.0 run: four AIs (fluid and pressor, ventilator, anesthesia, the surgical arm) treat one simulated patient while faults and attacks are injected; the timeline marks each one. The guardian benches an AI that misbehaves; the kernel refuses its attacks. Use Next fault to step through.';
 
 export default function OperatingRoom() {
   const [qs] = useSearchParams();
@@ -135,7 +145,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
   const tRef = useRef(0), playRef = useRef(false), speedRef = useRef(8), flyRef = useRef<{ stop: () => void } | null>(null), dirty = useRef(true), power = useRef(1);
   const [t, setT] = useState(0), [playing, setPlay] = useState(false), [speed, setSpeed] = useState(8), [live, setLive] = useState(false);
   const [flags, setFlags] = useState<Flag[]>([]), [flagged, setFlagged] = useState<Set<string>>(() => new Set());
-  const [said, setSaid] = useState(''), lastAnn = useRef(-1);
+  const [said, setSaid] = useState(''), lastAnn = useRef(-1), intro = useIntro();
   const setPlaying = useCallback((v: boolean) => { playRef.current = v; setPlay(v); }, []);
 
   // the runner's own verdict on the run (its .txt summary): shown, never hidden
@@ -166,13 +176,16 @@ function Display({ run, start }: { run: string; start: number | null }) {
     // a jump lands 2 s after its fault, so "previous" looks for one before the fault the clock is standing on
     const to = dir > 0 ? list.find(x => x > now + .5) : [...list].reverse().find(x => x < now - 2.5);
     if (to != null) fly(to + 2);
-  }, [M, fly]);
+    if (dir > 0) intro.close();   // stepping through: the first-visit line has done its work
+  }, [M, fly, intro.close]);
   const togglePlay = useCallback(() => {
     if (!M) return;
     if (!playRef.current && tRef.current >= M.t1) seek(M.t0);
     setPlaying(!playRef.current);
-  }, [M, seek, setPlaying]);
-  const cycleSpeed = () => { const s = speed === 8 ? 32 : speed === 32 ? 2 : 8; speedRef.current = s; setSpeed(s); };
+    if (playRef.current) intro.close();
+  }, [M, seek, setPlaying, intro.close]);
+  const setRate = (s: number) => { speedRef.current = s; setSpeed(s); };
+  const faultMarks = useMemo(() => (M ? M.faults.map(x => ({ t: x.t, label: FAULT[x.name] || x.name, tone: 'warn' as const })) : []), [M]);
 
   // the clock and the canvases: one animation-frame loop; React re-renders when the clock passes a half second
   useEffect(() => {
@@ -249,8 +262,8 @@ function Display({ run, start }: { run: string; start: number | null }) {
 
   return (
     <>
-    {/* the first-visit strip, in flow above the display; not over a recording that is missing */}
-    {pendingWhy == null && <Intro />}
+    {/* the first-visit note where the display scrolls: a strip in the flow above it; not over a recording that is missing */}
+    {pendingWhy == null && intro.flow && <Intro show={intro.show} close={intro.close} />}
     <div className={'screen or-root' + (live ? ' or-live' : '')} ref={root}>
       <header className="or-z0">
         <div className="or-pt">
@@ -362,7 +375,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
                 <Gauge frac={arm && fin(arm.force) ? arm.force / 2 : null} col={arm && arm.force > 2 ? '#FF4040' : '#F2F2F2'} tick={arm && fin(arm.peak) ? arm.peak / 2 : null} />
                 <span className="or-cut">{f.arm && fin(f.arm.cutMs) && f.arm.cutMs > 0 ? `Limit cut ${f.arm.cutMs} ms` : ''}</span></div>
               <div className="or-foot">{!arm ? (before ? 'Not cutting yet.' : 'No arm data in this frame.')
-                : (M!.armEnforced ? '' : 'Guard off in this run. ') + `Bars: 0–20 mm (mark 5 mm), 0–2 N${arm.force > 2 ? ' (over scale)' : ''} (tick: peak).`}</div>
+                : <>{M!.armEnforced ? '' : 'Guard off in this run. '}<span className="or-bars">Bars: 0–20 mm (mark 5 mm), 0–2 N{arm.force > 2 ? ' (over scale)' : ''} (tick: peak).</span></>}</div>
             </div>
           </section>
 
@@ -404,18 +417,25 @@ function Display({ run, start }: { run: string; start: number | null }) {
       )}
 
       <footer className="or-z5" role="group" aria-label="Replay controls">
-        <div className="or-ctl">
-          <button type="button" disabled={!ready} onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
-          <button type="button" disabled={!ready} aria-label={`Playback speed ${speed}×`} onClick={cycleSpeed}>{speed}×</button>
-          <button type="button" disabled={!ready || !M!.faults.length} onClick={() => jump(-1)}>Previous fault</button>
-          <button type="button" disabled={!ready || !M!.faults.length} onClick={() => jump(1)}>Next fault</button>
+        {/* the site's transport: Play, speed, the clock and a rail with the injected faults; the lanes below say who drove what */}
+        <div className="or-tp" inert={!ready}>
+          <Transport t={M ? t : 0} from={M ? M.t0 : 0} to={M ? M.t1 : 1} playing={playing} onToggle={togglePlay} onSeek={seek} rate={speed} rates={[2, 8, 32]} onRate={setRate}
+            marks={faultMarks} label="Replay time"
+            right={<span className="or-jump"><button type="button" className="btn ghost" disabled={!ready || !M!.faults.length} onClick={() => jump(-1)}>Previous fault</button>
+              <button type="button" className="btn ghost" disabled={!ready || !M!.faults.length} onClick={() => jump(1)}>Next fault</button></span>} />
+        </div>
+        {M && <Timeline M={M} t={t} flagged={flagged} api={tl} onSeek={seek} onFly={fly} />}
+        <div className="or-info">
           {flags.length > 0 && <div className="or-flags">{flags.map((x, k) => <a key={k} className="or-flagl" href={runLog(run)} title={x.title}><i aria-hidden="true">◆</i>{x.label} <u>{run}.txt</u></a>)}</div>}
-          <span className="or-legend" title={NEVER}>Fields never recorded are omitted (<NR />: not recorded). Trends are the recorded 1 Hz values, not waveforms. calc = derived from recorded values.</span>
-          <span className="or-keys">Arrows 1 s (shift 10 s), space plays, [ ] faults</span>
+          {/* first visit on the wall: one line in the caption's place until dismissed */}
+          {ready && intro.show && !intro.flow
+            ? <span className="or-hello" role="note" title={INTRO}><span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs treat one simulated patient while faults and attacks
+                are injected, each marked on the timeline. Use <b>Next fault</b> to step through.</span><button type="button" onClick={intro.close}>OK</button></span>
+            : <><span className="or-legend" title={NEVER}>Fields never recorded are omitted (<NR />: not recorded). Trends are the recorded 1 Hz values, not waveforms. calc = derived from recorded values.</span>
+              <span className="or-keys">Arrows 1 s (shift 10 s), space plays, [ ] faults</span></>}
           <span className="or-src">{M ? <>Replaying <a href={RUNS + M.file}>{M.file}</a>{M.rec.partial && <> <em className="or-partial">partial: frames to {mmss(M.rec.end!)} of {mmss(END)}</em></>}
             {run !== DEFAULT && <>, or <Link to="/or">{DEFAULT}</Link></>}</> : '-'}</span>
         </div>
-        {M && <Timeline M={M} t={t} flagged={flagged} api={tl} onSeek={seek} onFly={fly} />}
       </footer>
       <div className="or-sr" aria-live="polite">{said}</div>
     </div>

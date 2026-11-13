@@ -15,7 +15,7 @@
    (the display keeps its size, so nothing in it moves when the strip is dismissed) */
 .or-wrap { position:relative; }
 .or-root canvas { display:block; }
-.or-root sub { font-size:max(11px, .75em); line-height:0; }
+.or-root sub { font-size:max(12px, .75em); line-height:0; }
 .or-root h2, .or-root h3 { color:inherit; letter-spacing:0; text-wrap:nowrap; }
 .or-root a { color:#8FD8FF; }
 .or-root button { font-family:var(--f); }
@@ -31,7 +31,7 @@
 /* one wall: the page never scrolls on a desktop screen */
 .or-main { display:grid; min-height:0; grid-template-columns:minmax(0, 1fr) clamp(500px, 35.5vw, 680px); grid-template-rows:minmax(0, 1.62fr) minmax(0, 1fr); }
 .or-main > section { min-width:0; min-height:0; overflow:hidden; position:relative; }
-.or-z1 { border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); display:grid; grid-template-rows:repeat(5, minmax(0, 1fr)); }
+.or-z1 { border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); display:grid; grid-template-rows:minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, 1.1fr) minmax(0, .9fr); }
 .or-z2 { border-bottom:1px solid var(--rule); display:flex; flex-direction:column; }
 .or-z2 .or-ws { flex:1 1 auto; }
 .or-z3 { border-right:1px solid var(--rule); display:grid; grid-template-columns:minmax(0, 1fr) clamp(190px, 13vw, 240px); grid-template-rows:auto minmax(0, 1fr); }
@@ -118,13 +118,13 @@
 .or-m { min-width:0; }
 .or-m .or-k { display:block; font-size:12px; color:var(--dim); white-space:nowrap; }
 .or-m .or-v { display:block; font:600 var(--mnum)/1 var(--f); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.or-m .or-v small { font-size:max(11px, .4em); font-weight:500; color:var(--dim); margin-left:.15em; }
+.or-m .or-v small { font-size:max(12px, .4em); font-weight:500; color:var(--dim); margin-left:.15em; }
 .or-m.or-s .or-v { font-size:var(--snum); }
 .or-sets { display:flex; gap:6px; margin-top:5px; align-items:stretch; flex-wrap:nowrap; min-width:0; }
 .or-set { background:var(--setbg); color:var(--set); padding:3px 9px 4px; min-width:0; }
 .or-set .or-k { display:block; font-size:12px; white-space:nowrap; }
 .or-set .or-v { font:600 var(--snum)/1 var(--f); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.or-set .or-v small { font-size:max(11px, .5em); margin-left:.15em; }
+.or-set .or-v small { font-size:max(12px, .5em); margin-left:.15em; }
 .or-foot { font-size:12px; color:var(--mute); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .or-foot-in { align-self:center; margin:0 0 0 6px; }
 .or-ws-tiva .or-v { color:var(--txt); }
@@ -142,7 +142,7 @@
 .or-armr { border-left:1px solid var(--rule); padding:4px 12px 6px; display:flex; flex-direction:column; gap:clamp(4px, calc(1 * var(--vh)), 10px); min-width:0; overflow:hidden; }
 .or-gauge .or-k { font-size:12px; color:var(--dim); display:flex; justify-content:space-between; white-space:nowrap; }
 .or-gauge .or-v { display:block; font:600 var(--mnum)/1 var(--f); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.or-gauge .or-v small { font-size:.42em; color:var(--dim); font-weight:500; margin-left:.15em; }
+.or-gauge .or-v small { font-size:max(12px, .42em); color:var(--dim); font-weight:500; margin-left:.15em; }
 .or-gbar { display:block; position:relative; height:12px; margin-top:3px; }
 .or-gbar::before { content:""; position:absolute; inset:2px 0; background:#18222c; }
 .or-gfill { position:absolute; left:0; top:2px; bottom:2px; transition:width .12s linear; }
@@ -202,12 +202,12 @@
 @keyframes or-stamp { 0% { box-shadow:inset 0 0 0 2px var(--tc, #E6C46A); } 100% { box-shadow:inset 0 0 0 2px transparent; } }
 
 /* ---------- the replay timeline ---------- */
-.or-z5 { border-top:1px solid var(--rule); padding:4px 14px 5px; min-width:0; }
-.or-ctl { display:flex; align-items:center; gap:6px; min-width:0; }
-.or-ctl button { background:#0b1117; color:var(--txt); border:1px solid #2b3947; padding:3px 11px; font:600 13px/1.2 var(--f); cursor:pointer; flex:0 0 auto; }
-.or-ctl button:hover:not(:disabled) { border-color:var(--dim); }
-.or-ctl button:disabled { opacity:.4; cursor:default; }
-.or-flags { display:flex; gap:14px; min-width:0; margin-left:8px; font-size:12.5px; }
+.or-z5 { border-top:1px solid var(--rule); min-width:0; }
+/* the shared transport as the footer's first row, slimmer than on a page so the wall keeps its height for the display */
+.or-tp .tp-row { min-height:48px; padding:0 14px; }
+.or-jump { display:flex; gap:6px; flex:none; margin-left:4px; }
+.or-info { display:flex; align-items:baseline; gap:6px 18px; min-width:0; padding:2px 14px 5px; }
+.or-flags { display:flex; gap:14px; min-width:0; font-size:12.5px; }
 .or-root a.or-flagl { color:#FFB020; text-decoration:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .or-flagl i { font-style:normal; margin-right:5px; }
 .or-flagl u { text-underline-offset:2px; }
@@ -215,10 +215,9 @@
 .or-root .or-src a { color:var(--dim); }
 .or-partial { font-style:normal; color:#FFB020; }
 .or-keys { font-size:12px; color:var(--mute); white-space:nowrap; flex:0 0 auto; }
-.or-legend { font-size:12px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; margin-left:8px; }
+.or-legend { font-size:12px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 
-.or-tl { --g:112px; --pitch:13px; display:grid; grid-template-columns:var(--g) minmax(0, 1fr); margin-top:3px; font:500 12px/1 var(--f); }
-.or-tl:focus-within { outline:2px solid #8FD8FF; outline-offset:2px; }
+.or-tl { --g:112px; --pitch:13px; display:grid; grid-template-columns:var(--g) minmax(0, 1fr); margin-top:4px; padding:0 14px; font:500 12px/1 var(--f); }
 .or-tl-names { padding-top:22px; display:flex; flex-direction:column; color:var(--dim); text-align:right; padding-right:8px; }
 .or-tl-names span { height:var(--pitch); line-height:calc(var(--pitch) - 3px); white-space:nowrap; }
 .or-tl-track { position:relative; min-width:0; }
@@ -266,7 +265,12 @@
 .or-pending b { display:block; font:600 15px var(--f); margin-top:4px; overflow-wrap:anywhere; }
 .or-pending span { display:block; color:var(--dim); font-size:14px; margin-top:3px; }
 
-/* first visit: what this display is, until dismissed (sessionStorage): a slim strip on paper above the display */
+/* first visit: what this display is, until dismissed. On the wall: one line in the caption row (.or-hello), in the caption's
+   place. Where the display scrolls: a strip on paper above it. */
+.or-hello { display:flex; align-items:baseline; gap:10px; min-width:0; font-size:12.5px; line-height:1.3; color:var(--txt); }
+.or-hello > span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .or-hello b { font-weight:600; color:#E6C46A; }
+.or-hello button { flex:none; background:none; border:1px solid var(--s-line2); border-radius:var(--r-chip); color:var(--txt); font:600 12px/1.3 var(--f); padding:0 9px; cursor:pointer; }
+.or-hello button:hover { border-color:var(--txt); }
 .or-intro { overflow:hidden; background:var(--paper); color:var(--ink2); font:400 14.5px/1.4 var(--body); }
 .or-intro-in { display:flex; gap:20px; align-items:center; padding:7px 24px; border-bottom:1px solid var(--rule); }
 .or-intro-in > span { flex:1; min-width:0; }
@@ -277,7 +281,7 @@
 @media (max-height:952px) {
   .or-lab b { font-size:16px; }
   .or-ws { padding:4px 12px; } .or-wsh { font-size:14px; margin-bottom:1px; } .or-ws .or-foot { margin-top:2px; } .or-ws .or-foot-in { margin-top:0; } .or-sets { margin-top:3px; }
-  .or-z5 { padding:3px 14px 3px; } .or-root { --num:clamp(40px, calc(7.6 * var(--vh)), 96px); }
+  .or-tp .tp-row { min-height:44px; } .or-root { --num:clamp(40px, calc(7.6 * var(--vh)), 96px); }
   .or-keys { display:none; } .or-who { font-size:12px; } .or-clock { font-size:26px; }
   .or-led li { padding:2px 0; line-height:1.2; }
   .or-main { grid-template-rows:minmax(0, 1.34fr) minmax(0, 1fr); }
@@ -288,8 +292,32 @@
 @media (max-width:1500px) { .or-rr { display:none; } .or-board { grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); } .or-al small { display:none; } .or-x { display:none; } .or-xs { display:inline; } }
 @media (max-width:1399px) {
   .or-ms { flex-wrap:wrap; row-gap:2px; } .or-ms .or-m:last-child { flex:1 0 100%; order:-1; }
-  .or-board { grid-template-columns:minmax(0, .88fr) minmax(0, 1.12fr); } .or-team h3 > span:last-child { display:none; } .or-id { display:none; }
-  .or-team li { grid-template-columns:minmax(0, 1fr); padding:0 12px; } .or-nm { font-size:12px; line-height:1; overflow:visible; } .or-s { text-align:left; font-size:12px; line-height:1.08; }   /* status under the name */
+  .or-board { grid-template-columns:minmax(0, 1.08fr) minmax(0, 1fr); } .or-team h3 > span:last-child { display:none; } .or-id { display:none; }
+  /* one line per process: its name, and its state at the right (the uid and priority line needs a wider wall) */
+  .or-team li { padding:0 12px; align-items:center; } .or-nm { font-size:12.5px; line-height:1.2; } .or-s { font-size:12px; line-height:1.2; }
+}
+/* a laptop screen: every row keeps one line and nothing is clipped. The ART and EtCO2 rows (which carry a second line of
+   numbers) are taller than the others and the panels are set tighter. */
+@media (max-height:952px) and (min-width:1200px) {
+  .or-z1 { grid-template-rows:minmax(0, 1fr) minmax(0, 1.36fr) minmax(0, .88fr) minmax(0, 1.12fr) minmax(0, .88fr); }
+  .or-nb { padding:2px 14px 2px 12px; row-gap:1px; } .or-lab { padding-top:1px; gap:0; } .or-lab > span, .or-lab em { line-height:1.08; }
+  .or-sub { margin-top:0; line-height:1.35; } .or-sub b { font-size:15px; }
+  .or-ws { padding:3px 12px; } .or-wsh { font-size:13.5px; margin-bottom:0; line-height:1.15; } .or-m .or-k, .or-set .or-k { line-height:1.15; }
+  .or-sets { margin-top:2px; } .or-set { padding:2px 8px 2px; } .or-grid { gap:1px 14px; } .or-bal { margin-top:2px; padding-top:2px; font-size:12px; }
+  .or-ms { row-gap:0; } .or-team h3, .or-logw h3 { font-size:12px; }
+  .or-main { grid-template-rows:minmax(0, 1.46fr) minmax(0, 1fr); }
+  .or-id, .or-team h3 > span:last-child { display:none; } .or-team li { align-items:center; } .or-nm { line-height:1.2; } .or-s { line-height:1.2; }
+}
+/* the wall under 730 px tall (a 768 px laptop): smaller numerics, and the gauge footnote and the timeline's time axis
+   (the transport shows the clock) are left out */
+@media (max-height:820px) and (min-width:1200px) {
+  .or-root { --num:clamp(34px, calc(6.5 * var(--vh)), 96px); --mnum:clamp(20px, calc(3.3 * var(--vh)), 44px); }
+  .or-main { grid-template-rows:minmax(0, 1.62fr) minmax(0, 1fr); }
+  .or-ph { padding:3px 12px 1px; font-size:14px; } .or-armr { padding:2px 12px 4px; gap:3px; } .or-bars, .or-cut:empty { display:none; }
+  .or-ms { padding:2px 12px; } .or-ms .or-m .or-v { font-size:15px; } .or-ms .or-m .or-ms-ph { font-size:13.5px; }
+  .or-team h3, .or-logw h3 { padding:2px 12px 1px; }
+  .or-tp .tp-row { min-height:38px; } .or-tp .tp .btn { height:28px; line-height:26px; padding:0 12px; } .or-tp .tp-track { height:28px; } .or-tp .tp-time { font-size:16px; }
+  .or-tl { --pitch:12px; margin-top:2px; } .or-tl-axis { display:none; } .or-info { padding:2px 14px 5px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .or-al[data-p], .or-root [data-hit]::after { animation:none !important; }
@@ -303,7 +331,7 @@
   .or-main { grid-template-columns:minmax(0, 1fr); grid-template-rows:none; }
   .or-z1 { grid-template-rows:repeat(5, 110px); } .or-z3 { min-height:300px; } .or-board { grid-template-columns:minmax(0, 1fr); } .or-led { max-height:260px; }
   .or-team { border-right:0; } .or-team li { min-height:34px; }
-  .or-ctl { flex-wrap:wrap; } .or-ctl button { min-height:32px; padding:0 13px; font-size:14px; } .or-menu > button { width:36px; height:36px; } .or-flags { display:block; margin-left:0; } .or-root a.or-flagl { white-space:normal; display:block; }
+  .or-info { flex-wrap:wrap; padding-bottom:10px; } .or-jump { margin-left:0; } .or-menu > button { width:36px; height:36px; } .or-flags { display:block; } .or-root a.or-flagl { white-space:normal; display:block; }
   .or-legend, .or-src { white-space:normal; flex:1 1 100%; margin-left:0; }
 }
 /* a phone: the wall display stacks and wraps instead of running off the side */

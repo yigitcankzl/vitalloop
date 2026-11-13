@@ -84,7 +84,7 @@ export default function Arm() {
   return (
     <div className="arm-page">
       <div className="wrap">
-        <header className="ph">
+        <header className="ph ph-stage">
           <h1>The arm's map slips 9 mm: with and without its guard</h1>
           <p className="lede">The same AI cuts 4 mm deep over a vessel 12 mm deep until its map of the anatomy slips by
             9 mm{sides ? (slipAt != null ? ` at ${mmss(slipAt)}` : '') : <span className="arm-hold"> at 0:00</span>}; left, the arm's guard is off, right, it is on. Both are recordings of two runs on QNX 8.0.</p>

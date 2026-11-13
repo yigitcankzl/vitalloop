@@ -31,11 +31,25 @@ export function HostCheck({ h, recs }: { h: { check: string; without: string; wi
   return (
     <div className="th-hc">
       <p className="th-hc-sc">{h.check}</p>
-      <p className="th-sum">
-        <span>Without the guard: <b className="num th-bad">{h.without}</b></span>
-        <span>With the guard: <b className="num th-ok">{h.with}</b>{h.also ? ', ' + h.also : ''}</span>
-      </p>
+      <Result rows={[{ label: 'Without the guard', cells: [{ n: h.without, tone: 'bad' }] }, { label: 'With the guard', cells: [{ n: h.with, tone: 'ok', text: h.also }] }]} />
       <p className="th-note">From the host build's <code>ctest</code> run (<a href={doc('devices.md') + '#host-checks-ctest'}>docs/devices.md</a>). QNX recording pending: {why(recs)}. This panel replays the QNX recording once it exists.</p>
+    </div>
+  );
+}
+
+/** The run's result, the same ruled strip in every panel: the recorded number first, then what it is. One row; one row per
+    run when a run is compared with its twin (label: which run). pending: no recording for that row, and why. */
+export type ResRow = { label?: string; cells?: { n?: ReactNode; tone?: 'ok' | 'bad'; text?: ReactNode }[]; pending?: ReactNode };
+export function Result({ rows }: { rows: ResRow[] }) {
+  return (
+    <div className="th-sum">
+      {rows.map((r, i) => (
+        <p key={i} className="th-sum-row">
+          {r.label && <span className="th-sum-lab">{r.label}</span>}
+          {r.cells ? r.cells.map((c, j) => <span key={j}>{c.n != null && <b className={'num' + (c.tone ? ' th-' + c.tone : '')}>{c.n}</b>}{c.n != null && c.text ? ' ' : ''}{c.text}</span>)
+            : <span><b className="th-pend">QNX recording pending</b>{r.pending}</span>}
+        </p>
+      ))}
     </div>
   );
 }

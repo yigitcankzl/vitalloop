@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { Suspense, useEffect, useLayoutEffect } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { REPO } from '../lib/rec';
 import { FULL, GROUPS, groupOf, titleOf, warm, warmAll } from './routes';
 import Footer from './Footer';
@@ -13,18 +13,25 @@ const Logo = () => (
 const SUB = '36px';   // the sub-tab row; pages read it as var(--sub)
 
 export default function Layout() {
-  const { pathname, search } = useLocation();
+  const loc = useLocation(), search = loc.search;
+  const pathname = loc.pathname.toLowerCase().replace(/(.)\/$/, '$1');   // the router matches /Attack and /runs/ too
   const still = useReducedMotion();
   const group = groupOf(pathname), sub = group && group.pages.length > 1 ? group : null;
   const q = new URLSearchParams(search), bare = q.get('solo') === '1' || q.get('embed') === '1';
   const slide = { duration: still ? 0 : .28, ease: [.2, .7, .2, 1] as [number, number, number, number] };
   const pre = (to: string) => ({ onPointerEnter: () => warm(to), onFocus: () => warm(to) });
 
+  // The row stays mounted and its height (--sub, a registered length) eases over .2s, so the page under it slides instead of jumping 36px.
+  // While it closes it still shows the group that was open. The first paint does not animate.
+  const last = useRef(sub); if (sub) last.current = sub;
+  const row = sub || last.current;
   useLayoutEffect(() => { document.documentElement.style.setProperty('--sub', sub ? SUB : '0px'); }, [sub]);
-  useEffect(() => { window.scrollTo(0, 0); document.title = titleOf(pathname); }, [pathname]);
+  useEffect(() => { const id = requestAnimationFrame(() => document.documentElement.classList.add('sub-ease')); return () => cancelAnimationFrame(id); }, []);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.title = titleOf(pathname); }, [pathname]);
   useEffect(() => { warmAll(); }, []);
   // on a phone the sub-tab row scrolls: bring the active tab into view
-  useEffect(() => { document.querySelector('.subbar a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [pathname]);
+  useEffect(() => { const on = document.querySelector<HTMLElement>('.subbar a.on'), row = on?.parentElement;   // horizontally only: scrollIntoView would cancel the scroll to the top
+    if (on && row) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }, [pathname]);
   return (
     <>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
@@ -42,20 +49,20 @@ export default function Layout() {
         </nav>
         <span className="bar-r">
           <a href={REPO + 'README.md'} target="_blank" rel="noopener">Docs</a>
-          <span className="nmd">Not a medical device</span>
+          {FULL.includes(pathname) && <span className="nmd">Not a medical device</span>}
         </span>
       </header>
-      {sub && (
-        <div className="subbar">
-          <nav className="tabs" aria-label={sub.label}>
-            {sub.pages.map(([to, label]) => (
+      <div className="subbar" inert={!sub} aria-hidden={!sub || undefined}>
+        {row && (
+          <nav key={row.label} className="tabs" aria-label={row.label}>
+            {row.pages.map(([to, label]) => (
               <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? 'on' : '')} {...pre(to)}>
-                {({ isActive }) => <>{label}{isActive && <motion.span className="ul" layoutId="sub-ul" transition={slide} />}</>}
+                {({ isActive }) => <>{label}{isActive && <motion.span className="ul" layoutId={`sub-ul-${row.label}`} transition={slide} />}</>}
               </NavLink>
             ))}
           </nav>
-        </div>
-      )}
+        )}
+      </div>
       {/* a keyed CSS fade: an exit animation around lazy routes could leave the next page at opacity 0 */}
       <main key={pathname} id="main" tabIndex={-1} className="page-in"><Suspense fallback={null}><Outlet /></Suspense></main>
       {!bare && !FULL.includes(pathname) && <Footer />}

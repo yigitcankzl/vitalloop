@@ -88,18 +88,25 @@ function draw(c: HTMLCanvasElement, m: Model, n: number, embed: boolean) {
   });
   // event markers across all lanes
   const colors: Record<string, string> = { fault: C.warn, bad: C.bad, warn: C.warn, info: C.info, ok: C.ok };
-  const rowEnd = [-1e9, -1e9, -1e9, -1e9];  // fault labels: each on the first row where it does not overlap
-  const nm = upTo(m.marks, n);
+  const nm = upTo(m.marks, n), labels: { X: number; text: string }[] = [];
   for (let j = 0; j < nm; j++) {
     const mk = m.marks[j], X = x(mk.t), fault = mk.cls === 'fault';
     g.strokeStyle = colors[mk.cls] || C.dim; g.globalAlpha = fault ? .9 : .5; g.lineWidth = fault ? 1.6 : 1;
     g.setLineDash(fault ? [] : [3, 4]); g.beginPath(); g.moveTo(X, T); g.lineTo(X, H - B); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
-    if (fault) {
-      let row = rowEnd.findIndex(e => X > e);
-      if (row < 0) row = rowEnd.indexOf(Math.min(...rowEnd));
-      rowEnd[row] = X + g.measureText(mk.label).width + 12;
-      g.fillStyle = colors.fault; g.fillText(mk.label, X + 4, T + 32 + row * (FS + 3));
-    }
+    if (fault) labels.push({ X, text: mk.label });
+  }
+  // Fault names, drawn after every line, each on a dark plate so no marker strikes it: on two levels, a name going
+  // on the first level where it is clear of the one before. A narrow chart (the side panels) names the latest fault
+  // only; the lines of the earlier ones stay. A name that would run off the plot stands left of its line.
+  const narrow = W - L - R < 520, rowEnd = [-1e9, -1e9];
+  for (const lb of narrow ? labels.slice(-1) : labels) {
+    const w = g.measureText(lb.text).width, flip = lb.X + 4 + w + 4 > W - R, x0 = flip ? lb.X - 8 - w : lb.X + 4;
+    let row = rowEnd.findIndex(e => x0 > e);
+    if (row < 0) row = rowEnd.indexOf(Math.min(...rowEnd));
+    rowEnd[row] = x0 + w + 12;
+    const yc = T + 32 + row * (FS + 5);
+    g.fillStyle = 'rgba(5,8,11,.82)'; g.fillRect(x0 - 3, yc - FS / 2 - 2, w + 6, FS + 4);
+    g.fillStyle = colors.fault; g.fillText(lb.text, x0, yc);
   }
   g.fillStyle = C.dim; g.textBaseline = 'alphabetic';
   for (let mnt = 0; mnt <= 40; mnt += W - L - R < 330 ? 10 : 5) g.fillText(mnt + 'm', x(mnt * 60) - 10, H - 6);

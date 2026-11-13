@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { END, ending, mmss, since, useRun, type Rec } from '../../lib/rec';
 import { C, SRC_COL, events, frameAt, hatch, runsOf, short, srcName } from './lib';
 import { Plot } from './Plot';
-import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, ticksOf, useReplay } from './parts';
+import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, Result, ticksOf, useReplay } from './parts';
 import type { PanelProps } from '../Therapies';
 
 const alarmText = (a: string) => a && a !== 'none' ? a.replace(/_/g, ' ') : '';  // the frames carry "none" when there is no alarm
@@ -54,12 +54,12 @@ function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | nul
   const f = frameAt(m.fr, r.t), a = f && f.t >= m.first && f.anes, al = a ? alarmText(a.alarm) : '';
   return (
     <div ref={ref}>
-      <p className="th-sum">
-        <span>{m.bis.length ? <><b className="num">{Math.min(...m.bis).toFixed(1)}–{Math.max(...m.bis).toFixed(1)}</b> BIS from 10 min after the induction{m.till}, {m.inBand}% of the time in 40–60</>
-          : <>BIS from 10 min after the induction{m.till}: <b className="th-pend">not reached in this recording</b></>}</span>
-        <span><b className="num">{m.benches}×</b> AI benched{m.locked ? ', then locked out' : ''}{m.till}</span>
-        <span><b className="num">{m.mapMin.toFixed(0)} mmHg</b> lowest MAP after the induction{m.till}, floor 65</span>
-      </p>
+      <Result rows={[{ cells: [
+        m.bis.length ? { n: `${Math.min(...m.bis).toFixed(1)}–${Math.max(...m.bis).toFixed(1)}`, text: `BIS from 10 min after the induction${m.till}, ${m.inBand}% of the time in 40–60` }
+          : { text: <>BIS from 10 min after the induction{m.till}: <b className="th-pend">not reached in this recording</b></> },
+        { n: `${m.benches}×`, text: `AI benched${m.locked ? ', then locked out' : ''}${m.till}` },
+        { n: `${m.mapMin.toFixed(0)} mmHg`, text: `lowest MAP after the induction${m.till}, floor 65` },
+      ] }]} />
       <Controls r={r} marks={m.ticks} />
       <div className="th-body">
         <div className="th-chart">

@@ -1,5 +1,5 @@
 // The site map: one lazy chunk per page, the five navigation groups, and the document title of every route.
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { createElement, lazy, useState, type ComponentType } from 'react';
 
 type Loader = () => Promise<{ default: ComponentType<any> }>;
 const LOAD: Record<string, Loader> = {
@@ -8,13 +8,23 @@ const LOAD: Record<string, Loader> = {
   '/arm': () => import('../pages/Arm'), '/bedside': () => import('../pages/Bedside'), '/dashboard': () => import('../pages/Dashboard'),
   '/trace': () => import('../pages/Trace'), '/faults': () => import('../pages/Faults'), '/runs': () => import('../pages/Runs'),
 };
+// A warmed page is kept here as a plain component. A lazy() wrapper that has never rendered suspends on its first render even
+// when its chunk is already in memory, and Suspense then commits the empty fallback for a few hundred milliseconds.
+const READY = new Map<string, ComponentType<any>>();
+const get = (path: string) => LOAD[path]().then(m => { READY.set(path, m.default); return m; });
 // a page that fails to compile does not take the others down
-export const PAGES: [string, LazyExoticComponent<ComponentType<any>>][] = Object.entries(LOAD).map(([path, load]) => [path, lazy(load)]);
+const LAZY: Record<string, ComponentType<any>> = Object.fromEntries(Object.keys(LOAD).map(path => [path, lazy(() => get(path))]));
+export const PATHS = Object.keys(LOAD);
+/** the element of a route: the warmed component at once, the lazy one (under Layout's Suspense) only when the chunk is not here yet */
+export function RoutePage({ path }: { path: string }) {
+  const [Page] = useState<ComponentType<any>>(() => READY.get(path) || LAZY[path]);   // decided once per mount: a later warm() must not remount the page
+  return createElement(Page);
+}
 
 /** fetch a page's chunk before it is asked for (hover or focus of its link, and all of them once the first page is idle) */
-export const warm = (path: string) => { LOAD[path]?.().catch(() => {}); };
+export const warm = (path: string) => { if (LOAD[path] && !READY.has(path)) get(path).catch(() => {}); };
 export function warmAll() {
-  const run = () => Object.keys(LOAD).forEach(warm);
+  const run = () => PATHS.forEach(warm);
   const ric = (window as any).requestIdleCallback as undefined | ((f: () => void, o?: { timeout: number }) => number);
   if (ric) ric(run, { timeout: 4000 }); else setTimeout(run, 1200);
 }

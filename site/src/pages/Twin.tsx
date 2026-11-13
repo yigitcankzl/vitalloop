@@ -24,7 +24,7 @@ export default function Twin() {
   return (
     <div className="tw-page">
       <div className="wrap">
-        <header className="ph">
+        <header className="ph ph-stage">
           <h1>A runaway AI on two QNX targets</h1>
           <p className="lede">Same patient, controller and fault, injected into both at once; only the priority plan
             differs{live ? '.' : ' (no security policy on either side).'}</p>
@@ -144,7 +144,7 @@ function useLive(url: string) {
       if (!on) return;
       h.forEach(onFrame);
       es = new EventSource(url + '/events'); es.onmessage = e => onFrame(JSON.parse(e.data));
-    }).catch(e => { if (on) setErr(`${url}: ${e}`); console.error(e); });
+    }).catch(() => { if (on) setErr('No live target here'); });   // nothing answers at the address: said in words, with the way back to the replay
     return () => { on = false; es?.close(); cancelAnimationFrame(raf); };
   }, [url]);
   return { frames: frames.current, n, err };
@@ -238,12 +238,11 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
     <div className="tw-side">
       {dead && <div className="tw-dead" role="alert">Patient deceased<small className="num">at {fmt2(f!.t)} sim time</small></div>}
       <div className="tw-head">
-        <h2 className={'tw-name' + (tone ? ' tw-' + tone : '')}>{name}{file && <a href={RUNS + file + '.json'}>{file}.json</a>}</h2>
-        <p className="tw-state">
-          {err ? <><span className="tw-bad">{err}</span><Link to="/twin">no live target? replay the recording</Link></>
-            : !f ? <span>{loading ? `Loading recording ${file}.json` : url ? `waiting for ${url}` : ''}</span>
-            : chips.map(([text, ok]) => <span key={text} className={ok ? 'tw-ok' : 'tw-bad'}>{text}</span>)}
-        </p>
+        {/* as on the attack and arm pages: the side's name in its meaning's colour with its file, then its state in white */}
+        <h2 className={'tw-who' + (tone ? ' tw-' + tone : '')}>{name}{file && <a href={RUNS + file + '.json'}>{file}.json</a>}</h2>
+        {err ? <><p className="tw-out tw-bad">{err}</p><p className="tw-err">Nothing answers at {url}. <Link to="/twin">Replay the recording</Link></p></>
+          : !f ? <p className="tw-out tw-wait">{loading ? `Loading recording ${file}.json` : url ? `waiting for ${url}` : ''}</p>
+          : <p className={'tw-out' + (chips[chips.length - 1][1] ? '' : ' tw-bad')}>{chips.map(([text], i) => (i ? ', ' + text.charAt(0).toLowerCase() + text.slice(1) : text)).join('')}</p>}
       </div>
       <dl className="tw-vit">
         <div><dt>MAP mmHg, patient</dt><dd className={'num tw-big' + (f && f.map < HYPO ? ' tw-bad' : '')}>{f ? mapTxt(f.map) : '--'}</dd><small /></div>

@@ -4,7 +4,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from 'motion/react';
 import { REPO, RUNS, doc } from '../lib/rec';
-import { target } from './runs/route';
+import { GROUPS } from './runs/data';
+import { rowKeys, target } from './runs/route';
 import { WORD, type Fault, type Gauge, type Note, type Row, type Wall, faultsOf, label, lostWhy, mmss, noDot, plural } from './faults/model';
 import './faults/faults.css';
 
@@ -33,6 +34,11 @@ const Go = ({ old, children }: { old?: string; children: React.ReactNode }) => {
   const t = target(old);
   return t.to ? <Link to={t.to}>{children}</Link> : <a href={t.href}>{children}</a>;
 };
+
+// A run's name opens its replay, the viewer its name opens on All runs (none for a run no page replays); its log is a link of its own.
+const MAIN: Record<string, string> = Object.fromEntries(GROUPS.flatMap(g => g.runs).map(([r, , v]) => { const m = v.find(x => x[2] === 'm') || v[0]; return [r, m[2] === 'q' ? '' : m[1]]; }));
+const RunName = ({ run, alt }: { run: string; alt?: string }) => (MAIN[run] || alt ? <Go old={MAIN[run] || alt}>{run}</Go> : <span className="fw-id">{run}</span>);
+const RunLog = ({ run, old }: { run: string; old?: string }) => <> ({old ? <Go old={old}>log</Go> : <a href={RUNS + run + '.txt'}>log</a>})</>;
 
 function Bar({ g, i, still }: { g: Gauge; i: number; still: boolean }) {
   if (g.kind === 'none') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv fw-bad">no reaction seen</b></div>;
@@ -73,7 +79,7 @@ function Detail({ f, d }: { f: Fault; d: Wall }) {
             {f.rows.map((r: Row, i) => (
               <Fragment key={i}>
                 <tr className={r.note ? 'fw-hasnote' : ''}>
-                  <td className="fw-run">{r.run}</td><td className="fw-r" data-l="injected">{mmss(r.injectedAt)}</td><td>{r.reaction}</td>
+                  <td className="fw-run"><RunName run={r.run} alt={r.links.monitor || r.links.dashboard} /></td><td className="fw-r" data-l="injected">{mmss(r.injectedAt)}</td><td>{r.reaction}</td>
                   <td className="fw-r" data-l="cycles">{r.measured.cycles ?? '–'}</td><td className="fw-r" data-l="wall s">{r.measured.wall_s == null ? '–' : r.measured.wall_s.toFixed(2)}</td>
                   <td>{r.budget}</td><td><span className={'fw-v fw-v-' + r.verdict}>{WORD[r.verdict]}</span></td>
                   <td className="fw-go"><Go old={r.links.log}>Log</Go><Go old={r.links.dashboard}>Replay</Go><Go old={r.links.monitor}>Monitor</Go><Go old={r.links.sideBySide}>Side by side</Go></td>
@@ -101,7 +107,7 @@ function FaultRow({ f, d, i, open, toggle, still }: { f: Fault; d: Wall; i: numb
           aria-label={`${label(f.f)}: ${WORD[f.lamp]}, ${count}. ${open ? 'Close' : 'Open'} the runs.`}>
           <span className="fw-name">{label(f.f)}</span>
           <span className="fw-th">{f.therapies}</span>
-          <span className="fw-count">{count}<i className="fw-chev" aria-hidden="true" /></span>
+          <span className="fw-count link-btn">{count}<i className="fw-chev" aria-hidden="true" /></span>
         </button>
         <div className="fw-rx">
           {f.gauges.map(g => <Bar key={g.name} g={g} i={i} still={still} />)}
@@ -136,11 +142,11 @@ function Tail({ d }: { d: Wall }) {
         <h2 id="fw-h-reds">Reds and gaps</h2>
         <ul className="fw-list">
           {reds.length ? reds.map((r, i) => (
-            <li key={i} className="fw-red"><span className="fw-id">{label(r.fault)}</span> in <Go old={r.links.log}>{r.run}</Go>: {r.reaction}, {r.budget}
+            <li key={i} className="fw-red"><span className="fw-id">{label(r.fault)}</span> in <RunName run={r.run} alt={r.links.monitor || r.links.dashboard} /><RunLog run={r.run} old={r.links.log} />: {r.reaction}, {r.budget}
               {d.faultGaps[r.fault] ? <> (open gap in <a href={doc('known-gaps.md')}>known gaps</a>: {d.faultGaps[r.fault]})</> : null}
               {r.note && <div className="fw-rn"><NoteText n={r.note} run={r.run} /></div>}</li>
           )) : <li>No reaction on the wall over budget or missing.</li>}
-          {d.lost.map(l => <li key={l.run} className="fw-red"><a href={run(l.run)}>{l.run}</a>{lostWhy(l.run, d) ? ` (${lostWhy(l.run, d)})` : ''}: {l.note}; no reaction table</li>)}
+          {d.lost.map(l => <li key={l.run} className="fw-red"><RunName run={l.run} /><RunLog run={l.run} />{lostWhy(l.run, d) ? ` (${lostWhy(l.run, d)})` : ''}: {l.note}; no reaction table</li>)}
           {/* the hand-collected series that are not on the wall, one line per series with a red in it */}
           {d.excluded.filter(e => e.over || e.fail).map(e => {
             const bad = e.series.filter(s => s.verdicts.over || s.verdicts.fail);
@@ -159,7 +165,7 @@ function Tail({ d }: { d: Wall }) {
         <h2 id="fw-h-untimed">Injected, not timed</h2>
         <p>Bench faults and patient events in the committed runs' event logs that no reaction table times (the runner has no reaction or budget for them), so they have no row; their outcome is in each log.</p>
         <details className="fw-more"><summary>{plural(d.untimed.length, 'fault or event', 'faults and events')}, with their runs</summary>
-          <ul className="fw-list">{d.untimed.map(u => <li key={u.fault}><span className="fw-id">{u.fault}</span>: {u.runs.map((r, i) => <Fragment key={r}>{i ? ', ' : ''}<a href={run(r)}>{r}</a></Fragment>)}</li>)}</ul></details>
+          <ul className="fw-list">{d.untimed.map(u => <li key={u.fault}><span className="fw-id">{u.fault}</span>: {u.runs.map((r, i) => <Fragment key={r}>{i ? ', ' : ''}<RunName run={r} /><RunLog run={r} /></Fragment>)}</li>)}</ul></details>
       </section>
       <section className="fw-tail" aria-labelledby="fw-h-src">
         <h2 id="fw-h-src">Source</h2>
@@ -220,7 +226,7 @@ export default function Faults() {
   const row = (f: Fault, i: number) => <FaultRow key={f.f} f={f} d={d!} i={i} open={openF === f.f} toggle={() => toggle(f.f)} still={still} />;
 
   return (
-    <div className="wrap fw-page">
+    <div className={'wrap fw-page' + (d ? '' : ' fw-loading')}>
       <header className="ph">
         <h1>Every timed fault, judged against its reaction budget</h1>
         <p className="lede">One row per fault in the committed QNX 8.0 runs: each reaction's bar runs to what was measured (control cycles or
@@ -236,20 +242,20 @@ export default function Faults() {
             <span><b className="num">{rows.length}</b> recorded reactions, {plural(faults.length, 'fault type', 'fault types')}, {plural(runs, 'run', 'runs')}</span>
           </p>
           <p className="fw-sum-rest">Also on the wall: {n('unbudgeted')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.
-            {offOver ? <> <span className="fw-bad">Off the wall: <a href="#fw-h-reds" onClick={e => { e.preventDefault(); document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); }}>{offOver} over budget</a> in an earlier hand-collected series.</span></> : null}</p>
+            {offOver ? <> <span className="fw-bad">Off the wall: <button type="button" className="link-btn" onClick={() => document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })}>{offOver} over budget</button> in an earlier hand-collected series.</span></> : null}</p>
         </>}
       </div>
 
       {d && <>
         <div className="fw-ctl">
-          <div className="tabs fw-tabs" role="group" aria-label="Show">
+          <div className="tabs fw-tabs" role="group" aria-label="Show" onKeyDown={rowKeys}>
             {FILTERS.map(([k, name, fn]) => (
               <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>
                 {name} <span>{faults.filter(fn).length}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={spring} />}
               </button>
             ))}
           </div>
-          <div className="tabs fw-tabs" role="group" aria-label="Order">
+          <div className="tabs fw-tabs" role="group" aria-label="Order" onKeyDown={rowKeys}>
             {([['class', 'By failure class'], ['slow', 'Slowest against its budget first']] as const).map(([k, name]) => (
               <button key={k} type="button" className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>
                 {name}{sort === k && <motion.i className="fw-ul" layoutId="fw-ul2" transition={spring} />}

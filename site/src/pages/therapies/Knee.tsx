@@ -5,7 +5,7 @@ import { useReducedMotion } from 'motion/react';
 import { endsBefore, ending, mmss, since, stalledAt, useRun, type Frame, type Rec } from '../../lib/rec';
 import { C, DEG, SRC_COL, events, frameAt, hatch, runsOf, short, srcName } from './lib';
 import { Plot } from './Plot';
-import { Controls, EventList, HostCheck, Legend, Pending, Recorded, ticksOf, useReplay } from './parts';
+import { Controls, EventList, HostCheck, Legend, Pending, Recorded, Result, ticksOf, useReplay } from './parts';
 import { drawKnee } from './kneeField';
 import type { PanelProps } from '../Therapies';
 
@@ -139,12 +139,12 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
   return (
     <div ref={ref}>
       {/* one sentence per twin, from its frames: the range the guardian recorded and its own counters at the last frame */}
-      <p className="th-sum th-rows">
-        {m.sides.map(s => { const l = s.k.length ? s.k[s.k.length - 1].knee : null;
-          return <span key={s.name}>{s.name}: {l ? <><b className="num">{(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–{(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°</b> of
-            the safe 5–115°, {s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}, AI benched {l.benches}×, watchdog kills {l.kills}{s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : ''}</>
-            : <b className="th-pend">QNX recording pending</b>}</span>; })}
-      </p>
+      <Result rows={m.sides.map(s => { const l = s.k.length ? s.k[s.k.length - 1].knee : null;
+        return !l ? { label: s.name, pending: '' } : { label: s.name, cells: [
+          { n: `${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°`, text: `of the safe 5–115°, ${s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}` },
+          { n: `${l.benches}×`, text: 'AI benched' },
+          { n: String(l.kills), text: 'watchdog kills' + (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : '') },
+        ] }; })} />
       <Controls r={r} marks={m.ticks} />
       <div className="th-body">
         <div className="th-chart">
@@ -162,7 +162,8 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
   );
 }
 function Legs({ sides, t, hogAt }: { sides: Side[]; t: number; hogAt: number | null }) {
-  return <div className="th-legs">{sides.map(s => <div key={s.name} className="screen th-leg" style={{ ['--c' as any]: s.s }}><small>{s.name}</small>
+  // one screen, as the other panels' device: the two twins one above the other, a rule between them
+  return <div className="screen th-dev th-legs">{sides.map(s => <div key={s.name} className="th-leg" style={{ ['--c' as any]: s.s }}><small>{s.name}</small>
     {s.k.length ? <Leg s={s} t={t} hogAt={hogAt} /> : <Pending file={s.rec.file} why={s.rec.why} />}</div>)}</div>;
 }
 

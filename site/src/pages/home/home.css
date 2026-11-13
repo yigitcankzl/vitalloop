@@ -1,14 +1,15 @@
 /* Home (class prefix hm-). The claim, then the recording that backs it, as wide as the page. */
 .hm code { color:var(--ink); }
-.hm-hero { padding-top:26px; padding-bottom:40px; }
+/* the headline is a step above the inner pages' 44 px (56 px at 1366); the plot below it gives back what the headline takes */
+.hm-hero { padding-top:26px; padding-bottom:40px; --hm-h1:clamp(44px, 4.1vw, 64px); --hm-rest:calc(436px + 2.08 * var(--hm-h1)); }
 .hm-pitch { margin-bottom:18px; }
-.hm-h1 { margin:0 0 12px; font-size:48px; line-height:1.04; }
+.hm-h1 { margin:0 0 12px; font-size:var(--hm-h1); line-height:1.04; }
 /* one sentence and the two actions share a row */
 .hm-lede-row { display:flex; align-items:flex-end; justify-content:space-between; gap:16px 48px; }
 .hm-lede { max-width:74ch; }
 .hm-act { display:flex; align-items:center; gap:22px; flex:none; white-space:nowrap; animation:hm-fade .45s .22s both; }
 .hm-act a:not(.btn) { font-weight:500; }
-@media (min-width:1700px) { .hm-hero { --hm-rest:620px; } .hm-h1 { font-size:64px; line-height:1; margin-bottom:16px; } .hm-hero { padding-top:44px; } .hm-pitch { margin-bottom:26px; } }
+@media (min-width:1700px) { .hm-hero { --hm-rest:620px; } .hm-h1 { line-height:1; margin-bottom:16px; } .hm-hero { padding-top:44px; } .hm-pitch { margin-bottom:26px; } }
 /* load: the two headline lines rise out of their own line box, then the lede, then the screen powers on */
 .hm-line { display:block; overflow:hidden; padding-bottom:.12em; margin-bottom:-.12em; }
 .hm-line > span { display:block; animation:hm-rise .5s var(--ease) both; }
@@ -76,10 +77,15 @@
 .hm-next { display:flex; flex-wrap:wrap; gap:8px 36px; margin-top:28px; padding-top:14px; border-top:1px solid var(--ink); font-weight:500; }
 
 /* sections */
-.hm-blk { padding:72px 0; border-top:1px solid var(--rule); }
-.hm-blk.hm-alt { background:var(--card); }
+/* one paper page: the sections are set apart by space and their headings, the two dark screens give the rhythm */
+.hm-blk { padding:44px 0; }
+.hm-hero + .hm-blk { padding-top:24px; } .hm-blk:last-child { padding-bottom:72px; }
+.hm-body { color:var(--ink2); max-width:68ch; font-size:17px; margin:-16px 0 0; }
+.hm-go { display:flex; flex-wrap:wrap; gap:8px 36px; margin:18px 0 0; font-weight:500; }
+#six .hm-sub, #clinician .hm-sub { margin-bottom:0; } #clinician .hm-body { margin-top:10px; }
+.hm-pair { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:40px 72px; align-items:start; }
+.hm-pair .hm-note { margin-top:14px; }
 .hm-h2 { margin:0 0 14px; max-width:36ch; }
-.hm-clin-grid h3 { margin:0 0 10px; }
 .hm-sub { color:var(--ink2); max-width:68ch; font-size:17px; margin:0 0 32px; }
 
 /* who it is for: the statement left, three reasons right */
@@ -90,19 +96,15 @@
 .hm-who-list h3 { margin:0 0 4px; }
 .hm-who-list p { margin:0; max-width:62ch; }
 
-/* six therapies: the shared evidence table */
-.hm-tx { line-height:1.45; }
-.hm-tx td.hm-th a { color:var(--ink); font:600 19px var(--head); text-decoration:none; white-space:nowrap; }
-.hm-tx td.hm-th a:hover, .hm-tx td.hm-th a:focus-visible { text-decoration:underline; }
-.hm-tx td.hm-run a { font:13.5px var(--mono); white-space:nowrap; }
-.hm-tx-foot { margin-top:18px; max-width:100ch; }
-
 /* the bedside monitor */
 .hm-mon-grid { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 8fr); gap:56px; align-items:center; }
 .hm-bezel { border-radius:var(--r); overflow:hidden; background:#000; }
-.hm-screen { position:relative; width:100%; aspect-ratio:1100 / 619; overflow:hidden; background:#000; }
+.hm-screen { position:relative; width:100%; height:500px; overflow:hidden; background:#000; }
+.hm-screen.hm-gif { height:auto; aspect-ratio:1100 / 619; }
+/* the cut edge: the screen fades out where the frame crops it */
+.hm-screen:not(.hm-gif)::after { content:''; position:absolute; inset:0; background:linear-gradient(to right, transparent calc(100% - 72px), #000), linear-gradient(to bottom, transparent calc(100% - 56px), #000); pointer-events:none; }
 .hm-screen img { display:block; width:100%; height:100%; object-fit:cover; object-position:top left; }
-.hm-live { position:absolute; inset:0; opacity:0; transition:opacity .5s; pointer-events:none; }
+.hm-live { position:absolute; left:0; top:0; width:1100px; height:619px; opacity:0; transition:opacity .5s; pointer-events:none; }
 .hm-up .hm-live { opacity:1; }
 .hm-devbar { padding:9px 14px; color:var(--s-dim); font-size:13.5px; } .hm .hm-devbar code { color:#b3c1ce; background:none; padding:0; }
 
@@ -116,7 +118,6 @@
 .hm-eperm { transform-box:fill-box; transform-origin:center; }
 .hm-dg-note { margin-top:12px; max-width:none; }
 .hm-dg-scroll { display:none; color:var(--ink); }
-.hm-again { background:none; border:0; padding:0; color:var(--link); font:inherit; text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; cursor:pointer; }
 .hm-again:disabled { color:var(--ink3); text-decoration:none; cursor:default; }
 .hm-gloss { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 48px; margin:28px 0 0; padding:20px 0 0; border-top:1px solid var(--rule); font-size:14.5px; line-height:1.45; color:var(--ink2); }
 .hm-gloss div { display:grid; grid-template-columns:7.2em 1fr; gap:12px; }
@@ -127,14 +128,6 @@
 .hm-dl dd { margin:0; color:var(--ink2); font-size:16px; line-height:1.5; }
 .hm-dl dd + dd { margin-top:8px; }
 .hm-dl ul { margin:0; padding-left:18px; } .hm-dl li { margin:6px 0; }
-
-/* clinician: console commands as one definition list, the rules as a list */
-.hm-clin-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:28px 64px; }
-.hm-cmd { margin:0; border-top:1px solid var(--rule); font-size:15.5px; line-height:1.45; color:var(--ink2); }
-.hm-cmd > div { display:grid; grid-template-columns:10.5em minmax(0, 1fr); gap:4px 16px; padding:9px 0; border-bottom:1px solid var(--rule); }
-.hm-cmd dt { color:var(--ink3); } .hm-cmd code { white-space:nowrap; } .hm-cmd dd { margin:0; }
-.hm-rules { margin:0; padding:0; list-style:none; border-top:1px solid var(--rule); font-size:15.5px; line-height:1.45; color:var(--ink2); }
-.hm-rules li { padding:9px 0; border-bottom:1px solid var(--rule); }
 
 /* results: one row per number, the number links to its log */
 .hm-nums { border-top:1px solid var(--ink); }
@@ -149,23 +142,18 @@
 
 @media (max-width:1100px) {
   .hm-lede-row { flex-direction:column; align-items:flex-start; }
-  .hm-who-grid, .hm-mon-grid, .hm-clin-grid { grid-template-columns:1fr; gap:24px; } .hm-dl { grid-template-columns:1fr 1fr; } .hm-gloss { grid-template-columns:1fr 1fr; }
+  .hm-who-grid, .hm-mon-grid { grid-template-columns:1fr; gap:24px; } .hm-pair { grid-template-columns:1fr; } .hm-dl { grid-template-columns:1fr 1fr; } .hm-gloss { grid-template-columns:1fr 1fr; }
 }
 @media (max-width:900px) {
   .hm-hero { padding-top:24px; padding-bottom:36px; } .hm-pitch { margin-bottom:20px; } .hm-h1 { font-size:34px; } .hm-lede { font-size:16.5px; }
   .hm-plot { height:240px; } .hm-lr { flex-basis:100%; order:3; }  .hm-duo-hd { flex-wrap:wrap; gap:6px 14px; }
-  .hm-blk { padding:48px 0; }
+  .hm-blk { padding:32px 0; }
   .hm-nums > div { grid-template-columns:96px 1fr; } .hm-d { grid-column:2; } .hm-n { font-size:25px; }
   .hm-dl, .hm-gloss { grid-template-columns:1fr; gap:22px; } .hm-gloss { gap:10px; }
   .hm-diagram { overflow-x:auto; } .hm-diagram svg { min-width:760px; } .hm-dg-scroll { display:inline; }
-  /* the therapy table as stacked rows */
-  .hm-tx thead { display:none; } .hm-tx, .hm-tx tbody, .hm-tx tr, .hm-tx td { display:block; }
-  .hm-tx tr { padding:12px 0; border-bottom:1px solid var(--rule); } .hm-tx tr:first-child { border-top:1px solid var(--ink); }
-  .hm-tx td { border:0; padding:2px 0; font-size:15.5px; } .hm-tx td[data-h]::before { content:attr(data-h) ': '; color:var(--ink3); }
-  .hm-tx td.hm-run a { white-space:normal; overflow-wrap:anywhere; }
 }
 @media (max-width:560px) {
-  .hm-act { flex-wrap:wrap; white-space:normal; } .hm-cmd > div { grid-template-columns:1fr; }
+  .hm-act { flex-wrap:wrap; white-space:normal; }
   .hm-duo-hd b { font-size:15px; flex-basis:100%; } .hm-clock { margin-left:0; font-size:14px; } .hm-duo-hd button { margin-left:auto; } .hm-lr { font-size:13px; }
   .hm-duo { padding:12px 12px 10px; } .hm-pt { padding:8px 8px 6px 0; } .hm-pt + .hm-pt { padding-left:10px; } .hm-vals { gap:6px 12px; flex-wrap:wrap; }
   .hm-who { font-size:12.5px; } .hm-k { font-size:12px; } .hm-ev { font-size:12px; } .hm-v2 { font-size:17px; }

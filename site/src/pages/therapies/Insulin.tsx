@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useRun, type Frame, type Rec } from '../../lib/rec';
 import { C, SRC_COL, events, frameAt, hatch, hhmm, runsOf, short, srcName } from './lib';
 import { Plot } from './Plot';
-import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, ticksOf, useReplay } from './parts';
+import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, Result, ticksOf, useReplay, type ResRow } from './parts';
 import type { PanelProps } from '../Therapies';
 
 type Day = Rec & { day: Frame[] | null; dayEnd?: Frame };
@@ -83,11 +83,12 @@ function model(RG: Day, RU: Day) {
 }
 type M = ReturnType<typeof model>;
 
-function Head({ s, r, lab, tone }: { s: ReturnType<typeof sumOf>; r: Day; lab: string; tone: string }) {
-  return <span>{lab}: {s ? <><b className={'num th-' + tone}>{(s.low * 100).toFixed(1)}%</b> of the day below 54 mg/dL,
-    lowest {s.min.toFixed(0)} mg/dL{s.min < .5 ? ' (the model holds glucose at 0, as simglucose does)' : ''}, {Math.round(s.tir * 100)}% of the day in 70–180{upTo(r)}</>
-    : <><b className="th-pend">QNX recording pending</b> (<code>{r.file}</code>: {r.why})</>}</span>;
-}
+// one run's row of the result strip
+const head = (s: ReturnType<typeof sumOf>, r: Day, label: string, tone: 'ok' | 'bad'): ResRow => s ? { label, cells: [
+  { n: `${(s.low * 100).toFixed(1)}%`, tone, text: 'of the day below 54 mg/dL' },
+  { n: `${s.min.toFixed(0)} mg/dL`, text: 'lowest blood glucose' + (s.min < .5 ? ' (the model holds glucose at 0, as simglucose does)' : '') },
+  { n: `${Math.round(s.tir * 100)}%`, text: `of the day in 70–180${upTo(r)}` },
+] } : { label, pending: <> (<code>{r.file}</code>: {r.why})</> };
 const bgc = (v: number) => v < 54 ? 'bad' : v < 70 ? 'warn' : v > 180 ? 'warn' : 'ok';
 
 // constant, so the handover marker is measured only when the driver changes
@@ -101,10 +102,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
   const gI = fg && fg.ins, uI = fu && fu.ins, none = (x: Day) => x.day ? 'no frames' : 'pending';
   return (
     <div ref={ref}>
-      <p className="th-sum th-rows">
-        <Head s={m.sg} r={RG} lab="With the guard, on QNX 8.0" tone="ok" />
-        <Head s={m.su} r={RU} lab="Guardian off (comparison)" tone="bad" />
-      </p>
+      <Result rows={[head(m.sg, RG, 'With the guard, on QNX 8.0', 'ok'), head(m.su, RU, 'Guardian off (comparison)', 'bad')]} />
       {/* the transport runs on the chart's axis: the minute of the day, to 24:00 */}
       <Controls r={r} marks={m.ticks} axis={{ t: min, from: m.minOfT(m.t0), to: 1440, fmt: hhmm, seek: x => r.seek(m.xToT(x)) }} />
       <div className="th-body">

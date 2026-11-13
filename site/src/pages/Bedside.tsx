@@ -7,7 +7,8 @@ import { END, mmss, RUNS, runLog, useRun } from '../lib/rec';
 import { GROUPS } from './runs/data';
 import { bedOf, build, DEFAULT_FROM, DEFAULT_RUN, fmt2, NO_LOG, RUN_LIST, seekIndex, type Model } from './bedside/model';
 import Screen from './bedside/Screen';
-import Scrub from './bedside/Scrub';
+import Band from './bedside/Scrub';
+import Transport from '../ui/Transport';
 import './bedside/bedside.css';
 
 type Props = { embed?: boolean; run?: string; from?: number; x?: number };
@@ -17,14 +18,21 @@ const KNOWN = new Set([...RUN_LIST.map(r => r[0]), ...GROUPS.flatMap(g => g.runs
 // an ICU, ward or theatre bed has one more therapy module, so its screen is taller: guessed from the name while the recording loads
 const TALL = /-bed-|ward|^(or|ap|exo|flightrec)-/;
 
-// The screen is laid out at a fixed design size and scaled to its container's width (embedded: 1100 x 619, as the old page
-// was framed; on the page: 1240 x 720, or 800 for an ICU or ward bed, which has one more therapy module to show). On a phone the page shows it as one scrolling column instead.
+// The screen is laid out at a fixed design width and scaled to its container's width (embedded: 1100 x 619, as the old page
+// was framed; on the page: 1240 wide). Its design height follows the window, so the whole screen is on view under the
+// transport without scaling the text down: 640 to 720, or 760 to 800 for an ICU or ward bed, which has one more therapy
+// module to show. On a phone the page shows it as one scrolling column instead.
 function Stage({ embed, tall, children }: { embed: boolean; tall: boolean; children: (res: number, phone: boolean) => ReactNode }) {
-  const box = useRef<HTMLDivElement>(null), [w, setW] = useState(0);
-  useLayoutEffect(() => { const el = box.current!, f = () => setW(el.clientWidth); f(); const ro = new ResizeObserver(f); ro.observe(el); return () => ro.disconnect(); }, []);
-  const [DW, DH] = embed ? [1100, 619] : [1240, tall ? 800 : 720], phone = !embed && w > 0 && w < 700, k = w / DW;
+  const box = useRef<HTMLDivElement>(null), [w, setW] = useState(0), [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current!, f = () => { setW(el.clientWidth); setRoom(innerHeight - (el.getBoundingClientRect().top + scrollY) - 12); };
+    f(); const ro = new ResizeObserver(f); ro.observe(el); addEventListener('resize', f);
+    return () => { ro.disconnect(); removeEventListener('resize', f); };
+  }, []);
+  const DW = embed ? 1100 : 1240, phone = !embed && w > 0 && w < 700, k = w / DW;
+  const [lo, hi] = tall ? [760, 800] : [640, 720], DH = embed ? 619 : w ? Math.max(lo, Math.min(hi, Math.floor(room / k))) : hi;
   return (
-    <div ref={box} className={'screen bs-stage' + (embed ? ' bs-embed' : '') + (phone ? ' bs-flow' : '')} style={phone ? undefined : { height: w ? DH * k : undefined, aspectRatio: w ? undefined : `${DW} / ${DH}` }}>
+    <div ref={box} className={'bs-stage' + (embed ? ' screen bs-embed' : '') + (phone ? ' bs-flow' : '')} style={phone ? undefined : { height: w ? DH * k : undefined, aspectRatio: w ? undefined : `${DW} / ${DH}` }}>
       {w > 0 && (
         <div className="bs-fit" style={phone ? undefined : { width: DW, height: DH, transform: `scale(${k})` }}>{children(phone ? 1 : k, phone)}</div>
       )}
@@ -38,7 +46,7 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
   const M = useMemo<Model | null>(() => (rec?.frames ? build(run, rec.frames) : null), [rec, run]);
   const [idx, setIdx] = useState(-1), [playing, setPlaying] = useState(!paused), [speed, setSpeed] = useState(x);
   const sim = useRef(from), live = useRef({ playing, speed }); live.current = { playing, speed };
-  const wrote = useRef(qFrom), still = useReducedMotion(), opened = useRef(false);
+  const wrote = useRef(qFrom), still = useReducedMotion(), opened = useRef(false), later = useRef(0);
 
   useEffect(() => {   // the replay clock: patient time advances at `speed` simulated seconds per second
     if (!M) return;
@@ -62,17 +70,29 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
   const seek = useCallback((t: number) => { if (!M) return; sim.current = Math.max(M.t0, Math.min(M.t1, t)); setIdx(seekIndex(M.H, sim.current)); }, [M]);
   const toggle = useCallback(() => { if (!live.current.playing && M && sim.current >= M.t1) sim.current = M.t0; setPlaying(p => !p); push(); }, [push, M]);
   const rate = useCallback((v: number) => { setSpeed(v); push(v); }, [push]);
+  // the transport seeks on every pointer move: the address follows once the hand rests
+  const scrub = useCallback((t: number) => { seek(t); clearTimeout(later.current); later.current = window.setTimeout(() => push(), 250); }, [seek, push]);
+  useEffect(() => () => clearTimeout(later.current), []);
+  const marks = useMemo(() => (M ? M.faults.map(f => ({ t: f.t, label: 'fault injected: ' + f.label, tone: 'warn' as const })) : []), [M]);
+  // Previous fault / Next fault: the clock goes to the frame the fault was injected in
+  const hop = useCallback((dir: number) => {
+    if (!M) return; const now = sim.current;
+    const f = dir > 0 ? M.faults.find(x => x.t > now + 1) : [...M.faults].reverse().find(x => x.t < now - 1);
+    if (f) { seek(f.t); push(); }
+  }, [M, seek, push]);
   // a link that changes ?from= or ?x= while the page is open (not our own URL update) moves the replay
   useEffect(() => { if (qFrom !== null && qFrom !== wrote.current && isFinite(+qFrom)) { wrote.current = qFrom; seek(+qFrom); } }, [qFrom, seek]);
   useEffect(() => { if (qX !== null && SPEEDS.concat(60).includes(+qX)) setSpeed(+qX); }, [qX]);
 
-  useEffect(() => {   // space, arrows (30 s, shift 5 min), 1 2 3
+  useEffect(() => {   // the site's key map: space, arrows 5 s, shift+arrows and PageUp/PageDown 60 s, Home/End; 1 2 3 set the speed
     if (embed || !M) return;
     const key = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA' || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.code === 'Space') { if (tag === 'BUTTON' || tag === 'A') return; e.preventDefault(); toggle(); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); seek(sim.current + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 300 : 30)); push(); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); seek(sim.current + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 60 : 5)); push(); }
+      else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); seek(sim.current + (e.key === 'PageUp' ? 60 : -60)); push(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); seek(e.key === 'Home' ? M.t0 : M.t1); push(); }
       else if (['1', '2', '3'].includes(e.key)) rate(SPEEDS[+e.key - 1]);
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
@@ -96,16 +116,15 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
   const ready = !!M && idx >= 0, cur = ready ? M!.H[Math.min(idx, M!.H.length - 1)].t : 0;
   return (
     <>
-      {/* the transport sits above the monitor on a desktop, so Play is on screen when the page opens; on a phone it sticks to the bottom edge */}
-      <div className="bs-deck">
-        {screen}
-        <div className="bs-transport">
-          <button type="button" className="btn bs-pp" disabled={!ready} onClick={toggle} title="Play or pause (space)">{playing && ready ? 'Pause' : 'Play'}</button>
-          <span className="bs-speeds" role="group" aria-label="Replay speed">
-            {SPEEDS.map(v => <button type="button" key={v} disabled={!ready} className={speed === v ? 'on' : ''} aria-pressed={speed === v} onClick={() => rate(v)} title={`${v}× (recorded at 5× real time)`}>{v}×</button>)}</span>
-          {ready && M ? <Scrub M={M} idx={Math.min(idx, M.H.length - 1)} onSeek={seek} onDone={() => push()} /> : <div className="bs-scrub screen" />}
-          <span className="bs-tpos num">{ready && M ? `${mmss(cur)} / ${mmss(M.t1)}` : '-:-- / -:--'}</span>
+      {/* one dark screen: the site's transport as its first row (the band under its rail is this run's MAP and who drove the pump), the monitor below */}
+      <div className="screen bs-screen">
+        <div className="bs-tp" inert={!ready}>
+          <Transport t={ready ? cur : 0} from={ready ? M!.t0 : 0} to={ready ? M!.t1 : 1} playing={playing && ready} onToggle={toggle} onSeek={scrub} rate={speed} rates={SPEEDS} onRate={rate}
+            marks={marks} fmt={fmt2} label="Position in the recorded run"
+            right={<span className="bs-hop"><button type="button" className="btn ghost" disabled={!ready || !M!.faults.length} onClick={() => hop(-1)}>Previous fault</button>
+              <button type="button" className="btn ghost" disabled={!ready || !M!.faults.length} onClick={() => hop(1)}>Next fault</button></span>} under={ready ? <Band M={M!} /> : <i className="bs-band" />} />
         </div>
+        {screen}
       </div>
       {M && (
         <section className="bs-about">
@@ -113,12 +132,12 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
             <h2>{desc || run}</h2>
             <p className="lede">This is a recorded QNX 8.0 run, replayed as the monitor at the bed would show it. Every number on the screen is a recorded frame. No waveform is synthesised:
               each strip is the recorded 1 Hz series over the last ten minutes, and the ECG, pleth, arterial and capnogram waveforms were not recorded, as the strips say.</p>
-            <p className="cap bs-legend">The band under the scrubber shows who drove the pump: <i className="bs-sq ai" />the AI, <i className="bs-sq fb" />the fallback controller, <i className="bs-sq cl" />the clinician,
-              {' '}<i className="bs-sq off" />nobody guarding. The red line is MAP over the whole run and the yellow marks are injected faults.</p>
+            <p className="cap bs-legend">The band under the scrub rail shows who drove the pump: <i className="bs-sq ai" />the AI, <i className="bs-sq fb" />the fallback controller, <i className="bs-sq cl" />the clinician,
+              {' '}<i className="bs-sq off" />nobody guarding. The red line is MAP over the whole run and the yellow marks on the rail are injected faults.</p>
             <p className="cap bs-legend">On the MAP strip the bold line is the pressure the guardian doses on, the thin line is the arterial line and the dashed white line is the cuff.
               The dotted line is the alarm floor and the dashed blue line is the clinician's MAP target, when the recording has one. EtCO2 (bold) and respiratory rate (dashed) share one scale.</p>
             <p className="cap bs-legend">Alarm priorities follow IEC 60601-1-8: !!! high, !! medium, ! low. An outlined alarm is latched: its condition ended and it stays until a clinician acknowledges it.</p>
-            <p className="cap bs-legend">Space plays or pauses, the arrow keys move 30 seconds (5 minutes with shift), and 1, 2, 3 set the speed. <Link to="/runs">All recorded runs</Link></p>
+            <p className="cap bs-legend">Space plays or pauses, the arrow keys move 5 seconds (60 seconds with shift, or with Page Up and Page Down), Home and End go to the ends of the run, and 1, 2, 3 set the speed. <Link to="/runs">All recorded runs</Link></p>
           </div>
           <table className="bs-facts">
             <tbody>
@@ -127,7 +146,7 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
               <tr><th>Log</th><td>{NO_LOG.has(run) ? 'No log file was saved with this recording.' : <a href={runLog(run)}><code>docs/qnx-runs/{run}.txt</code></a>}</td></tr>
               <tr><th>Platform</th><td>Pulse physiology on {M.H[0].platform || 'QNX 8.0'}</td></tr>
               <tr><th>Faults injected</th><td>{M.faults.length
-                ? <ul className="bs-faults">{M.faults.map((f, i) => <li key={i}><button type="button" onClick={() => { seek(f.t - 5); push(); }} title={`Replay from 5 s before ${f.label}`}><span className="num">{fmt2(f.t)}</span><u>{f.label}</u></button></li>)}</ul>
+                ? <ul className="bs-faults">{M.faults.map((f, i) => <li key={i}><span className="num">{fmt2(f.t)}</span><button type="button" className="link-btn" onClick={() => { seek(f.t - 5); push(); }} title={`Replay from 5 s before ${f.label}`}>{f.label}</button></li>)}</ul>
                 : 'None in this recording.'}</td></tr>
             </tbody>
           </table>

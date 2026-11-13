@@ -17,3 +17,11 @@ export function target(old: string): Target {
   const s = q.toString().replace(/%2F/g, '/');
   return { to: ROUTE[m[1]] + (s ? '?' + s : '') };
 }
+
+/** For a row of filter buttons (its onKeyDown): the arrow keys move the focus along it, Home and End to its first and last button. */
+export function rowKeys(e: { key: string; currentTarget: HTMLElement; preventDefault: () => void }) {
+  const bs = [...e.currentTarget.querySelectorAll('button')], i = bs.indexOf(document.activeElement as HTMLButtonElement), n = bs.length;
+  const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+  if (i < 0 || to < 0) return;
+  e.preventDefault(); bs[to].focus(); bs[to].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}

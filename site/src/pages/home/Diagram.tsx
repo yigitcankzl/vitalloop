@@ -124,7 +124,7 @@ export default function Diagram() {
       </div>
       <p className="cap hm-dg-note"><span className="hm-dg-scroll">Scroll the diagram sideways. </span>Drawn for the ICU bed (<code>qnx/vitalloop-secpol.slm.xml</code>). The operating room, the insulin pump and the knee run the same
         pattern with their own AIs, uids and slots (<Link to="/therapies">six therapies</Link>).{' '}
-        {!still && <button type="button" className="hm-again" onClick={play} disabled={!idle}>Play the diagram again</button>}</p>
+        {!still && <button type="button" className="link-btn hm-again" onClick={play} disabled={!idle}>Play the diagram again</button>}</p>
     </>
   );
 }

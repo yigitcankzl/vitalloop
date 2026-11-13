@@ -1,6 +1,7 @@
 // The replay timeline under the wall display: who drove each device over the run (lanes read from the frames), the acts of
 // the kernel and the watchdog, and the injected faults. The marker travels with the clock; a fault's marker lights when the
-// clock reaches it. The lanes are scrubbed with a range input laid over them (keyboard and pointer).
+// clock reaches it. The lanes are scrubbed by pointer with a range input laid over them; the keyboard's slider is the
+// transport's, above the lanes.
 import { memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { mmss } from '../../lib/rec';
 import { FAULT, HIT, SHORT, type Model } from './model';
@@ -87,7 +88,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
         {marks.map(m => <i key={m.name + m.t} className={'or-fline' + (m.fl ? ' or-flag' : '') + (t >= m.t ? ' or-lit' : '') + (t >= m.t && t - m.t < HIT ? ' or-now' : '')}
           style={{ left: m.pct + '%', top: narrow ? 4 : (m.row === 1 ? 10 : 0) + 9 }} />)}
         <div className="or-cursor" ref={cursor} />
-        <input className="or-scrub" type="range" min={M.t0} max={M.t1} step={1} value={Math.round(t)} aria-label="Replay time" title={tip}
+        <input className="or-scrub" type="range" tabIndex={-1} aria-hidden="true" min={M.t0} max={M.t1} step={1} value={Math.round(t)} title={tip}
           aria-valuetext={`${mmss(t)}, ${Math.round(t)} s` + (cur ? `, after ${cur.name}` : '')} style={{ width: pc(M.t1) + '%' }}
           onChange={e => onSeek(+e.target.value)}
           onMouseMove={e => {  // the timeline's tooltip: the injected fault nearest the pointer, with its slug

@@ -39,7 +39,9 @@ export function drawStrip(cv: HTMLCanvasElement, S: Strip, M: Model | null, i: n
   c.strokeStyle = col; c.globalAlpha = .18; c.setLineDash([2, 4]); c.lineWidth = 1;
   for (const k of S.ticks) { c.beginPath(); c.moveTo(G, Y(k)); c.lineTo(G + PW, Y(k)); c.stroke(); }
   c.setLineDash([]); c.globalAlpha = .55;
-  for (const k of S.ticks) c.fillText(String(k), G - 6, Y(k));
+  // a tick's number only where it is clear of the range's two numbers and of the tick before it (a short strip has no room for four)
+  let used = [top, bot];
+  for (const k of S.ticks) { const y = Y(k); if (used.every(u => Math.abs(u - y) >= 12)) { c.fillText(String(k), G - 6, y); used.push(y); } }
   c.globalAlpha = .3; c.fillRect(G - 2, top, 1, bot - top);
   c.globalAlpha = 1; c.textAlign = 'left';
   c.fillStyle = col; c.globalAlpha = .7; c.fillText(`${S.short} trend`, G + 6, 8); c.globalAlpha = 1;
