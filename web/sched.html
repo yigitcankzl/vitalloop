@@ -344,7 +344,7 @@ function render(D) {
   document.getElementById('miss').innerHTML = [
     'Priorities. This capture\'s thread events carry a pid and a tid only, so the priority labels come from the build\'s source, not from the kernel.',
     'Time inside kernel calls and interrupt handlers as separate events (filtered out by <code>-F1 -F2</code>); it is counted in the thread that was running.',
-    'The other half of the comparison: the same runaway with flat priorities has not been traced yet. Its recorded outcome is on <a href="attack.html#4">Try to break it</a> (Hog the CPU).',
+    'The other half of the comparison: the same runaway with flat priorities has not been traced yet. Its recorded outcome, side by side with the plan, is on <a href="twin.html?replay=1">Two targets</a>.',
     'Why priorities rather than CPU partitions or HAM: adaptive partitioning is discontinued in QNX 8.0, and HAM is deprecated with PLMS as its replacement, which VitalLoop uses (<a href="../docs/submission/qnx-showcase.md">sources</a>).',
   ].map(s => `<li>${s}</li>`).join('');
 }
