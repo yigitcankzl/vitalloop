@@ -29,15 +29,15 @@ channel it may connect to. Then read the six files below in order.
 
 | Function | Line | What it does |
 |---|---|---|
-| `io_write()` | [L627](../qnx/vl_guardian.cpp#L627) | stores an AI's command from its own slot under `/dev/infusion/`; console orders go to `ctl_command()` ([L349](../qnx/vl_guardian.cpp#L349)) |
-| `judge_frames()` | [L1190](../qnx/vl_guardian.cpp#L1190) | the 1 Hz loop for the drug therapies (fluid, pressor, ventilator, PCA, anesthesia, insulin): judge, bound, alarms, then `pump_write()` (and `/dev/insulin0` for the insulin pump) |
-| `arm_loop()` | [L968](../qnx/vl_guardian.cpp#L968) | the arm's 1 kHz guard thread at priority 44 |
-| `knee_loop()` | [L1060](../qnx/vl_guardian.cpp#L1060) | the knee's 1 kHz guard thread at priority 44 |
-| `CpuWatch` | [L1150](../qnx/vl_guardian.cpp#L1150) | the CPU budget: kills an AI above half a CPU over 2 s |
-| `save_state()` | [L917](../qnx/vl_guardian.cpp#L917) | persists each guard's bench, lockout and state to shared memory (`open_persist()`, [L272](../qnx/vl_guardian.cpp#L272)) for a restart |
-| `pump_write()` | [L896](../qnx/vl_guardian.cpp#L896) | the only writer to `/dev/pump0` |
-| `note()`, `box_writer()` | [L840](../qnx/vl_guardian.cpp#L840), [L831](../qnx/vl_guardian.cpp#L831) | the hash-chained black box, written by its own thread |
-| `main()` | [L1938](../qnx/vl_guardian.cpp#L1938) | attaches the resource managers, starts the threads and the frame loop |
+| `io_write()` | [L717](../qnx/vl_guardian.cpp#L717) | stores an AI's command from its own slot under `/dev/infusion/`; console orders go to `ctl_command()` ([L439](../qnx/vl_guardian.cpp#L439)) |
+| `judge_frames()` | [L1328](../qnx/vl_guardian.cpp#L1328) | the 1 Hz loop for the drug therapies (fluid, pressor, ventilator, PCA, anesthesia, insulin): judge, bound, alarms, then `pump_write()` (and `/dev/insulin0` for the insulin pump) |
+| `arm_loop()` | [L1096](../qnx/vl_guardian.cpp#L1096) | the arm's 1 kHz guard thread at priority 44 |
+| `knee_loop()` | [L1193](../qnx/vl_guardian.cpp#L1193) | the knee's 1 kHz guard thread at priority 44 |
+| `CpuWatch` | [L1288](../qnx/vl_guardian.cpp#L1288) | the CPU budget: kills an AI above half a CPU over 2 s |
+| `save_state()` | [L1042](../qnx/vl_guardian.cpp#L1042) | persists each guard's bench, lockout and state to shared memory (`open_persist()`, [L362](../qnx/vl_guardian.cpp#L362)) for a restart |
+| `pump_write()` | [L1021](../qnx/vl_guardian.cpp#L1021) | the only writer to `/dev/pump0` |
+| `note()`, `box_writer()` | [L958](../qnx/vl_guardian.cpp#L958), [L921](../qnx/vl_guardian.cpp#L921) | the hash-chained black box, written by its own thread |
+| `main()` | [L2109](../qnx/vl_guardian.cpp#L2109) | attaches the resource managers, starts the threads and the frame loop |
 
 The rest is model updates (`request_model()`, `decide_model()`), the PCA program, the drug library and the console.
 
