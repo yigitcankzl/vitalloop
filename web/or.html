@@ -53,22 +53,26 @@
 <header class="pg vl-head"><p class="vl-eyebrow">Surgical arm · two QNX 8.0 runs, side by side</p>
 <h1>The arm's map slips 9 mm: with and without its guard</h1>
 <p class="vl-lede">The same AI cuts 4 mm deep over a vessel 12 mm deep until its map of the anatomy slips by 9 mm<span id="slip"></span>;
-left, the arm's guard is on, right, it is off.</p>
+left, the arm's guard is off, right, it is on.</p>
+<p class="vl-lede"><b>What QNX does here:</b> the guard is a thread of the guardian at priority 44, above the arm's AI (30), so it sees every
+1 ms command before the arm does; the AI runs under its own security type and uid 1008 and may connect only to the arm's state and the guardian's
+input, never to the arm itself. Both runs are on the same QNX 8.0 image; the comparison switches the guard off.</p>
 <p class="vl-lede" id="facts">Reading the recordings…</p></header>
 <div id="ctl" role="group" aria-label="Replay controls"><button id="play" type="button" disabled>Play</button><button id="speed" type="button" aria-label="Playback speed 4x" disabled>4x</button><input type="range" id="scrub" min="0" max="0" value="0" aria-label="Replay time" disabled><span class="t" id="time" aria-hidden="true"></span></div>
 <main>
-  <div class="side g" id="G"><div class="tag"><small>With the arm's guard · QNX 8.0</small><b class="out">&nbsp;</b></div></div>
   <div class="side u" id="U"><div class="tag"><small>Arm's guard off (comparison)</small><b class="out">&nbsp;</b></div></div>
+  <div class="side g" id="G"><div class="tag"><small>With the arm's guard · QNX 8.0</small><b class="out">&nbsp;</b></div></div>
 </main>
-<p class="foot">Left: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
-the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Right: the same run with the arm's guard
+<p class="foot">Right: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
+the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Left: the same run with the arm's guard
 switched off for the comparison. The arm's geometry and tissue are illustrative (<code>core/arm.hpp</code>). The replay starts just
 before the slip; drag the slider or press Play at the end to watch from the surgery's start (<code>or.html?t=&lt;s&gt;</code> opens it paused at a time).</p>
 <script src="rec.js"></script>
 <script src="arm-field.js"></script>
 <script>
-const SIDES = [{ id: 'G', file: 'or-arm-guarded.json', enforced: true, name: "With the arm's guard" },
-               { id: 'U', file: 'or-arm-unguarded.json', enforced: false, name: "Arm's guard off" }];
+// the unprotected side on the left, as on the landing and attack pages
+const SIDES = [{ id: 'U', file: 'or-arm-unguarded.json', enforced: false, name: "Arm's guard off" },
+               { id: 'G', file: 'or-arm-guarded.json', enforced: true, name: "With the arm's guard" }];
 const SRC_NAME = { primary: 'AI', fallback: 'fallback: hold and withdraw', unguarded: 'AI, unguarded' };
 const SRC_SHORT = { primary: 'AI', fallback: 'fallback: withdraw', unguarded: 'AI, unguarded' };  // fits the readout
 const mmss = Rec.mmss, mm = g => (g * 1000).toFixed(1) + ' mm';
