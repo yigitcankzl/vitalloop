@@ -273,6 +273,31 @@ const RUNS = [
   ['open-rogue', 'No security policy: rogue switches the guardian off'],
   ['open-bed-icu', 'No security policy: ventilator AI attacks'],
   ['plain-no-treatment', 'No treatment'],
+  ['secure-qtd-all-faults', 'All faults, every binary from the signed container (QTD)'],
+  ['secure-bed-icu-restart', 'ICU bed across guardian restarts'],
+  ['secure-orders', 'Clinician orders: MAP target, pressor, head injury'],
+  ['secure-transfusion', 'Massive-transfusion advisory'],
+  ['secure-druglib', 'Drug library: norepinephrine soft and hard limits'],
+  ['secure-ward-pca-program', 'Ward bed: PCA program on the console'],
+  ['secure-line-faults', 'Infusion line: air in the line, occlusion'],
+  ['secure-spin-busy', 'Primary threads spin (CPU budget gap)'],
+  ['secure-rogue', 'Secured image: rogue AI refused'],
+  ['open-rogue-signal', 'No security policy: SIGKILL pump, SIGSTOP guardian'],
+  ['secure-rogue-signal', 'Secured image: every signal refused'],
+  ['open-escalate', 'No security policy: priority 63 freezes the target'],
+  ['secure-escalate', 'Secured image: priority capped at 38'],
+  ['open-flood', 'No security policy: message flood stops the target'],
+  ['secure-flood', 'Secured image: message flood'],
+  ['open-guard-off', 'No security policy, guardian off: garbage doses'],
+  ['secure-garbage', 'Secured image: NaN and stuck-high doses'],
+  ['open-rogue-net', 'No security policy: AI opens a network socket'],
+  ['secure-rogue-net', 'Secured image: socket() refused'],
+  ['twin-update-L', 'Broken model v3, installed without a gate'],
+  ['twin-update-R', 'Broken model v3, rejected in shadow'],
+  ['icu-bed2', 'Two beds: bed 2, its AI attacks bed 1'],
+  ['icu-bed1', 'Two beds: bed 1, beside the attacked bed 2'],
+  ['plain-all-faults', 'Guardian on, no security policy'],
+  ['plain-guard-off', 'Guardian off, no security policy'],
 ];
 const Q = new URLSearchParams(location.search);
 const RUN = /^[A-Za-z0-9-]+$/.test(Q.get('run') || '') ? Q.get('run') : 'secure-1cpu-all-faults';
@@ -642,7 +667,7 @@ fetch(`../docs/qnx-runs/${RUN}.json`).then(r => { if (!r.ok) throw new Error(r.s
   let n = 0; hypoPre = H.map(f => (n += f.t >= 60 && f.map < floorOf(f) ? 1 : 0));
   let lk = false; locked = H.map((f, i) => (lk = lockStep(i && f.t < H[i - 1].t ? false : lk, f)));
   ordered = H.some(f => f.target); oneFloor = H.every(f => floorOf(f) === floorOf(H[0]));
-  if (ordered) $('k-hypo').textContent = oneFloor ? `TIME MAP < ${floorOf(H[0])} SO FAR` : 'TIME BELOW THE MAP FLOOR SO FAR';
+  if (ordered) $('k-hypo').textContent = oneFloor ? `TIME MAP < ${floorOf(H[0])} SO FAR` : 'TIME BELOW FLOOR SO FAR';
   H.forEach(f => (f.event || '').split(' · ').forEach(p => { const m = p.match(/fault injected: (\S+)/); if (m) faults.push({ t: f.t, label: m[1] }); }));
   $('tend').textContent = fmt2(H[H.length - 1].t);
   simT = Math.max(H[0].t, Math.min(FROM, H[H.length - 1].t));
