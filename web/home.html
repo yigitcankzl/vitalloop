@@ -206,9 +206,9 @@
       <colgroup><col style="width:17%"><col><col style="width:24%"><col style="width:17%"></colgroup>
       <thead><tr><th scope="col">Therapy</th><th scope="col">What the guard enforces</th><th scope="col">Fallback</th><th scope="col">Recorded on QNX</th></tr></thead>
       <tbody>
-        <tr><td class="th"><a href="devices.html">Fluid + pressor</a></td><td>No under-dosing a hypotensive patient; volume cap; norepinephrine within the drug library.</td>
+        <tr><td class="th"><a href="monitor.html?run=secure-1cpu-all-faults">Fluid + pressor</a></td><td>No under-dosing a hypotensive patient; volume cap; norepinephrine within the drug library.</td>
           <td data-h="Fallback">PI to the ordered MAP</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/secure-1cpu-all-faults.txt">secure-1cpu-all-faults</a></td></tr>
-        <tr><td class="th"><a href="devices.html">Ventilator</a></td><td>Plateau and driving-pressure limits; the AI is locked out after repeated benches.</td>
+        <tr><td class="th"><a href="monitor.html?run=secure-bed-icu">Ventilator</a></td><td>Plateau and driving-pressure limits; the AI is locked out after repeated benches.</td>
           <td data-h="Fallback">ARDSnet PEEP/FiO2 table</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/secure-bed-icu.txt">secure-bed-icu</a></td></tr>
         <tr><td class="th"><a href="devices.html#anes">Anesthesia</a></td><td>No dose increase below BIS 40; hypotension interlock.</td>
           <td data-h="Fallback">The model's maintenance rate</td><td class="run" data-h="Run"><a href="../docs/qnx-runs/or-anesthesia.txt">or-anesthesia</a></td></tr>
