@@ -43,6 +43,8 @@
   #alarms .h { color:var(--dim); letter-spacing:.06em; font-size:12px; margin-bottom:3px; }
   #alarms .a { display:flex; gap:6px; padding:3px 4px; border-radius:3px; margin-bottom:3px; line-height:1.25; }
   #alarms .a .p { font-weight:800; min-width:24px; }
+  #alarms .a span:last-child { min-width:0; overflow-wrap:break-word; }
+  #alarms .a1 span:last-child { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }   /* low priority: at most 4 lines (full text in the title); high and medium in full */
   #alarms .a3 { background:rgba(255,77,94,.2); color:#ffb3bb; } #alarms .a3 .p { color:var(--bad); animation:blink .5s steps(2) infinite; }
   #alarms .a2 { background:rgba(255,176,32,.14); color:#ffd27a; } #alarms .a2 .p { color:var(--warn); animation:blink 1.4s steps(2) infinite; }
   #alarms .a1 { background:rgba(76,201,240,.1); color:#a8e6fa; } #alarms .a1 .p { color:var(--info); }
@@ -63,8 +65,9 @@
   .proc { border-right:1px solid var(--line); padding:10px 14px; min-width:0; }
   .proc .nm { font-size:15px; font-weight:700; display:flex; justify-content:space-between; gap:8px; }
   .proc .nm span:last-child { color:var(--dim); font-weight:500; font-size:13px; }
-  .proc .ln { font-size:14px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .proc .st { font-size:16px; font-weight:700; margin-top:4px; }
+  .proc { padding:8px 14px; } .proc .ln { font-size:13px; line-height:1.25; color:var(--dim); overflow-wrap:anywhere;
+              display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }   /* two lines, then an ellipsis (full text in the title) */
+  .proc .st { font-size:16px; font-weight:700; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #procs.harness { display:flex; align-items:center; padding:0 20px; color:var(--dim); font-size:16px; }
 
   footer { display:grid; overflow:hidden; grid-template-columns:1fr 560px; border-top:1px solid var(--line); min-height:0; }
@@ -97,6 +100,7 @@
     body, body.replay { grid-template-rows:auto 58px 1fr 116px 180px; } body:not(.replay) { grid-template-rows:auto 58px 1fr 116px 250px; }
     header { flex-wrap:wrap; padding:8px 16px; gap:6px 8px; } header .sub { display:none; } header h1 { font-size:20px; margin-right:auto; }
     .chip { font-size:12px; padding:4px 8px; } .clock { font-size:17px; }
+    .proc { padding-left:12px; padding-right:12px; } .proc .st { font-size:15px; }
     #banner { font-size:18px; overflow:hidden; } #banner > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; } #banner .t { flex:0 0 auto; }
   }
   @media (max-width:900px) {
@@ -116,6 +120,8 @@
   .chip.ok { color:#8fdcb2; }
   .chip.dot::before { content:'·'; color:var(--dim); margin-right:12px; font-weight:700; }
   #estrip { display:none; }
+  /* with the site's nav bar: the bar is fixed on top, the dashboard's grid takes the rest of the screen */
+  body.nav { padding-top:52px; } body.nav > .vl-bar { position:fixed; top:0; left:0; right:0; }
 
   /* embed mode (index.html?embed=1): the dashboard inside another page's panel (attack.html, station.html), laid out
      ~960 px wide and scaled down by the host (0.7-1). Only what stays legible after the scale: the clock and abnormal
@@ -131,7 +137,7 @@
   body.embed #banner > span { white-space:normal; text-overflow:clip; }
   body.embed #b-txt, body.embed #nolive { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-width:0; }
   body.embed:not(.nolive) #nolive, body.embed.nolive #b-txt { display:none; }
-  body.embed main { grid-template-columns:150px minmax(0, 1fr) 300px; }
+  body.embed main { grid-template-columns:190px minmax(0, 1fr) 300px; }
   body.embed #pt .cap { font-size:15px; padding:0 4px 6px; line-height:1.3; }
   body.embed #alarms { font-size:15px; padding:6px 8px; } body.embed #alarms .h { font-size:14px; } body.embed #alarms .dl { display:none; }
   body.embed .num { padding:6px 14px; } body.embed .num .lbl { font-size:15px; flex-wrap:wrap; gap:0 10px; } body.embed .num .sub { font-size:15px; line-height:1.25; }
@@ -142,6 +148,7 @@
   body.embed .nums:has(#n-bed:not([hidden])) #n-lost { display:none; }
   body.embed .nums:has(#n-bed:not([hidden])) > .num:nth-child(2) { border-right:1px solid var(--line); }
   body.embed .nums:has(#n-bed:not([hidden])) .num { padding:4px 12px; }
+  body.embed .nums:has(#n-bed:not([hidden])) .ib { display:none; }   /* the half-width HR card: the short form of the note */
   body.embed #b-val { font-size:24px !important; } body.embed #n-bed .sub { font-size:14px; }
   body.embed #procs, body.embed footer, body.embed #handover { display:none !important; }
   body.embed #estrip { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:7px 14px; border-top:1px solid var(--line); font-size:15px; color:#b3c1ce; }
@@ -153,6 +160,15 @@
 </style>
 </head>
 <body>
+<script>
+// the site's nav bar (brand.js) on the static site only: not in embed mode (attack.html, station.html put this page in a
+// panel) and not on a live target, which serves this page alone at / (no brand.js there)
+if (new URLSearchParams(location.search).get('embed') !== '1' && !/^\/(index\.html)?$/.test(location.pathname)) {
+  document.body.classList.add('nav');
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'brand.css'; document.head.prepend(l);   // before this page's styles
+  const b = document.createElement('script'); b.src = 'brand.js'; b.dataset.page = 'index'; document.currentScript.after(b);
+}
+</script>
 <header>
   <h1>VITALLOOP</h1>
   <span class="sub">virtual patient · closed-loop infusion · not a medical device</span>
@@ -204,7 +220,8 @@
   <div class="nums">
     <div class="num"><div class="lbl"><span>MAP mmHg · patient</span><span id="l-map">alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
       <div class="sub" id="v-sens">a-line -- · cuff --</div><div class="sub" id="v-hypo">hypotensive 0:00</div></div>
-    <div class="num small"><div class="lbl"><span>HEART RATE bpm</span></div><div class="val mono" id="v-hr" style="color:var(--hr)">--</div></div>
+    <div class="num small"><div class="lbl"><span>HEART RATE bpm</span></div><div class="val mono" id="v-hr" style="color:var(--hr)">--</div>
+      <div class="sub" title="The recorded alarm system (core/alarms.hpp) makes no heart-rate check, so no HR limit is shown and HR keeps its colour">no HR alarm<span class="ib"> in this build</span></div></div>
     <div class="num small"><div class="lbl"><span>PUMP mL/min</span><span id="v-src">—</span></div><div class="val mono" id="v-pump" style="color:var(--pump)">--</div>
       <div class="sub" id="v-fluid">infused 0 mL</div></div>
     <div class="num small" id="n-lost"><div class="lbl"><span>BLOOD LOST mL</span><span id="v-bleed">—</span></div><div class="val mono" id="v-lost">--</div></div>
@@ -340,7 +357,7 @@ function renderProcs() {
   const lag = s.guardianLag || 0, starved = lag > 5;
   const writerOk = !q.pumpWriter || q.pumpWriter === q.guardianPid;
   const card = (nm, meta, lines, st, stCls) => `<div class="proc"><div class="nm"><span>${nm}</span><span>${meta}</span></div>` +
-    lines.map(l => `<div class="ln mono">${l}</div>`).join('') + `<div class="st ${stCls || ''}">${st}</div></div>`;
+    lines.map(l => `<div class="ln mono" title="${l}">${l}</div>`).join('') + `<div class="st ${stCls || ''}" title="${st}">${st}</div></div>`;
   const pr = q.priorityPlan;
   P.innerHTML =
     card('vl-patient', 'bench' + (pr ? ' · prio 50' : ''), [`pid ${q.patientPid}`, 'Pulse physiology, timer pulse'], s.alive === false ? 'DECEASED' : 'running', s.alive === false ? 'alarm' : '') +
@@ -490,15 +507,17 @@ function renderAlarms() {
   if (!G) if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
   if (!G) if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
   else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
-  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, 'ended, latched until acknowledged: ' + a.replace(/_/g, ' ')]));
+  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, a.replace(/_/g, ' ') + ' · ended, latched until acknowledged']));
   if (!G) if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   const recent = frames.filter(f => f.t > s.t - 30 && f.event).flatMap(f => f.event.split(' · '));
   const low = [...recent].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e));
-  if (low) A.push([1, low.replace(/^vl-\S+ /, '')]);
+  // the recorded event line has a length cap: a part cut off mid-text (an unclosed bracket) is marked with an ellipsis
+  if (low) A.push([1, low.replace(/^vl-\S+ /, '') + ((low.match(/\(/g) || []).length > (low.match(/\)/g) || []).length ? '…' : '')]);
   A.sort((a, b) => b[0] - a[0]);
   const L = $('al-list'); L.className = A.length ? '' : 'none';
   L.innerHTML = A.length ? A.map(([p, t]) => `<div class="a a${p}"><span class="p mono">${'!'.repeat(p)}</span><span></span></div>`).join('') : 'none';
-  L.querySelectorAll('.a span:last-child').forEach((e, i) => e.textContent = A[i][1] + (s.audioPaused && A[i][0] === 3 ? ' (audio paused)' : ''));
+  // device paths may break after a slash (zero-width space) rather than mid-word; the full text is in the title
+  L.querySelectorAll('.a span:last-child').forEach((e, i) => { e.title = A[i][1] + (s.audioPaused && A[i][0] === 3 ? ' (audio paused)' : ''); e.textContent = e.title.replace(/\//g, '/\u200b'); });
   $('c-audio').hidden = !s.audioPaused;
 }
 
@@ -606,7 +625,10 @@ function draw() {
         frames.forEach((f, i) => i ? g.lineTo(x(f.t), y(f.aline)) : g.moveTo(x(f.t), y(f.aline))); g.stroke(); g.setLineDash([]);
         g.fillStyle = '#4cc9f0';  // cuff readings
         frames.forEach((f, i) => { if (i && f.nibp !== frames[i - 1].nibp) { g.beginPath(); g.arc(x(f.t), y(f.nibp), 3.5, 0, 7); g.fill(); } });
-        g.fillStyle = '#7d8e9e'; g.fillText('— patient  - - a-line  • cuff', L + 8 + g.measureText('MAP mmHg   ').width, top + 10);
+        // the key sits in the top margin, right-aligned, above the plot: the event markers start at T and never cross it
+        const key = '— patient  - - a-line  • cuff', kx = W - R - g.measureText(key).width;
+        const blEnd = bl.length ? x(bl[0].t) + 6 + g.measureText('BLEEDING').width + 16 : 0;
+        g.fillStyle = '#7d8e9e'; g.fillText(key, Math.max(kx, blEnd), T - 12);
       }
       g.fillStyle = '#7d8e9e'; g.fillText(targetOf(s) + ' target', W - R - 90, y(targetOf(s)) - 10);
     }

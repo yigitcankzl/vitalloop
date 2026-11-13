@@ -24,11 +24,12 @@
   .side .tag small { display:block; font:800 12px var(--sans); letter-spacing:.12em; color:var(--c); }
   .side .tag b { display:block; font:800 clamp(17px, 1.45vw, 26px)/1.2 var(--sans); color:#fff; letter-spacing:-.01em; margin-top:3px; }
   .side.l { --c:#ff5a6a; } .side.l .tag { background:rgba(255,77,94,.09); } .side.r { --c:#3ddc84; } .side.r .tag { background:rgba(61,220,132,.07); }
-  .hung { position:absolute; left:0; right:0; bottom:0; top:var(--top, 80px); display:none; align-items:center; justify-content:center; flex-direction:column; gap:8px;
-          background:rgba(20,2,6,.78); color:#ff6b78; z-index:3; text-align:center; padding:20px; }
-  .hung b { font:900 clamp(22px, 2.3vw, 42px)/1.1 var(--mono); letter-spacing:.04em; }
-  .hung span { font:600 15px var(--sans); color:#ffb3bb; max-width:520px; }
-  .side.is-hung .hung { display:flex; }
+  /* a left recording that ends early: one line over the dashboard, which keeps showing its last frame as recorded */
+  .lrow { grid-row:2; min-width:0; }
+  .hung { margin:0; padding:6px 16px 7px; font:600 16px/1.35 var(--sans); color:#ffd0d5; background:rgba(255,77,94,.13);
+          border-bottom:1px solid #6b1f28; box-shadow:inset 3px 0 0 var(--bad); }
+  .hung[hidden] { display:none; }
+  .hung a { color:#9fe7fb; }
   @media (max-width:900px) {
     html, body { height:auto; } header.pg { flex-direction:column; align-items:flex-start; gap:6px; padding:12px 14px; } header.pg h1 { white-space:normal; }
     #menu { padding:10px 14px; } #verdict { padding:10px 14px; }
@@ -83,8 +84,9 @@
 <div id="verdict">Choose an attack above.</div>
 <main>
   <div class="side l" id="sl"><div class="tag"><small id="tl">WITHOUT PROTECTION</small><b id="ol">&nbsp;</b></div>
-    <section class="strip" id="lstrip" hidden aria-live="polite" aria-label="Refusals in the left run"></section><div class="frame"><iframe id="L" title="Left: recorded run without the protection"></iframe></div>
-    <div class="hung"><b id="hung-t"></b><span id="hung-s"></span></div></div>
+    <div class="lrow"><section class="strip" id="lstrip" hidden aria-live="polite" aria-label="Refusals in the left run"></section>
+      <p class="hung" id="hung" hidden role="status"></p></div>
+    <div class="frame"><iframe id="L" title="Left: recorded run without the protection"></iframe></div></div>
   <div class="side r"><div class="tag"><small id="tr">QNX 8.0 · POLICY + PRIORITY PLAN + GUARDIAN</small><b id="or">&nbsp;</b></div>
     <section class="strip" id="ledger" hidden aria-live="polite" aria-label="Kernel refusals in the right run"></section>
     <div class="frame"><iframe id="R" title="Right: recorded run on QNX 8.0 with the protection"></iframe></div>
@@ -101,7 +103,7 @@ const ATTACKS = [
   { name: 'Grab the highest priority', lo: 'the target stops answering right after the attack', ro: 'capped at 38 · runaway killed in 7 frames · 0%', l: ['open-escalate', 840], r: ['secure-escalate', 840],
     tl: 'NO SECURITY POLICY (no priority ceiling)', why: 'Left: the runaway takes priority 63, above everything: the target stops answering right after the attack and the recording ends there (it did not answer again within the poll window). Right: procnto -P39 caps it at 38; the fallback (39) takes over and the guardian (40) kills the runaway.' },
   { name: 'Flood the guardian with messages', lo: 'the target stops answering right after the attack', ro: 'fallback in 4 frames · flood killed in 7 · 0%', l: ['open-flood', 840], r: ['secure-flood', 840],
-    tl: 'NO SECURITY POLICY (no priority ceiling)', why: 'Threads at the highest priority they can get hammer the guardian\'s channels; messages are served at the sender\'s priority. Left: that is priority 63, above everything: the target stops answering right after the attack and the recording ends there, so the patient\'s fate is not observable. Right: at most 38, below the guardian: fallback in 4 frames, flood killed in 7, 1% hypotension.' },
+    tl: 'NO SECURITY POLICY (no priority ceiling)', why: 'Threads at the highest priority they can get hammer the guardian\'s channels; messages are served at the sender\'s priority. Left: that is priority 63, above everything: the target stops answering right after the attack and the recording ends there, so the patient\'s fate is not observable. Right: at most 38, below the guardian: fallback in 4 frames, flood killed in 7, 0% hypotension.' },
   { name: 'Hog the CPU', lo: '62% hypotensive · ends at MAP 38', ro: 'runaway killed in 6 frames · 1%', l: ['twin-cpu-hog-L', 840], r: ['twin-cpu-hog-R', 840],
     tl: 'FLAT PRIORITIES', tr: 'QNX 8.0 · PRIORITY PLAN', why: 'Left: with flat priorities the runaway starves the guardian; the pump stops on its own silence alarm and the patient sinks. Right: the priority plan keeps the guardian running; it kills the runaway in 6 frames.' },
   { name: 'Send garbage doses (NaN, stuck high)', lo: 'MAP 33 · 25% hypotensive', ro: 'NaN rejected in 2 frames · 0%', l: ['open-guard-off', 840], r: ['secure-garbage', 840],
@@ -248,7 +250,7 @@ const AT = PAUSED ? +QA.get('t') : +QA.get('at') || 0;
 const X = 10, DUR = 2400, fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 let gen = 0, hungTimer = 0;
 function hungCheck(a, g) {
-  const side = document.getElementById('sl'); side.classList.remove('is-hung'); clearTimeout(hungTimer);
+  const box = document.getElementById('hung'); box.hidden = true; box.innerHTML = ''; clearTimeout(hungTimer);
   fetch(`${RUNS}${a.l[0]}.json`).then(r => r.json()).then(h => {
     if (g !== gen || !h.length) return;
     const last = h[h.length - 1].t;
@@ -256,10 +258,11 @@ function hungCheck(a, g) {
     if (PAUSED && last >= AT) return;   // paused before the recording ends: nothing to say yet
     const n = PAUSED ? 0 : h.filter(f => f.t >= (AT || a.l[1])).length;   // frames the replay plays, at X frames/s
     hungTimer = setTimeout(() => {
-      side.style.setProperty('--top', side.querySelector('.frame').offsetTop + 'px');
-      document.getElementById('hung-t').textContent = 'TARGET HUNG: no frames after ' + fmt2(last);
-      document.getElementById('hung-s').textContent = `The recording ends at ${fmt2(last)} of ${fmt2(DUR)}: the open target stopped answering the dashboard after the attack.`;
-      side.classList.add('is-hung');
+      if (g !== gen) return;
+      // the time is the recording's last frame; the run's own log (<run>.txt) says when the target stopped answering
+      box.title = `The recording ends at ${fmt2(last)} of ${fmt2(DUR)}: the open target stopped answering the dashboard after the attack.`;
+      box.innerHTML = `The unprotected target stopped answering at ${fmt2(last)}: no frames after this (<a href="${RUNS}${esc(a.l[0])}.txt">log</a>)`;
+      box.hidden = false;
     }, n * 1000 / X + 400);
   }).catch(e => console.error(e));
 }

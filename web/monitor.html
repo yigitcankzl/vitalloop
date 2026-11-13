@@ -28,12 +28,12 @@
   #clock small { font:500 11px var(--sans); color:var(--dim); letter-spacing:.08em; margin-right:6px; }
 
   /* alarm bar (IEC 60601-1-8: high !!! red, flashes fast; medium !! yellow, flashes slow; low ! cyan, steady) */
-  #alarmbar { height:54px; flex:0 0 54px; display:flex; align-items:stretch; gap:8px; padding:6px 10px; background:#05080c; border-bottom:1px solid var(--line); }
+  #alarmbar { height:62px; flex:0 0 62px; display:flex; align-items:stretch; gap:8px; padding:6px 10px; background:#05080c; border-bottom:1px solid var(--line); }
   .al { display:flex; align-items:center; gap:10px; padding:0 14px; border-radius:4px; font-weight:700; font-size:16px; line-height:1.15; overflow:hidden; min-width:0; }
   /* long alarm texts wrap to two lines inside the fixed-height bar (the waveform canvases are sized once, so the bar must not grow); the full text is in the tooltip */
   .al > span:last-child { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
   .al .p { font:900 18px var(--mono); flex:0 0 auto; white-space:nowrap; }
-  .al.top { flex:0 1 auto; font-size:18px; }
+  .al.top { flex:0 1 auto; font-size:17px; }   /* two lines (17 px / 1.15) fit the 62 px bar with the latched 2 px border */
   .al.a3.top { background:var(--bad); color:#fff; animation:hi .5s steps(2) infinite; }
   .al.a2.top { background:var(--warn); color:#140c00; animation:mid 1.4s steps(2) infinite; }
   .al.a1.top { background:#0f3a48; color:#c9f2fe; border:1px solid var(--info); }
@@ -187,7 +187,7 @@
 <main>
   <div id="left">
     <div class="row"><div class="wave" id="w-ecg"><span class="lab"><b class="c-hr">HR</b><span class="tr">trend · 1 Hz recorded</span><i>ECG waveform not recorded</i></span><canvas role="img" aria-label="Heart rate trend"></canvas></div>
-      <div class="tile" id="t-hr"><div class="hd c-hr"><b>HR</b><span class="lim" id="l-hr"></span><span class="unit">bpm</span></div><div class="v c-hr num" id="v-hr">--</div><div class="s" id="s-hr">&nbsp;</div></div></div>
+      <div class="tile" id="t-hr"><div class="hd c-hr"><b>HR</b><span class="lim" id="l-hr"></span><span class="unit">bpm</span></div><div class="v c-hr num" id="v-hr">--</div><div class="s" id="s-hr" title="The recorded alarm system (core/alarms.hpp) makes no heart-rate check, so no HR limit is shown and HR keeps its colour">&nbsp;</div></div></div>
     <div class="row"><div class="wave" id="w-pleth"><span class="lab"><b class="c-spo2">SpO<sub>2</sub></b><span class="tr">trend · 1 Hz recorded</span><i>pleth waveform not recorded</i></span><canvas role="img" aria-label="SpO2 trend"></canvas></div>
       <div class="tile" id="t-spo2"><div class="hd c-spo2"><b>SpO<sub>2</sub></b><span class="lim" id="l-spo2"></span><span class="unit">%</span></div><div class="v c-spo2 num" id="v-spo2">--</div><div class="s" id="s-spo2">&nbsp;</div></div></div>
     <div class="row"><div class="wave" id="w-art"><span class="lab"><b class="c-map">MAP</b><span class="tr">trend · 1 Hz recorded</span>
@@ -410,7 +410,8 @@ function renderFrame() {
   $('map-src').hidden = !SRC[s.sensor]; $('map-src').textContent = SRC[s.sensor] || '';
   $('map-src').title = s.sensor === 'cuff' ? 'a-line distrusted: dosing from the cuff' : s.sensor === 'artifact' ? 'a-line artifact: last good value held' : 'dosing from the arterial line';
   $('s-map').innerHTML = fin(s.aline) ? `a-line <b>${s.aline.toFixed(0)}</b> · cuff <b>${fin(s.nibp) ? s.nibp.toFixed(0) : '--'}</b>` : '&nbsp;';
-  $('s-hr').textContent = dead ? 'patient deceased' : '';
+  // the recorded alarm system (core/alarms.hpp) makes no heart-rate check: say so, so a green HR is not read as checked
+  $('s-hr').textContent = dead ? 'patient deceased' : 'no HR alarm in this build';
   const hasResp = fin(s.rr);
   $('v-etco2').textContent = hasResp ? s.etco2.toFixed(0) : '--';
   $('s-rr').innerHTML = hasResp ? `awRR <b>${s.rr.toFixed(0)}</b> /min` : 'not recorded in this run';
