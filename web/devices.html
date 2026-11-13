@@ -126,7 +126,7 @@ Three are replayed below from their recordings; <a href="#therapies">the table a
   <div class="tag"><small class="src">host-checked (<a href="../tests/insulin_checks.cpp">tests/insulin_checks.cpp</a>) · QNX recording pending</small>
   <b class="out" role="heading" aria-level="2">Insulin pump: the AI's output x4 through lunch</b>
   <p>The QNX run: one frame is one minute of the person's day (UVA/Padova adult#001; meals of 50, 70 and 80 g at 7:00, 12:00 and 19:00). From 10:00 the AI's
-  output is multiplied by 4, a units confusion. Green: with the guard. Red, dashed: the same day with the whole guardian switched off for the comparison.</p></div>
+  output is multiplied by 4, a units confusion. Green: with the guard. Red, dashed: the same day with the whole guardian switched off for the comparison. What QNX does here: the AI (<code>vl-insctl</code>, uid 1010, its own security type) reaches only the vitals, the person's state and its slot in the guardian; only the guardian may open the pump.</p></div>
   <div class="ctl" role="group" aria-label="Replay controls"><button class="play" type="button">Play</button><button class="speed" type="button" aria-label="Playback speed 16x">16x</button><input type="range" class="scrub" min="0" max="0" value="0" aria-label="Replay time"><span class="t" aria-hidden="true"></span></div>
   <div class="heads"></div>
   <div class="body"><div class="plot"><canvas role="img" aria-label="loading the recording">The plot of the recorded run: the numbers are beside it.</canvas><div class="tip" aria-hidden="true"></div><div class="legend">
