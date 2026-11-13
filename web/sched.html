@@ -225,8 +225,8 @@ function render(D) {
     const kx = X(sig.t);
     el('line', { x1:kx, x2:kx, y1:top - 22, y2:y - 4, class:'kill' }, svg);
     el('text', { x:kx - 6, y:top - 12, 'text-anchor':'end', class:'killt' }, svg).textContent = `SIGKILL at ${f3(sig.t)} s, sent by the guardian's thread ${sig.sender_tid}`;
-    el('text', { x:kx + 6, y:pl.y + pl.h / 2 + 4, class:'note' }, svg).textContent = 'gone: SLM logs it';
-    el('text', { x:kx + 6, y:pl.y + pl.h / 2 + 20, class:'sub' }, svg).textContent = `restarted at ${restart ? f3(restart.t) + ' s' : '?'}`;
+    el('text', { x:kx + 12, y:pl.y + pl.h / 2 + 4, class:'note' }, svg).textContent = 'gone: SLM logs it';
+    el('text', { x:kx + 12, y:pl.y + pl.h / 2 + 20, class:'sub' }, svg).textContent = `restarted at ${restart ? f3(restart.t) + ' s' : '?'}`;
   }
   // zoom window marker (moved by the controls)
   const zw = el('rect', { y:top - 4, height:y - top, class:'zoomwin' }, svg);
@@ -296,8 +296,8 @@ function render(D) {
     document.getElementById('zoom-p').textContent = `${f3(a)} to ${f3(b)} s: guardian dispatched ${n('guardian')} times, patient model ${n('patient')}, primary ${n('primary')}. Dots: messages a process sent (hollow: pulses). Click the trace above or use the slider to move the window.`;
   }
   zr.addEventListener('input', () => setZoom(+zr.value));
-  document.getElementById('zk').onclick = () => setZoom(sig ? sig.t - .015 : S.to - .015);
-  setZoom(sig ? sig.t - .015 : S.to - .015);
+  document.getElementById('zk').onclick = () => setZoom(sig ? sig.t - .01 : S.to - .01);
+  setZoom(sig ? sig.t - .01 : S.to - .01);
 
   // --- per second table
   const tb = document.getElementById('sec'), secs = D.per_second;
