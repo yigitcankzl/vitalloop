@@ -84,7 +84,7 @@ The guardian is only as good as the isolation around it. These are the QNX 8.0 f
 - **Resource managers and message passing.** Every component is a process; each AI writes only its own slot under
   `/dev/infusion/` (`primary`, `vent`, `pca`, `anes`, `arm`, `insulin`, `knee`), and only the guardian may open the actuators.
 
-![Two patients, one bug: the same Pulse patient and runaway controller on two QNX 8.0 targets that differ only in the priority plan. Left, flat priorities: the guardian is starved and the patient ends in shock. Right, the priority plan: the runaway is killed within six frames.](docs/twin-cpu-hog.png)
+![A runaway AI on two QNX targets: the same Pulse patient and runaway controller on two QNX 8.0 targets that differ only in the priority plan. Left, flat priorities: the guardian is starved and the patient ends in shock. Right, the priority plan: the runaway is killed within six frames.](docs/twin-cpu-hog.png)
 
 **The same bug on two targets.** A runaway SCHED_FIFO loop is injected into the fluid AI at 15:00 on two targets that
 differ only in the priority plan. With flat priorities the guardian is starved, the pump stops on its own silence

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>VitalLoop — two patients, one bug</title>
+<title>VitalLoop — a runaway AI on two QNX targets</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="brand.css">
 <style>
@@ -11,7 +11,7 @@
   body { background:var(--bg); color:var(--txt); font:16px/1.35 var(--sans); display:grid; grid-template-rows:52px 60px 1fr 64px; overflow:hidden; }
   .mono { font-family: ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
   header { display:flex; align-items:center; gap:16px; padding:0 24px; border-bottom:1px solid var(--line); background:var(--bg2); }
-  header h1 { font-size:22px; margin:0; letter-spacing:-.01em; }
+  header h1 { font-size:22px; margin:0; letter-spacing:-.01em; white-space:nowrap; }
   header .sub { color:var(--dim); }
   main { display:grid; grid-template-columns:1fr 1fr; min-height:0; }
   .side { position:relative; display:grid; grid-template-rows:auto auto 1fr 150px; border-right:1px solid var(--line); min-height:0; }
@@ -56,8 +56,8 @@
 <body>
 <script src="brand.js" data-page="twin"></script>
 <header>
-  <h1>Two patients, one bug</h1>
-  <span class="sub">same Pulse patient · same controller · same fault, injected into both at once · two QNX 8.0 virtual machines · only the priority plan differs</span>
+  <h1>A runaway AI on two QNX targets</h1>
+  <span class="sub">same patient, controller and fault, injected into both at once · only the priority plan differs</span>
 </header>
 <main>
   <section class="side" id="L"></section>
@@ -84,7 +84,7 @@ const urls = { L: qs.get('left') || 'http://localhost:8080', R: qs.get('right') 
 const NOLIVE = !qs.get('left') && !qs.get('right') && /\/web\//.test(location.pathname);
 // with no live target the page plays the recording itself (the footer says it is a replay)
 const REPLAY = qs.get('replay') || NOLIVE ? { L: '../docs/qnx-runs/twin-cpu-hog-L.json', R: '../docs/qnx-runs/twin-cpu-hog-R.json' } : null;
-if (REPLAY) document.body.classList.add('replay');
+if (REPLAY) { document.body.classList.add('replay'); document.querySelector('.sub').insertAdjacentText('beforeend', ' (no security policy on either side)'); }
 const DUR = 2400, HYPO = 65;
 const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // never show a hypotensive MAP as "65"
 const fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -98,7 +98,7 @@ function both(q) { const b = qs.get('bench') ? '&bench=' + encodeURIComponent(qs
 function Side(id, url, rec) {
   const el = document.getElementById(id);
   el.innerHTML = `<div class="dead">PATIENT DECEASED<small class="mono"></small></div>
-    <div class="head"><span class="nm">${id === 'L' ? 'LEFT' : 'RIGHT'}</span><span class="chips"></span></div>
+    <div class="head"><span class="nm"${REPLAY ? ` style="color:var(--${id === 'L' ? 'bad' : 'ok'})"` : ''}>${REPLAY ? (id === 'L' ? 'Flat priorities' : 'Priority plan') : id === 'L' ? 'LEFT' : 'RIGHT'}</span><span class="chips"></span></div>
     <div class="vit"><div><div class="lbl">MAP mmHg · patient</div><div class="big mono">--</div></div>
       <div><div class="lbl">PUMP mL/min</div><div class="mid mono pump">--</div></div>
       <div><div class="lbl">GUARDIAN</div><div class="mid guard">--</div></div>
@@ -119,10 +119,10 @@ function Side(id, url, rec) {
     }
     lastT = f.t;
     const q = f.qnx || {};
+    // the recorded twin: the side's name says its priorities and the subtitle that neither side has the policy, so only the guardian chip
     $('.chips').innerHTML = [
-      // the recorded twin ran both sides without the policy (only the priority plan differs): the same neutral chip on both
-      [q.policyEnforced ? 'SECURITY POLICY' : REPLAY ? 'NO POLICY, BOTH SIDES' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY],
-      [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
+      ...(REPLAY ? [] : [[q.policyEnforced ? 'SECURITY POLICY' : 'NO SECURITY POLICY', q.policyEnforced],
+        [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan]]),
       [!f.guarded ? 'GUARDIAN OFF' : (f.guardianLag || 0) > 5 ? 'GUARDIAN STARVED' : 'GUARDIAN ON', f.guarded && (f.guardianLag || 0) <= 5]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join(' ');
     const big = $('.big'); big.textContent = mapTxt(f.map); big.classList.toggle('alarm', f.map < HYPO);
     $('.pump').textContent = f.pump.toFixed(0);
