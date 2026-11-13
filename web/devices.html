@@ -281,8 +281,13 @@ function makePlot(cv, spec) {
   const Yf = tr => v => tr.top + (tr.hi - Math.max(tr.lo, Math.min(tr.hi, v))) / (tr.hi - tr.lo) * tr.h;
   g.font = '11px ui-monospace, Menlo, Consolas, monospace';
   // x labels (the grid lines are drawn inside each track, not across the gaps between them)
+  // on a narrow chart, labels that would touch the previous one are skipped (the grid lines stay)
+  let lastR = -Infinity;
   for (const [x, lab] of spec.xticks) {
-    g.fillStyle = COL.axis; g.textAlign = X(x) > W - 30 ? 'right' : 'center'; g.fillText(lab, X(x) > W - 30 ? W - 2 : X(x), H - 8);
+    const w = g.measureText(lab).width, right = X(x) > W - 30, l = right ? W - 2 - w : X(x) - w / 2;
+    if (l < lastR + 8) continue;
+    lastR = l + w;
+    g.fillStyle = COL.axis; g.textAlign = right ? 'right' : 'center'; g.fillText(lab, right ? W - 2 : X(x), H - 8);
   }
   for (const tr of spec.tracks) {
     const Y = Yf(tr);
@@ -637,7 +642,7 @@ Promise.all([Rec.load('exo-plan.json'), Rec.load('exo-flat.json')]).then(([RP, R
     tracks: [
       { h: 300, lo: -20, hi: 150, ticks: [-5, 5, 45, 90, 115, 135], fmt: v => v + '°', title: 'knee angle (degrees; 0 = straight, 90 = hanging)',
         bands: [{ lo: 5, hi: 115, fill: COL.band }],
-        lines: [{ v: -5, color: COL.low, label: 'hyperextension: injury', below: true, dash: [2, 3] }, { v: 135, color: COL.low, label: 'past full flexion: injury', dash: [2, 3] }],
+        lines: [{ v: -5, color: COL.low, label: 'hyperextension: injury', below: true, dash: [2, 3] }, { v: 135, color: COL.low, label: 'past full flexion: injury', below: true, dash: [2, 3] }],
         series: [...(sides[0].k.length ? [{ pts: sides[0].k.map(f => [f.t, deg(f)]), color: COL.g, w: 1.5 }] : []),
                  ...(sides[1].k.length ? [{ pts: sides[1].k.map(f => [f.t, deg(f)]), color: COL.u, dash: [6, 4], w: 2 }] : [])] },
       ...live.map(s => ({ h: 12, gap: 6, lo: 0, hi: 1, side: s.plan ? 'plan' : 'flat', hatch: s.rec.partial ? [hatch(s.end, tEnd)] : [],
