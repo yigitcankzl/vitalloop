@@ -1,0 +1,56 @@
+/* VitalLoop design system. Light pages (paper, ink, one link colour); anything that replays a monitor is a dark .screen. */
+@font-face { font-family:"Barlow"; src:url("/fonts/Barlow-Regular.ttf") format("truetype"); font-weight:400; font-display:swap; }
+@font-face { font-family:"Barlow"; src:url("/fonts/Barlow-Medium.ttf") format("truetype"); font-weight:500; font-display:swap; }
+@font-face { font-family:"Barlow"; src:url("/fonts/Barlow-SemiBold.ttf") format("truetype"); font-weight:600; font-display:swap; }
+@font-face { font-family:"Barlow SC"; src:url("/fonts/BarlowSemiCondensed-Medium.ttf") format("truetype"); font-weight:500; font-display:swap; }
+@font-face { font-family:"Barlow SC"; src:url("/fonts/BarlowSemiCondensed-SemiBold.ttf") format("truetype"); font-weight:600; font-display:swap; }
+:root {
+  /* page */
+  --paper:#f2f4f5; --card:#fff; --ink:#14202b; --ink2:#44525f; --ink3:#6b7884; --rule:#d7dce0; --rule2:#b9c1c8; --link:#1d4fd7;
+  /* meaning, on paper: unprotected / protected / caution */
+  --bad:#c2182b; --ok:#0b7a4b; --warn:#a15c00; --bad-bg:#fdecee; --ok-bg:#eaf5ef;
+  /* screens (clinical monitor conventions: HR green, SpO2 cyan, ART red, CO2 yellow) */
+  --s-bg:#05080b; --s-panel:#0d151d; --s-line:#1c2a37; --s-line2:#26384a; --s-txt:#e8eef4; --s-dim:#8a9bab; --s-faint:#5d6e7e;
+  --s-hr:#3ddc84; --s-spo2:#3fd0f5; --s-map:#ff5a6a; --s-resp:#ffd23f; --s-pump:#c79bff; --s-ok:#3ddc84; --s-warn:#ffb020; --s-bad:#ff4d5e;
+  /* type: one family in two widths; mono only for real file names, commands and code */
+  --head:"Barlow SC", "Barlow", system-ui, sans-serif;
+  --body:"Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --bar:56px; --wrap:1320px; --pad:40px; --r:10px;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; background:var(--paper); color:var(--ink); font:400 17px/1.55 var(--body); -webkit-font-smoothing:antialiased; }
+a { color:var(--link); text-underline-offset:3px; text-decoration-thickness:1px; }
+code { font:.86em var(--mono); }
+h1, h2, h3 { font-family:var(--head); font-weight:600; color:var(--ink); margin:0; }
+h1 { font-size:clamp(38px, 4.7vw, 68px); line-height:1; letter-spacing:-.012em; }
+h2 { font-size:clamp(30px, 2.7vw, 40px); line-height:1.08; letter-spacing:-.005em; text-wrap:balance; }
+h3 { font-size:21px; line-height:1.2; }
+button { font:inherit; }
+:focus-visible { outline:2px solid var(--link); outline-offset:2px; }
+.wrap { max-width:var(--wrap); margin:0 auto; padding:0 var(--pad); }
+.lede { color:var(--ink2); font-size:18px; line-height:1.5; max-width:86ch; margin:0; }
+.num { font-family:var(--head); font-weight:600; font-variant-numeric:tabular-nums; }
+/* a screen: the dark surface of a monitor or a recording, on a light page */
+.screen { background:var(--s-bg); color:var(--s-txt); border-radius:var(--r); }
+.screen a { color:#b3c1ce; }
+.screen :focus-visible { outline-color:#e8eef4; }
+.btn { background:var(--ink); color:#fff; border:1px solid var(--ink); border-radius:6px; padding:8px 16px; font:500 15px var(--body); cursor:pointer; text-decoration:none; display:inline-block; }
+.btn.ghost { background:none; color:var(--ink); border-color:var(--rule2); } .btn.ghost:hover { border-color:var(--ink); }
+.screen .btn { background:none; color:var(--s-txt); border-color:#3a4a59; } .screen .btn:hover { border-color:var(--s-txt); }
+
+/* top bar */
+.bar { position:sticky; top:0; z-index:20; height:var(--bar); display:flex; align-items:center; gap:28px; padding:0 24px; background:rgba(255,255,255,.92); backdrop-filter:blur(8px);
+       border-bottom:1px solid var(--rule); font:500 15px/1 var(--body); }
+.bar .logo { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font:600 21px/1 var(--head); }
+.bar .logo svg { width:26px; height:26px; display:block; }
+.bar nav { display:flex; height:100%; min-width:0; }
+.bar nav a { position:relative; display:flex; align-items:center; padding:0 9px; white-space:nowrap; color:var(--ink2); text-decoration:none; }
+.bar nav a:hover, .bar nav a.on { color:var(--ink); }
+.bar nav .ul { position:absolute; left:9px; right:9px; bottom:-1px; height:2px; background:var(--ink); }
+.bar .nmd { margin-left:auto; color:var(--ink3); font-size:14px; white-space:nowrap; }
+@media (max-width:1240px) { .bar { gap:14px; padding:0 14px; } .bar .nmd { display:none; } .bar nav { overflow-x:auto; scrollbar-width:none; mask-image:linear-gradient(90deg,#000 85%,transparent); } .bar nav a { padding:0 7px; font-size:14px; } .bar nav .ul { left:7px; right:7px; } }
+@media (max-width:900px) { :root { --pad:16px; } body { font-size:16.5px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
