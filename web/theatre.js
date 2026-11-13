@@ -473,6 +473,8 @@
     const cur = [...faults].reverse().find(x => x.t <= t);
     const now = cur ? `${mmss(cur.t)} · ${FAULT[cur.name] || cur.name} (${cur.name})` : faults.length ? `before ${faults[0].name} (${mmss(faults[0].t)})` : 'no injected faults';
     set('ms-ph', now); attr('ms-ph', 'title', now);
+    // "Now" only while the fault is recent (2 min); after that it is the last one
+    set(document.querySelector('#ms-now .k'), cur && t - cur.t > 120 ? 'Last fault' : 'Now');
     html('clock', `${mmss(t)}<small>case time · ${Math.round(t)} of ${Math.round(t1)} s</small>`);
   }
   const TAG = { eperm: 'EPERM', kill: 'KILL', died: 'EXIT', restore: 'BACK', locked: 'LOCK', bench: 'BENCH', rejoin: 'REJOIN', alarm: 'ALARM', tear: 'TEAR' };
