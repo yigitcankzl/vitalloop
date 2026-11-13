@@ -80,6 +80,8 @@
   .tile.unbudgeted { background:transparent; border-style:dashed; border-color:#1a2733; }
   .tile.unbudgeted .lens { background:transparent; }
   .tile.unbudgeted .lens::before { height:1px; }
+  /* a judged card within budget has no lamp bar: only a failed or over-budget card (red) and an unbudgeted one (a faint 1px) carry one */
+  .tile.ok .lens::before { display:none; }
   .tile.unbudgeted .lens .vd { color:var(--dim); font-weight:500; }
   .tile.unbudgeted .lens .id { color:#c9d5df; }
   .tile.unbudgeted .rx .nm, .tile.unbudgeted .rx .nm b { color:#9fb0bf; }
@@ -163,7 +165,6 @@
 <script src="brand.js" data-page="faults"></script>
 <main class="vl-page">
   <header class="vl-head">
-    <p class="vl-eyebrow">Fault wall</p>
     <h1>Every timed fault, judged against its reaction budget</h1>
     <p class="vl-lede">One cell per recorded reaction in the committed QNX 8.0 runs, showing what was measured (control cycles or
       seconds), grouped by fault and failure class. Click a fault for each run, its log and its replay.</p>

@@ -30,8 +30,9 @@
   .device { position:relative; }
   /* the embedded monitor: a plain 1px frame */
   .bezel { border:1px solid var(--line2); border-radius:6px; overflow:hidden; background:#000; }
-  .screen { position:relative; width:100%; aspect-ratio:16 / 9; overflow:hidden; background:#000; }
-  .screen iframe { position:absolute; left:0; top:0; width:1600px; height:900px; border:0; transform-origin:0 0; pointer-events:none; }
+  .screen { position:relative; width:100%; aspect-ratio:1100 / 619; overflow:hidden; background:#000; }
+  /* the monitor lays itself out in a 1100x619 window (its own text at full size), scaled to the bezel (about 0.7 at 1366-1440, 1.0 at 1920) */
+  .screen iframe { position:absolute; left:0; top:0; width:1100px; height:619px; border:0; transform-origin:0 0; pointer-events:none; }
   .devbar { padding:8px 12px; border-top:1px solid var(--line); background:var(--bg); color:var(--dim); font-size:12.5px; }
   .devbar code { font:12px var(--mono); color:#b3c1ce; }
 
@@ -63,12 +64,12 @@
   .tx td.run a { font:13px var(--mono); color:#8fb9c9; white-space:nowrap; }
   .tx-foot { margin-top:16px; color:var(--faint); font-size:13px; } .tx-foot a { font-weight:700; }
 
-  /* measured, not claimed: numbers in the text colour, each a link to its source */
+  /* measured, not claimed: each number a link to its source (link colour, underlined on hover) */
   .nums { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0 56px; }
   .nums > div { border-top:1px solid var(--line); padding:20px 0 28px; min-width:0; }
-  .nums .n { display:inline-block; margin-bottom:10px; font:700 40px/1.1 var(--mono); letter-spacing:-.03em; color:var(--txt);
-             text-decoration:underline; text-decoration-color:var(--line2); text-decoration-thickness:1px; text-underline-offset:7px; }
-  .nums .n:hover, .nums .n:focus-visible { text-decoration-color:currentColor; }
+  .nums .n { display:inline-block; margin-bottom:10px; font:700 40px/1.1 var(--mono); letter-spacing:-.03em; color:#9fe7fb;
+             text-decoration:none; text-decoration-thickness:2px; text-underline-offset:7px; }
+  .nums .n:hover, .nums .n:focus-visible { color:var(--brand); text-decoration:underline; }
   .nums .t { display:block; font-size:15px; color:#c9d5df; line-height:1.4; }
   .nums .d { display:block; font-size:13px; color:var(--dim); margin-top:6px; }
   .src { color:var(--faint); font-size:13px; margin-top:4px; }
@@ -169,7 +170,7 @@
       <li><a href="attack.html#1">Try to break it</a><span>This attack and eight more, side by side on two bedside monitors.</span></li>
       <li><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=240&amp;x=5">Watch the bedside</a><span>A recorded QNX run as an ICU monitor: one patient, 14 faults and attacks.</span></li>
       <li><a href="twin.html?replay=1">Same bug, two targets</a><span>A runaway controller on two QNX targets that differ only in the priority plan.</span></li>
-      <li><a href="replay.html">Every recorded run</a><span>All the QNX recordings and their logs, in the original dashboard.</span></li>
+      <li><a href="replay.html">Every recorded run</a><span>All the QNX recordings and their logs, by device, each in its replay page.</span></li>
     </ul>
   </div>
   <figure class="duo" id="duo" aria-label="Replay of two recorded QNX runs: the same signal attack on two patients">
@@ -517,9 +518,9 @@ const mapTxt = v => v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0);   // neve
     }).catch(e => { $('d-clock').textContent = 'could not load the recordings: ' + e; console.error(e); });
 })();
 
-// the bedside monitor below: scale the 1600x900 monitor to the bezel; load it only on wide screens (a GIF otherwise)
+// the bedside monitor below: scale the 1100x619 monitor to the bezel; load it only on wide screens (a GIF otherwise)
 const scr = document.getElementById('screen'), fr = document.getElementById('live');
-const fit = () => { fr.style.transform = `scale(${scr.clientWidth / 1600})`; if (innerWidth > 900 && !fr.src) fr.src = fr.dataset.src; };
+const fit = () => { fr.style.transform = `scale(${scr.clientWidth / 1100})`; if (innerWidth > 900 && !fr.src) fr.src = fr.dataset.src; };
 addEventListener('resize', fit); fit();
 </script>
 </body>

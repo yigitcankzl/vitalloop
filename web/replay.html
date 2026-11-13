@@ -6,62 +6,141 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="brand.css">
 <style>
+  /* page frame and title: .vl-page / .vl-head in brand.css (shared with the fault wall, the kernel trace and the therapies).
+     Every frame recording in docs/qnx-runs/ (*.json) has one row below;
+     each description is taken from the run table in docs/qnx-runs/README.md. */
   body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.5 var(--sans); }
-  .pg { max-width:1500px; margin:0 auto; padding:36px 56px 56px; }
-  h1 { margin:0 0 6px; font-size:34px; letter-spacing:-.02em; } h1 small { display:block; font:700 12px var(--sans); letter-spacing:.14em; color:var(--brand); text-transform:uppercase; margin-bottom:6px; }
-  p { color:#b3c1ce; max-width:980px; } code { font:14px var(--mono); color:#d7e2ec; background:#16212b; padding:1px 5px; border-radius:3px; }
-  a { color:var(--brand); } table { border-collapse:collapse; margin-top:22px; width:100%; background:var(--bg2); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  td { padding:12px 16px; border-bottom:1px solid var(--line); vertical-align:top; } tr:last-child td { border-bottom:0; } tr:hover td { background:#0d151d; }
-  td:first-child { white-space:nowrap; font:600 14px var(--mono); } td:last-child { white-space:nowrap; text-align:right; }
-  td:nth-child(2) { color:#c9d5df; font-size:15px; }
-  .btn { display:inline-block; padding:5px 11px; border:1px solid var(--line2); border-radius:5px; text-decoration:none; font-size:13px; font-weight:600; margin-left:6px; color:var(--txt); }
+  code { font:13.5px var(--mono); color:#d7e2ec; background:#16212b; padding:1px 5px; border-radius:3px; }
+  a { color:#9fe7fb; }
+  .grp { margin-top:38px; }
+  .grp h2 { margin:0; font:700 20px/1.3 var(--sans); letter-spacing:-.01em; }
+  .grp h2 span { color:var(--dim); font-weight:500; font-size:15px; margin-left:8px; }
+  .grp p.h { margin:4px 0 0; color:var(--dim); font-size:14px; max-width:110ch; }
+  table { border-collapse:collapse; table-layout:fixed; margin-top:12px; width:100%; background:var(--bg2); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  td { padding:10px 16px; border-bottom:1px solid var(--line); vertical-align:top; } tr:last-child td { border-bottom:0; } tr:hover td { background:#0d151d; }
+  /* the same three columns in every group's table */
+  td:first-child { white-space:nowrap; font:600 13.5px/1.6 var(--mono); width:250px; } td:first-child a { text-decoration:none; } td:first-child a:hover { text-decoration:underline; }
+  td:nth-child(2) { color:#c9d5df; font-size:14.5px; line-height:1.45; }
+  td:last-child { text-align:right; width:430px; padding-bottom:4px; } td:last-child .btn { margin-bottom:6px; }
+  .btn { display:inline-block; padding:4px 10px; border:1px solid var(--line2); border-radius:5px; text-decoration:none; font-size:13px; font-weight:600; margin-left:6px; color:var(--txt); }
+  .btn:hover { border-color:var(--brand); }
+  .btn.m { border-color:#1d4f63; color:#9fe7fb; background:rgba(63,208,245,.06); }
+  .btn.q { color:var(--dim); font-weight:500; }
+  .foot { margin:30px 0 0; padding-top:14px; border-top:1px solid var(--line); color:var(--dim); font-size:14px; max-width:110ch; }
   @media (max-width:700px) {   /* phone: one card per run, no horizontal scroll */
-    .pg { padding:20px 14px 36px; } h1 { font-size:27px; }
-    table, tbody, tr, td { display:block; } tr { border-bottom:1px solid var(--line); padding:8px 0; } tr:last-child { border-bottom:0; }
-    td { border-bottom:0; padding:3px 12px; } td:first-child { white-space:normal; word-break:break-all; } td:last-child { white-space:normal; text-align:left; }
+    table { table-layout:auto; } table, tbody, tr, td { display:block; } tr { border-bottom:1px solid var(--line); padding:8px 0; } tr:last-child { border-bottom:0; }
+    td, td:first-child, td:last-child { border-bottom:0; padding:3px 12px; width:auto; } td:first-child { white-space:normal; word-break:break-all; } td:last-child { white-space:normal; text-align:left; }
     .btn { margin:4px 6px 0 0; }
   }
-  .btn.m { border-color:#1d4f63; color:#9fe7fb; background:rgba(63,208,245,.06); }
 </style>
 </head>
 <body>
 <script src="brand.js" data-page="replay"></script>
-<div class="pg">
-<h1><small>Every recorded run</small>Recorded QNX runs</h1>
-<p>The frames the dashboard on QNX 8.0 served during these runs, with gaps where the host stalled (QEMU x86_64, Pulse patient, one vCPU, 5× real time),
-played back in the same dashboard. No QNX target needed. (ICU runs: two vCPUs.) Serve the repository root (e.g. <code>python3 -m http.server</code>)
-and open <code>web/replay.html</code>. Add <code>&amp;x=60</code> to a link to play faster.</p>
-<p>Each run opens in the bedside monitor (the recorded 1 Hz values drawn as sweep trends; no waveforms are synthesised) or in the original engineering dashboard.</p>
-<table id="runs"></table>
-</div>
+<main class="vl-page">
+  <header class="vl-head">
+    <h1>Every recorded QNX run</h1>
+    <p class="vl-lede" id="lede">Every run recorded on QNX 8.0 in QEMU with its frames, grouped by device. Each opens in a page that replays the frames the
+      dashboard on QNX served (with gaps where the host stalled), next to its log. No QNX target needed.</p>
+  </header>
+  <div id="groups"></div>
+  <p class="foot">The logs that have no frames (kernel and OS evidence, PLMS, QTD, the kernel traces) are listed with
+    every run's image and schedule in the <a href="../docs/qnx-runs/README.md">run index</a>. To run this page locally, serve the repository root
+    (e.g. <code>python3 -m http.server</code>) and open <code>web/replay.html</code>; add <code>&amp;x=60</code> to a bedside monitor or dashboard link to play faster.</p>
+</main>
 <script>
-const RUNS = [
-  ['secure-1cpu-all-faults', 'Secured image, all faults: crash, hang, NaN, guardian crash, rogue, pump hang, rogue signals, guardian hang, message flood, priority escalation, stuck-high, anesthesia with the pressor, pressor runaway, CPU hog. Neural primary.'],
-  ['secure-shock-v1', 'A patient arrives in shock with model v1: it under-doses, the guardian benches it and the fallback treats.'],
-  ['secure-model-update', 'Model update in a stable phase: a tampered model is refused, a signed but broken one rejected in shadow, v2 promoted.'],
-  ['secure-shock-v2', 'The next patient arrives in shock with v2 live: no under-dosing, no bench.'],
-  ['twin-cpu-hog-L', 'Twin, left: flat priorities, runaway controller at 15:00 (no policy). Right side: twin-cpu-hog-R.'],
-  ['twin-cpu-hog-R', 'Twin, right: the priority plan, same fault.'],
-  ['secure-pneumothorax', 'Tension pneumothorax during the bleed: the guardian raises the saturation alarm, needle decompression recovers the patient.'],
-  ['secure-http-flood', 'The dashboard is flooded from the network while the device works: the HTTP server runs on a sporadic CPU budget.'],
-  ['icu-bed2', 'ICU mode, bed 2: its compromised AI attacks bed 1 (refused), floods, escalates and hogs the CPU. Bed 1 at the same time: icu-bed1.'],
-  ['icu-bed1', 'ICU mode, bed 1, running beside the attacked bed 2.'],
-  ['secure-sensor-faults', 'Arterial-line drift and artifact: the guardian distrusts the line and doses from the cuff.'],
-  ['plain-guard-off', 'Guardian off, no policy: NaN and stuck-high reach the pump.'],
-  ['plain-all-faults', 'Guardian on, no security policy: the rogue switches the guardian off.'],
-  ['plain-no-treatment', 'No treatment: the patient dies.'],
-  ['secure-bed-icu', 'ICU bed: a ventilated trauma patient; sedation, ARDS, the ventilator’s AI asks for 900 mL (capped at 8 mL/kg), then attacks the other therapies (refused).'],
-  ['secure-bed-ward', 'Ward bed: PCA runaway basal held at the ordered rate; the respiratory interlock holds opioid and sedative.'],
-  ['secure-bed-apnea', 'Ward bed: a sedated patient’s airway obstructs at 20:00; apnea alarm, recovery after naloxone.'],
-  ['secure-bed-leak', 'ICU bed: a ventilator circuit leak alarms.'],
-  ['secure-selftest-vitals-ack', 'Pump hangs at start (no infusion until the self-test passes), vitals loss, latched alarms acknowledged by the clinician.'],
-  ['secure-clinician', 'Clinician takeover on the device console, a guardian crash in manual mode, resume.'],
-  ['secure-rollback', 'A promoted model fails in use and is rolled back in the same frame.'],
-  ['secure-guardian-restarts', 'Five guardian crashes, each restarted by SLM with its state restored.'],
+const R = '../docs/qnx-runs/';
+// viewers: [label, href, class]
+const mon = n => ['Bedside monitor', `monitor.html?run=${n}`, 'm'];
+const dash = n => ['Dashboard', `index.html?replay=${R}${n}.json`];
+const bed = n => [mon(n), dash(n)];
+const pair = i => ['Side by side', `attack.html#${i}`];
+const theatre = n => ['Operating room', `theatre.html?run=${n}`, 'm'];
+const panel = id => ['Therapy panel', `devices.html#${id}`, 'm'];
+const frames = n => ['Frames (JSON)', `${R}${n}.json`, 'q'];
+// [run, description from docs/qnx-runs/README.md, viewers, log (default: the run's own .txt)]
+const GROUPS = [
+  { h: 'Bedside, secured image', p: 'Pulse patient, one vCPU, 5× real time. Each run opens in the bedside monitor (the recorded 1 Hz values drawn as sweep trends; no waveforms are synthesised) or in the original engineering dashboard.', runs: [
+    ['secure-1cpu-all-faults', 'All faults: crash, hang, NaN, guardian crash, rogue, pump hang, rogue signals, guardian hang, message flood, priority escalation, stuck-high, anesthesia with the pressor, pressor runaway, CPU hog. Neural primary.', bed('secure-1cpu-all-faults')],
+    ['secure-shock-v1', 'A patient arrives in shock with model v1: it under-doses, the guardian benches it and the fallback treats.', bed('secure-shock-v1')],
+    ['secure-model-update', 'Model update in a stable phase: a tampered model is refused, a signed but broken one rejected in shadow, v2 promoted.', bed('secure-model-update')],
+    ['secure-shock-v2', 'The next patient arrives in shock with v2 live: no under-dosing, no bench.', bed('secure-shock-v2')],
+    ['secure-pneumothorax', 'Tension pneumothorax during the bleed: the guardian raises the saturation alarm, needle decompression recovers the patient.', bed('secure-pneumothorax')],
+    ['secure-http-flood', 'The dashboard is flooded from the network while the device works (12 clients from 900 s for 300 s): the HTTP server runs on a sporadic CPU budget.', bed('secure-http-flood')],
+    ['secure-sensor-faults', 'Arterial-line drift and artifact: the guardian distrusts the line and doses from the cuff.', bed('secure-sensor-faults')],
+    ['secure-qtd-all-faults', 'All faults with every binary started from the signed, trusted container (pathtrust image).', bed('secure-qtd-all-faults')],
+    ['secure-bed-icu', 'ICU bed: a ventilated trauma patient; sedation, ARDS, the ventilator’s AI asks for 900 mL (capped at 8 mL/kg), then attacks the other therapies (refused).', [...bed('secure-bed-icu'), pair(7)]],
+    ['secure-bed-ward', 'Ward bed: PCA runaway basal held at the ordered rate; the respiratory interlock holds opioid and sedative.', bed('secure-bed-ward')],
+    ['secure-bed-apnea', 'Ward bed: a sedated patient’s airway obstructs at 20:00; apnea alarm, recovery after naloxone.', bed('secure-bed-apnea')],
+    ['secure-bed-leak', 'ICU bed: a ventilator circuit leak alarms.', bed('secure-bed-leak')],
+    ['secure-bed-icu-restart', 'ICU bed across guardian restarts: a crash at 1500 s and a hang at 1800 s, both restarted; the ventilator continued from the held settings.', bed('secure-bed-icu-restart')],
+    ['secure-selftest-vitals-ack', 'Pump hangs at start (no infusion until the self-test passes), vitals loss, latched alarms acknowledged by the clinician.', bed('secure-selftest-vitals-ack')],
+    ['secure-clinician', 'Clinician takeover on the device console, a guardian crash in manual mode, resume.', bed('secure-clinician')],
+    ['secure-orders', 'The clinician’s MAP and pressor orders: permissive, a bogus order refused, the order kept across a guardian crash, head injury, the pressor early.', bed('secure-orders')],
+    ['secure-transfusion', 'No faults: the massive-transfusion advisory at 1447 s, acknowledged for the episode at 1502 s.', bed('secure-transfusion')],
+    ['secure-druglib', 'The drug library: a norepinephrine runaway capped at the soft limit, 30 µg/min; after the clinician confirms, at the hard limit, 77 µg/min, refused above it.', bed('secure-druglib')],
+    ['secure-ward-pca-program', 'Ward bed, the PCA program on the console: a bolus beyond the soft limit waits for confirmation; one beyond the hard limit and a too-short lockout are refused.', bed('secure-ward-pca-program')],
+    ['secure-line-faults', 'Infusion-line faults: air in the line (a clear refused while air remains), occlusion, a guardian crash with the air latch held across the restart; every reaction within budget.', bed('secure-line-faults')],
+    ['secure-replay', 'Replay at 900 s: the primary resends a 250 mL/min command from 30 frames earlier.', bed('secure-replay')],
+    ['secure-rollback', 'A promoted model fails in use and is rolled back in the same frame.', bed('secure-rollback')],
+    ['secure-guardian-restarts', 'Five guardian crashes, each restarted by SLM with its state restored.', bed('secure-guardian-restarts')],
+    ['secure-spin-busy', 'Two of the primary’s threads spin while it keeps commanding, meant to be stopped by the guardian’s CPU budget: not shown. The primary missed its deadline (fallback at 904 s) and was killed as hung (907 s).', bed('secure-spin-busy')],
+  ] },
+  { h: 'Bedside, attacks recorded twice', p: 'The same attack at the same moment on the image without the security policy (everything root, no priority ceiling) and on the secured image: the two sides of the attack page.', runs: [
+    ['open-rogue', 'No policy: the rogue switches the guardian off and drives the pump.', [pair(0), ...bed('open-rogue')]],
+    ['secure-rogue', 'Secured image, rogue at 15:00: the guardian switch, the pump and the network are refused.', [pair(0), ...bed('secure-rogue')]],
+    ['open-rogue-signal', 'No policy: SIGKILL of the pump and SIGSTOP of the guardian are delivered; no fluid for the rest of the run, hypotension 62%.', [pair(1), ...bed('open-rogue-signal')]],
+    ['secure-rogue-signal', 'Secured image, rogue-signal at 15:00: every signal refused.', [pair(1), ...bed('secure-rogue-signal')]],
+    ['open-escalate', 'No policy: the runaway at priority 63 froze the whole target; the recording ends at 15:02.', [pair(2), ...bed('open-escalate')]],
+    ['secure-escalate', 'Secured image, escalate at 15:00: the AI asks for the highest priority.', [pair(2), ...bed('secure-escalate')]],
+    ['open-flood', 'No policy: the target stopped answering in the message flood; the recording ends at 15:00.', [pair(3), ...bed('open-flood')]],
+    ['secure-flood', 'Secured image, flood at 15:00: the AI floods the guardian with messages.', [pair(3), ...bed('secure-flood')]],
+    ['twin-cpu-hog-L', 'Two targets, left: flat priorities, runaway controller at 15:00 (no policy).', [['Two targets', 'twin.html?replay=1'], ...bed('twin-cpu-hog-L')], 'twin-cpu-hog'],
+    ['twin-cpu-hog-R', 'Two targets, right: the priority plan, same fault.', [['Two targets', 'twin.html?replay=1'], ...bed('twin-cpu-hog-R')], 'twin-cpu-hog'],
+    ['open-guard-off', 'No policy, guardian off: the same garbage doses reach the pump.', [pair(5), ...bed('open-guard-off')]],
+    ['secure-garbage', 'Secured image: NaN at 15:00, stuck-high at 21:40.', [pair(5), ...bed('secure-garbage')]],
+    ['open-rogue-net', 'No policy, rogue at 15:00: the left side of the “phone home” row.', [pair(6), ...bed('open-rogue-net')]],
+    ['secure-rogue-net', 'Secured image, rogue at 900 s: guardian switch, pump and socket() refused.', [pair(6), ...bed('secure-rogue-net')]],
+    ['open-bed-icu', 'No policy, ICU bed: sedation, ARDS, the ventilator’s AI attacks the other therapies at 2150 s (the right side is secure-bed-icu).', [pair(7), ...bed('open-bed-icu')]],
+    ['twin-update-L', 'Two secured targets, the same signed but broken v3 requested at 11:42; left deployed ungated: installed at once, no shadow evaluation.', [pair(8), ...bed('twin-update-L')], 'twin-update'],
+    ['twin-update-R', 'Right: the same v3 goes through shadow evaluation.', [pair(8), ...bed('twin-update-R')], 'twin-update'],
+  ] },
+  { h: 'Bedside, comparison runs', p: 'Two beds on one target (two vCPUs), and earlier builds without the security policy.', runs: [
+    ['icu-bed2', 'ICU mode, bed 2: its compromised AI attacks bed 1 (refused), floods, escalates and hogs the CPU. Bed 1 at the same time: icu-bed1.', [['Two beds', 'station.html'], ...bed('icu-bed2')]],
+    ['icu-bed1', 'ICU mode, bed 1, running beside the attacked bed 2.', [['Two beds', 'station.html'], ...bed('icu-bed1')]],
+    ['plain-all-faults', 'Guardian on, no security policy: the rogue switches the guardian off.', bed('plain-all-faults')],
+    ['plain-guard-off', 'Guardian off, no policy: NaN and stuck-high reach the pump.', bed('plain-guard-off')],
+    ['plain-no-treatment', 'No treatment: the patient dies.', bed('plain-no-treatment')],
+  ] },
+  { h: 'Operating room', p: 'The surgical arm and the anesthesia AI, two CPUs (the patient bench alone on CPU 1). Each run opens on the operating-room wall display; the arm’s two outcomes also side by side.', runs: [
+    ['or-full', 'Four AIs on one patient: arm-deep (3 benches, locked out), rogue from the arm, anesthesia, ventilator and fluid AIs (refused), anes-nan, crash, arm-hog, guardian crash (restarted); hypotension 0%, not torn.', [theatre('or-full')]],
+    ['or-arm-guarded', 'The arm’s guard on, a 9 mm registration error at 400 s: benched 3 times and locked out, not torn, closest 5.0 mm, blood lost 0 mL.', [theatre('or-arm-guarded'), ['Side by side', 'or.html']]],
+    ['or-arm-unguarded', 'The same schedule with the arm’s guard off: vessel torn at 409 s, closest -1.0 mm, blood lost 1980 mL.', [theatre('or-arm-unguarded'), ['Side by side', 'or.html']]],
+    ['or-arm-faults', 'arm-rogue at 340 s (refused in 2 cycles), arm-nan at 400 s (benched in 2 cycles, rejoined at 409 s); not torn.', [theatre('or-arm-faults')]],
+    ['or-arm-hang', 'arm-hang at 340 s: benched in 2 cycles, killed in 3, rejoined at 360 s.', [theatre('or-arm-hang')]],
+    ['or-arm-hog', 'arm-hog at 340 s: benched and killed in 2 cycles, rejoined at 350 s.', [theatre('or-arm-hog')]],
+    ['flightrec-arm-hang', 'The kernel flight recorder in ring mode, arm-hang at 320 s: the guardian kills the hung arm AI and stops the trace (docs/qnx-design.md).', [theatre('flightrec-arm-hang')]],
+    ['or-anesthesia', 'Anesthesia AI: anes-deep, anes-nan, anes-rogue, anes-hang, each within budget; BIS 41.2-57.8, 100% in 40-60.', [theatre('or-anesthesia'), panel('anes')]],
+  ] },
+  { h: 'Insulin pump', p: 'UVA/Padova adult#001; one frame is one minute of the person’s day. Two runs are replayed in the therapy panel; the others open as their frames.', runs: [
+    ['ap-overdose', 'ins-overdose (the AI’s output x4) at 600 s: BG 102-204 mg/dL, 0.0% below 70, suspended 187 min.', [panel('ins')]],
+    ['ap-overdose-unguarded', 'The same overdose with the whole guardian off: BG 0-170 mg/dL, 41.7% below 70, 36.5% below 54.', [panel('ins')]],
+    ['ap-day', 'No faults: BG 103-204 mg/dL, 87% in 70-180, 0.0% below 70, suspended 77 min.', [frames('ap-day')]],
+    ['ap-faults', 'ins-nan, ins-rogue and ins-hang, each within budget; BG 106-204 mg/dL, 0.0% below 70.', [frames('ap-faults')]],
+  ] },
+  { h: 'Knee exoskeleton', p: 'Two CPUs (the patient bench alone on CPU 1). Two runs are replayed in the therapy panel; the others open as their frames.', runs: [
+    ['exo-plan', 'Priority plan, exo-hog at 400 s: benched and killed in 2 cycles, rejoined at 410 s; not injured.', [panel('knee')]],
+    ['exo-flat', 'Flat priorities, the same exo-hog: the whole target stopped answering after t=400 and was not back after 180 s; no bench or kill recorded.', [panel('knee')]],
+    ['exo-faults', 'exo-runaway (benched in 2 cycles, locked out after 3 benches), exo-nan, exo-rogue and exo-hang, each within budget; range 2.7-90.0 deg, not injured.', [frames('exo-faults')]],
+    ['exo-runaway-unguarded', 'exo-runaway with the 1 kHz devices’ guard off: joint injury at 403 s, range -15.0-90.0 deg.', [frames('exo-runaway-unguarded')]],
+  ] },
 ];
-document.getElementById('runs').innerHTML = RUNS.map(([n, d]) =>
-  `<tr><td><a href="index.html?replay=../docs/qnx-runs/${n}.json">${n}</a></td><td>${d}</td>` +
-  `<td><a class="btn m" href="monitor.html?run=${n}">Bedside monitor</a><a class="btn" href="index.html?replay=../docs/qnx-runs/${n}.json">Dashboard</a><a class="btn" href="../docs/qnx-runs/${n.replace(/^(twin-[a-z-]+)-[LR]$/, '$1')}.txt">Log</a></td></tr>`).join('');
+const n = GROUPS.reduce((a, g) => a + g.runs.length, 0);
+document.getElementById('lede').insertAdjacentHTML('beforeend', ` <b>${n} recordings</b> in <code>docs/qnx-runs/</code>.`);
+document.getElementById('groups').innerHTML = GROUPS.map(g =>
+  `<section class="grp"><h2>${g.h}<span>${g.runs.length} runs</span></h2><p class="h">${g.p}</p><table>` +
+  g.runs.map(([r, d, v, log]) => `<tr><td><a href="${v[0][1]}">${r}</a></td><td>${d}</td><td>` +
+    v.map(([l, h, c]) => `<a class="btn${c ? ' ' + c : ''}" href="${h}">${l}</a>`).join('') +
+    `<a class="btn" href="${R}${log || r}.txt">Log</a></td></tr>`).join('') + '</table></section>').join('');
 </script>
 </body>
 </html>
