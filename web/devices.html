@@ -350,7 +350,8 @@ function makePlot(cv, spec) {
   // the markers within a few pixels of px, for the tooltip
   const near = px => marks.filter(m => Math.abs(m.px - px) <= 4 && m.text);
   return { X, invX, pad, W, H, near, draw(cx) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(base, 0, 0); ctx.scale(dpr, dpr);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(base, 0, 0);  // clear first: the base has transparent gaps, and old cursors and text edges would pile up in them
+    ctx.scale(dpr, dpr);
     if (cx == null || !isFinite(cx)) return;
     const px = Math.round(X(Math.max(x0, Math.min(x1, cx)))) + .5;
     ctx.strokeStyle = 'rgba(232,238,244,.75)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, pad.t - 4); ctx.lineTo(px, H - pad.b + 2); ctx.stroke();

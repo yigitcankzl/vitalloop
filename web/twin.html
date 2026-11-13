@@ -57,7 +57,7 @@
 <script src="brand.js" data-page="twin"></script>
 <header>
   <h1>Two patients, one bug</h1>
-  <span class="sub">same Pulse patient · same controller · same fault, injected into both at once · two QNX 8.0 virtual machines</span>
+  <span class="sub">same Pulse patient · same controller · same fault, injected into both at once · two QNX 8.0 virtual machines · only the priority plan differs</span>
 </header>
 <main>
   <section class="side" id="L"></section>
@@ -120,7 +120,8 @@ function Side(id, url, rec) {
     lastT = f.t;
     const q = f.qnx || {};
     $('.chips').innerHTML = [
-      [q.policyEnforced ? 'SECURITY POLICY' : REPLAY && id === 'R' ? 'POLICY NOT UNDER TEST' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY && id === 'R'],
+      // the recorded twin ran both sides without the policy (only the priority plan differs): the same neutral chip on both
+      [q.policyEnforced ? 'SECURITY POLICY' : REPLAY ? 'NO SECURITY POLICY (BOTH)' : 'NO SECURITY POLICY', q.policyEnforced, !q.policyEnforced && REPLAY],
       [q.priorityPlan ? 'PRIORITY PLAN' : 'FLAT PRIORITIES', q.priorityPlan],
       [!f.guarded ? 'GUARDIAN OFF' : (f.guardianLag || 0) > 5 ? 'GUARDIAN STARVED' : 'GUARDIAN ON', f.guarded && (f.guardianLag || 0) <= 5]].map(([t, ok, neutral]) => `<span class="chip ${neutral ? 'na' : ok ? 'ok' : 'bad'}">${t}</span>`).join('');
     const big = $('.big'); big.textContent = mapTxt(f.map); big.classList.toggle('alarm', f.map < HYPO);
