@@ -29,6 +29,7 @@
   .hung { margin:0; padding:6px 16px 7px; font:600 16px/1.35 var(--sans); color:#ffd0d5; background:rgba(255,77,94,.13);
           border-bottom:1px solid #6b1f28; box-shadow:inset 3px 0 0 var(--bad); }
   .hung[hidden] { display:none; }
+  .side.frozen .frame { opacity:.4; filter:grayscale(1); transition:opacity .4s, filter .4s; }
   .hung a { color:#9fe7fb; }
   @media (max-width:900px) {
     html, body { height:auto; } header.pg { flex-direction:column; align-items:flex-start; gap:6px; padding:12px 14px; } header.pg h1 { white-space:normal; }
@@ -253,6 +254,7 @@ const X = 10, DUR = 2400, fmt2 = t => String(Math.floor(t / 60)).padStart(2, '0'
 let gen = 0, hungTimer = 0;
 function hungCheck(a, g) {
   const box = document.getElementById('hung'); box.hidden = true; box.innerHTML = ''; clearTimeout(hungTimer);
+  document.getElementById('sl').classList.remove('frozen');
   fetch(`${RUNS}${a.l[0]}.json`).then(r => r.json()).then(h => {
     if (g !== gen || !h.length) return;
     const last = h[h.length - 1].t;
@@ -265,6 +267,7 @@ function hungCheck(a, g) {
       box.title = `The recording ends at ${fmt2(last)} of ${fmt2(DUR)}: the open target stopped answering the dashboard after the attack.`;
       box.innerHTML = `The unprotected target stopped answering at ${fmt2(last)}: no frames after this (<a href="${RUNS}${esc(a.l[0])}.txt">log</a>)`;
       box.hidden = false;
+      document.getElementById('sl').classList.add('frozen');   // the monitor below shows the last frame, not a live patient
     }, n * 1000 / X + 400);
   }).catch(e => console.error(e));
 }
