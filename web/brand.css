@@ -7,6 +7,20 @@
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
 }
+@font-face { font-family:"Barlow"; src:url("fonts/Barlow-Regular.ttf") format("truetype"); font-weight:400; font-display:swap; }
+@font-face { font-family:"Barlow"; src:url("fonts/Barlow-Medium.ttf") format("truetype"); font-weight:500; font-display:swap; }
+@font-face { font-family:"Barlow"; src:url("fonts/Barlow-SemiBold.ttf") format("truetype"); font-weight:600; font-display:swap; }
+@font-face { font-family:"Barlow SC VL"; src:url("fonts/BarlowSemiCondensed-Medium.ttf") format("truetype"); font-weight:500; font-display:swap; }
+@font-face { font-family:"Barlow SC VL"; src:url("fonts/BarlowSemiCondensed-SemiBold.ttf") format("truetype"); font-weight:600; font-display:swap; }
+/* Light pages (body.lt): paper, ink, one link colour. Screens that replay a monitor stay dark inside them. */
+.lt { --paper:#f2f4f5; --card:#fff; --ink:#14202b; --ink2:#44525f; --ink3:#6b7884; --rule:#d7dce0; --rule2:#b9c1c8; --link:#1d4fd7;
+      --head:"Barlow SC VL", "Barlow", system-ui, sans-serif; --body:"Barlow", system-ui, -apple-system, "Segoe UI", sans-serif; --brand:#14202b; }
+.lt .vl-bar { background:var(--card); border-bottom-color:var(--rule); color:var(--ink); font:500 15px/1 var(--body); height:56px; flex-basis:56px; }
+.lt .vl-bar .vl-logo { color:var(--ink); font:600 21px/1 var(--head); letter-spacing:0; }
+.lt .vl-bar nav a { color:var(--ink2); } .lt .vl-bar nav a:hover { color:var(--ink); }
+.lt .vl-bar nav a.on { color:var(--ink); border-bottom-color:var(--ink); }
+.lt .vl-pill { border:0; padding:0; background:none; color:var(--ink3); font:400 14px/1 var(--body); letter-spacing:0; text-transform:none; }
+.lt .vl-pill.qnx { display:none; } .lt .vl-pill.nmd { color:var(--ink3); border:0; }
 .vl-bar { height:52px; flex:0 0 52px; display:flex; align-items:center; gap:28px; padding:0 24px; background:#070c12;
           border-bottom:1px solid var(--line); font:14px/1 var(--sans); color:var(--txt); position:relative; z-index:5; }
 .vl-bar .vl-logo { display:flex; align-items:center; gap:10px; color:var(--txt); text-decoration:none; font-weight:700; font-size:17px; letter-spacing:.01em; }
