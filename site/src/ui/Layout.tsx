@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Suspense, useEffect } from 'react';
 
 export const NAV: [string, string][] = [['/', 'Overview'], ['/attack', 'Try to break it'], ['/therapies', 'Six therapies'], ['/arm', 'Surgical arm'],
@@ -28,11 +28,8 @@ export default function Layout() {
         </nav>
         <span className="nmd">Not a medical device</span>
       </header>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.main key={pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : .16 }}>
-          <Suspense fallback={null}><Outlet /></Suspense>
-        </motion.main>
-      </AnimatePresence>
+      {/* a keyed CSS fade: an exit animation around lazy routes could leave the next page at opacity 0 */}
+      <main key={pathname} className="page-in"><Suspense fallback={null}><Outlet /></Suspense></main>
     </>
   );
 }

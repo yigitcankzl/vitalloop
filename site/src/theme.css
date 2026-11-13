@@ -53,4 +53,6 @@ button { font:inherit; }
 .bar .nmd { margin-left:auto; color:var(--ink3); font-size:14px; white-space:nowrap; }
 @media (max-width:1240px) { .bar { gap:14px; padding:0 14px; } .bar .nmd { display:none; } .bar nav { overflow-x:auto; scrollbar-width:none; mask-image:linear-gradient(90deg,#000 85%,transparent); } .bar nav a { padding:0 7px; font-size:14px; } .bar nav .ul { left:7px; right:7px; } }
 @media (max-width:900px) { :root { --pad:16px; } body { font-size:16.5px; } }
+@keyframes page-in { from { opacity:0; } }
+.page-in { animation:page-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }

@@ -1,0 +1,168 @@
+/* Home (class prefix hm-). The claim, then the recording that backs it, as wide as the page. */
+.hm code { color:var(--ink); }
+.hm-hero { padding-top:64px; padding-bottom:72px; }
+.hm-pitch { margin-bottom:36px; }
+.hm-h1 { margin:0 0 20px; }
+/* load: the two headline lines rise out of their own line box, then the lede, then the screen powers on */
+.hm-line { display:block; overflow:hidden; padding-bottom:.12em; margin-bottom:-.12em; }
+.hm-line > span { display:block; animation:hm-rise .5s var(--ease) both; }
+.hm-line + .hm-line > span { animation-delay:.09s; }
+.hm-lede { animation:hm-fade .45s .22s both; }
+@keyframes hm-rise { from { transform:translateY(108%); } }
+@keyframes hm-fade { from { opacity:0; } }
+.hm-nomotion .hm-line > span, .hm-nomotion .hm-lede { animation:none; }
+
+/* the recording: a screen, so it is dark like the monitors it replays */
+.hm-duo { position:relative; margin:0; padding:18px 22px 14px; min-width:0; overflow:hidden; }
+.hm-duo-in { display:flex; flex-direction:column; gap:12px; min-width:0; height:100%; animation:hm-fade .3s .56s both; }
+.hm-on { position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; background:#e8eef4; pointer-events:none; z-index:3; animation:hm-on .62s .2s cubic-bezier(.4,0,.2,1) both; }
+@keyframes hm-on { 0% { transform:scaleX(0); opacity:1; } 50% { transform:scaleX(1); opacity:1; } 62% { transform:scaleX(1) scaleY(1); opacity:.9; } 100% { transform:scaleX(1) scaleY(260); opacity:0; } }
+.hm-quiet .hm-on { display:none; } .hm-quiet .hm-duo-in { animation:none; }
+.hm-duo-hd { display:flex; align-items:center; gap:14px; }
+.hm-duo-hd b { font:600 17px var(--head); color:#c9d5df; letter-spacing:.01em; }
+.hm-clock { color:var(--s-dim); font:500 16px var(--head); font-variant-numeric:tabular-nums; margin-left:auto; white-space:nowrap; }
+.hm-duo-hd button { background:none; color:var(--s-txt); border:1px solid #3a4a59; border-radius:5px; padding:6px 14px; font:500 14px var(--body); cursor:pointer; }
+.hm-duo-hd button:hover { border-color:var(--s-txt); }
+.hm-pts { display:grid; grid-template-columns:1fr 1fr; gap:0; border-top:1px solid var(--s-line); border-bottom:1px solid var(--s-line); }
+.hm-pt { position:relative; padding:12px 18px 10px 0; overflow:hidden; min-width:0; }
+.hm-pt + .hm-pt { padding-left:22px; border-left:1px solid var(--s-line); }
+.hm-bad { --c:var(--s-map); } .hm-ok { --c:var(--s-ok); }
+.hm-flash { position:absolute; inset:0; background:var(--s-bad); opacity:0; pointer-events:none; }
+.hm-who { position:relative; font:600 15px var(--head); letter-spacing:.01em; color:var(--c); }
+.hm-vals { position:relative; display:flex; gap:32px; align-items:flex-end; margin-top:4px; }
+.hm-vals > div { display:flex; flex-direction:column; }
+.hm-flip { position:relative; perspective:400px; }
+.hm-k { font:500 13px var(--head); letter-spacing:.02em; color:var(--s-dim); white-space:nowrap; }
+.hm-v { font:600 clamp(48px, 5vw, 80px)/.95 var(--head); color:var(--c); font-variant-numeric:tabular-nums; }
+.hm-v.hm-low { color:var(--s-map); }
+.hm-v.hm-low.hm-playing { animation:hm-blink 1s steps(2) infinite; }   /* the monitor's alarm, only while the recording plays */
+@keyframes hm-blink { 50% { opacity:.45; } }
+.hm-solo .hm-v.hm-low { animation:none; }
+.hm-odo { display:inline-flex; }
+.hm-odo-d { display:inline-block; height:.95em; overflow:hidden; }
+.hm-odo-d > span { display:flex; flex-direction:column; transition:transform .22s var(--ease); will-change:transform; }
+.hm-odo-d > span > span { height:.95em; line-height:.95em; text-align:center; }
+.hm-quiet .hm-odo-d > span { transition:none; }
+.hm-v2 { display:block; font:600 clamp(20px, 1.9vw, 30px)/1.1 var(--head); color:#d7e2ec; font-variant-numeric:tabular-nums; white-space:nowrap; transform-origin:50% 50%; }
+.hm-v2.hm-alarm { color:var(--s-map); }
+/* the latest event: up to two lines, room for both kept so the panels do not jump */
+.hm-ev { position:relative; margin-top:6px; font:400 13.5px/1.4 var(--body); color:#b3c1ce; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; line-clamp:2; -webkit-box-orient:vertical; min-height:2.8em; }
+.hm-tm { color:var(--s-dim); margin-right:6px; }
+/* chart annotation at the attack line: what the kernel refused on the secured target (placed by draw()) */
+.hm-stamp { position:absolute; left:60px; right:14px; top:30px; z-index:2; padding:0 0 0 16px; font:13px/1.5 var(--body); color:#b3c1ce; pointer-events:none; text-wrap:balance; }
+.hm-stamp::before { content:''; position:absolute; left:0; top:.72em; width:11px; border-top:1px solid var(--s-ok); }
+.hm-stamp > span { background:rgba(5,8,11,.86); box-decoration-break:clone; -webkit-box-decoration-break:clone; padding:1px 4px; }
+.hm-stamp b { color:var(--s-ok); font-weight:600; }
+/* each refusal stamps in, one after another */
+.hm-ref { display:inline-block; animation:hm-stamp .3s cubic-bezier(.2,1.4,.4,1) both; transform-origin:0 60%; }
+@keyframes hm-stamp { 0% { opacity:0; transform:scale(1.5); color:var(--s-ok); } 60% { opacity:1; color:var(--s-ok); } 100% { opacity:1; transform:none; } }
+.hm-quiet .hm-ref { animation:none; }
+.hm-plot { position:relative; height:clamp(240px, 32vh, 380px); }
+.hm-plot canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.hm-duo figcaption { color:var(--s-dim); font-size:13.5px; line-height:1.45; }
+.hm-duo figcaption a.hm-more { color:var(--s-txt); font-weight:500; white-space:nowrap; }
+/* ?solo=1: the panel alone, over the whole window */
+.hm-duo.hm-solo { position:fixed; inset:0; z-index:50; height:100vh; border-radius:0; }
+.hm-solo .hm-plot { flex:1; height:auto; min-height:0; }
+
+/* where to go next: five plain links under the recording */
+.hm-ctas { list-style:none; margin:28px 0 0; padding:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:0 32px; }
+.hm-ctas li { border-top:2px solid var(--ink); padding:12px 0 0; }
+.hm-ctas a { display:block; color:var(--ink); font:600 19px/1.2 var(--head); text-decoration:none; margin-bottom:6px; }
+.hm-ctas a:hover, .hm-ctas a:focus-visible { text-decoration:underline; }
+.hm-ctas span { color:var(--ink2); font-size:14.5px; line-height:1.4; display:block; }
+
+/* sections */
+.hm-blk { padding:72px 0; border-top:1px solid var(--rule); }
+.hm-blk.hm-alt { background:var(--card); }
+.hm-h2 { margin:0 0 14px; max-width:26ch; }
+.hm-sub { color:var(--ink2); max-width:68ch; font-size:17px; margin:0 0 32px; }
+
+/* who it is for: the statement left, three reasons right */
+.hm-who-grid { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:32px 72px; }
+.hm-who-list { margin:0; padding:0; list-style:none; }
+.hm-who-list li { padding:0 0 20px; margin:0 0 20px; border-bottom:1px solid var(--rule); color:var(--ink2); }
+.hm-who-list li:last-child { border:0; margin:0; padding:0; }
+.hm-who-list h3 { margin:0 0 4px; }
+.hm-who-list p { margin:0; max-width:62ch; }
+
+/* six therapies: a table */
+.hm-tx { width:100%; border-collapse:collapse; font-size:16px; line-height:1.45; }
+.hm-tx th { text-align:left; font:500 14px var(--body); color:var(--ink3); padding:0 24px 10px 0; border-bottom:1px solid var(--ink); }
+.hm-tx td { padding:14px 24px 14px 0; border-bottom:1px solid var(--rule); vertical-align:baseline; color:var(--ink2); }
+.hm-tx th:last-child, .hm-tx td:last-child { padding-right:0; }
+.hm-tx td.hm-th a { color:var(--ink); font:600 19px var(--head); text-decoration:none; white-space:nowrap; }
+.hm-tx td.hm-th a:hover, .hm-tx td.hm-th a:focus-visible { text-decoration:underline; }
+.hm-tx td.hm-run a { font:13.5px var(--mono); color:var(--link); white-space:nowrap; }
+.hm-tx-foot { margin:18px 0 0; color:var(--ink2); font-size:15px; max-width:90ch; }
+
+/* the bedside monitor */
+.hm-mon-grid { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 8fr); gap:56px; align-items:center; }
+.hm-bezel { border-radius:10px; overflow:hidden; background:#000; }
+.hm-screen { position:relative; width:100%; aspect-ratio:1100 / 619; overflow:hidden; background:#000; }
+.hm-screen img { display:block; width:100%; height:100%; object-fit:cover; object-position:top left; }
+.hm-live { position:absolute; inset:0; opacity:0; transition:opacity .5s; pointer-events:none; }
+.hm-up .hm-live { opacity:1; }
+.hm-devbar { padding:9px 14px; color:var(--s-dim); font-size:13.5px; } .hm .hm-devbar code { color:#b3c1ce; }
+
+/* how it works */
+.hm-diagram { margin-top:8px; }
+.hm-diagram svg { width:100%; height:auto; display:block; }
+.hm-bx { fill:#fff; stroke:#aeb7bf; stroke-width:1.5; }
+.hm-dt { fill:#14202b; font:600 20px var(--head); }
+.hm-ds { fill:#44525f; font:14.5px var(--body); } .hm-dm { fill:#44525f; font:13.5px var(--body); }
+.hm-dcode { fill:#a01424; font:13px var(--mono); }
+.hm-eperm { transform-box:fill-box; transform-origin:center; }
+.hm-dg-note { color:var(--ink3); font-size:14px; margin:12px 0 0; }
+.hm-dg-scroll { display:none; color:var(--ink); }
+.hm-again { background:none; border:0; padding:0; color:var(--link); font:inherit; text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px; cursor:pointer; }
+.hm-again:disabled { color:var(--ink3); text-decoration:none; cursor:default; }
+.hm-gloss { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 48px; margin:28px 0 0; padding:20px 0 0; border-top:1px solid var(--rule); font-size:14.5px; line-height:1.45; color:var(--ink2); }
+.hm-gloss div { display:grid; grid-template-columns:7.2em 1fr; gap:12px; }
+.hm-gloss dt { font:13px/1.6 var(--mono); color:var(--ink); } .hm-gloss dd { margin:0; }
+.hm-dl { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:28px 48px; margin:40px 0 0; }
+.hm-dl > div { min-width:0; }
+.hm-dl > div > dt { font:600 21px/1.2 var(--head); color:var(--ink); margin:0 0 6px; }
+.hm-dl dd { margin:0; color:var(--ink2); font-size:16px; line-height:1.5; }
+.hm-dl dd + dd { margin-top:8px; }
+.hm-dl ul { margin:0; padding-left:18px; } .hm-dl li { margin:6px 0; }
+.hm-clin .hm-dl li code { white-space:nowrap; }
+
+/* results: one row per number, the number links to its log */
+.hm-nums { border-top:1px solid var(--ink); }
+.hm-nums > div { display:grid; grid-template-columns:132px minmax(0, 5fr) minmax(0, 6fr); gap:4px 32px; align-items:baseline; padding:14px 0; border-bottom:1px solid var(--rule); }
+.hm-n { font:600 30px/1.1 var(--head); font-variant-numeric:tabular-nums; color:var(--ink); text-decoration:underline; text-decoration-color:var(--rule2); text-decoration-thickness:2px; text-underline-offset:5px; white-space:nowrap; }
+.hm-n:hover, .hm-n:focus-visible { color:var(--link); text-decoration-color:currentColor; }
+.hm-t { font:400 17px/1.4 var(--body); color:var(--ink); }
+.hm-d { font-size:15px; color:var(--ink2); }
+.hm-src { color:var(--ink3); font-size:14px; margin-top:16px; max-width:100ch; }
+
+.hm-note { color:var(--ink3); font-size:14px; margin-top:32px; display:flex; flex-wrap:wrap; gap:6px 22px; }
+
+.hm-foot { border-top:1px solid var(--ink); padding:32px 0 48px; color:var(--ink2); font-size:15px; }
+.hm-nmd { margin:0 0 24px; max-width:92ch; } .hm-nmd b { color:var(--ink); font-weight:600; }
+.hm-links { display:flex; gap:8px 24px; flex-wrap:wrap; } .hm-links a { color:var(--ink2); } .hm-lic { margin-left:auto; }
+
+@media (max-width:1100px) {
+  .hm-ctas { grid-template-columns:1fr 1fr; gap:20px 32px; }
+  .hm-who-grid, .hm-mon-grid { grid-template-columns:1fr; gap:24px; } .hm-dl { grid-template-columns:1fr 1fr; } .hm-gloss { grid-template-columns:1fr 1fr; }
+}
+@media (max-width:900px) {
+  .hm-hero { padding-top:28px; padding-bottom:44px; } .hm-pitch { margin-bottom:22px; } .hm-lede { font-size:16.5px; }
+  .hm-blk { padding:48px 0; }
+  .hm-nums > div { grid-template-columns:96px 1fr; } .hm-d { grid-column:2; } .hm-n { font-size:25px; }
+  .hm-dl, .hm-gloss { grid-template-columns:1fr; gap:22px; } .hm-gloss { gap:10px; }
+  .hm-diagram { overflow-x:auto; } .hm-diagram svg { min-width:760px; } .hm-dg-scroll { display:inline; }
+  /* the therapy table as stacked rows */
+  .hm-tx thead { display:none; } .hm-tx, .hm-tx tbody, .hm-tx tr, .hm-tx td { display:block; }
+  .hm-tx tr { padding:12px 0; border-bottom:1px solid var(--rule); } .hm-tx tr:first-child { border-top:1px solid var(--ink); }
+  .hm-tx td { border:0; padding:2px 0; } .hm-tx td[data-h]::before { content:attr(data-h) ': '; color:var(--ink3); }
+  .hm-tx td.hm-run a { white-space:normal; overflow-wrap:anywhere; }
+}
+@media (max-width:560px) {
+  .hm-ctas { grid-template-columns:1fr; }
+  .hm-duo-hd { flex-wrap:wrap; gap:6px 10px; } .hm-duo-hd b { font-size:15px; flex-basis:100%; } .hm-clock { margin-left:0; font-size:14px; } .hm-duo-hd button { margin-left:auto; }
+  .hm-duo { padding:12px 12px 10px; border-radius:8px; } .hm-pt { padding:8px 8px 6px 0; } .hm-pt + .hm-pt { padding-left:10px; } .hm-vals { gap:6px 12px; flex-wrap:wrap; }
+  .hm-who { font-size:12.5px; } .hm-k { font-size:11.5px; } .hm-ev { font-size:12px; } .hm-v2 { font-size:17px; }
+  .hm-stamp { font-size:11.5px; } .hm-st-l { display:none; } .hm-plot { height:240px; }
+}

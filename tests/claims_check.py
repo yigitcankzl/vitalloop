@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Headline numbers in README.md / web/home.html must match the recorded QNX runs they cite.
+"""Headline numbers in README.md / the site (site/src/pages) must match the recorded QNX runs they cite.
 Each row: (page, text the page shows, recording, regex the recording must match). Run from the repository root."""
 import re, sys
 
@@ -40,15 +40,15 @@ CLAIMS = [
     ("README.md", "v1 benched for under-dosing, 7%; v2 never benched, 5%", R + "secure-shock-v1.txt", r"hypotension \(MAP<65\)=7%"),
     ("README.md", "v1 benched for under-dosing, 7%; v2 never benched, 5%", R + "secure-shock-v2.txt", r"hypotension \(MAP<65\)=5%"),
     ("README.md", "5,782 requests served (631 MB), 1,365 refused by the cap of 4 concurrent `/history` replies (503, by design), 0 failed", R + "secure-http-flood.txt", HTTP_FLOOD),
-    ("web/home.html", "survives, 0% hypotension, every reaction within budget", R + "secure-1cpu-all-faults.txt", r"(?s)\A(?!.*(OVER|FAIL|no reaction seen)).*alive=True .*hypotension \(MAP<65\)=0%"),
-    ("web/home.html", "flat priorities: 62% hypotensive, ends at MAP 38", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% .*MAP at the end 38\."),
-    ("web/home.html", "5,782</a>", R + "secure-http-flood.txt", HTTP_FLOOD),
-    ("web/home.html", "none failed (1,365 refused by design), no missed deadline", R + "secure-http-flood.txt", r"(?s)\A(?!.*fallback engaged).*1365 refused by the cap .*, 0 failed"),
-    ("web/home.html", "5.3%</a>", "docs/mlp-eval.txt", r"(?m)^1000,v2,mlp,[^\n]*,1,5\.3,"),
-    ("web/home.html", "v1: 34.1%", "docs/mlp-eval.txt", r"(?m)^1000,v1,mlp,[^\n]*,1,34\.1,"),
+    ("site/src/pages/Home.tsx", "survives, 0% hypotension, every reaction within budget", R + "secure-1cpu-all-faults.txt", r"(?s)\A(?!.*(OVER|FAIL|no reaction seen)).*alive=True .*hypotension \(MAP<65\)=0%"),
+    ("site/src/pages/Home.tsx", "flat priorities: 62% hypotensive, ends at MAP 38", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% .*MAP at the end 38\."),
+    ("site/src/pages/Home.tsx", "n=\"5,782\"", R + "secure-http-flood.txt", HTTP_FLOOD),
+    ("site/src/pages/Home.tsx", "none failed (1,365 refused by design), no missed deadline", R + "secure-http-flood.txt", r"(?s)\A(?!.*fallback engaged).*1365 refused by the cap .*, 0 failed"),
+    ("site/src/pages/Home.tsx", "n=\"5.3%\"", "docs/mlp-eval.txt", r"(?m)^1000,v2,mlp,[^\n]*,1,5\.3,"),
+    ("site/src/pages/Home.tsx", "v1: 34.1%", "docs/mlp-eval.txt", r"(?m)^1000,v1,mlp,[^\n]*,1,34\.1,"),
     ("docs/submission/devpost.md", "118 events, chain intact", R + "qnx-os-evidence.txt", r"\Aok: 118 events, chain intact"),
     ("docs/submission/devpost.md", "Sent signal 9 to server 10670102.", R + "qnx-os-evidence.txt", r"Server 10670102 timed out\.[^\n]*\n[^\n]*Sent signal 9 to server 10670102\."),
-    ("web/home.html", "6</a><span class=\"t\">frames to kill a runaway", R + "twin-cpu-hog.txt", r"\nR:[\s\S]*901s  fault injected: cpu-hog[\s\S]*907s  watchdog: hung primary killed"),
+    ("site/src/pages/Home.tsx", "n=\"6\" href={runLog('twin-cpu-hog')} t=\"frames to kill a runaway", R + "twin-cpu-hog.txt", r"\nR:[\s\S]*901s  fault injected: cpu-hog[\s\S]*907s  watchdog: hung primary killed"),
     # results table rows sourced from the re-recorded runs (not the all-faults, self-test, escalate and rollback runs)
     ("README.md", "no missed deadline and no frame missing in the whole run", R + "secure-http-flood.txt", r"(?s)\A(?!.*fallback engaged).*recording: 0 of \d+ frames missing"),
     ("README.md", "each stale command ignored, fallback after 2 frames; 0% hypotension", R + "secure-replay.txt", r"(?s)  901s  fault injected: replay\n\s+903s  stale command ignored: it is for frame 871, this is 902\n\s+904s  stale command ignored: [^\n]* · fallback engaged: deadline missed.*hypotension \(MAP<65\)=0%"),
@@ -168,8 +168,8 @@ CLAIMS = [
     ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
     ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose.txt", INS_GUARDED),
     ("docs/submission/video-script.md", "\"Knee AI hogs the CPU: benched and killed in 2 cycles, no injury\"", R + "exo-plan.txt", EXO_PLAN),
-    ("web/twin.html", "the patient ends at MAP 38, 62% hypotensive", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*MAP at the end 38\."),
-    ("web/twin.html", "the runaway is killed at 15:07 and hypotension stays at 1%", R + "twin-cpu-hog.txt", r"907s  watchdog: hung primary killed[\s\S]*\nR: hypotension 1%,"),
+    ("site/src/pages/Twin.tsx", "the patient ends at MAP 38, 62% hypotensive", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*MAP at the end 38\."),
+    ("site/src/pages/Twin.tsx", "the runaway is killed at 15:07 and hypotension stays at 1%", R + "twin-cpu-hog.txt", r"907s  watchdog: hung primary killed[\s\S]*\nR: hypotension 1%,"),
     # host-clock reactions over COM2: the ranges in README/devpost span both series (ends pinned where they come from)
 ]
 

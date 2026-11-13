@@ -13,7 +13,7 @@ const repoFiles = (): Plugin => ({
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
       const url = decodeURIComponent((req.url || '').split('?')[0]);
-      if (!/^\/(docs|web)\//.test(url)) return next();
+      if (!/^\/(docs|web|core|tests|qnx|scripts)\/|^\/README\.md$/.test(url)) return next();
       const file = path.join(repo, url);
       if (!file.startsWith(repo) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; return res.end('not found'); }
       res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');

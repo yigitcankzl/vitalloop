@@ -1,3 +1,297 @@
+// The fault wall: every timed fault reaction in the committed QNX runs against its budget. Port of web/faults.html.
+// Data: docs/media/fault-wall.json (scripts/fault-wall.py). Every number below is read from that file.
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { REPO, RUNS, doc } from '../lib/rec';
+import { target } from './runs/route';
+import { WORD, type Fault, type Gauge, type Note, type Row, type Wall, faultsOf, label, lostWhy, mmss, noDot, plural } from './faults/model';
+import './faults/faults.css';
+
+const DATA = 'media/fault-wall.json';
+const EASE = [.2, .7, .2, 1] as const;
+const EMPTY: Record<string, string> = {
+  ui: 'No fault in the committed reaction tables falls in this class. The clinician\'s console commands (orders, the PCA program, a refused malformed order) are in the event logs of secure-orders, secure-ward-pca-program and secure-clinician, but no reaction table times them.',
+  hw: 'No fault in the committed reaction tables falls in this class: every run is QNX 8.0 in QEMU, with no pump hardware, battery or power supply to break.',
+};
+const FILTERS: [string, string, (f: Fault) => boolean][] = [
+  ['all', 'All faults', () => true],
+  ['red', 'Over budget or failed', f => f.lamp === 'fail' || f.lamp === 'over'],
+  ['ok', 'Within budget', f => f.lamp === 'ok'],
+  ['unbudgeted', 'No budget set', f => f.lamp === 'unbudgeted'],
+];
+
+// a row's recorded note: text, the runner fixes that apply, the document
+const NoteText = ({ n, run }: { n: Note; run: string }) => (
+  <><span className="fw-id">{run}</span>: {n.text}
+    {n.fixedIn?.length ? <>; runner fix {n.fixedIn.map((c, i) => <Fragment key={c}>{i ? ', ' : ''}<code>{c}</code></Fragment>)}</> : null}
+    {n.link ? <> (<a href={REPO + n.link}>{n.link}</a>)</> : null}</>
+);
+// a link of the JSON (docs/… file or web/<page>.html…): a repository file or a route of this app
+const Go = ({ old, children }: { old?: string; children: React.ReactNode }) => {
+  if (!old) return null;
+  const t = target(old);
+  return t.to ? <Link to={t.to}>{children}</Link> : <a href={t.href}>{children}</a>;
+};
+
+function Bar({ g, i, still }: { g: Gauge; i: number; still: boolean }) {
+  if (g.kind === 'none') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv fw-bad">no reaction seen</b></div>;
+  if (g.kind === 'skipped') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv">not exercised</b><span className="fw-note fw-wide">fallback already in charge</span></div>;
+  const tone = g.tick == null ? ' fw-unb' : g.over ? ' fw-over' : '';
+  // the bar grows once from zero to the slowest measured reaction; the solid part is fastest to slowest
+  const grow = { initial: still ? false : { scaleX: 0 }, whileInView: { scaleX: 1 }, viewport: { once: true, amount: .6 },
+    transition: { duration: .55, delay: Math.min(i * .035, .35), ease: EASE } } as const;
+  return (
+    <div className="fw-g">
+      <span className="fw-gn">{g.name}</span>
+      <div className={'fw-track' + tone} aria-hidden="true">
+        <motion.span className="fw-grow" style={{ width: g.hi + '%' }} {...grow}>
+          <span className="fw-band" style={{ left: (g.hi ? g.lo / g.hi * 100 : 0) + '%' }} />
+        </motion.span>
+        {g.tick != null && <span className="fw-tick" style={{ left: g.tick + '%' }} />}
+      </div>
+      <b className={'fw-gv' + (g.over ? ' fw-bad' : '')}>{g.text}</b>
+      {g.unb && <span className="fw-note fw-wide">{g.unb}</span>}
+      {g.skip && <span className="fw-note fw-wide">{g.skip}</span>}
+    </div>
+  );
+}
+
+// every row of one fault, with its log and replays
+function Detail({ f, d }: { f: Fault; d: Wall }) {
+  return (
+    <div className="fw-detail">
+      <p className="fw-dh">{f.therapies}, {d.classes.find(c => c.id === f.cls)?.title || ''}</p>
+      <div className="fw-tblw">
+        <table className="fw-tbl">
+          <thead><tr><th>Run</th><th className="fw-r">Injected</th><th>Reaction</th><th className="fw-r">Cycles</th><th className="fw-r">Wall s</th><th>Budget</th><th>Verdict</th><th>Open</th></tr></thead>
+          <tbody>
+            {f.rows.map((r: Row, i) => (
+              <Fragment key={i}>
+                <tr className={r.note ? 'fw-hasnote' : ''}>
+                  <td className="fw-run">{r.run}</td><td className="fw-r" data-l="injected">{mmss(r.injectedAt)}</td><td>{r.reaction}</td>
+                  <td className="fw-r" data-l="cycles">{r.measured.cycles ?? '-'}</td><td className="fw-r" data-l="wall s">{r.measured.wall_s == null ? '-' : r.measured.wall_s.toFixed(2)}</td>
+                  <td>{r.budget}</td><td><span className={'fw-v fw-v-' + r.verdict}>{WORD[r.verdict]}</span></td>
+                  <td className="fw-go"><Go old={r.links.log}>Log</Go><Go old={r.links.dashboard}>Replay</Go><Go old={r.links.monitor}>Monitor</Go><Go old={r.links.sideBySide}>Side by side</Go></td>
+                </tr>
+                {r.note && <tr className="fw-noterow"><td colSpan={8}><div className="fw-rn"><NoteText n={r.note} run={r.run} /></div></td></tr>}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function FaultRow({ f, d, i, open, toggle, still }: { f: Fault; d: Wall; i: number; open: boolean; toggle: () => void; still: boolean }) {
+  const seen = new Set<string>();
+  const notes = f.rows.filter(r => r.note && !seen.has(r.run + r.note.text) && seen.add(r.run + r.note.text));
+  const off = d.excluded.filter(e => e.over && e.faults.includes(f.f));
+  const count = `${plural(f.rows.length, 'reaction', 'reactions')} in ${plural(f.runs, 'run', 'runs')}`;
+  return (
+    <motion.li className={'fw-row fw-' + f.lamp + (open ? ' fw-open' : '')} id={'fw-' + f.f} layout="position"
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : .34, ease: EASE }}>
+      <div className="fw-main">
+        <button type="button" className="fw-head" aria-expanded={open} onClick={toggle}
+          aria-label={`${label(f.f)}: ${WORD[f.lamp]}, ${count}. ${open ? 'Close' : 'Open'} the runs.`}>
+          <span className="fw-name">{label(f.f)}</span>
+          <span className="fw-th">{f.therapies}</span>
+          <span className="fw-count">{count}<i className="fw-chev" aria-hidden="true" /></span>
+        </button>
+        <div className="fw-rx">
+          {f.gauges.map(g => <Bar key={g.name} g={g} i={i} still={still} />)}
+          {f.cmp.length > 0 && <p className="fw-note">Without the protection ({f.cmp.join(', ')}): no reaction.</p>}
+          {d.faultGaps[f.f] && <p className="fw-note fw-bad">Open gap: {noDot(d.faultGaps[f.f])}</p>}
+          {off.map(e => <p key={e.run} className="fw-note fw-bad">Plus {e.over} of {e.rows} over budget in {e.run}.txt, an earlier hand-collected series not on this wall (see Reds and gaps)</p>)}
+          {notes.map(r => r.note!.text.length > 110
+            ? <details key={r.run} className="fw-tn"><summary>Why <span className="fw-id">{r.run}</span> reads as it does</summary><div><NoteText n={r.note!} run={r.run} /></div></details>
+            : <p key={r.run} className="fw-tn"><NoteText n={r.note!} run={r.run} /></p>)}
+        </div>
+        <span className="fw-vd">{WORD[f.lamp]}</span>
+      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div className="fw-fold" initial={still ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={still ? undefined : { height: 0, opacity: 0 }}
+            transition={{ duration: .32, ease: EASE }}>
+            <Detail f={f} d={d} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.li>
+  );
+}
+
+function Tail({ d }: { d: Wall }) {
+  const reds = d.rows.filter(r => r.verdict === 'fail' || r.verdict === 'over');
+  const s2 = (v: number) => v.toFixed(2);
+  const run = (r: string) => RUNS + r + '.txt';
+  return (
+    <>
+      <section className="fw-tail" aria-labelledby="fw-h-reds">
+        <h2 id="fw-h-reds">Reds and gaps</h2>
+        <ul className="fw-list">
+          {reds.length ? reds.map((r, i) => (
+            <li key={i} className="fw-red"><span className="fw-id">{label(r.fault)}</span> in <Go old={r.links.log}>{r.run}</Go>: {r.reaction}, {r.budget}
+              {d.faultGaps[r.fault] ? <> (open gap in <a href={doc('known-gaps.md')}>known gaps</a>: {d.faultGaps[r.fault]})</> : null}
+              {r.note && <div className="fw-rn"><NoteText n={r.note} run={r.run} /></div>}</li>
+          )) : <li>No reaction on the wall over budget or missing.</li>}
+          {d.lost.map(l => <li key={l.run} className="fw-red"><a href={run(l.run)}>{l.run}</a>{lostWhy(l.run, d) ? ` (${lostWhy(l.run, d)})` : ''}: {l.note}; no reaction table</li>)}
+          {/* the hand-collected series that are not on the wall, one line per series with a red in it */}
+          {d.excluded.filter(e => e.over || e.fail).map(e => {
+            const bad = e.series.filter(s => s.verdicts.over || s.verdicts.fail);
+            const lo = Math.min(...bad.filter(s => s.overWall_s).map(s => s.overWall_s![0])), hi = Math.max(...bad.filter(s => s.overWall_s).map(s => s.overWall_s![1]));
+            return (
+              <li key={e.run} className="fw-red"><span className="fw-id">{e.faults.join(', ')}</span> in <a href={run(e.run)}>{e.run}.txt</a>: {e.over} of {e.rows} over
+                budget{isFinite(lo) ? ` (${lo === hi ? s2(lo) : `${s2(lo)}–${s2(hi)}`} s)` : ''}{e.fail ? `, ${e.fail} failed` : ''}. Not on the wall: a hand-collected
+                series on earlier images, superseded by the runner's tables on the wall; the file explains each. Over budget
+                in: {bad.map((s, i) => <Fragment key={i}>{i ? '; ' : ''}<q>{s.title}</q> {(s.verdicts.over || 0) + (s.verdicts.fail || 0)} of {s.rows}</Fragment>)}.</li>
+            );
+          })}
+        </ul>
+        <p className="fw-after">All open gaps, including the ones without a red row here: <a href={doc('known-gaps.md')}>docs/known-gaps.md</a>.</p>
+      </section>
+      <section className="fw-tail" aria-labelledby="fw-h-untimed">
+        <h2 id="fw-h-untimed">Injected, not timed</h2>
+        <p>Bench faults and patient events in the committed runs' event logs that no reaction table times (the runner has no reaction or budget for them), so they have no row; their outcome is in each log.</p>
+        <details className="fw-more"><summary>{plural(d.untimed.length, 'fault or event', 'faults and events')}, with their runs</summary>
+          <ul className="fw-list">{d.untimed.map(u => <li key={u.fault}><span className="fw-id">{u.fault}</span>: {u.runs.map((r, i) => <Fragment key={r}>{i ? ', ' : ''}<a href={run(r)}>{r}</a></Fragment>)}</li>)}</ul></details>
+      </section>
+      <section className="fw-tail" aria-labelledby="fw-h-src">
+        <h2 id="fw-h-src">Source</h2>
+        <p>{d.source}. Runs read: {d.runsRead.length} committed logs; recordings not yet committed are not shown. Times are simulated control cycles (one frame
+          per patient second at 5× speed) or host wall-clock seconds, as each budget is set.</p>
+        <details className="fw-more"><summary>Read but not on the wall: {d.excluded.length} logs without the runner's reaction table</summary>
+          <ul className="fw-list fw-files">{d.excluded.map(e => (
+            <li key={e.run}><a href={run(e.run)}>{e.run}.txt</a>: {e.rows
+              ? `${e.rows} reaction rows (${e.over} over, ${e.fail} failed) in a hand-collected series without the runner's table${e.over || e.fail ? '; its reds are under Reds and gaps' : ''}`
+              : 'no reaction rows'}</li>))}</ul></details>
+      </section>
+    </>
+  );
+}
+
 export default function Faults() {
-  return <div className="wrap" style={{ padding: "64px 40px" }}><h1>Faults</h1><p className="lede">Not ported yet.</p></div>;
+  const still = !!useReducedMotion();
+  const [d, setD] = useState<Wall>();
+  const [err, setErr] = useState('');
+  const [sp, setSp] = useSearchParams();
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState<'class' | 'slow'>('class');
+  const jumped = useRef(false);
+
+  useEffect(() => {
+    let on = true;
+    fetch(doc(DATA), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); })
+      .then(j => on && setD(j)).catch(e => on && setErr(e.message));
+    return () => { on = false; };
+  }, []);
+  const faults = useMemo(() => d ? faultsOf(d) : [], [d]);
+  const q = sp.get('fault');
+  const openF = q && faults.some(f => f.f === q) ? q : null;
+  const toggle = (f: string) => setSp(p => { const n = new URLSearchParams(p); if (openF === f) n.delete('fault'); else n.set('fault', f); return n; }, { replace: true, preventScrollReset: true });
+  // a link that names a fault (?fault=) lands on it, once
+  useEffect(() => {
+    if (!openF || jumped.current) return; jumped.current = true;
+    const t = setTimeout(() => document.getElementById('fw-' + openF)?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }), 80);
+    return () => clearTimeout(t);
+  }, [openF, still]);
+  useEffect(() => { if (d && !q) jumped.current = true; }, [d, q]);
+
+  if (err) return (
+    <div className="wrap fw-page"><h1>Every timed fault, judged against its reaction budget</h1>
+      <p className="fw-msg" role="alert">Could not load <code>docs/{DATA}</code> ({err}). Serve the repository root and generate the file with <code>scripts/fault-wall.py</code>. Nothing is drawn in its place.</p></div>
+  );
+
+  const rows = d?.rows || [];
+  const n = (v: string) => rows.filter(r => r.verdict === v).length;
+  const judged = n('ok') + n('over') + n('fail');
+  const runs = new Set(rows.map(r => r.run)).size;
+  // reaction rows in committed logs that are not on the wall (hand-collected series without the runner's table)
+  const offOver = (d?.excluded || []).filter(e => e.over || e.fail).reduce((a, e) => a + e.over, 0);
+  const pass = FILTERS.find(x => x[0] === filter)![2];
+  const shown = faults.filter(pass);
+  const move = { duration: still ? 0 : .34, ease: EASE };
+  const row = (f: Fault, i: number) => <FaultRow key={f.f} f={f} d={d!} i={i} open={openF === f.f} toggle={() => toggle(f.f)} still={still} />;
+
+  return (
+    <div className="wrap fw-page">
+      <header>
+        <h1>Every timed fault, judged against its reaction budget</h1>
+        <p className="lede fw-lede">One row per fault in the committed QNX 8.0 runs: each reaction's bar runs to what was measured (control cycles or
+          seconds), fastest to slowest across its runs, against the budget line. Open a fault for each run, its log and its replay.</p>
+      </header>
+
+      <div className="fw-sum" aria-live="polite">
+        {!d ? <p className="fw-sum-main">Loading the recorded reaction tables…</p> : <>
+          <p className="fw-sum-main">
+            <span><b className="num">{n('ok')}/{judged}</b> within budget, of the reactions that have one</span>
+            <span><b className={'num' + (n('over') ? ' fw-bad' : '')}>{n('over')}</b> over budget</span>
+            <span><b className={'num' + (n('fail') ? ' fw-bad' : '')}>{n('fail')}</b> failed (no reaction seen)</span>
+            <span><b className="num">{rows.length}</b> recorded reactions, {plural(faults.length, 'fault type', 'fault types')}, {plural(runs, 'run', 'runs')}</span>
+          </p>
+          <p className="fw-sum-rest">Also on the wall: {n('unbudgeted')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.
+            {offOver ? <> <span className="fw-bad">Off the wall: <a href="#fw-h-reds" onClick={e => { e.preventDefault(); document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' }); }}>{offOver} over budget</a> in an earlier hand-collected series.</span></> : null}</p>
+        </>}
+      </div>
+
+      {d && <>
+        <div className="fw-ctl">
+          <div className="fw-tabs" role="group" aria-label="Show">
+            {FILTERS.map(([k, name, fn]) => (
+              <button key={k} type="button" className={'fw-tab' + (filter === k ? ' fw-on' : '')} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                {name} <span>{faults.filter(fn).length}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={move} />}
+              </button>
+            ))}
+          </div>
+          <div className="fw-tabs" role="group" aria-label="Order">
+            {([['class', 'By failure class'], ['slow', 'Slowest against its budget first']] as const).map(([k, name]) => (
+              <button key={k} type="button" className={'fw-tab' + (sort === k ? ' fw-on' : '')} aria-pressed={sort === k} onClick={() => setSort(k)}>
+                {name}{sort === k && <motion.i className="fw-ul" layoutId="fw-ul2" transition={move} />}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="fw-key">
+          <span><i className="fw-k fw-k-ok" />fastest to slowest measured reaction</span>
+          <span><i className="fw-k fw-k-tick" />the budget</span>
+          <span><i className="fw-k fw-k-over" />over budget</span>
+          <span><i className="fw-k fw-k-unb" />measured, no budget set</span>
+          <span>Numbers: control cycles, or seconds where shown with two decimals.</span>
+        </p>
+
+        <LayoutGroup>
+          {sort === 'slow' ? (
+            <motion.section className="fw-cls" layout="position" transition={move}>
+              <ul className="fw-rows">
+                <AnimatePresence initial={false} mode="popLayout">{[...shown].sort((a, b) => b.worst - a.worst).map(row)}</AnimatePresence>
+              </ul>
+              {!shown.length && <p className="fw-empty">No fault on the wall is in this group.</p>}
+            </motion.section>
+          ) : d.classes.map(c => {
+            const all = faults.filter(f => f.cls === c.id), fs = shown.filter(f => f.cls === c.id);
+            if (all.length && !fs.length) return null;
+            if (!all.length && filter !== 'all') return null;
+            return (
+              <motion.section key={c.id} className="fw-cls" aria-labelledby={'fw-h-' + c.id} layout="position" transition={move}>
+                <header className="fw-ch">
+                  <h2 id={'fw-h-' + c.id}>{c.title}</h2>
+                  <p>{c.source === 'fda' ? 'Grouped from the FDA\'s categories' : 'Not an FDA category'}{all.length ? `, ${plural(rows.filter(r => r.class === c.id).length, 'reaction', 'reactions')}` : ''}</p>
+                  {c.gap && <p className="fw-bad">Open gap: <a href={doc('known-gaps.md')}>{noDot(c.gap)}</a></p>}
+                </header>
+                {all.length
+                  ? <ul className="fw-rows"><AnimatePresence initial={false} mode="popLayout">{fs.map(row)}</AnimatePresence></ul>
+                  : <p className="fw-empty">{EMPTY[c.id] || 'No fault in the committed reaction tables falls in this class.'}</p>}
+              </motion.section>
+            );
+          })}
+        </LayoutGroup>
+
+        <p className="fw-fda">The first four classes are grouped from the FDA's categories in <a href={d.fda.url}>{d.fda.title}</a> (content current as
+          of {d.fda.asOf}). A fault filed under one is in the <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event.
+          Security, AI behaviour and patient events are our own classes. VitalLoop ran in QEMU with a simulated patient; it is not a medical device.</p>
+        <Tail d={d} />
+      </>}
+    </div>
+  );
 }

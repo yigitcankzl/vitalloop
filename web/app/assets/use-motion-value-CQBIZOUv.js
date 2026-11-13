@@ -1,0 +1,1 @@
+import{T as e,a as t,ct as n,nt as r,st as i}from"./index-Dr5bfdxB.js";var a=n(i(),1);function o(n){let i=r(()=>e(n)),{isStatic:o}=(0,a.useContext)(t);if(o){let[,e]=(0,a.useState)(n);(0,a.useEffect)(()=>i.on(`change`,e),[])}return i}export{o as t};
