@@ -201,7 +201,6 @@ if (new URLSearchParams(location.search).get('embed') !== '1' && !/^\/(index\.ht
         <circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/><circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/><circle class="drop" cx="83" cy="244" r="2.6" fill="#ff4d5e"/></g>
       <rect x="160" y="6" width="32" height="52" rx="5" fill="none" stroke="#7d8e9e" stroke-width="1.5"/>
       <rect id="p-bag" x="162" y="8" width="28" height="48" rx="3" fill="#c0394a" opacity=".85"/>
-      <text x="176" y="70" text-anchor="middle" font-size="8" fill="#7d8e9e">4 L cap</text>
       <rect x="172" y="74" width="8" height="14" rx="2" fill="none" stroke="#7d8e9e"/><circle id="p-ivdrop" class="ivdrop" cx="176" cy="77" r="1.8" fill="#c0394a"/>
       <path id="p-tube" d="M176 88 C 178 130, 162 150, 150 170" fill="none" stroke="#3ddc84" stroke-width="2.5"/>
       <text id="p-dead" x="100" y="320" text-anchor="middle" font-size="16" font-weight="800" fill="#ff4d5e" visibility="hidden">DECEASED</text>
@@ -475,7 +474,7 @@ function renderPatient() {
   const dr = $('p-ivdrop'); dr.style.visibility = s.pump > 1 ? 'visible' : 'hidden'; dr.style.animationDuration = Math.max(.15, 40 / Math.max(s.pump, 1)) + 's';
   $('p-dead').setAttribute('visibility', dead ? 'visible' : 'hidden');
   $('p-cap').innerHTML = (s.vol ? `blood volume <b>${Math.round(100 * r)}%</b><br>` : '') +
-    `<span class="nw">lost <b>${(s.lost / 1000).toFixed(1)} L</b></span> · <span class="nw">given <b>${((s.infused || 0) / 1000).toFixed(1)} L</b></span>`;
+    `<span class="nw">lost <b>${(s.lost / 1000).toFixed(1)} L</b></span> · <span class="nw">given <b>${((s.infused || 0) / 1000).toFixed(1)}</b> of 4 L</span>`;
   renderAlarms();
 }
 
