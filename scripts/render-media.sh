@@ -72,7 +72,7 @@ size=$(stat -c %s "$OUT/two-patients.gif")
 # 2. Stills, each paused at a patient time taken from the recordings.
 OR_T=""
 if [ -s "$RUNS/or-arm-unguarded.json" ]; then
-  TEAR=$(json or-arm-unguarded 'next(f["t"] for f in h if (f.get("arm") or {}).get("torn"))')
+  TEAR=$(json or-arm-unguarded 'next((f["t"] for f in h if "vessel torn" in (f.get("event") or "")), next(f["t"] for f in h if (f.get("arm") or {}).get("torn")))')  # the frame whose event reports the tear, as the .txt and or.html
   OR_T=$(json or-arm-unguarded '[f["t"] for f in h if (f.get("tear") or 0) > 0][-1]')   # the last bleeding frame: the full loss, still bleeding
 else echo "render-media: or-arm still skipped (no or-arm-unguarded recording)" >&2; fi
 STILLS=(
