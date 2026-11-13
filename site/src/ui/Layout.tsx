@@ -25,7 +25,7 @@ export default function Layout() {
   // While it closes it still shows the group that was open. The first paint does not animate.
   const last = useRef(sub); if (sub) last.current = sub;
   const row = sub || last.current;
-  useLayoutEffect(() => { document.documentElement.style.setProperty('--sub', sub ? SUB : '0px'); }, [sub]);
+  useLayoutEffect(() => { document.documentElement.style.setProperty('--sub', sub && !bare ? SUB : '0px'); }, [sub, bare]);
   useEffect(() => { const id = requestAnimationFrame(() => document.documentElement.classList.add('sub-ease')); return () => cancelAnimationFrame(id); }, []);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.title = titleOf(pathname); }, [pathname]);
   useEffect(() => { warmAll(); }, []);
@@ -35,6 +35,7 @@ export default function Layout() {
   return (
     <>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
+      {!bare && <>
       <header className="bar">
         <NavLink className="logo" to="/" aria-label="VitalLoop home"><Logo /><span>VitalLoop</span></NavLink>
         <nav aria-label="Sections">
@@ -63,6 +64,7 @@ export default function Layout() {
           </nav>
         )}
       </div>
+      </>}
       {/* a keyed CSS fade: an exit animation around lazy routes could leave the next page at opacity 0 */}
       <main key={pathname} id="main" tabIndex={-1} className="page-in"><Suspense fallback={null}><Outlet /></Suspense></main>
       {!bare && !FULL.includes(pathname) && <Footer />}

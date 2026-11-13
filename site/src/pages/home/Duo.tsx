@@ -206,7 +206,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
         <div className="hm-plot"><canvas ref={cv} />
           <div className="hm-stamp" ref={stamp} hidden={!refusals.length}>
             {refusals.length > 0 && <span><b>EPERM ×{refusals.length}</b><span className="hm-st-l">: {refusals.map((r, i) =>
-              <span key={i}><span className="hm-ref" style={{ animationDelay: `${i * .24}s` }}>{r.replace(/ /g, ' ')}</span>, </span>)}each refused by the kernel</span></span>}
+              <span key={i}><span className="hm-ref" style={{ animationDelay: `${i * .24}s` }}>{r.replace(/ /g, ' ') + ','}</span> </span>)}each refused by the kernel</span></span>}
           </div></div>
         <figcaption className="cap hm-cap">Recorded on QNX 8.0 in QEMU: <a href={runLog(NAMES.L)}>open-rogue-signal</a>, <a href={runLog(NAMES.R)}>secure-rogue-signal</a>.{' '}
           One frame is one second of patient time: 20 frames/s, 5 frames/s through the attack, 8× faster after {mmss(FAST_AFTER)}.</figcaption>

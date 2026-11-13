@@ -8,14 +8,14 @@ Legend: [x] done · [ ] to do · [!] blocker found while checking
 ## Blockers found while writing the drafts
 - [x] **`docs/qnx-runs/qnx-os-evidence.txt` re-captured in full** (slog2, dashboard scheduling, SLM log, dumper core,
   pf rules and counters, tracelogger); the evidence script no longer stops at a failing command. Devpost † lines resolved.
-- [x] **`web/home.html` (landing) and `web/monitor.html` (bedside monitor replay)** exist; `web/twin.html?replay=1` plays the recorded twin.
+- [x] **`web/app/index.html` (landing) and `web/app/index.html#/bedside` (bedside monitor replay)** exist; `web/app/index.html#/twin?replay=1` plays the recorded twin.
 - [x] **README numbers re-checked against the final-build logs** (pneumothorax alarm after 86 s, apnea SpO2 80.4).
 - [ ] **Enable Pages** once the repository is public (it stays private until the team decides; Settings → Pages → deploy from `main`, folder `/`). Target URL:
   `https://yigitcankzl.github.io/vitalloop/` (404 on 2026-11-11).
-- [x] **Landing page at that URL:** a root `index.html` redirects to `web/home.html`.
+- [x] **Landing page at that URL:** a root `index.html` redirects to `web/app/index.html`.
 - [x] **`.nojekyll`** at the root, so Pages serves every file as is.
 - [ ] **Check the replays load from Pages:** the pages fetch `../docs/qnx-runs/*.json` (up to about 2.7 MB each).
-  Open `web/attack.html#1`, `#4`, `#7`, `#8` and one `index.html?replay=` link on the Pages URL.
+  Open `web/app/index.html#/attack?tab=1`, `#4`, `#7`, `#8` and one `index.html?replay=` link on the Pages URL.
 
 ## Video
 - [x] **Draft cuts** from the recordings plus two live shots on the secured target, outside the repository:
@@ -45,7 +45,7 @@ Legend: [x] done · [ ] to do · [!] blocker found while checking
 
   > No QNX needed. Hosted: https://yigitcankzl.github.io/vitalloop/ (recorded QNX runs replayed in the browser).
   > Locally: `git clone https://github.com/yigitcankzl/vitalloop && cd vitalloop && scripts/demo.sh` (serves the repository
-  > and opens `http://localhost:8000/web/home.html`; plain `python3 -m http.server 8000` works too). Start with `web/attack.html` (nine attacks, without and with the
+  > and opens `http://localhost:8000/web/app/index.html`; plain `python3 -m http.server 8000` works too). Start with `web/app/index.html#/attack` (nine attacks, without and with the
   > protection, each recorded on QNX 8.0). Raw logs: `docs/qnx-runs/`. Linux harness: `cmake -S . -B build && cmake
   > --build build && ctest --test-dir build`. On QNX 8.0 (QEMU, no root, no hardware): `docs/BUILD.md` or the
   > one-hour `docs/codelab.md`.

@@ -39,7 +39,7 @@ $T 'echo "arm guard off" > /dev/infusion/ctl'    # after the reset: every new ru
 B fault=surgery; B fault=arm-deep
 ```
 The switch is kept if the guardian restarts during the run, and a scenario reset turns it on again (logged).
-`src` now reads `unguarded`. You should see (roughly) `vessel torn by the surgical arm: hemorrhage (severity 1.00)` from the patient bench and `alarm: the surgical arm tore the vessel: hemorrhage` from the guardian, then `tear` above 0 in the frame and the blood pressure falling. `B fault=clamp` is the surgeon: `torn vessel clamped by the surgeon: hemorrhage stopped`. To replay both sides without a target, run `python3 -m http.server` and open `web/or.html`, which plays the twin `or-arm-guarded` / `or-arm-unguarded` from `docs/qnx-runs/`. Turn the guard back on before going on (the next reset would too):
+`src` now reads `unguarded`. You should see (roughly) `vessel torn by the surgical arm: hemorrhage (severity 1.00)` from the patient bench and `alarm: the surgical arm tore the vessel: hemorrhage` from the guardian, then `tear` above 0 in the frame and the blood pressure falling. `B fault=clamp` is the surgeon: `torn vessel clamped by the surgeon: hemorrhage stopped`. To replay both sides without a target, run `python3 -m http.server` and open `web/app/index.html#/arm`, which plays the twin `or-arm-guarded` / `or-arm-unguarded` from `docs/qnx-runs/`. Turn the guard back on before going on (the next reset would too):
 ```sh
 $T 'echo "arm guard on" > /dev/infusion/ctl'      # bench: the 1 kHz devices' guard (surgical arm and knee exoskeleton) is on
 ```

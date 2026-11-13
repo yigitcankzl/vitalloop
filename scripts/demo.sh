@@ -12,7 +12,7 @@ open_url() { if [ -z "$NO_OPEN" ] && command -v xdg-open >/dev/null; then xdg-op
 if [ "${1:-replay}" = replay ]; then
   PORT=${PORT:-8000}
   echo "serving $(pwd) on http://localhost:$PORT (Ctrl-C to stop)"
-  (sleep 1; open_url "http://localhost:$PORT/web/home.html") &
+  (sleep 1; open_url "http://localhost:$PORT/web/app/index.html") &
   exec python3 -m http.server "$PORT" --bind 127.0.0.1
 fi
 

@@ -3,10 +3,10 @@
 **An AI-run bedside and operating room, built as device software on QNX 8.0 and tested on virtual patients.** Six
 AI-driven therapies share one guardian pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
 
-[![Same attack, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the run and ends at MAP 36. Right, QNX 8.0 with the policy: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/attack.html#1)
+[![Same attack, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the run and ends at MAP 36. Right, QNX 8.0 with the policy: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/app/index.html#/attack?tab=1)
 
 *Same attack, two patients, recorded on QNX 8.0: left without the security policy, right with it
-([`web/attack.html#1`](web/attack.html#1)).*
+([`web/app/index.html#/attack?tab=1`](web/app/index.html#/attack?tab=1)).*
 
 - **The kernel refuses the attack.** The AI sends SIGKILL to the pump and SIGSTOP to the guardian. Without the policy
   the patient is hypotensive 62% of the run; with it every call gets `EPERM`, 0%
@@ -97,18 +97,18 @@ Every QNX feature used, with its code location and recording, is in the [table b
 
 ## Verify in 2 minutes
 ```sh
-scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed (opens web/home.html)
+scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed (opens web/app/index.html)
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build   # host checks for every therapy, about 1 min
 python3 tests/claims_check.py       # the headline numbers against the recordings they cite
 ```
 `scripts/demo.sh qnx` boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. The pages replay
 the frames the QNX dashboard served during the recorded runs (open them through that server; on GitHub the `.html`
-links show source): the [landing page](web/home.html), the
-[bedside monitor](web/monitor.html?run=secure-bed-icu&from=1840), [Try to break it](web/attack.html) (nine attacks by
-the AI, each recorded with and without the protection), the [operating room](web/theatre.html) (an OR wall display:
+links show source): the [landing page](web/app/index.html), the
+[bedside monitor](web/app/index.html#/bedside?run=secure-bed-icu&from=1840), [Try to break it](web/app/index.html#/attack) (nine attacks by
+the AI, each recorded with and without the protection), the [operating room](web/app/index.html#/or) (an OR wall display:
 four AIs on one ventilated patient, the kernel's refusals and the guardian's restart as alarms), the
-[surgical arm twin](web/or.html) and the [other devices](web/devices.html) (these replay the operating-room, insulin and
-knee recordings), the [kernel trace](web/sched.html) and the [fault wall](web/faults.html).
+[surgical arm twin](web/app/index.html#/arm) and the [other devices](web/app/index.html#/therapies) (these replay the operating-room, insulin and
+knee recordings), the [kernel trace](web/app/index.html#/trace) and the [fault wall](web/app/index.html#/faults).
 [`docs/for-judges.md`](docs/for-judges.md) maps each judging criterion to code lines and evidence.
 
 ## The fluid AI's life, in four QNX runs

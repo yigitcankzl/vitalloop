@@ -28,8 +28,8 @@ All from recorded QNX 8.0 runs; `scripts/demo.sh` serves them locally.
 
 | | |
 |---|---|
-| [![Landing page](media/home.png)](../web/home.html) **[Landing page](../web/home.html)**: what it is, live monitor, verified numbers | [![ICU bed](media/monitor-icu.png)](../web/monitor.html?run=secure-bed-icu&from=1840) **[Bedside monitor](../web/monitor.html?run=secure-bed-icu&from=1840)**: waveforms, therapies, QNX processes, alarms |
-| [![Ward apnea](media/monitor-apnea.png)](../web/monitor.html?run=secure-bed-apnea&from=1190) **Ward bed, apnea**: the interlock and the alarm | [![Try to break it](media/attack.png)](../web/attack.html) **[Try to break it](../web/attack.html)**: nine attacks, with and without the protection |
+| [![Landing page](media/home.png)](../web/app/index.html) **[Landing page](../web/app/index.html)**: what it is, live monitor, verified numbers | [![ICU bed](media/monitor-icu.png)](../web/app/index.html#/bedside?run=secure-bed-icu&from=1840) **[Bedside monitor](../web/app/index.html#/bedside?run=secure-bed-icu&from=1840)**: waveforms, therapies, QNX processes, alarms |
+| [![Ward apnea](media/monitor-apnea.png)](../web/app/index.html#/bedside?run=secure-bed-apnea&from=1190) **Ward bed, apnea**: the interlock and the alarm | [![Try to break it](media/attack.png)](../web/app/index.html#/attack) **[Try to break it](../web/app/index.html#/attack)**: nine attacks, with and without the protection |
 
 ![The VitalLoop bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing; the guardian's interlock has already held the opioid and the sedative, the apnea alarm tells the clinician what to do, and after naloxone breathing returns](media/apnea.gif)
 
@@ -42,7 +42,7 @@ Replay notes:
 - To run the Linux harness live: `cmake -S . -B build && cmake --build build && ctest --test-dir build && ./build/vitalloop-sim 8080`.
 
 ## Try to break it
-[`web/attack.html`](../web/attack.html) has nine attacks by the AI, each recorded on QNX twice. On the left the same
+[`web/app/index.html#/attack`](../web/app/index.html#/attack) has nine attacks by the AI, each recorded on QNX twice. On the left the same
 design runs without the protection; the builds per pair are in the [run index](qnx-runs/). On the right,
 VitalLoop on QNX 8.0.
 

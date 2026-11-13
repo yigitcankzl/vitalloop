@@ -57,7 +57,7 @@ that takes over on any fault, through one shared Simplex arbiter
 its own rules. QNX keeps each AI in its own security type and uid, below the guardian's priority, with `EPERM` on every
 path to an actuator, another therapy or the guardian.
 - **Try to break it.** Nine attacks, each recorded with and without the protection
-  ([attack page](https://yigitcankzl.github.io/vitalloop/web/attack.html)). The AI sends SIGKILL to the pump and
+  ([attack page](https://yigitcankzl.github.io/vitalloop/web/app/index.html#/attack)). The AI sends SIGKILL to the pump and
   SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the run; with it every signal is
   refused, 0%.
 - **The new therapies on QNX**, each fault recorded without and with the guard

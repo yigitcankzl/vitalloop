@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Re-renders the README and Devpost images in docs/media/ (and docs/twin-cpu-hog.png) from the committed recordings in
-# docs/qnx-runs/, by screenshotting the web pages in a headless Chromium. Run it again after re-recording a run.
+# docs/qnx-runs/, by screenshotting the web app (web/app, built from site/) in a headless Chromium. Run it again after re-recording a run.
 #
 #   scripts/render-media.sh            # all images
 #   CHROME=/path/to/chrome-headless-shell JOBS=4 scripts/render-media.sh
 #
 # Needs python3 (serves the repository on a free localhost port for the duration of the run), ffmpeg (GIF) and a
-# headless Chromium (default: the Playwright chrome-headless-shell). Nothing is drawn here: every number in an image is
+# headless Chromium (default: the Playwright chrome-headless-shell; run with reduced motion, so nothing is mid-entrance under
+# virtual time). Nothing is drawn here: every number in an image is
 # what the page computes from the recording, at a fixed patient time given in the URL (paused).
 set -euo pipefail
 
@@ -25,8 +26,8 @@ PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0));
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT" >"$TMP/server.log" 2>&1 &
 SERVER=$!
 trap 'kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true; rm -rf "$TMP"' EXIT
-BASE=http://127.0.0.1:$PORT/web
-for _ in $(seq 50); do python3 -c "import urllib.request as u; u.urlopen('$BASE/home.html')" 2>/dev/null && break; sleep .1; done
+BASE=http://127.0.0.1:$PORT/web/app/index.html
+for _ in $(seq 50); do python3 -c "import urllib.request as u; u.urlopen('$BASE')" 2>/dev/null && break; sleep .1; done
 
 # shot <out.png> <width> <height> <url> [virtual-time budget, ms]; a headless run that hangs is killed and retried
 shot() {
@@ -34,7 +35,7 @@ shot() {
   rm -f "$1"
   for try in 1 2 3; do
     prof=$(mktemp -d "$TMP/prof.XXXX")
-    timeout -k 5 60 "$CHROME" --no-sandbox --hide-scrollbars --mute-audio --user-data-dir="$prof" --window-size="$2,$3" \
+    timeout -k 5 60 "$CHROME" --no-sandbox --hide-scrollbars --mute-audio --force-prefers-reduced-motion --user-data-dir="$prof" --window-size="$2,$3" \
       --virtual-time-budget="${5:-6000}" --screenshot="$1" "$4" >/dev/null 2>&1 || true
     rm -rf "$prof"
     [ -s "$1" ] && return 0
@@ -47,10 +48,10 @@ json() { python3 -I -c "import json, sys; h = json.load(open(sys.argv[1])); prin
 
 echo "render-media: serving $ROOT on port $PORT, $JOBS parallel renders"
 
-# 1. The README hero: the two-patients panel of home.html (open-rogue-signal vs secure-rogue-signal, the same pair as
-#    attack.html#1), one frame per step of the page's own playback (1 s of patient time per frame until FAST_AFTER, 8 s
+# 1. The README hero: the two-patients panel of the home page (open-rogue-signal vs secure-rogue-signal, the same pair as
+#    #/attack?tab=1), one frame per step of the page's own playback (1 s of patient time per frame until FAST_AFTER, 8 s
 #    after it), played at the page's 20 frames/s, so the GIF runs at the speed its caption states.
-HOME=$ROOT/web/home.html
+HOME=$ROOT/site/src/pages/home/Duo.tsx
 START=$(grep -oP 'START = \K[0-9]+' "$HOME"); FAST=$(grep -oP 'FAST_AFTER = \K[0-9]+' "$HOME"); T1=$(grep -oP 'T1 = \K[0-9]+' "$HOME")
 mkdir -p "$TMP/gif"
 n=0; t=$START
@@ -60,7 +61,7 @@ while :; do
   t=$(( t + (t < FAST ? 1 : 8) )); [ "$t" -gt "$T1" ] && t=$T1
 done > "$TMP/gif.list"
 echo "render-media: $n GIF frames, patient time $START..$T1 s"
-xargs -P "$JOBS" -L 1 bash -c 'shot "$1" 960 660 "'"$BASE"'/home.html?still=$0&solo=1" 3000' < "$TMP/gif.list"
+xargs -P "$JOBS" -L 1 bash -c 'shot "$1" 960 660 "'"$BASE"'#/?still=$0&solo=1" 3000' < "$TMP/gif.list"
 last=$(printf '%s/gif/%04d.png' "$TMP" $((n - 1)))
 for i in $(seq 0 59); do cp "$last" "$(printf '%s/gif/%04d.png' "$TMP" $((n + i)))"; done   # hold the end for 3 s
 ffmpeg -v error -y -framerate 20 -i "$TMP/gif/%04d.png" \
@@ -72,24 +73,24 @@ size=$(stat -c %s "$OUT/two-patients.gif")
 # 2. Stills, each paused at a patient time taken from the recordings.
 OR_T=""
 if [ -s "$RUNS/or-arm-unguarded.json" ]; then
-  TEAR=$(json or-arm-unguarded 'next((f["t"] for f in h if "vessel torn" in (f.get("event") or "")), next(f["t"] for f in h if (f.get("arm") or {}).get("torn")))')  # the frame whose event reports the tear, as the .txt and or.html
+  TEAR=$(json or-arm-unguarded 'next((f["t"] for f in h if "vessel torn" in (f.get("event") or "")), next(f["t"] for f in h if (f.get("arm") or {}).get("torn")))')  # the frame whose event reports the tear, as the .txt and the arm page
   OR_T=$(json or-arm-unguarded '[f["t"] for f in h if (f.get("tear") or 0) > 0][-1]')   # the last bleeding frame: the full loss, still bleeding
 else echo "render-media: or-arm still skipped (no or-arm-unguarded recording)" >&2; fi
 STILLS=(
-  "$OUT/home.png|1920|1080|$BASE/home.html?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
-  "$OUT/attack.png|1920|1080|$BASE/attack.html?t=$T1#1|open-rogue-signal + secure-rogue-signal, t=$T1"
-  "$OUT/monitor-icu.png|1920|1080|$BASE/monitor.html?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
-  "$OUT/monitor-apnea.png|1920|1080|$BASE/monitor.html?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
-  "$OUT/dashboard-qnx.png|1920|1080|$BASE/index.html?replay=../docs/qnx-runs/secure-1cpu-all-faults.json&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
-  "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE/twin.html?replay=1&from=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
+  "$OUT/home.png|1920|1080|$BASE#/?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
+  "$OUT/attack.png|1920|1080|$BASE#/attack?tab=1&t=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
+  "$OUT/monitor-icu.png|1920|1080|$BASE#/bedside?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
+  "$OUT/monitor-apnea.png|1920|1080|$BASE#/bedside?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
+  "$OUT/dashboard-qnx.png|1920|1080|$BASE#/dashboard?replay=secure-1cpu-all-faults&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
+  "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE#/twin?replay=1&still=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
 )
-[ -n "$OR_T" ] && STILLS+=("$OUT/or-arm.png|1920|820|$BASE/or.html?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)")
-# devices.html: one image per panel whose recording is committed
+[ -n "$OR_T" ] && STILLS+=("$OUT/or-arm.png|1920|1080|$BASE#/arm?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)")
+# the therapies page: one image per panel whose recording is committed
 for p in "anes:or-anesthesia" "ins:ap-overdose ap-overdose-unguarded" "knee:exo-plan exo-flat"; do
   id=${p%%:*}; have=()
   for r in ${p#*:}; do [ -s "$RUNS/$r.json" ] && have+=("$r"); done
   if [ ${#have[@]} -eq 0 ]; then echo "render-media: devices panel '$id' skipped (no recording: ${p#*:})"; continue; fi
-  STILLS+=("$OUT/devices-$id.png|1920|840|$BASE/devices.html?panel=$id&t=2400&solo=1|${have[*]}, t=2400")
+  STILLS+=("$OUT/devices-$id.png|1920|1080|$BASE#/therapies?panel=$id&t=2400&solo=1|${have[*]}, t=2400")
 done
 for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
   | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 8000'
