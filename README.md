@@ -17,7 +17,7 @@ AI-driven therapies share one guardian pattern, and QNX keeps each untrusted AI 
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**63/63 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
+**148/148 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
 run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
 [verify in 2 minutes](#verify-in-2-minutes).
 

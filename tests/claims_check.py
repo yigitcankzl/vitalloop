@@ -177,5 +177,11 @@ for page, shown, rec, pattern in CLAIMS:
         print(f"{page}: no longer says {shown!r}: update or remove this row"); bad += 1
     elif not re.search(pattern, open(rec).read()):
         print(f"{page} says {shown!r} but {rec} does not match /{pattern}/"); bad += 1
+# a doc that quotes this check's own count ("148/148 headline claims") must quote the current one
+import glob
+for page in ["README.md"] + glob.glob("docs/**/*.md", recursive=True):
+    for n, m in re.findall(r"\b(\d+)/(\d+) (?:headline )?claims", open(page).read()):
+        if int(n) != len(CLAIMS) or int(m) != len(CLAIMS):
+            print(f"{page} says {n}/{m} claims; this check has {len(CLAIMS)}: update the count"); bad += 1
 print(f"{len(CLAIMS) - bad}/{len(CLAIMS)} headline claims backed by their recordings")
 sys.exit(1 if bad else 0)
