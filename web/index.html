@@ -220,7 +220,7 @@ if (new URLSearchParams(location.search).get('embed') !== '1' && !/^\/(index\.ht
     <div class="num"><div class="lbl"><span>MAP mmHg · patient</span><span id="l-map">alarm &lt; 65</span></div><div class="val mono" id="v-map">--</div>
       <div class="sub" id="v-sens">a-line -- · cuff --</div><div class="sub" id="v-hypo">hypotensive 0:00</div></div>
     <div class="num small"><div class="lbl"><span>HEART RATE bpm</span></div><div class="val mono" id="v-hr" style="color:var(--hr)">--</div>
-      <div class="sub" title="The recorded alarm system (core/alarms.hpp) makes no heart-rate check, so no HR limit is shown and HR keeps its colour">no HR alarm<span class="ib"> in this build</span></div></div>
+      <div class="sub" title="The recorded alarm system (core/alarms.hpp) makes no heart-rate check, so no HR limit is shown and HR keeps its colour">display only<span class="ib">, no alarm</span></div></div>
     <div class="num small"><div class="lbl"><span>PUMP mL/min</span><span id="v-src">—</span></div><div class="val mono" id="v-pump" style="color:var(--pump)">--</div>
       <div class="sub" id="v-fluid">infused 0 mL</div></div>
     <div class="num small" id="n-lost"><div class="lbl"><span>BLOOD LOST mL</span><span id="v-bleed">—</span></div><div class="val mono" id="v-lost">--</div></div>

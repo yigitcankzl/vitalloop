@@ -29,7 +29,7 @@
 </head>
 <body>
 <script src="brand.js" data-page="station"></script>
-<header><b>VITALLOOP · CENTRAL STATION</b><span title="two beds on one QNX target: own processes, channels, security types and uids per bed">two beds on one QNX target, isolated per bed</span></header>
+<header><b>CENTRAL STATION</b><span title="two beds on one QNX target: own processes, channels, security types and uids per bed">two beds on one QNX target, isolated per bed</span></header>
 <p id="same"></p>
 <main>
   <div class="bed" id="bed1"><div class="tag"><b>BED 1</b><span id="t1"></span></div><div class="fr"><iframe id="b1" title="Bed 1 dashboard"></iframe></div></div>
@@ -43,8 +43,7 @@ if (!q.get('bed1') && !q.get('bed2') && /\/web\//.test(location.pathname)) {
   const run = n => `index.html?replay=../docs/qnx-runs/icu-bed${n}.json&from=540&embed=1`;
   $('b1').src = run(1); $('b2').src = run(2);
   document.querySelector('header').insertAdjacentHTML('beforeend', '<span class="rp">Recorded replay: ' +
-    '<a href="../docs/qnx-runs/icu-bed1.json">icu-bed1</a> + <a href="../docs/qnx-runs/icu-bed2.json">icu-bed2</a>, from 9:00 (an earlier build and policy: <a href="../docs/qnx-runs/README.md">runs</a>) · ' +
-    'live: ?bed1=URL&amp;bed2=URL</span>');
+    '<a href="../docs/qnx-runs/icu-bed1.json">icu-bed1</a> + <a href="../docs/qnx-runs/icu-bed2.json">icu-bed2</a>, from 9:00 (an earlier build and policy: <a href="../docs/qnx-runs/README.md">runs</a>)</span>');
   // what the two recordings are (docs/qnx-runs/README.md, icu-bed1.txt, icu-bed2.txt): the same simulated patient on
   // both beds, started together; faults only on bed 2, so the numbers are identical until bed 2's own faults begin
   document.body.classList.add('rec');

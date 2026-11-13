@@ -411,7 +411,7 @@ function renderFrame() {
   $('map-src').title = s.sensor === 'cuff' ? 'a-line distrusted: dosing from the cuff' : s.sensor === 'artifact' ? 'a-line artifact: last good value held' : 'dosing from the arterial line';
   $('s-map').innerHTML = fin(s.aline) ? `a-line <b>${s.aline.toFixed(0)}</b> · cuff <b>${fin(s.nibp) ? s.nibp.toFixed(0) : '--'}</b>` : '&nbsp;';
   // the recorded alarm system (core/alarms.hpp) makes no heart-rate check: say so, so a green HR is not read as checked
-  $('s-hr').textContent = dead ? 'patient deceased' : 'no HR alarm in this build';
+  $('s-hr').textContent = dead ? 'patient deceased' : 'display only, no alarm';
   const hasResp = fin(s.rr);
   $('v-etco2').textContent = hasResp ? s.etco2.toFixed(0) : '--';
   $('s-rr').innerHTML = hasResp ? `awRR <b>${s.rr.toFixed(0)}</b> /min` : 'not recorded in this run';

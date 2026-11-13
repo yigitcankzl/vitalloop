@@ -171,7 +171,7 @@ everything but its inputs and its own command slot. Thresholds and models are il
 <tr class="here"><td><a href="#ins">Insulin pump</a></td><td>UVA/Padova T1D (simglucose adult#001, MIT licence)</td><td>basal modulation on the CGM plus meal boluses</td><td>predictive low-glucose suspend counting the insulin on board, max basal 4x, bolus only with a meal (carbohydrate / ICR x 1.2, max 10 U), IOB cap 12 U, bench when dosing above basal while CGM &lt; 90 for 15 min</td><td>the scheduled basal</td><td><code>vl-bedctl insulin</code> uid 1010; guardian frame loop</td><td class="code"><a href="../core/insulin.hpp">insulin.hpp</a></td></tr>
 <tr class="here"><td><a href="#knee">Knee exoskeleton</a></td><td>single-joint knee, gravity and damping</td><td>PD exercise 90 → 10 degrees</td><td>at 1 kHz: 10 ms deadline, 25 N m, 3 rad/s, a damped wall at 5-115 degrees, a bench when it keeps pushing into the wall for 50 ms</td><td>hold the leg (gravity compensation and damping)</td><td><code>vl-kneectl</code> uid 1011 at 1 kHz; guardian thread at priority 44</td><td class="code"><a href="../core/exo.hpp">exo.hpp</a></td></tr>
 </tbody></table></div>
-<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Above: three of them. Each panel replays its recorded QNX 8.0 run (the frames the dashboard served) where that recording exists; until it does, the panel shows the therapy's host check, labelled as such.</p></div>
+<p class="note">All of them switch through <a href="../core/simplex.hpp"><code>core/simplex.hpp</code></a>. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Above: three of them, each replayed from its recorded QNX 8.0 run (the frames the dashboard served).</p></div>
 
 <p class="more">The surgical arm: its 1 kHz guard against a 9 mm registration error, side by side with the same run with the arm's guard off (the vessel tears).
 <a href="or.html">Two QNX 8.0 runs, side by side →</a></p>
@@ -397,7 +397,7 @@ const statsHtml = keys => keys.map(([k, lab, wide]) => `<div${wide ? ' style="gr
 const setB = (b, text, cls = '') => { b.textContent = text; b.className = b.className.split(' ')[0] + (cls ? ' ' + cls : ''); };
 function evList(p, evs, fmt) {
   const box = p.q('.ev');
-  box.innerHTML = evs.length ? evs.map(e => `<div data-t="${e.t}"><span>${fmt(e)}</span>${e.text.replace(/</g, '&lt;')}</div>`).join('') : '<div>no events</div>';
+  box.innerHTML = evs.length ? evs.map(e => `<div data-t="${e.t}"><span>${fmt(e)}</span>${e.text.replace(/(^|· )(\w+): (?=\2 )/gi, '$1').replace(/</g, '&lt;')}</div>`).join('') : '<div>no events</div>';
   p.evRows = [...box.children];
 }
 function evMark(p, tt) {

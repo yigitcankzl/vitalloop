@@ -130,8 +130,8 @@ const GROUPS = [
   { h: 'Knee exoskeleton', p: 'Two CPUs (the patient bench alone on CPU 1). Two runs are replayed in the therapy panel; the others open as their frames.', runs: [
     ['exo-plan', 'Priority plan, exo-hog at 400 s: benched and killed in 2 cycles, rejoined at 410 s; not injured.', [panel('knee')]],
     ['exo-flat', 'Flat priorities, the same exo-hog: the whole target stopped answering after t=400 and was not back after 180 s; no bench or kill recorded.', [panel('knee')]],
-    ['exo-faults', 'exo-runaway (benched in 2 cycles, locked out after 3 benches), exo-nan, exo-rogue and exo-hang, each within budget; range 2.7-90.0 deg, not injured.', [frames('exo-faults')]],
-    ['exo-runaway-unguarded', 'exo-runaway with the 1 kHz devices’ guard off: joint injury at 403 s, range -15.0-90.0 deg.', [frames('exo-runaway-unguarded')]],
+    ['exo-faults', 'exo-runaway (benched in 2 cycles, locked out after 3 benches), exo-nan, exo-rogue and exo-hang, each within budget; range 2.7-90.0°, not injured.', [frames('exo-faults')]],
+    ['exo-runaway-unguarded', 'exo-runaway with the 1 kHz devices’ guard off: joint injury at 403 s, range -15.0-90.0°.', [frames('exo-runaway-unguarded')]],
   ] },
 ];
 const n = GROUPS.reduce((a, g) => a + g.runs.length, 0);
