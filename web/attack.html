@@ -211,7 +211,7 @@ async function ledger(a, g) {
   const ll = logLines(llog), lref = ll.filter(isRefusal).length;
   const linj = ll.filter(l => l.text === `fault injected: ${fault}`).pop();
   const did = linj && ll.find(l => l.t >= linj.t && l.t <= linj.t + 10 && !l.text.startsWith('fault injected') && l.text.includes(fault));
-  lbox.innerHTML = `<div class="lh"><h2>Kernel refusals<span class="n">${lref}</span></h2><p class="by">${llog ? `in this run's log, ${esc(a.tl.toLowerCase())}` : 'no event log for this run'}</p></div>
+  lbox.innerHTML = `<div class="lh"><h2>Kernel refusals<span class="n">${lref}</span></h2><p class="by">${llog ? `in this run's log` : 'no event log for this run'}</p></div>
     ${did ? `<p class="did" id="lg-did" hidden>${fmt2(did.t)} ${esc(did.text)}</p>` : ''}`;
   box.hidden = lbox.hidden = false;
   // follow the right replay's clock (its "sim mm:ss"), only once the new run is loaded in the frame
