@@ -73,12 +73,21 @@
       const hitsShaft = last && Y(last.y) > py - fs && sx > X(G.x1) - pw - 10 && sx < X(G.x1) + 10;
       tag(pc, hitsShaft ? sx - 12 : X(G.x1), py, 'right', 'rgba(159,231,251,.8)');
       // the depth limit's label at the left, under its line (the region's label is on the right)
-      tag('depth limit · 8 mm' + (en ? '' : ' · not enforced'), 8, Y(-G.depth) + 11, 'left', lim);
-      // right of the region, one short line each, never past the canvas's right edge; the vessel's own label on the left
-      const fl = ['forbidden region', 'wall + 5 mm' + (en ? '' : ' · not enforced')], lh = fs + 4;
-      const fx = Math.min(X(G.vx) + k * (G.vr + G.margin) + 8, W - 8 - Math.max(...fl.map(t => c.measureText(t).width)));
-      fl.forEach((t, i) => tag(t, fx, Y(G.vy) + (i - .5) * lh, 'left', lim));
-      tag('vessel', X(G.vx) - k * (G.vr + G.margin) - 8, Y(G.vy), 'right', '#ff8f9b');
+      // on one line, or two when it would reach the region ("not enforced" under it)
+      let dl = 'depth limit · 8 mm' + (en ? '' : ' · not enforced');
+      const dy = Y(-G.depth) + 11, rr0 = k * (G.vr + G.margin);
+      if (!en && 8 + c.measureText(dl).width + 6 > X(G.vx) - rr0) { dl = 'depth limit · 8 mm'; tag('not enforced', 8, dy + fs + 4, 'left', lim); }
+      tag(dl, 8, dy, 'left', lim);
+      // right of the region, one short line each; the vessel's own label on the left. On a narrow scene, where they would
+      // run into the region or the depth limit's label, they go under the region instead, centred
+      const fl = ['forbidden region', 'wall + 5 mm' + (en ? '' : ' · not enforced')], lh = fs + 4, rr = k * (G.vr + G.margin);
+      const flw = Math.max(...fl.map(t => c.measureText(t).width)), vw = c.measureText('vessel').width;
+      const flFits = X(G.vx) + rr + 8 + flw <= W - 8;
+      const vFits = X(G.vx) - rr - 8 - vw > 8 + c.measureText(dl).width + 10 || Math.abs(Y(G.vy) - dy) > lh;
+      const under = (t, i, col) => tag(t, X(G.vx) - c.measureText(t).width / 2, Y(G.vy) + rr + fs + 4 + i * lh, 'left', col);
+      if (flFits) fl.forEach((t, i) => tag(t, X(G.vx) + rr + 8, Y(G.vy) + (i - .5) * lh, 'left', lim));
+      else fl.forEach((t, i) => under(t, i + (vFits ? 0 : 1), lim));
+      if (vFits) tag('vessel', X(G.vx) - rr - 8, Y(G.vy), 'right', '#ff8f9b'); else under('vessel', 0, '#ff8f9b');
     }
     if (last) {
       const tx = X(last.x), ty = Y(last.y), col = SRC[last.src] || '#c9d5df';
