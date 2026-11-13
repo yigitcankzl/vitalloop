@@ -295,7 +295,7 @@ follow IEC 60601-1-8, by how soon harm can follow:
 
 **Acknowledging:** `echo ack > /dev/infusion/ctl` on the device console pauses the audible signal for 2 minutes (the
 visual signal stays; the dashboard shows AUDIO PAUSED). Every **!!!** alarm in the table below latches: one whose
-condition has ended stays on the list as "ended, latched until acknowledged" until you acknowledge it, and a new one
+condition has ended stays on the list as "ended, latched" until you acknowledge it, and a new one
 during the pause sounds again (also patient deceased, guardian switched off, severe hypotension and hypoxemia). `ack`
 only acknowledges: it never restarts fluid after air in the line (that is `line clear`). A command that resolves an
 alarm itself (`same patient` or `new patient KG` for "new patient not confirmed", `dose confirm nor` for the
