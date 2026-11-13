@@ -413,7 +413,7 @@ function renderFrame() {
   // the recorded alarm system (core/alarms.hpp) makes no heart-rate check: say so, so a green HR is not read as checked
   $('s-hr').textContent = dead ? 'patient deceased' : 'display only, no alarm';
   const hasResp = fin(s.rr);
-  $('v-etco2').textContent = hasResp ? s.etco2.toFixed(0) : '--';
+  $('v-etco2').textContent = hasResp ? s.etco2.toFixed(0) : '';  // none recorded: the line under it says so
   $('s-rr').innerHTML = hasResp ? `awRR <b>${s.rr.toFixed(0)}</b> /min` : 'not recorded in this run';
   $('l-rr').innerHTML = bed === 'ward' ? '<span>apnea</span><span>RR &lt; 4</span>' : '';
   $('l-spo2').textContent = bed === 'icu' ? 'alarm < 88' : '';
