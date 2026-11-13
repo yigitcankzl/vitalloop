@@ -168,6 +168,8 @@ CLAIMS = [
     ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
     ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose.txt", INS_GUARDED),
     ("docs/submission/video-script.md", "\"Knee AI hogs the CPU: benched and killed in 2 cycles, no injury\"", R + "exo-plan.txt", EXO_PLAN),
+    ("web/twin.html", "the patient ends at MAP 38, 62% hypotensive", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*MAP at the end 38\."),
+    ("web/twin.html", "the runaway is killed at 15:07 and hypotension stays at 1%", R + "twin-cpu-hog.txt", r"907s  watchdog: hung primary killed[\s\S]*\nR: hypotension 1%,"),
     # host-clock reactions over COM2: the ranges in README/devpost span both series (ends pinned where they come from)
 ]
 

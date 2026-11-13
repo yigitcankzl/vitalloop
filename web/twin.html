@@ -73,7 +73,7 @@
   <button class="fault" onclick="both('fault=hang')">hang</button>
   <button class="fault" onclick="both('fault=crash')">crash</button>
   <button class="fault" onclick="both('fault=sensor-drift')">a-line drift +25</button>
-  <span class="rp">Replay of the recorded runs <a href="monitor.html?run=twin-cpu-hog-L&amp;from=840">twin-cpu-hog-L</a> (flat priorities) and <a href="monitor.html?run=twin-cpu-hog-R&amp;from=840">twin-cpu-hog-R</a> (priority plan): a runaway SCHED_FIFO loop is injected into the AI at 15:00 on both</span>
+  <span class="rp">Replay of the recorded runs <a href="monitor.html?run=twin-cpu-hog-L&amp;from=840">twin-cpu-hog-L</a> (flat priorities) and <a href="monitor.html?run=twin-cpu-hog-R&amp;from=840">twin-cpu-hog-R</a> (priority plan): a runaway SCHED_FIFO loop is injected into the AI at 15:01 on both. Recorded outcome: flat priorities, the guardian never runs again and the patient ends at MAP 38, 62% hypotensive; with the plan, the runaway is killed at 15:07 and hypotension stays at 1%.</span>
   <span class="note"><span class="live">?left=URL&right=URL (default :8080 and :8090) · <a href="?replay=1">replay the recording</a> · </span>sim time shown per side</span>
 </footer>
 <script>
@@ -164,7 +164,7 @@ function Side(id, url, rec) {
     c.textAlign = 'left';
   }
   if (rec) fetch(rec).then(r => r.json()).then(h => {
-    const from = +(qs.get('from') || 840), x = +(qs.get('x') || 10);
+    const from = +(qs.get('from') || 870), x = +(qs.get('x') || 10);
     let i = 0;
     while (i < h.length && h[i].t < from) onFrame(h[i++], true);
     draw();

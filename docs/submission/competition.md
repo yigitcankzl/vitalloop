@@ -66,7 +66,7 @@ and one Community Choice prize per entry.
 - **Paired A/B on QNX.** The same attack with and without the policy (62% vs 0% hypotension), and flat priorities against
   the plan (62% vs 1%). Tether has an on/off switch but records no secpol A/B.
 - **QNX breadth.** secpol types per AI, `procnto -P39`, SCHED_SPORADIC, SLM and PLMS, QTD-signed binaries, fsencrypt,
-  pinned CPUs. 148/148 claims are checked in CI against the recordings they cite (13 Nov).
+  pinned CPUs. 150/150 claims are checked in CI against the recordings they cite (13 Nov).
 - **Coverage.** 75 run logs in `docs/qnx-runs/` (62 with frames the web pages replay), now including the OR (`or-anesthesia`, `or-arm-*`, `or-full`), the
   insulin pump (`ap-*`) and the exoskeleton (`exo-*`).
 
