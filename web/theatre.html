@@ -227,6 +227,17 @@
     #z1 { grid-template-rows:repeat(5, 110px); } #z3 { min-height:300px; } #board { grid-template-columns:1fr; } #led { max-height:260px; }
     #z5 .bar { flex-wrap:wrap; } #flags { display:block; } .flag { white-space:normal; }
   }
+  /* a phone: the wall display stacks and wraps instead of running off the side */
+  @media (max-width:640px) {
+    body { grid-template-columns:minmax(0, 1fr); }
+    #pt, #st { white-space:normal; flex-wrap:wrap; } #pt .who { white-space:normal; }
+    #main, #main > *, #z0 > * { min-width:0; }
+    .row { grid-template-columns:minmax(0, 1fr) 150px; } :root { --num:52px; }
+    #z3 { grid-template-columns:1fr; } #armcv { min-height:220px; }
+    .nb { grid-template-columns:1fr; } .nb .lab { padding-top:2px; } #hr-note { white-space:normal; }
+    .nb .sub { margin-top:4px; flex-wrap:wrap; white-space:normal; }
+    .al { white-space:normal; }
+  }
 </style>
 </head>
 <body>

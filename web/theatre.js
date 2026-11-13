@@ -561,14 +561,17 @@
     faults.forEach((x, k) => {
       const fl = flagged.has(x.name), px = TX(W, x.t), nm = SHORT[x.name] || x.name, label = fl ? `${nm}  ◆ runner flag` : nm;
       const tw = c.measureText(label).width, right = px + 3 + tw > W - 2;
-      const x0 = right ? px - 3 - tw : px + 3, row = rowEnd[0] < x0 - 6 ? 0 : rowEnd[1] < x0 - 6 ? 1 : k % 2, y = row ? 16 : 6;
-      rowEnd[row] = right ? px : x0 + tw;
+      // no room in either row (a narrow screen): the marker without its label; the tooltip still names it
+      const x0 = right ? px - 3 - tw : px + 3, row = rowEnd[0] < x0 - 6 ? 0 : rowEnd[1] < x0 - 6 ? 1 : -1, y = row === 1 ? 16 : 6;
+      if (row >= 0) rowEnd[row] = right ? px : x0 + tw;
       c.strokeStyle = fl ? 'rgba(255,176,32,.9)' : 'rgba(230,196,106,.35)'; c.lineWidth = fl ? 1.5 : 1; c.setLineDash(fl ? [] : [2, 3]);
       c.beginPath(); c.moveTo(px, y + 2); c.lineTo(px, ey + bh); c.stroke(); c.setLineDash([]); c.lineWidth = 1;
-      c.fillStyle = fl ? '#FFB020' : '#E6C46A'; c.textAlign = 'left'; c.fillText(label, x0, y);
+      if (row >= 0) { c.fillStyle = fl ? '#FFB020' : '#E6C46A'; c.textAlign = 'left'; c.fillText(label, x0, y); }
     });
     c.fillStyle = '#5C5C5C';
-    for (let m = Math.ceil(t0 / 300) * 300; m <= axisEnd; m += 300) { const x = TX(W, m); c.textAlign = x > W - 20 ? 'right' : 'center'; c.fillText(mmss(m), x, H - 4); }
+    // time ticks every 5 min; on a narrow canvas every 10 or 15, so the labels never run together
+    const tw = c.measureText('00:00').width + 8, every = [300, 600, 900, 1800].find(st => (TX(W, t0 + st) - TX(W, t0)) >= tw) || 1800;
+    for (let m = Math.ceil(t0 / every) * every; m <= axisEnd; m += every) { const x = TX(W, m); c.textAlign = x > W - 20 ? 'right' : 'center'; c.fillText(mmss(m), x, H - 4); }
     tlStatic = off;
     const sc = $('scrub'); sc.style.left = G + 'px'; sc.style.width = Math.max(10, TX(W, t1) - G + 1) + 'px';
   }
