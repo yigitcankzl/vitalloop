@@ -168,8 +168,8 @@
       that checks its doses. Left, the design without a security policy. Right, QNX 8.0 with it. Both are recordings of real runs on QNX, frame by frame.</p>
     <ul class="ctas" aria-label="Explore the recordings">
       <li><a href="attack.html#1">Try to break it</a><span>This attack and eight more, side by side on two bedside monitors.</span></li>
-      <li><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=240&amp;x=5">Watch the bedside</a><span>A recorded QNX run as an ICU monitor: one patient, 14 faults and attacks.</span></li>
-      <li><a href="twin.html?replay=1">Same bug, two targets</a><span>A runaway controller on two QNX targets that differ only in the priority plan.</span></li>
+      <li><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=240&amp;x=5">Watch the bedside</a><span>The 14-fault run as the ICU monitor at the bed would show it.</span></li>
+      <li><a href="twin.html?replay=1">A runaway AI on two targets</a><span>A runaway controller on two QNX targets that differ only in the priority plan.</span></li>
       <li><a href="replay.html">Every recorded run</a><span>All the QNX recordings and their logs, by device, each in its replay page.</span></li>
     </ul>
   </div>
@@ -198,7 +198,7 @@
 
 <section class="blk six" id="six">
   <div class="wrap">
-    <h2>One simplex.hpp, six therapies.</h2>
+    <h2>Six therapies switch through one file.</h2>
     <p class="sub">Every therapy pairs an untrusted AI with a simple fallback. The switching between them is one file, <code>core/simplex.hpp</code>: the same
       <code>vl::Simplex</code> decides who drives each actuator, the AI or its fallback (deadline, bench, rejoin, lockout, envelope, clinician takeover).
       Each therapy adds only its own rules.</p>
@@ -241,7 +241,7 @@
 <section class="blk" id="monitor">
   <div class="wrap mon-grid">
     <div>
-      <h2><span class="cap-big">One patient, 14 faults and attacks, one QNX run.</span><span class="cap-small">A ward patient stops breathing, one QNX run.</span></h2>
+      <h2><span class="cap-big">A 40-minute QNX run with 14 faults and attacks, on the bedside monitor.</span><span class="cap-small">A ward patient stops breathing, recorded on QNX.</span></h2>
       <p class="sub">The same recordings drive a full bedside monitor: 1 Hz trends of the recorded values, every therapy, the QNX processes and IEC 60601-1-8 alarms.</p>
       <p><a href="monitor.html?run=secure-1cpu-all-faults&amp;from=1255&amp;x=5">Open the monitor →</a></p></div>
     <div class="device">
@@ -337,8 +337,8 @@
 
 <section class="blk" id="numbers">
   <div class="wrap">
-    <h2>Measured, not claimed.</h2>
-    <p class="sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. Each number links to its recorded log; the model figure is an offline evaluation on the host.</p>
+    <h2>The numbers, each linked to its log.</h2>
+    <p class="sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. The model figure is an offline evaluation on the host.</p>
     <div class="nums">
       <div><a class="n" href="../docs/qnx-runs/secure-1cpu-all-faults.txt">14</a><span class="t">faults and attacks in one secured run</span><span class="d">survives, 0% hypotension, every reaction within budget</span></div>
       <div><a class="n" href="../docs/qnx-runs/twin-cpu-hog.txt">6</a><span class="t">frames to kill a runaway CPU hog with the priority plan</span><span class="d">flat priorities: 62% hypotensive, ends at MAP 38</span></div>
