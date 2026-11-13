@@ -343,7 +343,7 @@ function alarms() {
   if (!G) if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
   else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
   if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => { const n = a.replace(/_/g, ' ').trim(), at = latchedSince(a.trim());
-    A.push([3, n.toUpperCase(), (at != null ? 'ended ' + fmt2(at) + ' · ' : '') + 'latched until acknowledged']); });
+    A.push([3, n.toUpperCase(), (at != null ? 'ended ' + fmt2(at) + ' · ' : '') + 'latched']); });
   if (!G) if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   let low = '';
   for (let j = idx; j >= 0 && H[j].t > s.t - 30 && !low; j--)
@@ -364,7 +364,7 @@ function renderAlarms() {
   const std = '<span class="std">IEC 60601-1-8 priorities<br>!!! high · !! medium · ! low</span>';
   if (!A.length) { bar.innerHTML = '<div class="al none"><i></i>No active alarms</div>' + std; return; }
   const shown = A.slice(0, 3);
-  bar.innerHTML = shown.map(([p, , lt], i) => `<div class="al a${p}${i ? '' : ' top'}${lt ? ' latched' : ''}"><span class="p">${'!'.repeat(p)}</span><span></span></div>`).join('') +
+  bar.innerHTML = shown.map(([p, , lt], i) => `<div class="al a${p}${i ? '' : ' top'}${lt ? ' latched" title="latched: the alarm condition ended; it stays until a clinician acknowledges it' : ''}"><span class="p">${'!'.repeat(p)}</span><span></span></div>`).join('') +
     (A.length > 3 ? `<div class="al more">+${A.length - 3}</div>` : '') + std;
   bar.querySelectorAll('.al > span:last-child').forEach((e, i) => { const [p, name, lt] = shown[i], tail = (lt ? ' · ' + lt : '') + (s.audioPaused && p === 3 ? ' (audio paused)' : '');
     e.title = name + tail; e.textContent = name;

@@ -506,7 +506,7 @@ function renderAlarms() {
   if (!G) if (s.ventSrc === 'fallback' && bedMode() === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
   if (!G) if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
   else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
-  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, a.replace(/_/g, ' ') + ' · ended, latched until acknowledged']));
+  if (s.latched && s.latched !== 'none') s.latched.split('|').forEach(a => A.push([3, a.replace(/_/g, ' ') + ' · ended, latched']));
   if (!G) if (s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   const recent = frames.filter(f => f.t > s.t - 30 && f.event).flatMap(f => f.event.split(' · '));
   const low = [...recent].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e));
