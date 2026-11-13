@@ -66,7 +66,7 @@ and one Community Choice prize per entry.
 - **Paired A/B on QNX.** The same attack with and without the policy (62% vs 0% hypotension), and flat priorities against
   the plan (62% vs 1%). Tether has an on/off switch but records no secpol A/B.
 - **QNX breadth.** secpol types per AI, `procnto -P39`, SCHED_SPORADIC, SLM and PLMS, QTD-signed binaries, fsencrypt,
-  pinned CPUs. 63/63 claims are checked in CI against the recordings they cite.
+  pinned CPUs. 142/142 claims are checked in CI against the recordings they cite (13 Nov).
 - **Coverage.** 74 recordings in `docs/qnx-runs/`, now including the OR (`or-anesthesia`, `or-arm-*`, `or-full`), the
   insulin pump (`ap-*`) and the exoskeleton (`exo-*`).
 
@@ -74,9 +74,9 @@ and one Community Choice prize per entry.
 
 - **Not public.** STATUS.md lists the repo as private, with no Devpost page and no YouTube video. At least 8
   medical-domain rivals already have a public repo and a video.
-- **Stale docs contradict the recordings.** The README therapy table says "pending" for the anesthesia, arm, insulin
-  and exo QNX recordings, and `docs/for-judges.md` says "or-arm-guarded (pending)". The runs are all in
-  `docs/qnx-runs/`. A judge checking a claim will find the mismatch.
+- ~~**Stale docs contradict the recordings.**~~ Resolved 13 Nov: the README and `docs/for-judges.md` no longer say
+  "pending"; they quote the re-recorded `or-*`, `ap-*` and `exo-*` runs (05bbd57), and `tests/claims_check.py` checks
+  those numbers. The submission drafts in `docs/submission/` quote the same runs.
 - **Design and focus.** Six therapies plus PCA, against Titra's single user and single story. "Complete, coherent
   product" favours the single story unless one hero scene leads.
 - **The impact case is not quantified the way Titra's is.** Titra opens with an RCT effect size, WHO mortality figures
@@ -98,8 +98,8 @@ The four criteria are weighted equally, and Technological Implementation breaks 
 2. **One hero scene, then "the same guardian everywhere" (Design and Impact).** Lead with hemorrhage resuscitation (the
    fluid and pressor therapy on Pulse) for one named user, as Titra does with its night-shift nurse. Give cited numbers
    for the problem: hemorrhage deaths, the closed-loop resuscitation literature, the FDA virtual-cohort guidance. Move
-   the other five therapies into a single "one pattern, six devices" section with one row each. Fix the stale "pending"
-   entries in the README and `for-judges.md` before anything else.
+   the other five therapies into a single "one pattern, six devices" section with one row each. (The stale "pending"
+   entries in the README and `for-judges.md` are fixed, 13 Nov.)
 3. **Close the two technical gaps a QNX engineer will probe (Technological Implementation, the tie-breaker).** (a) Boot
    on QEMU aarch64 at least, ideally a Raspberry Pi 5, and record one secure fault run there. (b) Fix or re-record the
    guardian CPU-budget case (`secure-spin-busy`). Time the fault reactions from outside the guest, as Titra does, so that

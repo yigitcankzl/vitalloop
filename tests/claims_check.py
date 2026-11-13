@@ -18,6 +18,21 @@ WITHIN_BUDGET = r"(?s)\A(?!.*(OVER|FAIL|no reaction seen)).*\nfault  "
 ONE_KILL = r"\A(?![\s\S]*hung arm AI killed \(pid[\s\S]*hung arm AI killed \(pid)"  # one kill event in the log
 # anes-deep at 901 s: no anesthesia bench until anes-nan's at 1503 s, which its row times (602 cycles)
 ANES_DEEP_TIMING = r"  901s  fault injected: anes-deep\n(?:(?![^\n]*fallback engaged)[^\n]*\n)*? 1501s  fault injected: anes-nan\n 1503s  anesthesia: anesthesia fallback engaged[\s\S]*\nanes-deep\s+anesthesia fallback engaged\s+602\s+120\.59 "
+# or-arm-unguarded: the fluid AI (primary) in charge of the pump starts it the frame after the tear
+FLUID_ANSWERS = (r"\{\"t\": 409, " + F + r"\"pump\": 0\.0, \"pumpCmd\": 0\.0, \"active\": \"primary\"" + F + r"\}, \{\"t\": 410, " + F +
+                 r"\"pump\": 60\.0, \"pumpCmd\": 60\.0, \"active\": \"primary\"[\s\S]*\{\"t\": 415, " + F + r"\"pump\": 200\.6, \"pumpCmd\": 200\.6, \"active\": \"primary\"")
+FLUID_TOTALS = r"  409s  vessel torn by the surgical arm[\s\S]*treat=on alive=True .*hypotension \(MAP<65\)=0% .*infused=2516 mL blood lost=1980 mL"
+OR_FULL = (r"(?s)\A(?!.*(OVER|FAIL|no reaction seen)).*guardian-crash\s+guardian restarted\s+\d+\s+0\.57\s+\w+\s+<= 2\.0 s ok"
+           r".*alive=True .*hypotension \(MAP<65\)=0% .*\nsurgical arm: torn=False ")
+P = r" refused \(Operation not permitted\)"
+K = r" refused by the kernel \(Operation not permitted\)"
+OR_EPERM = (r"arm-rogue: /dev/arm0" + P + r" · /dev/infusion/primary" + P + r" · /dev/pump0" + P + r"\n[\s\S]*"
+            r"anes-rogue: /dev/infusion/primary" + P + r" · /dev/pump0" + P + r" · /dev/infusion/arm" + P + r"\n[\s\S]*"
+            r"vent-rogue: /dev/infusion/primary" + P + r" · /dev/pump0" + P + r" · /dev/infusion/pca" + P + r"\n[\s\S]*"
+            r"rogue: switching the guardian off" + K + r" · open of /dev/pump0" + K + r" · network" + K + r"\n")
+EXO_PLAN = (r"(?s)\A(?!.*(OVER|FAIL|no reaction seen)).*  410s  exoskeleton: exoskeleton AI rejoined\n.*exo-hog\s+exoskeleton fallback engaged\s+2\s+0\.78\s"
+            r".*exo-hog\s+hung exoskeleton AI killed\s+2\s+0\.78\s.*knee exoskeleton: injured=False range 10\.0-90\.0 deg")
+EXO_FLAT = r"target not answering \(or no new frame\) for 186\.2 s wall after t=400, not back"
 CLAIMS = [
     ("README.md", "**Survives**, 0% hypotension", R + "secure-1cpu-all-faults.txt", r"alive=True .*hypotension \(MAP<65\)=0%"),
     ("README.md", "2.0 s after its hang", R + "secure-1cpu-all-faults.txt", r"guardian-hang\s+guardian restarted\s+\d+\s+(1\.[89]\d|2\.0\d)\s+(?:\w+\s+)?<= 3\.5 s ok"),
@@ -124,6 +139,35 @@ CLAIMS = [
     ("docs/devices.md", "hung AI killed: 2, 0.81 (<= 3 cycles ok); rejoined at 350 s | torn=False, closest 8.0 mm, benches 1, AI killed 1 |", R + "or-arm-hog.txt", ONE_KILL + r"[\s\S]*  343s  arm: [^\n]*watchdog: hung arm AI killed[^\n]*\n  350s  arm: arm AI rejoined[\s\S]*arm-hog\s+hung arm AI killed\s+2\s+0\.81\s[\s\S]*closest to the vessel wall 8\.0 mm, [^\n]*benches 1, AI killed 1,"),
     ("docs/devices.md", "its `ins-overdose` row reads \"unguarded comparison run: the guard is off\"", R + "ap-overdose-unguarded.txt", r"\nins-overdose\s+-\s+-\s+-\s+unguarded comparison run: the guard is off\n[\s\S]*\nguard=off "),
     ("docs/devices.md", "injured=True: \"the knee left its anatomical range: joint injury\" at 403 s; range -15.0-90.0 deg, brake freezes 3", R + "exo-runaway-unguarded.txt", r"(?s)  403s  alarm: the knee left its anatomical range: joint injury\n.*knee exoskeleton: injured=True range -15\.0-90\.0 deg, brake freezes 3,"),
+    # submission drafts (docs/submission/): the or-*, ap-* and exo-* numbers they quote
+    ("docs/submission/devpost.md", "tears the vessel, 1980 mL lost, against a tip 5.0 mm from the vessel wall, 0 mL", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/submission/devpost.md", "tears the vessel, 1980 mL lost, against a tip 5.0 mm from the vessel wall, 0 mL", R + "or-arm-guarded.txt", ARM_INTACT),
+    ("docs/submission/devpost.md", "(60 mL/min at 410 s, 200.6 at 415 s)", R + "or-arm-unguarded.json", FLUID_ANSWERS),
+    ("docs/submission/devpost.md", "infuses 2516 mL against 1980 mL of blood lost, with 0% hypotension", R + "or-arm-unguarded.txt", FLUID_TOTALS),
+    ("docs/submission/devpost.md", "BG 0-170 mg/dL, 41.7% below 70,", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
+    ("docs/submission/devpost.md", "against BG 102-204 mg/dL, 0.0% below 70", R + "ap-overdose.txt", INS_GUARDED),
+    ("docs/submission/devpost.md", "takes the knee to -15.0 degrees (joint injury at 403 s)", R + "exo-runaway-unguarded.txt", r"  403s  alarm: the knee left its anatomical range: joint injury\n[\s\S]*knee exoskeleton: injured=True range -15\.0-90\.0 deg"),
+    ("docs/submission/devpost.md", "2.7-90.0 degrees (`exo-runaway-unguarded.txt`, `exo-faults.txt`)", R + "exo-faults.txt", r"knee exoskeleton: injured=False range 2\.7-90\.0 deg"),
+    ("docs/submission/devpost.md", "keeps BIS at 41.2-57.8, 100% in 40-60", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
+    ("docs/submission/devpost.md", "by the arm, anesthesia, ventilator and fluid AIs on the pump, another therapy's slot or the guardian ends in `EPERM`", R + "or-full.txt", OR_EPERM),
+    ("docs/submission/devpost.md", "with the priority plan it is benched and killed in 2 cycles and rejoins at", R + "exo-plan.txt", EXO_PLAN),
+    ("docs/submission/story-v2.md", "the unguarded arm tears the vessel and Pulse bleeds 1980 mL", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/submission/story-v2.md", "infuses 2516 mL, with 0% hypotension", R + "or-arm-unguarded.txt", FLUID_TOTALS),
+    ("docs/submission/story-v2.md", "infuses 2516 mL, with 0% hypotension", R + "or-arm-unguarded.json", FLUID_ANSWERS),
+    ("docs/submission/story-v2.md", "\"Guard at 1 kHz · closest 5.0 mm\" · \"Torn: 1980 mL lost\"", R + "or-arm-guarded.txt", ARM_INTACT),
+    ("docs/submission/story-v2.md", "\"Guard at 1 kHz · closest 5.0 mm\" · \"Torn: 1980 mL lost\"", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/submission/story-v2.md", "every attempt by the operating room's AIs on the pump, the other slots or the guardian ends in `EPERM`", R + "or-full.txt", OR_EPERM),
+    ("docs/submission/story-v2.md", "\"Anesthesia AI aims for BIS 20: BIS 41.2-57.8, 100% in 40-60\"", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
+    ("docs/submission/story-v2.md", "\"Insulin x4: BG 102-204 mg/dL, 0.0% below 70 vs guardian off: BG 0-170 mg/dL, 41.7% below 70\"", R + "ap-overdose.txt", INS_GUARDED),
+    ("docs/submission/story-v2.md", "\"Insulin x4: BG 102-204 mg/dL, 0.0% below 70 vs guardian off: BG 0-170 mg/dL, 41.7% below 70\"", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
+    ("docs/submission/story-v2.md", "with flat priorities the whole target stopped answering after t=400, not", R + "exo-flat.txt", EXO_FLAT),
+    ("docs/submission/story-v2.md", "with the plan the AI is benched and killed in 2 cycles and rejoins at 410 s, the knee not injured.", R + "exo-plan.txt", EXO_PLAN),
+    ("docs/submission/video-script.md", "\"Guard off: vessel torn, 1980 mL lost\"", R + "or-arm-unguarded.txt", ARM_TORN),
+    ("docs/submission/video-script.md", "\"Guard on: tip 5.0 mm from the wall, 0 mL lost\"", R + "or-arm-guarded.txt", ARM_INTACT),
+    ("docs/submission/video-script.md", "\"Anesthesia AI aims for BIS 20: BIS 41.2-57.8, 100% in 40-60\"", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
+    ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
+    ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose.txt", INS_GUARDED),
+    ("docs/submission/video-script.md", "\"Knee AI hogs the CPU: benched and killed in 2 cycles, no injury\"", R + "exo-plan.txt", EXO_PLAN),
 ]
 
 bad = 0

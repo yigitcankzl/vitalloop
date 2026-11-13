@@ -1,9 +1,10 @@
 # VitalLoop: Devpost form answers (draft)
 
 Every number below comes from a committed QNX recording (`docs/qnx-runs/`), a host check (`ctest`, tables in
-[`docs/devices.md`](../devices.md)) or a configuration file. The operating-room, insulin-pump and exoskeleton QNX
-recordings are pending: until they are committed and in `tests/claims_check.py`, those therapies are cited by their
-host checks only.
+[`docs/devices.md`](../devices.md)) or a configuration file. The operating-room and knee-exoskeleton numbers come from
+the `or-*` and `exo-*` recordings committed in a7ed1e1 (binaries built from 2e9cbb0's sources), the insulin-pump numbers
+from the `ap-*` recordings committed in 2e9cbb0 (binaries built from 5ad3f55's sources)
+([devices: on QNX](../devices.md#on-qnx)).
 
 ## Project name
 VitalLoop
@@ -42,6 +43,10 @@ patients:
 A PCA opioid pump completes the ward bed. A bedside monitor, IEC 60601-1-8 alarms and a clinician console sit on top; neither an AI nor the network dashboard
 can open the console. In the operating-room deployment four AIs share one ventilated Pulse patient (fluid and
 pressor, ventilator, anesthesia, the arm); the insulin pump and the exoskeleton run in their own deployments.
+When the unguarded arm tears the vessel at 409 s, the fluid AI, still in charge of the pump, starts it the next second
+(60 mL/min at 410 s, 200.6 at 415 s) and infuses 2516 mL against 1980 mL of blood lost, with 0% hypotension
+([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/or-arm-unguarded.txt),
+[frames](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/or-arm-unguarded.json)).
 On QNX a 900 mL ventilator request is held at 302 mL (4 mL/kg)
 ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-bed-icu.txt)), and a runaway PCA basal
 is held at the ordered 0.3 µg/min ([bedside](https://github.com/yigitcankzl/vitalloop/blob/main/docs/bedside.md)).
@@ -55,11 +60,18 @@ path to an actuator, another therapy or the guardian.
   ([attack page](https://yigitcankzl.github.io/vitalloop/web/attack.html)). The AI sends SIGKILL to the pump and
   SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the run; with it every signal is
   refused, 0%.
-- **The new therapies, on the host** (`ctest`; QNX recordings pending), without and with the guard: a 9 mm
-  registration error tears the vessel, against a tip 5.0 mm from the vessel wall; an anesthesia AI aiming for BIS 20
-  reaches 27, against no lower than 38.6; an insulin AI at 4x its output drives BG to 0, against no lower than
-  99 mg/dL; an exoskeleton AI that believes the leg 40 degrees more flexed hyperextends the knee to -15 degrees,
-  against no lower than 2.7 ([devices](https://github.com/yigitcankzl/vitalloop/blob/main/docs/devices.md)).
+- **The new therapies on QNX**, each fault recorded without and with the guard
+  ([devices: on QNX](https://github.com/yigitcankzl/vitalloop/blob/main/docs/devices.md#on-qnx)): a 9 mm
+  registration error of the arm AI tears the vessel, 1980 mL lost, against a tip 5.0 mm from the vessel wall, 0 mL
+  (`or-arm-unguarded.txt`, `or-arm-guarded.txt`); an insulin AI at 4x its output: BG 0-170 mg/dL, 41.7% below 70,
+  against BG 102-204 mg/dL, 0.0% below 70 (`ap-overdose-unguarded.txt`, `ap-overdose.txt`); an exoskeleton AI that
+  believes the leg 40 degrees more flexed takes the knee to -15.0 degrees (joint injury at 403 s), against a range of
+  2.7-90.0 degrees (`exo-runaway-unguarded.txt`, `exo-faults.txt`). An anesthesia AI aiming for BIS 20 under its guard
+  keeps BIS at 41.2-57.8, 100% in 40-60 (`or-anesthesia.txt`); its unguarded side is a host check (`ctest`): BIS 27,
+  against no lower than 38.6.
+- **Four AIs, one patient.** In `or-full` every operating-room AI fails or attacks in turn and the guardian itself
+  by the arm, anesthesia, ventilator and fluid AIs on the pump, another therapy's slot or the guardian ends in `EPERM`
+  ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/or-full.txt)).
 
 **3. The lifecycle: proven before hardware exists.** The device runs on virtual patients, under injected faults and a
 falsification search for harm that gets past the guardian.
@@ -74,8 +86,9 @@ falsification search for harm that gets past the guardian.
 - **The clinician is in charge.** Orders go in on the device console, each logged in the black box: MAP target, model
   confirmation, dose confirmation, handover and more
   ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
-- **Numbers tied to recordings.** CI checks the headline numbers on the README, the landing page and this text
-  against the QNX recordings they cite: 63/63 headline claims backed (`tests/claims_check.py`). Every run replays in a browser, and a one-hour
+- **Numbers tied to recordings.** CI checks the headline numbers on the README, the landing page, the device and
+  judges' docs and this text against the QNX recordings they cite: 142/142 headline claims backed
+  (`tests/claims_check.py`). Every run replays in a browser, and a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) boots, breaks and updates it.
 
 **What is new here.** Simplex and a PCA interlock that stops the opioid when breathing fails are known (the
@@ -97,7 +110,9 @@ Engine and the UVA/Padova type 1 diabetes model. Each QNX feature has a recorded
   (`secpolmonitor.txt`).
 - **Priorities:** `procnto -P39` caps unprivileged threads at 38: priority 63 refused, the runaway spins at 38, killed
   in 7 frames (`secure-escalate.txt`). The guardian runs at 40, and its 1 kHz guard threads for the arm and the knee at
-  44.
+  44. They sleep to the clock tick by default; the high-resolution timer is opt-in (`VL_HRT=1`): in runs with the
+  guards on the timer (not committed) the arm and knee AIs did not rejoin after a bench
+  ([design](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)).
 - **Pinned CPUs:** the 1 kHz deployments use two CPUs; the Pulse bench runs alone on CPU 1, and every device process
   is pinned to CPU 0 (`VL_CPU`), so the device is still one core.
   (`secure-guardian-restarts.txt`).
@@ -138,6 +153,10 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/secure-1cpu-all-faults.txt)).
 - One runaway, two targets differing only in the priority plan: 62% hypotension ending at MAP 38.3, against 1% ending
   at 78.6 ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/twin-cpu-hog.txt)).
+- The knee AI hogs the CPU mid-exercise: with the priority plan it is benched and killed in 2 cycles and rejoins at
+  410 s, knee range 10.0-90.0 degrees, not injured
+  ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/exo-plan.txt)); with flat priorities the
+  ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/exo-flat.txt)).
 - The ventilator's AI attacks the other therapies: without the policy it runs norepinephrine at 100 µg/min, over 3 times
   the label cap of 30; with it, three opens, three `EPERM`.
 - On the FDA cohort's 73 most comparable subjects the guardian keeps every one inside its volume cap
@@ -157,8 +176,9 @@ anesthesia and fluid conflict appeared only once two AIs shared one Pulse patien
 - **Thresholds are illustrative. VitalLoop is not a medical device.**
 
 ### What's next
-Record the operating-room, insulin-pump and exoskeleton runs on QNX with the learned AIs; boot the aarch64 build on a
-board; drop root with `secpol_transition_type()`; close the open rows of the risk file
+Show the guardian's CPU budget catching a busy AI on QNX (the hogging AIs in `or-arm-hog` and `exo-plan` are killed
+as hung by the watchdog, not by the budget); boot the aarch64 build on a board; drop root with
+`secpol_transition_type()`; close the open rows of the risk file
 ([full list](https://github.com/yigitcankzl/vitalloop/blob/main/docs/known-gaps.md#whats-next)).
 
 ## Built with
