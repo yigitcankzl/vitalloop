@@ -217,7 +217,7 @@ if (new URLSearchParams(location.search).get('embed') !== '1' && !/^\/(index\.ht
     </svg>
     <div class="cap" id="p-cap">--</div>
     <div id="alarms"><div class="h">ALARMS</div><div id="al-list" class="none">none</div>
-      <div class="dl">alarm delays: under-dosing 10 cycles · a-line artifact 12 frames · saturation 30 s</div></div>
+      <div class="dl">alarm delays (patient time, one control cycle a second): under-dosing 10 s · a-line artifact 12 s · saturation 30 s</div></div>
   </div>
   <div class="chart"><canvas id="trends"></canvas>
     <div id="handover" hidden><h3 id="h-title">HANDOVER</h3><div class="why" id="h-why"></div>
@@ -426,7 +426,7 @@ function onFrame(f, replay) {
   }
   // the pill follows the frames: a guardian that has produced no frame for more than 5 frames is not shown as on
   const glag = s.guardianLag || 0;
-  chip('c-guard', !s.guarded ? 'GUARDIAN OFF' : glag > 5 ? `GUARDIAN SILENT · ${glag} FRAMES` : 'guardian on', s.guarded && glag <= 5 ? 'ok' : 'bad');
+  chip('c-guard', !s.guarded ? 'GUARDIAN OFF' : glag > 5 ? `GUARDIAN SILENT · ${fmt2(glag)}` : 'guardian on', s.guarded && glag <= 5 ? 'ok' : 'bad');
   $('c-alive').hidden = s.alive !== false;
   const locked = s.qnx && s.qnx.policyEnforced;
   const gb = $('b-guard'), tb = $('b-treat');
