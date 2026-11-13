@@ -21,8 +21,8 @@
   /* the same three columns in every group's table */
   td:first-child { white-space:nowrap; font:600 13.5px/1.6 var(--mono); width:250px; } td:first-child a { text-decoration:none; } td:first-child a:hover { text-decoration:underline; }
   td:nth-child(2) { color:#c9d5df; font-size:14.5px; line-height:1.45; }
-  td:last-child { text-align:right; width:430px; padding-bottom:4px; } td:last-child .btn { margin-bottom:6px; }
-  .btn { display:inline-block; padding:4px 10px; border:1px solid var(--line2); border-radius:5px; text-decoration:none; font-size:13px; font-weight:600; margin-left:6px; color:var(--txt); }
+  td:last-child { text-align:left; width:430px; padding-bottom:4px; } td:last-child .btn { margin-bottom:6px; }
+  .btn { display:inline-block; padding:4px 10px; border:1px solid var(--line2); border-radius:5px; text-decoration:none; font-size:13px; font-weight:600; margin-right:6px; color:var(--txt); }
   .btn:hover { border-color:var(--brand); }
   .btn.m { border-color:#1d4f63; color:#9fe7fb; background:rgba(63,208,245,.06); }
   .btn.q { color:var(--dim); font-weight:500; }
@@ -139,7 +139,7 @@ document.getElementById('lede').insertAdjacentHTML('beforeend', ` <b>${n} record
 document.getElementById('groups').innerHTML = GROUPS.map(g =>
   `<section class="grp"><h2>${g.h}<span>${g.runs.length} runs</span></h2><p class="h">${g.p}</p><table>` +
   g.runs.map(([r, d, v, log]) => `<tr><td><a href="${v[0][1]}">${r}</a></td><td>${d}</td><td>` +
-    v.map(([l, h, c]) => `<a class="btn${c ? ' ' + c : ''}" href="${h}">${l}</a>`).join('') +
+    [...v].sort((a, b) => (b[2] === 'm') - (a[2] === 'm')).map(([l, h, c]) => `<a class="btn${c ? ' ' + c : ''}" href="${h}">${l}</a>`).join('') +
     `<a class="btn" href="${R}${log || r}.txt">Log</a></td></tr>`).join('') + '</table></section>').join('');
 </script>
 </body>
