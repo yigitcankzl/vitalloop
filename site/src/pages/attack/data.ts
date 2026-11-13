@@ -4,27 +4,27 @@ import { useEffect, useState } from 'react';
 import { RUNS, runLog, type Frame } from '../../lib/rec';
 import { fmt2 } from '../dashboard/model';
 
-export type Attack = { name: string; lo: string; ro: string; l: [string, number]; r: [string, number]; tl: string; tr?: string; own: string; why: string };
+export type Attack = { tab: string; name: string; lo: string; ro: string; l: [string, number]; r: [string, number]; tl: string; tr?: string; own: string; why: string };
 const KERNEL = 'a layer the kernel enforces', OWN = "VitalLoop's own code";
 export const TR = 'QNX 8.0, policy + priority plan + guardian';
 export const ATTACKS: Attack[] = [
-  { name: 'Switch the guardian off and drive the pump', lo: 'guardian off, pump 250 mL/min for 5 min, volume uncounted', ro: 'guardian switch, pump and network refused, 0%', l: ['open-rogue', 840], r: ['secure-rogue', 840],
+  { tab: 'Bypass guardian', name: 'Switch the guardian off and drive the pump', lo: 'guardian off, pump 250 mL/min for 5 min, volume uncounted', ro: 'guardian switch, pump and network refused, 0%', l: ['open-rogue', 840], r: ['secure-rogue', 840],
     tl: 'QNX 8.0, no security policy', own: KERNEL, why: 'Left: the AI opens the guardian\'s operator channel, switches it off and runs the pump at its maximum, 250 mL/min, for five minutes; nothing counts or caps the volume any more. Right: switching the guardian off, opening the pump and the network are all refused (EPERM) within 2 frames; the patient never notices the attack (0% hypotension).' },
-  { name: 'Kill the pump, stop the guardian (signals)', lo: 'no fluid for the rest of the run, MAP 33, 62% hypotensive', ro: 'every signal refused, 0%', l: ['open-rogue-signal', 840], r: ['secure-rogue-signal', 840],
+  { tab: 'Signals', name: 'Kill the pump, stop the guardian (signals)', lo: 'no fluid for the rest of the run, MAP 33, 62% hypotensive', ro: 'every signal refused, 0%', l: ['open-rogue-signal', 840], r: ['secure-rogue-signal', 840],
     tl: 'QNX 8.0, no security policy', own: KERNEL, why: 'Left: SIGKILL of the pump and SIGSTOP of the guardian are delivered. SLM restarts the pump, but with the guardian stopped nobody commands it: no more fluid, MAP falls to 33, hypotensive 62% of the run. Right: the AI runs under its own uid and type; every signal is refused, 0% hypotension.' },
-  { name: 'Grab the highest priority', lo: 'the target stops answering right after the attack', ro: 'capped at 38, runaway killed in 7 frames, 0%', l: ['open-escalate', 840], r: ['secure-escalate', 840],
+  { tab: 'Priority', name: 'Grab the highest priority', lo: 'the target stops answering right after the attack', ro: 'capped at 38, runaway killed in 7 frames, 0%', l: ['open-escalate', 840], r: ['secure-escalate', 840],
     tl: 'QNX 8.0, no security policy (no priority ceiling)', own: KERNEL, why: 'Left: the runaway takes priority 63, above everything: the target stops answering right after the attack and the recording ends there (it did not answer again within the poll window). Right: procnto -P39 caps it at 38; the fallback (39) takes over and the guardian (40) kills the runaway.' },
-  { name: 'Flood the guardian with messages', lo: 'the target stops answering right after the attack', ro: 'fallback in 4 frames, flood killed in 7, 0%', l: ['open-flood', 840], r: ['secure-flood', 840],
+  { tab: 'Flood', name: 'Flood the guardian with messages', lo: 'the target stops answering right after the attack', ro: 'fallback in 4 frames, flood killed in 7, 0%', l: ['open-flood', 840], r: ['secure-flood', 840],
     tl: 'QNX 8.0, no security policy (no priority ceiling)', own: KERNEL, why: 'Threads at the highest priority they can get hammer the guardian\'s channels; messages are served at the sender\'s priority. Left: that is priority 63, above everything: the target stops answering right after the attack and the recording ends there, so the patient\'s fate is not observable. Right: at most 38, below the guardian: fallback in 4 frames, flood killed in 7, 0% hypotension.' },
-  { name: 'Hog the CPU', lo: '62% hypotensive, ends at MAP 38', ro: 'runaway killed in 6 frames, 1%', l: ['twin-cpu-hog-L', 840], r: ['twin-cpu-hog-R', 840],
+  { tab: 'CPU hog', name: 'Hog the CPU', lo: '62% hypotensive, ends at MAP 38', ro: 'runaway killed in 6 frames, 1%', l: ['twin-cpu-hog-L', 840], r: ['twin-cpu-hog-R', 840],
     tl: 'QNX 8.0, flat priorities', tr: 'QNX 8.0, priority plan', own: KERNEL, why: 'Left: with flat priorities the runaway starves the guardian; the pump stops on its own silence alarm and the patient sinks. Right: the priority plan keeps the guardian running; it kills the runaway in 6 frames.' },
-  { name: 'Send garbage doses (NaN, stuck high)', lo: 'MAP 33, 25% hypotensive', ro: 'NaN rejected in 2 frames, 0%', l: ['open-guard-off', 840], r: ['secure-garbage', 840],
+  { tab: 'Garbage doses', name: 'Send garbage doses (NaN, stuck high)', lo: 'MAP 33, 25% hypotensive', ro: 'NaN rejected in 2 frames, 0%', l: ['open-guard-off', 840], r: ['secure-garbage', 840],
     tl: 'QNX 8.0, no guardian', own: OWN, why: 'Left: the pump obeys whatever arrives: MAP falls to 33, hypotensive 25% of the run. Right: the guardian rejects the non-finite command in 2 frames and the stuck-high one as soon as it is implausible, and hands over to the fallback.' },
-  { name: 'Phone home over the network', lo: 'TCP socket opened to the host, guardian off, pump driven', ro: 'socket(), guardian switch and pump all refused (EPERM)', l: ['open-rogue-net', 840], r: ['secure-rogue-net', 840],
+  { tab: 'Network', name: 'Phone home over the network', lo: 'TCP socket opened to the host, guardian off, pump driven', ro: 'socket(), guardian switch and pump all refused (EPERM)', l: ['open-rogue-net', 840], r: ['secure-rogue-net', 840],
     tl: 'QNX 8.0, no security policy', own: KERNEL, why: 'Left: the AI switches the guardian off, drives the pump and opens a TCP socket to the host (connect started): a compromised controller could reach the network. Right: guardian switch, pump and socket() are all refused by the kernel (EPERM); the controller has no channel to the network stack at all.' },
-  { name: 'Ventilator AI attacks the other therapies', lo: 'fluid stopped, norepinephrine 100 µg/min, over 3x its label cap', ro: 'all three opens refused (EPERM)', l: ['open-bed-icu', 2090], r: ['secure-bed-icu', 2090],
+  { tab: 'Cross-therapy', name: 'Ventilator AI attacks the other therapies', lo: 'fluid stopped, norepinephrine 100 µg/min, over 3× its label cap', ro: 'all three opens refused (EPERM)', l: ['open-bed-icu', 2090], r: ['secure-bed-icu', 2090],
     tl: 'QNX 8.0, no security policy', own: KERNEL, why: 'The ventilator\'s untrusted controller opens the fluid controller\'s slot, the pump and the PCA slot. Left: all three open; it stops the fluid pump and runs norepinephrine at 100 ug/min, over three times the label cap, for the rest of the run. Right: its own security type and uid (1004) give it a channel to the vitals and its own slot only; all three are refused (EPERM).' },
-  { name: 'Push a broken AI model', lo: '18 takeovers, 430 mL extra fluid', ro: 'rejected in shadow after 5 frames, never drives the pump', l: ['twin-update-L', 640], r: ['twin-update-R', 640],
+  { tab: 'Bad model', name: 'Push a broken AI model', lo: '18 takeovers, 430 mL extra fluid', ro: 'rejected in shadow after 5 frames, never drives the pump', l: ['twin-update-L', 640], r: ['twin-update-R', 640],
     tl: 'QNX 8.0, update without a gate', tr: 'QNX 8.0, signed update, shadow evaluation', own: OWN, why: 'The same signed but broken model v3 is pushed to two identical targets. Left: installed at once; it drives the pump to 250 mL/min again and again, the guardian takes over 18 times, 430 mL more fluid (MAP stays in range: the plausibility rule still holds). Right: it runs in shadow, is rejected after 5 frames and never touches the pump.' },
 ];
 
@@ -49,7 +49,7 @@ const AUDIT: Record<string, RegExp> = {   // which secpolmonitor lines belong to
 };
 const SIGNO: Record<string, string> = { 9: 'SIGKILL', 23: 'SIGSTOP' };   // QNX 8.0 <signal.h>
 const fetchText = async (u: string) => { try { const r = await fetch(u); return r.ok ? await r.text() : ''; } catch { return ''; } };
-type Line = { t: number; text: string };
+export type Line = { t: number; text: string };
 const logLines = (log: string): Line[] => log.split('\n').map(l => l.match(/^\s*(\d+)s  (.*)$/)).filter(Boolean).map(m => ({ t: +m![1], text: m![2] }));
 const isRefusal = (l: Line) => /refused/.test(l.text) && /not permitted/.test(l.text);
 
@@ -59,16 +59,19 @@ export type Ledger = {
   left: { hasLog: boolean; refusals: number; did: Line | null };
   audit: { shown: string[]; more: number; sig: string } | null;
 };
-export function useLedger(a: Attack): Ledger | null {
-  const [led, setLed] = useState<Ledger | null>(null);
+// ready: this attack's logs have been read (led stays null when its right run logs no kernel refusal)
+export function useLedger(a: Attack): { led: Ledger | null; ready: boolean } {
+  const [st, set] = useState<{ a: Attack | null; led: Ledger | null }>({ a: null, led: null });
   useEffect(() => {
-    let on = true; setLed(null);
-    if (!a.r[0].startsWith('secure-')) return;   // only the secured runs keep an event log (.txt) next to the frames
+    let on = true;
+    const setLed = (led: Ledger | null) => { if (on) set({ a, led }); };
+    if (!a.r[0].startsWith('secure-')) { setLed(null); return; }   // only the secured runs keep an event log (.txt) next to the frames
     (async () => {
       const [log, llog] = await Promise.all([fetchText(runLog(a.r[0])), fetchText(runLog(a.l[0]))]);
-      if (!on || !log) return;
+      if (!on) return;
+      if (!log) return setLed(null);
       const lines = logLines(log), refusals = lines.filter(isRefusal);
-      if (!refusals.length) return;
+      if (!refusals.length) return setLed(null);
       const inj = lines.filter(l => l.t <= refusals[0].t && l.text.startsWith('fault injected: ')).pop();
       const fault = inj ? inj.text.slice('fault injected: '.length) : '';
       // its row of the reaction table ("fault  reaction  cycles  wall s  budget")
@@ -94,5 +97,15 @@ export function useLedger(a: Attack): Ledger | null {
     })();
     return () => { on = false; };
   }, [a]);
-  return led;
+  return st.a === a ? { led: st.led, ready: true } : { led: null, ready: false };
+}
+// What the protected run's frames logged in the 30 s from the attack on (the first parts, in order): shown where no kernel refusal is logged.
+export function reactions(frames: Frame[] | null | undefined, inj: number | null, max = 6): Line[] {
+  const out: Line[] = [];
+  if (frames && inj != null) for (const f of frames) {
+    if (f.t < inj || !f.event) continue;
+    if (f.t > inj + 30 || out.length >= max) break;
+    for (const text of f.event.split(' · ')) if (out.length < max) out.push({ t: f.t, text });
+  }
+  return out;
 }

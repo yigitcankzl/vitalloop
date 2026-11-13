@@ -1,11 +1,12 @@
 // The parts every replay panel shares: the recording's label and its pending / partial wording (port of Rec.pending and
-// Rec.label in web/rec.js), the host check shown when there is no recording, the controls with the spring scrubber, the
+// Rec.label in web/rec.js), the host check shown when there is no recording, the panel's summary row, the site's transport above the chart, the
 // event list and the "who drives" handover.
-import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { LayoutGroup, motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react';
+import { memo, useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { LayoutGroup, motion, useInView, useReducedMotion } from 'motion/react';
+import Transport, { type Mark } from '../../ui/Transport';
 import { END, RUNS, cleanEvent, doc, mmss, type Rec } from '../../lib/rec';
 import { usePlayback } from '../../lib/playback';
-import { srcName, why, type Ev } from './lib';
+import { srcName, toneOf, why, type Ev } from './lib';
 
 /** a placeholder in place of a panel or a side: no recording, and why */
 export function Pending({ file, why, extra = '' }: { file: string; why: string; extra?: string }) {
@@ -30,10 +31,10 @@ export function HostCheck({ h, recs }: { h: { check: string; without: string; wi
   return (
     <div className="th-hc">
       <p className="th-hc-sc">{h.check}</p>
-      <dl className="th-heads">
-        <div><dt>Without the guard</dt><dd><b className="num th-bad">{h.without}</b></dd></div>
-        <div><dt>With the guard</dt><dd><b className="num th-ok">{h.with}</b>{h.also && <span>{h.also}</span>}</dd></div>
-      </dl>
+      <p className="th-sum">
+        <span>Without the guard: <b className="num th-bad">{h.without}</b></span>
+        <span>With the guard: <b className="num th-ok">{h.with}</b>{h.also ? ', ' + h.also : ''}</span>
+      </p>
       <p className="th-note">From the host build's <code>ctest</code> run (<a href={doc('devices.md') + '#host-checks-ctest'}>docs/devices.md</a>). QNX recording pending: {why(recs)}. This panel replays the QNX recording once it exists.</p>
     </div>
   );
@@ -49,37 +50,19 @@ export function useReplay(o: { t0: number; t1: number; at?: number | null; qt: n
   return { ...pb, fromTo: [o.t0, o.t1] as [number, number],
     toggle: () => { started.current = true; if (!pb.playing && pb.t >= o.t1) pb.restart(); else pb.toggle(); },
     jump: (x: number) => { started.current = true; pb.pause(); pb.seek(x); },  // a click on the plot
-    cycle: () => pb.setRate(pb.rate === 16 ? 64 : pb.rate === 64 ? 4 : 16) };
+  };
 }
 export type Replay = ReturnType<typeof useReplay>;
 
-/** A range input whose handle follows the value on a spring; ticks: the recorded events along the track. */
-function Scrubber({ min, max, value, onChange, text, ticks }: { min: number; max: number; value: number; onChange: (v: number) => void; text: string; ticks: number[] }) {
-  const still = useReducedMotion(), frac = max > min ? (value - min) / (max - min) : 0;
-  const mv = useMotionValue(frac), sp = useSpring(mv, { stiffness: 520, damping: 34, mass: .5 });
-  useEffect(() => { if (still) sp.jump(frac); else mv.set(frac); }, [frac, still]);
-  const x = useTransform(sp, v => `${v * 100}%`);
-  const [held, setHeld] = useState(false);
+const RATES = [4, 16, 64];
+/** the chart's marks that carry an event, as ticks on the transport */
+export const ticksOf = (marks: { x: number; text?: string }[]): Mark[] => marks.filter(m => m.text).map(m => ({ t: m.x, label: cleanEvent(m.text!), tone: toneOf(m.text!) }));
+/** The transport above a panel's chart. axis: the chart's own x (the insulin day runs in minutes of the day, not frame time). */
+export function Controls({ r, marks = [], axis }: { r: Replay; marks?: Mark[]; axis?: { t: number; from: number; to: number; fmt: (x: number) => string; seek: (x: number) => void } }) {
   return (
-    <div className="th-scrub">
-      <div className="th-rail">
-        <motion.i className="th-fill" style={{ scaleX: sp }} />
-        {ticks.map((t, i) => <i key={i} className="th-tick" style={{ left: `${(t - min) / (max - min) * 100}%` }} />)}
-        <motion.div className="th-slide" style={{ x }}><motion.i className="th-knob" animate={{ scale: held ? 1.35 : 1 }} transition={still ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 18 }} /></motion.div>
-      </div>
-      <input type="range" min={min} max={max} step={1} value={value} aria-label="Replay time" aria-valuetext={text}
-        onChange={e => onChange(+e.target.value)} onPointerDown={() => setHeld(true)} onPointerUp={() => setHeld(false)} onPointerCancel={() => setHeld(false)} onBlur={() => setHeld(false)} />
-    </div>
-  );
-}
-export function Controls({ r, text, ticks = [] }: { r: Replay; text: string; ticks?: number[] }) {
-  const [from, to] = [r.fromTo[0], r.fromTo[1]];
-  return (
-    <div className="th-ctl" role="group" aria-label="Replay controls">
-      <button className="btn th-play" type="button" onClick={r.toggle}>{r.playing ? 'Pause' : 'Play'}</button>
-      <button className="btn ghost th-speed" type="button" onClick={r.cycle} aria-label={`Playback speed ${r.rate}x`}>{r.rate}x</button>
-      <Scrubber min={from} max={to} value={r.t} onChange={r.seek} text={text} ticks={ticks.filter(t => t >= from && t <= to)} />
-      <span className="th-t num" aria-hidden="true">{text}</span>
+    <div className="th-ctl">
+      <Transport tone="paper" t={axis ? axis.t : r.t} from={axis ? axis.from : r.fromTo[0]} to={axis ? axis.to : r.fromTo[1]} playing={r.playing} onToggle={r.toggle}
+        onSeek={axis ? axis.seek : r.seek} rate={r.rate} rates={RATES} onRate={r.setRate} marks={marks} fmt={axis?.fmt} />
     </div>
   );
 }

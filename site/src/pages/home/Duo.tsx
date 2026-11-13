@@ -1,7 +1,6 @@
 // Hero: two recorded QNX runs of the same signal attack, replayed together. Every number shown comes from
 // docs/qnx-runs/{open,secure}-rogue-signal.{json,txt}; nothing is smoothed or interpolated. Port of the script in web/home.html.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { load, runLog, mmss, type Frame } from '../../lib/rec';
 
@@ -25,10 +24,15 @@ async function side(name: string): Promise<Side> {
   return { h, i0: h.findIndex(f => f.t >= T0), nadir: Math.min(...h.map(f => f.map)), hypo: m ? m[1] : null };
 }
 
-/** digits that roll to their value (an odometer); the text is exactly `text` */
-function Odo({ text }: { text: string }) {
+/** digits that roll to their value (an odometer); the text is exactly `text`. A digit rolls (.22 s) only when it can be
+    read: always through the attack, played at 5 frames/s (`slow`); never at 8× playback (`fast`); otherwise not when the
+    previous change was less than 250 ms ago. */
+function Odo({ text, fast, slow }: { text: string; fast: boolean; slow: boolean }) {
+  const last = useRef({ text, at: 0, snap: true });
+  if (last.current.text !== text) { const now = performance.now(); last.current = { text, at: now, snap: now - last.current.at < 250 }; }
+  const snap = fast || (!slow && last.current.snap);
   return (
-    <span className="hm-odo" role="text" aria-label={text}>
+    <span className={'hm-odo' + (snap ? ' hm-snap' : '')} role="text" aria-label={text}>
       {[...text].map((ch, i) => /\d/.test(ch)
         ? <span key={i} className="hm-odo-d" aria-hidden="true"><span style={{ transform: `translateY(${-+ch * 10}%)` }}>{'0123456789'.split('').map(d => <span key={d}>{d}</span>)}</span></span>
         : <span key={i} aria-hidden="true">{ch}</span>)}
@@ -41,11 +45,12 @@ function Card({ k, s, n, t, playing, jolt }: { k: 'L' | 'R'; s?: Side; n: number
   const [scope, animate] = useAnimate();
   useEffect(() => {
     if (!jolt || still) return;
-    animate(scope.current, { x: [0, -9, 7, -5, 3, 0] }, { duration: .5, ease: 'easeOut' });
-    animate('.hm-flash', { opacity: [.34, 0] }, { duration: 1.1, ease: 'easeOut' });
+    animate(scope.current, { x: [0, -9, 7, -5, 3, 0] }, { duration: .5, ease: 'easeOut' });   // once, at the recorded attack
+    animate('.hm-flash', { opacity: [1, 0] }, { duration: .7, ease: 'easeOut' });   // a ring, no fill
   }, [jolt]);
   const f = s && n ? s.h[n - 1] : null;
   const lag = f ? f.guardianLag || 0 : 0, silent = lag > 5;
+  const fast = playing && t >= FAST_AFTER, swap = !still && !fast;   // at 8× nothing transitions
   let e: Frame | null = null;
   if (s) for (let i = n - 1; i >= 0 && s.h[i].t > T0; i--) if (s.h[i].event) { e = s.h[i]; break; }
   return (
@@ -54,13 +59,14 @@ function Card({ k, s, n, t, playing, jolt }: { k: 'L' | 'R'; s?: Side; n: number
       <div className="hm-who">{k === 'L' ? 'QNX 8.0 without its security policy' : 'QNX 8.0 with its security policy'}</div>
       <div className="hm-vals">
         <div><span className="hm-k">MAP, mmHg</span>
-          <span className={'hm-v' + (f && f.map < HYPO ? ' hm-low' : '') + (playing ? ' hm-playing' : '')}>{f ? <Odo text={mapTxt(f.map)} /> : '--'}</span></div>
+          <span className={'hm-v' + (f && f.map < HYPO ? ' hm-low' : '') + (playing ? ' hm-playing' : '')}>{f ? <Odo text={mapTxt(f.map)} fast={fast} slow={playing && t >= SLOW_FROM && t <= SLOW_TO} /> : '--'}</span></div>
         <div><span className="hm-k">Pump, mL/min</span>
           <span className={'hm-v2' + (f && f.pump < 1 && f.map < HYPO ? ' hm-alarm' : '')}>{f ? f.pump.toFixed(0) : '--'}</span></div>
         <div className="hm-flip"><span className="hm-k">Guardian</span>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span key={silent ? 's' : 'r'} className={'hm-v2' + (silent ? ' hm-alarm' : '')}
-              initial={{ rotateX: -90, opacity: 0 }} animate={{ rotateX: 0, opacity: 1 }} exit={{ rotateX: 90, opacity: 0 }} transition={{ duration: still ? 0 : .24 }}>
+              initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: swap ? { duration: .18, delay: .08 } : { duration: 0 } }}
+              exit={{ opacity: 0, y: -8, transition: { duration: swap ? .12 : 0 } }}>
               {!f ? '--' : silent ? 'silent for ' + mmss(lag) : 'running'}
             </motion.span>
           </AnimatePresence></div>
@@ -190,6 +196,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
       <div className="hm-on" aria-hidden="true" />
       <div className="hm-duo-in" onAnimationEnd={e => { if (e.target === e.currentTarget) setOn(true); }}>
         <div className="hm-duo-hd"><b>Same attack, two patients</b>
+          <span className="hm-lr">Left, QNX 8.0 without its security policy. Right, the same software with it.</span>
           <span className="hm-clock">{err ? 'could not load the recordings: ' + err : S ? 'patient time ' + mmss(Math.min(t, T1)) : 'sim --:--'}</span>
           {!solo && <button type="button" onClick={replay} disabled={!S}>Replay</button>}</div>
         <div className="hm-pts">
@@ -201,10 +208,8 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
             {refusals.length > 0 && <span><b>EPERM ×{refusals.length}</b><span className="hm-st-l">: {refusals.map((r, i) =>
               <span key={i}><span className="hm-ref" style={{ animationDelay: `${i * .24}s` }}>{r.replace(/ /g, ' ')}</span>, </span>)}each refused by the kernel</span></span>}
           </div></div>
-        <figcaption>Frames recorded on QNX 8.0 in QEMU: <a href={runLog(NAMES.L)}>open-rogue-signal</a> (left) and{' '}
-          <a href={runLog(NAMES.R)}>secure-rogue-signal</a> (right); severe bleeding from 1:00 to 25:00.{' '}
-          One frame is one second of patient time, played at 20 frames/s (5 frames/s through the attack, 8× faster after {mmss(FAST_AFTER)}).{' '}
-          <Link className="hm-more" to="/attack?tab=1">Open the full side-by-side</Link></figcaption>
+        <figcaption className="cap hm-cap">Recorded on QNX 8.0 in QEMU: <a href={runLog(NAMES.L)}>open-rogue-signal</a>, <a href={runLog(NAMES.R)}>secure-rogue-signal</a>.{' '}
+          One frame is one second of patient time: 20 frames/s, 5 frames/s through the attack, 8× faster after {mmss(FAST_AFTER)}.</figcaption>
       </div>
     </figure>
   );

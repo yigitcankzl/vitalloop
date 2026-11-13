@@ -30,7 +30,7 @@ export default function BedsidePreview() {
   return (
     <div className="wrap hm-mon-grid">
       <div>
-        <h2 className="hm-h2">{gif ? 'A ward patient stops breathing, recorded on QNX.' : 'A 40-minute QNX run with 14 faults and attacks, on the bedside monitor.'}</h2>
+        <h2 className="hm-h2 h2-lg">{gif ? 'A ward patient stops breathing, recorded on QNX.' : 'A 40-minute QNX run with 14 faults and attacks, on the bedside monitor.'}</h2>
         <p className="hm-sub">The same recordings drive a full bedside monitor: 1 Hz trends of the recorded values, every therapy, the QNX processes and IEC 60601-1-8 alarms.</p>
         <p><Link to={`/bedside?run=${RUN}&from=${FROM}&x=${X}`}>Open the monitor</Link></p>
       </div>

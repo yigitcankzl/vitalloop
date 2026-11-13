@@ -122,7 +122,7 @@ export default function Diagram() {
           <g aria-hidden="true">{PK.map((p, i) => TRAIL.map((_, j) => <circle key={`${i}-${j}`} data-p={`${i}-${j}`} r={8 - j * 1.6} fill={p.col} stroke="#fff" strokeWidth={j ? 0 : 1.5} opacity="0" />))}</g>
         </svg>
       </div>
-      <p className="hm-dg-note"><span className="hm-dg-scroll">Scroll the diagram sideways. </span>Drawn for the ICU bed (<code>qnx/vitalloop-secpol.slm.xml</code>). The operating room, the insulin pump and the knee run the same
+      <p className="cap hm-dg-note"><span className="hm-dg-scroll">Scroll the diagram sideways. </span>Drawn for the ICU bed (<code>qnx/vitalloop-secpol.slm.xml</code>). The operating room, the insulin pump and the knee run the same
         pattern with their own AIs, uids and slots (<Link to="/therapies">six therapies</Link>).{' '}
         {!still && <button type="button" className="hm-again" onClick={play} disabled={!idle}>Play the diagram again</button>}</p>
     </>

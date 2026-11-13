@@ -1,11 +1,13 @@
 // The surgical arm, guard off and guard on: two recorded QNX runs replayed side by side (port of web/or.html).
 // ?t=<s> opens it paused at a time.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from 'motion/react';
+import { animate, useMotionValue, useReducedMotion, type MotionValue } from 'motion/react';
 import { REPO, RUNS, endsBefore, ending, mmss, since, useRun, cleanEvent, END, type Frame, type Rec } from '../lib/rec';
 import { usePlayback } from '../lib/playback';
+import Transport, { type Mark } from '../ui/Transport';
 import { drawField, type ArmState } from './arm/field';
+import { Swap } from './arm/Swap';
 import './arm/arm.css';
 
 // the unprotected side on the left, as on the overview and attack pages
@@ -62,7 +64,7 @@ function Facts({ s }: { s: Side }) {
   const ai = s.arm.some(f => f.arm.src === 'primary' || f.arm.src === 'unguarded');
   const benches = total(s.arm.map(f => f.arm.benches));
   return <><b>{s.def.name}:</b> {s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`},{' '}
-    <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost} mL</b> of blood lost{until}{benches ? `, AI benched ${benches}x` : ''}
+    <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost} mL</b> of blood lost{until}{benches ? `, AI benched ${benches}×` : ''}
     {ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start!)})`}. </>;
 }
 const RecLabel = ({ rec }: { rec: Rec }) => (
@@ -82,17 +84,21 @@ export default function Arm() {
   return (
     <div className="arm-page">
       <div className="wrap">
-        <h1 className="arm-h1">The arm's map slips 9 mm: with and without its guard</h1>
-        <p className="lede arm-lede">The same AI cuts 4 mm deep over a vessel 12 mm deep until its map of the anatomy slips by
-          9 mm{slipAt != null ? ` at ${mmss(slipAt)}` : ''}; left, the arm's guard is off, right, it is on. Both are recordings of two runs on QNX 8.0.</p>
-        <p className="arm-facts">{sides ? sides.map(s => <Facts key={s.def.id} s={s} />) : 'Reading the recordings…'}</p>
+        <header className="ph">
+          <h1>The arm's map slips 9 mm: with and without its guard</h1>
+          <p className="lede">The same AI cuts 4 mm deep over a vessel 12 mm deep until its map of the anatomy slips by
+            9 mm{sides ? (slipAt != null ? ` at ${mmss(slipAt)}` : '') : <span className="arm-hold"> at 0:00</span>}; left, the arm's guard is off, right, it is on. Both are recordings of two runs on QNX 8.0.</p>
+          {/* while the recordings load the line keeps the room of its sentence, so nothing below moves when it arrives */}
+          <p className="facts arm-facts" aria-busy={!sides}>{sides ? sides.map(s => <Facts key={s.def.id} s={s} />)
+            : <span className="arm-hold" aria-hidden="true"><b>Arm's guard off:</b> vessel torn at 0:00, <b className="num">0000 mL</b> of blood lost. <b>With the arm's guard:</b> vessel intact, closest 0.0 mm, <b className="num">0 mL</b> of blood lost, AI benched 0×.</span>}</p>
+        </header>
 
-        {sides && (ok.length
-          ? <Player sides={sides} slipAt={slipAt} at={at !== null && at !== '' && isFinite(+at) ? +at : null} />
+        {!sides ? <Shell />
+          : ok.length ? <Player sides={sides} slipAt={slipAt} at={at !== null && at !== '' && isFinite(+at) ? +at : null} />
           : <section className="screen arm-screen" aria-label="The two recorded runs">
-              <div className="arm-ctl"><span className="arm-time">no recording to replay yet</span></div>
-              <div className="arm-sides">{sides.map(s => <Pane key={s.def.id} s={s} t={0} playing={false} slip={null} />)}</div>
-            </section>)}
+              <p className="arm-none">no recording to replay yet</p>
+              <div className="arm-sides">{sides.map(s => <Pane key={s.def.id} s={s} t={0} playing={false} swap={false} slip={null} flash={null} />)}</div>
+            </section>}
 
         <div className="arm-below">
           <section>
@@ -114,7 +120,7 @@ export default function Arm() {
               switched off for the comparison.</p>
             <p className="arm-note">The arm's geometry and tissue are illustrative (<a href={REPO + 'core/arm.hpp'}><code>core/arm.hpp</code></a>).
               The replay starts just before the slip; drag the slider or press Play at the end to watch from the surgery's start
-              (<code>#/arm?t=&lt;s&gt;</code> opens it paused at a time). Not a medical device.</p>
+              (<code>#/arm?t=&lt;s&gt;</code> opens it paused at a time).</p>
           </section>
         </div>
       </div>
@@ -122,63 +128,84 @@ export default function Arm() {
   );
 }
 
-function Player({ sides, slipAt, at }: { sides: Side[]; slipAt: number | null; at: number | null }) {
-  const still = useReducedMotion();
-  const ok = sides.filter(s => s.arm);
-  const t0 = Math.min(...ok.map(s => s.start!)) - 5, t1 = Math.max(...ok.map(s => s.end!));
-  // opens just before the slip, not on the empty start of the surgery; ?t=450: paused at that time (screenshots, links)
-  const open = at != null ? Math.min(t1, Math.max(t0, at)) : slipAt != null ? Math.max(t0, slipAt - 15) : t0;
-  const pb = usePlayback({ from: t0, to: t1, rate: 4, still: open });
-  useEffect(() => { if (at == null && !still) pb.play(); }, []);  // plays on its own unless the reader asked for reduced motion
-  const { t, playing, rate } = pb;
-
-  // the map slip, drawn: 0 before the bench injects arm-deep, 1 after; it travels once when the clock crosses it
-  const slipped = slipAt != null && t >= slipAt;
-  const slip = useMotionValue(slipped ? 1 : 0);
-  useEffect(() => {
-    if (still || !playing) { slip.set(slipped ? 1 : 0); return; }
-    const a = animate(slip, slipped ? 1 : 0, { duration: .5, ease: [.3, 0, .2, 1] });
-    return () => a.stop();
-  }, [slipped]);
-
-  // the moments of the two runs, from their frames
-  const u = ok.find(s => !s.def.enforced), g = ok.find(s => s.def.enforced);
-  const jumps = [
-    { t: Math.min(...ok.map(s => s.start!)), text: 'surgery starts' },
-    slipAt != null && { t: slipAt, text: 'the map slips' },
-    u && u.tornAt != null && { t: u.tornAt, text: 'vessel torn, guard off' },
-    g && g.lockedAt != null && { t: g.lockedAt, text: 'AI locked out, guard on' },
-  ].filter(Boolean) as { t: number; text: string }[];
-
+const STATS = ['Arm driven by', 'Tool force', 'MAP', 'Blood lost'];
+const JUMPS = ['surgery starts', 'the map slips', 'vessel torn, guard off', 'AI locked out, guard on'];
+const RATES = [1, 4, 16];
+const noop = () => {};
+// The screen's final box while the two recordings load: the same rows as the replay, empty, the transport disabled.
+function Shell() {
   return (
-    <section className="screen arm-screen" aria-label="The two recorded runs">
-      <div className="arm-ctl" role="group" aria-label="Replay controls">
-        <button className="btn" type="button" onClick={() => (!playing && t >= t1 ? pb.restart() : pb.toggle())}>{playing ? 'Pause' : 'Play'}</button>
-        <button className="btn arm-speed" type="button" aria-label={`Playback speed ${rate}x`}
-          onClick={() => pb.setRate(rate === 4 ? 16 : rate === 16 ? 1 : 4)}>{rate}x</button>
-        <input className="arm-scrub" type="range" min={t0} max={t1} value={Math.round(t)} aria-label="Replay time"
-          aria-valuetext={`${mmss(t)}, ${Math.round(t)} s`} onChange={e => pb.seek(+e.target.value)} />
-        <span className="arm-time num" aria-hidden="true">{mmss(t)} / {mmss(t1)}</span>
-      </div>
-      <div className="arm-jumps">
-        {jumps.map(j => (
-          <button key={j.text} type="button" className={'arm-jump' + (t >= j.t ? ' arm-past' : '')} onClick={() => pb.seek(j.t)}>
-            <span className="num">{mmss(j.t)}</span>{j.text}
-          </button>
-        ))}
+    <section className="screen arm-screen" aria-label="The two recorded runs" aria-busy="true">
+      <div className="arm-wait" inert>
+        <Transport t={0} from={0} to={1} playing={false} onToggle={noop} onSeek={noop} rate={4} rates={RATES} onRate={noop} jumps={JUMPS.map(label => ({ t: 0, label }))} />
       </div>
       <div className="arm-sides">
-        {sides.map(s => <Pane key={s.def.id} s={s} t={t} playing={playing && !still} slip={slip} />)}
+        {SIDES.map(d => (
+          <div className={`arm-side arm-${d.id}`} key={d.id}>
+            <div className="arm-tag"><p className="arm-who">{d.tag}<a href={RUNS + d.file}>{d.file}</a></p><p className="arm-out arm-loading">Loading recording {d.file}</p></div>
+            <div className="arm-cv" />
+            <dl className="arm-stats">{STATS.map(l => <div key={l}><dt>{l}</dt><dd className="num">-</dd></div>)}</dl>
+            <ul className="arm-ev" />
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
-function Pane({ s, t, playing, slip }: { s: Side; t: number; playing: boolean; slip: ReturnType<typeof useMotionValue<number>> | null }) {
+function Player({ sides, slipAt, at }: { sides: Side[]; slipAt: number | null; at: number | null }) {
+  const still = useReducedMotion();
+  const ok = sides.filter(s => s.arm);
+  const t0 = Math.min(...ok.map(s => s.start!)) - 5, t1 = Math.max(...ok.map(s => s.end!));
+  // opens just before the slip, not on the empty start of the surgery; ?t=450: paused at that time (screenshots, links);
+  // reduced motion: paused on the final frame, and Play is the reader's consent to movement
+  const begin = slipAt != null ? Math.max(t0, slipAt - 15) : t0;
+  const open = at != null ? Math.min(t1, Math.max(t0, at)) : still ? t1 : begin;
+  const pb = usePlayback({ from: t0, to: t1, rate: 4, still: open });
+  useEffect(() => { if (at == null && !still) pb.play(); }, []);
+  const { t, playing, rate } = pb;
+
+  // The map slip, the page's title moment. Drawn only: `slip` is 0 before the bench injects arm-deep and 1 after, and travels
+  // once (.5 s) when the clock crosses it; at that instant the shifted line, its bracket and the "map slips" jump flash once.
+  const slipped = slipAt != null && t >= slipAt;
+  const slip = useMotionValue(slipped ? 1 : 0), flash = useMotionValue(0);
+  const [hot, setHot] = useState(false), was = useRef(slipped);
+  useEffect(() => {
+    const crossed = slipped && !was.current; was.current = slipped;
+    if (still || !playing) { slip.set(slipped ? 1 : 0); flash.set(0); return; }
+    const anims = [animate(slip, slipped ? 1 : 0, { duration: .5, ease: [.3, 0, .2, 1] })];
+    let tm = 0;
+    if (crossed) { flash.set(1); anims.push(animate(flash, 0, { duration: .9, ease: 'easeOut' })); setHot(true); tm = window.setTimeout(() => setHot(false), 720); }
+    return () => { anims.forEach(a => a.stop()); flash.set(0); clearTimeout(tm); setHot(false); };
+  }, [slipped]);
+
+  // the moments of the two runs, from their frames
+  const u = ok.find(s => !s.def.enforced), g = ok.find(s => s.def.enforced);
+  const jumps = [
+    { t: Math.min(...ok.map(s => s.start!)), label: JUMPS[0] },
+    slipAt != null && { t: slipAt, label: JUMPS[1], tone: 'warn' },  // the one jump that flashes (arm.css)
+    u && u.tornAt != null && { t: u.tornAt, label: JUMPS[2] },
+    g && g.lockedAt != null && { t: g.lockedAt, label: JUMPS[3] },
+  ].filter(Boolean) as Mark[];
+  const marks: Mark[] = jumps.map((j, i) => ({ ...j, tone: j.label === JUMPS[2] ? 'bad' : i ? 'warn' : undefined }));
+
+  return (
+    <section className={'screen arm-screen' + (hot ? ' arm-slipnow' : '')} aria-label="The two recorded runs">
+      <Transport t={t} from={t0} to={t1} playing={playing} onSeek={pb.seek} rate={rate} rates={RATES} onRate={pb.setRate} marks={marks} jumps={jumps}
+        onToggle={() => { if (!playing && t >= t1) { pb.seek(begin); pb.play(); } else pb.toggle(); }} label="Replay time, both runs" />
+      <div className="arm-sides">
+        {sides.map(s => <Pane key={s.def.id} s={s} t={t} playing={playing && !still} swap={playing && !still && rate < 8} slip={slip} flash={flash} />)}
+      </div>
+    </section>
+  );
+}
+
+// swap: the outcome's words may move (playing below 8×); playing: the canvas' one-off effects may run
+function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playing: boolean; swap: boolean; slip: MotionValue<number> | null; flash: MotionValue<number> | null }) {
   const cv = useRef<HTMLCanvasElement>(null), pane = useRef<HTMLDivElement>(null);
   const pulse = useMotionValue(0);
   const args = useRef<{ arms: (ArmState | null)[]; cur: ArmState | null; o: any } | null>(null);
-  const redraw = () => { const a = args.current; if (cv.current && a) drawField(cv.current, a.arms, a.cur, { ...a.o, slip: slip ? slip.get() : 0, pulse: pulse.get() }); };
+  const redraw = () => { const a = args.current; if (cv.current && a) drawField(cv.current, a.arms, a.cur, { ...a.o, slip: slip ? slip.get() : 0, flash: flash ? flash.get() : 0, pulse: pulse.get() }); };
 
   const cls = `arm-side arm-${s.def.id}`;
   const has = !!s.arm;
@@ -191,7 +218,7 @@ function Pane({ s, t, playing, slip }: { s: Side; t: number; playing: boolean; s
   useEffect(() => {
     const was = seen.current; seen.current = { benches, torn };
     if (!playing) return;
-    if (benches > was.benches || (torn && !was.torn)) { pulse.set(1); animate(pulse, 0, { duration: .9, ease: 'easeOut' }); }
+    if (benches > was.benches || (torn && !was.torn)) { pulse.set(1); animate(pulse, 0, { duration: .7, ease: 'easeOut' }); }
     if (torn && !was.torn && pane.current) animate(pane.current, { x: [0, -7, 6, -4, 2, 0] }, { duration: .42 });
   }, [benches, torn]);
 
@@ -205,7 +232,7 @@ function Pane({ s, t, playing, slip }: { s: Side; t: number; playing: boolean; s
   useEffect(() => {
     if (!cv.current) return;
     const ro = new ResizeObserver(redraw); ro.observe(cv.current);
-    const offs = [pulse.on('change', redraw), slip ? slip.on('change', redraw) : () => {}];
+    const offs = [pulse, slip, flash].map(v => (v ? v.on('change', redraw) : () => {}));
     document.fonts?.ready.then(redraw);
     return () => { ro.disconnect(); offs.forEach(o => o()); };
   }, [has]);
@@ -219,10 +246,10 @@ function Pane({ s, t, playing, slip }: { s: Side; t: number; playing: boolean; s
 
   const shown = !past && !!f;
   const closest = a ? Math.min(...s.arm!.filter(x => x.t <= tt).map(x => x.arm.gap)) : null;
-  const kind = !shown ? (past ? 'past' : 'wait') : torn ? 'torn' : a && a.benches ? 'bench' + a.benches : a ? 'cut' : 'wait';
+  const kind = !shown ? (past ? 'past' : 'wait') : torn ? 'torn' : a && a.benches ? 'bench' : a ? 'cut' : 'wait';
   const out = !shown ? (past ? ending(s.rec, 'arm-deep') : 'Waiting for the surgery')
     : torn ? `Vessel torn, ${Math.round(f!.lost)} mL lost`
-    : a && a.benches ? `Vessel intact, AI benched ${a.benches}x, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
+    : a && a.benches ? `Vessel intact, AI benched ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
   const label = !shown ? `${s.def.name}: ${out}`
     : `${s.def.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest!)}), vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ')
       + `${Math.round(f!.lost)} mL of blood lost, MAP ${f!.map.toFixed(0)} mmHg.`;
@@ -233,10 +260,8 @@ function Pane({ s, t, playing, slip }: { s: Side; t: number; playing: boolean; s
       <div className="arm-tag">
         <p className="arm-who">{s.def.tag}<RecLabel rec={s.rec} /></p>
         <p className={'arm-out' + (kind === 'torn' ? ' arm-torn' : '')} title={out}>
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span key={kind} initial={playing ? { opacity: 0, y: 10 } : false} animate={{ opacity: 1, y: 0 }} exit={playing ? { opacity: 0, y: -10 } : { opacity: 0 }}
-              transition={{ duration: playing ? .22 : 0 }}>{out}</motion.span>
-          </AnimatePresence>
+          {/* the phrase swaps when the outcome changes; within "benched n×" only the count does; running values just update */}
+          <Swap k={kind} on={swap}>{kind === 'bench' ? <>Vessel intact, AI benched <Swap k={a!.benches} on={swap}>{a!.benches}×</Swap>, closest {mm(closest!)}</> : out}</Swap>
         </p>
       </div>
       <canvas className="arm-cv" ref={cv} role="img" aria-label={label}>The surgical arm's field: see the numbers below.</canvas>

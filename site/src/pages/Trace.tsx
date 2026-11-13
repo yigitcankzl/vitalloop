@@ -79,7 +79,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
   return (
     <figure className="tr-fig">
       <div className="tr-bar">
-        <button type="button" className="btn ghost tr-btn" onClick={() => play(6)} disabled={still}>{playing ? 'Restart the replay' : 'Replay the kill slowly'}</button>
+        <button type="button" className="btn ghost tr-btn" onClick={() => play(6)}>{playing ? 'Restart the replay' : 'Replay the kill slowly'}</button>
         <span className="tr-clock" ref={clock} aria-hidden="true" />
       </div>
       <div className="tr-plot" ref={plot}>
@@ -192,23 +192,24 @@ export default function Trace() {
   };
   useEffect(() => () => fly.current?.stop(), []);
 
-  const head = <h1>The runaway AI only gets the CPU nobody above it wants</h1>;
+  const h1 = <h1>The runaway AI only gets the CPU nobody above it wants</h1>;
   if (err) return (
-    <div className="wrap tr-page">{head}
+    <div className="wrap tr-page"><header className="ph">{h1}</header>
       <p className="tr-fail" role="alert">The trace data (<code>docs/{SRC}</code>) could not be loaded: {err}. Make it with <code>scripts/kev-timeline.py
         docs/qnx-runs/trace-cpu-hog-plan.kev -o docs/media/trace-cpu-hog-plan.json</code>. Nothing is drawn in its place.</p></div>
   );
   if (!m) return (
-    <div className="wrap tr-page">{head}
-      <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p></div>
+    <div className="wrap tr-page"><header className="ph">{h1}
+      <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p></header>
+      <div className="tr-fig"><div className="tr-bar" /><div className="tr-plot tr-hold" role="status">Loading recording trace-cpu-hog-plan.json</div></div></div>
   );
 
   const { S, sig, death, rsp, restart, prio, gd, lastBefore, inSpin, afterSig, fbSends, IV, secs, dps, before, fnSec, fnMs, spinSec, rows, hz } = m, h = D.header;
   const nIn = (r: string) => IV.filter(v => v.lane === r && v.a >= a && v.a < a + SPAN).length;
   return (
     <div className="wrap tr-page">
-      <header>
-        {head}
+      <header className="ph">
+        {h1}
         <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority {prio('primary')} on one CPU.
           It spins for <b className="num">{f3(S.to - S.from)} s</b> and gets <b className="num">{f3(S.primary_cpu_s)} s</b> of CPU: only time the threads above it leave idle.
           In that window the kernel still dispatches the guardian <b className="num">{S.dispatches_in_window.guardian}</b> times and the patient model{' '}
@@ -216,8 +217,8 @@ export default function Trace() {
       </header>
 
       <Timeline m={m} za={a} onPick={flyTo} still={still} />
-      <p className="tr-cap">Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
-        Blue: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last {gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true
+      <p className="cap tr-cap">Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
+        Dark: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last {gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true
         widths in the zoom below). Faint green: the patient model.</p>
       <p className="tr-after">On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.
         The runaway stops talking to the guardian: its last message to it is at {lastBefore ? f3(lastBefore.t) + ' s' : '?'}, before the spin starts at {f3(S.from)} s,
@@ -232,7 +233,7 @@ export default function Trace() {
           <div className="tr-plot"><Zoom m={m} a={a} /></div>
           <div className="tr-ctl">
             <label htmlFor="tr-zr">Window start</label>
-            <input id="tr-zr" type="range" min={0} max={m.zmax.toFixed(3)} step={0.001} value={a.toFixed(3)} onChange={e => { fly.current?.stop(); setZa(clamp(+e.target.value)); }} />
+            <input id="tr-zr" type="range" aria-label="Window start" aria-valuetext={`${f3(a)} to ${f3(a + SPAN)} s`} min={0} max={m.zmax.toFixed(3)} step={0.001} value={a.toFixed(3)} onChange={e => { fly.current?.stop(); setZa(clamp(+e.target.value)); }} />
             <span className="tr-zv">{f3(a)} to {f3(a + SPAN)} s</span>
             <button type="button" className="btn ghost tr-btn" onClick={() => flyTo(m.killAt)}>The kill</button>
           </div>
@@ -242,15 +243,15 @@ export default function Trace() {
           <p className="tr-h">CPU share from RUNNING time, and how many times the kernel dispatched each VitalLoop process (THRUNNING events).</p>
           <div className="tr-tblw">
             <table className="tr-tbl">
-              <thead><tr><th scope="col">second</th>{secs.map((s, i) => <th key={i} scope="col" className={spinSec(s) ? 'tr-spincol' : ''}>{s.from}-{s.to}</th>)}</tr></thead>
+              <thead><tr><th scope="col">second</th>{secs.map((s, i) => <th key={i} scope="col" className={spinSec(s) ? 'tr-spincol' : ''}>{s.from}–{s.to}</th>)}</tr></thead>
               <tbody>{rows.map(([k, name, f, star]) => (
                 <tr key={name}><td><i className="tr-key" style={{ background: k === 'idle' ? 'var(--tr-idle-key)' : colOf(k) }} />{name}</td>
                   {secs.map((s, i) => <td key={i} className={spinSec(s) ? 'tr-spincol' : ''}>{f(s, i)}{star && fnSec.includes(i) && <sup>*</sup>}</td>)}</tr>
               ))}</tbody>
             </table>
           </div>
-          {fnSec.length > 0 && <p className="tr-fn"><sup>*</sup> The restarted primary (pid {rsp.pid}, started by SLM at {restart ? f3(restart.t) : '?'} s) is
-            dispatched {fnSec.map(i => `${dps['primary-restarted'][i]} times in ${secs[i].from}-${secs[i].to} s`).join(', ')} while it starts up, but each run is
+          {fnSec.length > 0 && <p className="cap tr-fn"><sup>*</sup> The restarted primary (pid {rsp.pid}, started by SLM at {restart ? f3(restart.t) : '?'} s) is
+            dispatched {fnSec.map(i => `${dps['primary-restarted'][i]} times in ${secs[i].from}–${secs[i].to} s`).join(', ')} while it starts up, but each run is
             microseconds long: {fnSec.map(i => `${fnMs(i).toFixed(2)} ms`).join(', ')} of CPU in all, so its share rounds to 0%. Before the spin the primary
             ran {rng(before)} times a second.</p>}
         </section>
@@ -262,7 +263,7 @@ export default function Trace() {
           <dl className="tr-dl">
             <dt>Target</dt><dd>QNX {h.TRACE_SYS_RELEASE} (kernel build {h.TRACE_SYS_VERSION}), the instrumented kernel <code>procnto-smp-instr</code>, {h.TRACE_MACHINE} in
               QEMU, <b>{h.TRACE_CPU_NUM} vCPU</b> (trace header; QEMU per <a href={RUNS + 'README.md'}>docs/qnx-runs/README.md</a>)</dd>
-            <dt>Image</dt><dd>the priority-plan image <b>without the security policy</b>, simulation at 5x (<a href={RUNS + 'trace-cpu-hog-plan.txt'}>trace-cpu-hog-plan.txt</a>).
+            <dt>Image</dt><dd>the priority-plan image <b>without the security policy</b>, simulation at 5× (<a href={RUNS + 'trace-cpu-hog-plan.txt'}>trace-cpu-hog-plan.txt</a>).
               The primary is made to spin about 2 s into the trace (the <code>cpu-hog</code> fault)</dd>
             <dt>Capture</dt><dd><code>{h.TRACE_TRACELOGGER_ARGS}</code>: {D.duration_s.toFixed(3)} s, kernel-call and interrupt classes off (<code>-F1 -F2</code>),
               started {h.TRACE_DATE} (target clock)</dd>

@@ -1,27 +1,34 @@
-/* Central station: light page chrome around two dark screens. Every class is stn-. */
+/* Two beds, one QNX target: one page edge (.wrap), one dark screen holding the transport, the kernel boundary and both beds. Every class is stn-. */
 .stn { padding-bottom:72px; }
-.stn-top { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:8px 48px; align-items:end; padding-top:30px; padding-bottom:14px; }
-.stn-top h1 { font-size:clamp(34px, 3.2vw, 48px); }
-.stn-same { margin:0; color:var(--ink2); font-size:16px; line-height:1.5; max-width:150ch; } .stn-same strong { color:var(--ink); font-weight:600; }
-.stn-rp { margin:6px 0 0; color:var(--ink3); font-size:15px; }
-.stn-stagewrap { max-width:1760px; margin:0 auto; padding:0 24px; }
-.stn-clock { margin:14px 0 4px; padding-top:12px; border-top:1px solid var(--rule); }
-/* bed 2's refused opens: they leave bed 2, meet the kernel in the middle and come back */
-.stn-lane { position:relative; display:grid; grid-template-columns:minmax(0, 1fr) 20px minmax(0, 1fr); align-items:start; margin:4px 0 12px; padding:8px 0 26px; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); font-size:14.5px; line-height:1.3; }
-.stn-lane b { display:block; font-weight:600; color:var(--ink); } .stn-lane span { color:var(--ink3); } .stn-lane strong { color:var(--ok); font-size:17px; }
-.stn-lane-r { position:relative; text-align:right; min-width:0; } .stn-lane-l { min-width:0; }
-.stn-wall { justify-self:center; align-self:stretch; width:4px; margin:-8px 0 -26px; background:var(--ink); }
-.stn-wall i { display:none; }
-.stn-walllab { position:absolute; left:50%; top:-10px; transform:translateX(-50%); padding:0 8px; background:var(--paper); color:var(--ink2); font-size:13.5px; white-space:nowrap; z-index:2; }
-.stn-pkt { position:absolute; left:0; bottom:-22px; font:600 12px/1 var(--mono); color:var(--bad); background:var(--bad-bg); border:1px solid var(--bad); border-radius:3px; padding:3px 5px; white-space:nowrap; pointer-events:none; }
-.stn-phone { display:none; margin:0 0 8px; font-size:14px; color:var(--ink3); }
-.stn-stage { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:20px; }
-.stn-bed { min-width:0; --stn-c:var(--link); } .stn-bed.stn-atk { --stn-c:var(--warn); }
-.stn-tag { display:flex; align-items:baseline; gap:12px; border-top:3px solid var(--stn-c); padding:8px 0; min-width:0; }
-.stn-tag h2 { font-size:22px; flex:none; } .stn-tag p { margin:0; color:var(--ink2); font-size:15px; min-width:0; } .stn-atk .stn-tag p { color:var(--warn); }
+.stn-ph { padding:28px 0 18px; }
+.stn-ph .lede { max-width:none; }
+.stn-ph .stn-facts { max-width:none; font-size:16px; line-height:1.5; color:var(--ink2); } .stn-facts b { font-weight:600; color:var(--ink); }
+.stn-stage { overflow:hidden; }
+/* the boundary between the beds: bed 2's refused opens leave bed 2, meet the kernel in the middle and stay behind struck through */
+.stn-band { position:relative; display:grid; grid-template-columns:minmax(0, 1fr) 1px minmax(0, 1fr); min-height:48px; border-bottom:1px solid var(--s-line); font-size:14.5px; line-height:1.3; color:var(--s-dim); }
+.stn-side { position:relative; display:flex; flex-direction:column; justify-content:center; gap:1px; min-width:0; padding:5px 16px; }
+.stn-side b { font-weight:600; color:var(--s-txt); } .stn-side strong { color:var(--s-spo2); font-size:16px; }
+.stn-side2 { align-items:flex-end; text-align:right; }
+.stn-wall { position:relative; background:var(--s-faint); }
+.stn-wall i { position:absolute; inset:0; background:var(--s-spo2); }
+.stn-walllab { position:absolute; left:50%; top:4px; transform:translateX(-50%); padding:0 8px; background:var(--s-bg); color:var(--s-txt); font-size:13.5px; line-height:18px; white-space:nowrap; z-index:2; }
+.stn-chips { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:2px 9px; min-height:18px; }
+.stn-chips li { font:12px/18px var(--mono); color:var(--s-dim); white-space:nowrap; } .stn-chips s { text-decoration-color:var(--s-spo2); text-decoration-thickness:1.5px; }
+.stn-chips b { margin-left:3px; font-size:13.5px; color:var(--s-spo2); }
+.stn-pkt { position:absolute; left:0; bottom:5px; font:600 12.5px/1 var(--mono); color:var(--s-bad); background:var(--s-bg); border:1px solid var(--s-bad); border-radius:var(--r-chip); padding:2px 5px; white-space:nowrap; pointer-events:none; z-index:1; }
+.stn-cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
+.stn-col { display:flex; flex-direction:column; min-width:0; --stn-c:var(--s-txt); } .stn-col.stn-atk { --stn-c:var(--s-warn); }
+.stn-col + .stn-col { border-left:1px solid var(--s-line); }
+.stn-tag { padding:12px 16px 10px; border-bottom:1px solid var(--s-line); }
+.stn-tag p { margin:0; }
+.stn-who { font:600 15px/1.3 var(--body); color:var(--stn-c); } .stn-who a { font:400 13px var(--mono); margin-left:8px; }
+.stn-out { margin-top:3px; min-height:1.2em; font:600 clamp(19px, 1.7vw, 23px)/1.2 var(--head); color:var(--s-txt); overflow:hidden; } .stn-out span { display:block; }
+.stn-out.stn-ok { color:var(--s-ok); } .stn-out.stn-warn { color:var(--s-warn); } .stn-out.stn-bad { color:var(--s-bad); } .stn-out.stn-wait { color:var(--s-dim); }
+.stn-note { margin-top:3px; font-size:14.5px; line-height:1.35; color:var(--s-dim); min-height:1.35em; }
 @media (max-width:900px) {
-  .stn-top { grid-template-columns:minmax(0, 1fr); padding-top:22px; }
-  .stn-stagewrap { padding:0 var(--pad); } .stn-stage { grid-template-columns:minmax(0, 1fr); gap:26px; }
-  .stn-tag { flex-direction:column; gap:2px; } .stn-lane { font-size:13.5px; }
+  .stn-ph { padding:24px 0 16px; }
+  .stn-cols { grid-template-columns:minmax(0, 1fr); }
+  .stn-col + .stn-col { border-left:0; border-top:6px solid var(--paper); }
+  .stn-tag { padding:12px 12px 10px; } .stn-note { min-height:2.7em; }
+  .stn-band { padding-top:22px; } .stn-side { padding:5px 12px; justify-content:flex-start; }
 }
-@media (max-width:640px) { .stn-phone { display:block; } }

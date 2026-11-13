@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from 'motion/react';
+import Transport, { type Mark as TMark } from '../ui/Transport';
+import { Swap } from './arm/Swap';
 import { RUNS, useRun, type Frame, type Rec } from '../lib/rec';
 import { usePlayback } from '../lib/playback';
 import { drawBeat, drawChart, HYPO, type Mark } from './twin/chart';
@@ -22,9 +24,11 @@ export default function Twin() {
   return (
     <div className="tw-page">
       <div className="wrap">
-        <h1 className="tw-h1">A runaway AI on two QNX targets</h1>
-        <p className="lede tw-lede">Same patient, controller and fault, injected into both at once; only the priority plan
-          differs{live ? '.' : ' (no security policy on either side).'}</p>
+        <header className="ph">
+          <h1>A runaway AI on two QNX targets</h1>
+          <p className="lede">Same patient, controller and fault, injected into both at once; only the priority plan
+            differs{live ? '.' : ' (no security policy on either side).'}</p>
+        </header>
         {live ? <Live sp={sp} /> : <Replay sp={sp} />}
       </div>
     </div>
@@ -36,7 +40,8 @@ function Replay({ sp }: { sp: URLSearchParams }) {
   const ready = recL && recR;
   return (
     <>
-      {ready && (recL.frames || recR.frames
+      {!ready ? <Shell />
+        : (recL.frames || recR.frames
         ? <Player recs={[recL, recR]} sp={sp} />
         : <section className="screen tw-screen" aria-label="The two recorded runs"><div className="tw-sides">
             {[recL, recR].map((r, i) => <div className="tw-side" key={i}><Pending rec={r} /></div>)}</div></section>)}
@@ -53,7 +58,7 @@ function Replay({ sp }: { sp: URLSearchParams }) {
             run (green while the AI drives the pump, amber on the fallback); a starved guardian leaves it flat. The figures are in the
             run's log, <a href={RUNS + 'twin-cpu-hog.txt'}><code>twin-cpu-hog.txt</code></a>.</p>
           <p className="tw-note">With two running targets, <Link to="/twin?live=1">open the live view</Link> (<code>#/twin?left=URL&amp;right=URL</code>,
-            default :8080 and :8090). Not a medical device.</p>
+            default :8080 and :8090).</p>
         </section>
       </div>
     </>
@@ -64,29 +69,57 @@ const Pending = ({ rec }: { rec: Rec }) => (
   <div className="tw-pending" role="note"><strong>QNX recording pending</strong><code>{rec.file}</code><span>{rec.why}. Nothing is drawn in its place.</span></div>
 );
 
+const NAMES = ['Flat priorities', 'Priority plan'], JUMPS = ['runaway starts', 'watchdog kills it, priority plan', "flat side's pump stops itself"];
+const noop = () => {};
+// The screen's final box while the two recordings load: the same rows as the replay, with no frames, the transport disabled.
+function Shell() {
+  return (
+    <section className="screen tw-screen" aria-label="The two recorded runs" aria-busy="true">
+      <div className="tw-wait" inert>
+        <Transport t={0} from={0} to={1} playing={false} onToggle={noop} onSeek={noop} rate={10} rates={[10]} onRate={noop} fmt={fmt2} jumps={JUMPS.map(label => ({ t: 0, label }))} />
+      </div>
+      <div className="tw-sides">
+        {NAMES.map((name, i) => <Side key={name} name={name} tone={i ? 'ok' : 'bad'} frames={[]} n={0} now={0} moving={false} swap={false} replay loading file={REPLAY[i ? 'R' : 'L']} />)}
+      </div>
+    </section>
+  );
+}
+
+// the first frame whose event has a part matching re
+const firstEv = (r: Rec | undefined, re: RegExp) => r?.frames?.find(f => f.event && f.event.split(' · ').some((p: string) => re.test(p)))?.t ?? null;
+
 function Player({ recs, sp }: { recs: Rec[]; sp: URLSearchParams }) {
   const reduced = useReducedMotion();
   const num = (k: string, d: number) => { const v = sp.get(k); return v !== null && v !== '' && isFinite(+v) && +v >= 0 ? +v : d; };
   const to = Math.max(...recs.filter(r => r.frames).map(r => r.end!));
-  const from = Math.min(to, num('from', 870)), x = num('x', 10) || 10, stillAt = sp.get('still') !== null ? Math.min(to, num('still', from)) : null;
+  // the moments, from the recordings' events: the fault (the earlier of the two sides), the watchdog's kill on the side with
+  // the plan, the pump stopping itself on the flat side
+  const faults = recs.map(r => firstEv(r, /^fault injected: /)).filter(x => x != null) as number[];
+  const faultAt = faults.length ? Math.min(...faults) : null, killAt = firstEv(recs[1], /watchdog.*killed/), stopAt = firstEv(recs[0], /pump stopped itself/);
+  // opens 5 s before the fault (?from=<s> overrides); ?still=<s>: paused there; reduced motion: paused on the final frame
+  const from = Math.min(to, num('from', faultAt != null ? Math.max(0, faultAt - 5) : 0)), x = num('x', 10) || 10;
+  const stillAt = sp.get('still') !== null ? Math.min(to, num('still', from)) : reduced ? to : null;
   const pb = usePlayback({ from: 0, to, rate: x, still: stillAt ?? from });
-  useEffect(() => { if (stillAt == null && !reduced) pb.play(); }, []);
-  const { t, playing } = pb;
+  useEffect(() => { if (stillAt == null) pb.play(); }, []);
+  const { t, playing, rate } = pb;
+  const rates = [...new Set([1, 10, 40, x])].sort((a, b) => a - b);
+  const jumps = ([[faultAt, JUMPS[0]], [killAt, JUMPS[1]], [stopAt, JUMPS[2]]] as [number | null, string][]).filter(j => j[0] != null).map(([t, label]) => ({ t: t!, label }));
+  // every recorded event of either side as a tick on the track, in the colour of its kind
+  const marks: TMark[] = [];
+  recs.forEach((r, i) => r.frames?.forEach(f => { if (f.event) for (const p of f.event.split(' · ')) if (p) { const k = kind(p);
+    marks.push({ t: f.t, label: `${NAMES[i].toLowerCase()}: ${p}`, tone: k === 'info' ? undefined : k as TMark['tone'] }); } }));
   return (
     <section className="screen tw-screen" aria-label="The two recorded runs">
-      <div className="tw-ctl" role="group" aria-label="Replay controls">
-        <button className="btn tw-play" type="button" onClick={() => { if (!playing && t >= to) pb.seek(from); pb.toggle(); }}>{playing ? 'Pause' : 'Play'}</button>
-        <input className="tw-scrub" type="range" min={0} max={to} value={Math.round(t)} aria-label="Replay time"
-          aria-valuetext={`${fmt2(t)}, ${Math.round(t)} s`} onChange={e => pb.seek(+e.target.value)} />
-        <span className="tw-time">patient time, both targets<b className="num">{fmt2(t)}</b></span>
-      </div>
+      <Transport t={t} from={0} to={to} playing={playing} onSeek={pb.seek} rate={rate} rates={rates} onRate={pb.setRate} fmt={fmt2} marks={marks} jumps={jumps}
+        onToggle={() => { if (!playing && t >= to) pb.seek(from); pb.toggle(); }} label="Replay time, patient time on both targets"
+        right={<span className="tw-time">patient time, both targets</span>} />
       <div className="tw-sides">
         {recs.map((r, i) => {
           const id = i ? 'R' : 'L';
           if (!r.frames) return <div className="tw-side" key={id}><Pending rec={r} /></div>;
           let n = 0; { let lo = 0, hi = r.frames.length; while (lo < hi) { const m = (lo + hi) >> 1; if (r.frames[m].t <= t) lo = m + 1; else hi = m; } n = lo; }
-          return <Side key={id} name={i ? 'Priority plan' : 'Flat priorities'} tone={i ? 'ok' : 'bad'} frames={r.frames} n={n} now={Math.min(t, r.end!)}
-            moving={playing && !reduced} replay file={REPLAY[id as 'L' | 'R']} />;
+          return <Side key={id} name={NAMES[i]} tone={i ? 'ok' : 'bad'} frames={r.frames} n={n} now={Math.min(t, r.end!)}
+            moving={playing && !reduced} swap={playing && !reduced} replay file={REPLAY[id as 'L' | 'R']} />;
         })}
       </div>
     </section>
@@ -132,13 +165,13 @@ function Live({ sp }: { sp: URLSearchParams }) {
       <section className="screen tw-screen" aria-label="Two live targets">
         <div className="tw-ctl" role="group" aria-label="Commands to both targets">
           <button className="btn" type="button" onClick={() => both('reset=1')}>Reset both</button>
-          <button className="btn" type="button" onClick={() => both('speed=5')}>5x</button>
-          <button className="btn" type="button" onClick={() => both('speed=10')}>10x</button>
+          <button className="btn" type="button" onClick={() => both('speed=5')}>5×</button>
+          <button className="btn" type="button" onClick={() => both('speed=10')}>10×</button>
           {faults.map(([f, label]) => <button key={f} className="btn tw-fault" type="button" onClick={() => both('fault=' + f)}>{label}</button>)}
         </div>
         <div className="tw-sides">
           {([['L', 'Left', L], ['R', 'Right', R]] as const).map(([id, name, s]) => (
-            <Side key={id} name={name} frames={s.frames} n={s.n} now={s.n ? s.frames[s.n - 1].t : 0} moving={!reduced} err={s.err} url={urls[id]} />
+            <Side key={id} name={name} frames={s.frames} n={s.n} now={s.n ? s.frames[s.n - 1].t : 0} moving={!reduced} swap={!reduced} err={s.err} url={urls[id]} />
           ))}
         </div>
       </section>
@@ -147,7 +180,7 @@ function Live({ sp }: { sp: URLSearchParams }) {
           <h2>Two live targets</h2>
           <p className="tw-note"><code>#/twin?left=URL&amp;right=URL</code> (default :8080 and :8090); <Link to="/twin">replay the recording</Link>;
             sim time shown per side. The buttons send the command to both targets' bench channel; add <code>&amp;bench=TOKEN</code> when
-            the targets were deployed with a bench token. Not a medical device.</p>
+            the targets were deployed with a bench token.</p>
         </section>
       </div>
     </>
@@ -155,8 +188,8 @@ function Live({ sp }: { sp: URLSearchParams }) {
 }
 
 // ---- one target: the frames up to the n-th -----------------------------------------------------------------------
-type SideProps = { name: string; tone?: 'ok' | 'bad'; frames: Frame[]; n: number; now: number; moving: boolean; replay?: boolean; file?: string; err?: string; url?: string };
-function Side({ name, tone, frames, n, now, moving, replay, file, err, url }: SideProps) {
+type SideProps = { name: string; tone?: 'ok' | 'bad'; frames: Frame[]; n: number; now: number; moving: boolean; swap: boolean; replay?: boolean; loading?: boolean; file?: string; err?: string; url?: string };
+function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file, err, url }: SideProps) {
   const chart = useRef<HTMLCanvasElement>(null), beat = useRef<HTMLCanvasElement>(null);
   const sweep = useMotionValue(1);
   const f: Frame | undefined = n ? frames[n - 1] : undefined;
@@ -208,7 +241,7 @@ function Side({ name, tone, frames, n, now, moving, replay, file, err, url }: Si
         <h2 className={'tw-name' + (tone ? ' tw-' + tone : '')}>{name}{file && <a href={RUNS + file + '.json'}>{file}.json</a>}</h2>
         <p className="tw-state">
           {err ? <><span className="tw-bad">{err}</span><Link to="/twin">no live target? replay the recording</Link></>
-            : !f ? <span>{url ? `waiting for ${url}` : ''}</span>
+            : !f ? <span>{loading ? `Loading recording ${file}.json` : url ? `waiting for ${url}` : ''}</span>
             : chips.map(([text, ok]) => <span key={text} className={ok ? 'tw-ok' : 'tw-bad'}>{text}</span>)}
         </p>
       </div>
@@ -218,11 +251,8 @@ function Side({ name, tone, frames, n, now, moving, replay, file, err, url }: Si
         <div><dt>Commanded</dt><dd className={'num' + (starved || (f && !f.guarded) ? ' tw-stale' : '')}>{f && f.pumpCmd != null ? f.pumpCmd.toFixed(0) : '--'}</dd>
           <small>{starved && ranAt != null ? `frozen since ${fmt2(ranAt)}` : ''}</small></div>
         <div><dt>Guardian</dt>
-          <dd className={'num' + (gs[1] ? ' tw-' + gs[1] : '')}>
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span key={gName} style={{ display: 'inline-block' }} initial={pop(12)} animate={{ opacity: 1, y: 0 }} exit={moving ? { opacity: 0, y: -12 } : { opacity: 0 }}
-                transition={{ duration: moving ? .2 : 0 }}>{gName}</motion.span>
-            </AnimatePresence>
+          <dd className={'num tw-g' + (gs[1] ? ' tw-' + gs[1] : '')}>
+            <Swap k={gName} on={swap}>{gName}</Swap>
           </dd>
           <small>{starved && ranAt != null ? `silent for ${fmt2(f!.t - ranAt)}` : ''}</small></div>
         <div><dt>Sim</dt><dd className="num">{f ? fmt2(f.t) : '--'}</dd><small /></div>
@@ -230,7 +260,7 @@ function Side({ name, tone, frames, n, now, moving, replay, file, err, url }: Si
       <p className="tw-stamp" aria-live="polite">
         <AnimatePresence mode="popLayout" initial={false}>
           {stamp && <motion.span key={stamp.t + stamp.text} className={'tw-' + stamp.k} initial={moving ? { opacity: 0, scale: 1.18 } : false} animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }} transition={{ duration: moving ? .28 : 0, ease: [.2, .7, .2, 1] }}><span className="num">{fmt2(stamp.t)}</span> {stamp.text}</motion.span>}
+            exit={{ opacity: 0, transition: { duration: 0 } }} transition={moving ? { type: 'spring', stiffness: 520, damping: 17 } : { duration: 0 }}><span className="num">{fmt2(stamp.t)}</span> {stamp.text}</motion.span>}
         </AnimatePresence>
       </p>
       <div className="tw-beat">

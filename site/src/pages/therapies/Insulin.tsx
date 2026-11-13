@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useRun, type Frame, type Rec } from '../../lib/rec';
 import { C, SRC_COL, events, frameAt, hatch, hhmm, runsOf, short, srcName } from './lib';
 import { Plot } from './Plot';
-import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, useReplay } from './parts';
+import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, ticksOf, useReplay } from './parts';
 import type { PanelProps } from '../Therapies';
 
 type Day = Rec & { day: Frame[] | null; dayEnd?: Frame };
@@ -44,7 +44,7 @@ function model(RG: Day, RU: Day) {
   const xToT = (m: number) => main.reduce((b, f) => Math.abs(f.ins.min - m) < Math.abs(b.ins.min - m) ? f : b, main[0]).t;
   const sg = sumOf(gi), su = sumOf(ui);
   const summary = 'Insulin pump, recorded on QNX 8.0. ' + ([[sg, RG, 'With the guard'], [su, RU, 'Guardian off']] as const).map(([s, r, n]) =>
-    s ? `${n}: ${(s.low * 100).toFixed(1)}% of the day below 54 mg/dL, lowest blood glucose ${s.min.toFixed(0)} mg/dL, ${Math.round(s.tir * 100)}% of the day in 70-180${upTo(r)}.` : `${n}: QNX recording pending.`).join(' ');
+    s ? `${n}: ${(s.low * 100).toFixed(1)}% of the day below 54 mg/dL, lowest blood glucose ${s.min.toFixed(0)} mg/dL, ${Math.round(s.tir * 100)}% of the day in 70–180${upTo(r)}.` : `${n}: QNX recording pending.`).join(' ');
   const evFr = gi.length ? RG.frames! : RU.frames!, evEnd = main[main.length - 1].t;  // events of the day (not after its last minute)
   const evs = events(evFr.filter(f => f.t <= evEnd), /^insulin: (?!insulin (suspended|resumed))|ins-|meal/);  // suspends: the shaded periods
   const minOfT = (tt: number) => { const f = frameAt(main, tt); return f ? f.ins.min as number : 0; };
@@ -54,7 +54,7 @@ function model(RG: Day, RU: Day) {
   const gapOf = (r: Day, who: string) => r.day && r.partial ? [hatch(r.dayEnd!.ins.min, 1440, `${who}: no frames after ${hhmm(r.dayEnd!.ins.min)}: QNX recording pending`)] : [];
   const marks: any[] = ([[420, 'breakfast 50 g'], [720, 'lunch 70 g'], [1140, 'dinner 80 g']] as const).map(([m, l]) => ({ x: m, label: l, color: C.mark }))
     .concat(evs.filter(e => /fault injected|fallback engaged|locked out/.test(e.text)).map(e => ({ x: minOfT(e.t), text: e.text,
-      label: /injected/.test(e.text) ? (/ins-overdose/.test(e.text) ? 'AI output x4' : short(e.text)) : '', color: /injected/.test(e.text) ? C.low : C.fb })) as any);
+      label: /injected/.test(e.text) ? (/ins-overdose/.test(e.text) ? 'AI output ×4' : short(e.text)) : '', color: /injected/.test(e.text) ? C.low : C.fb })) as any);
   // where a partial day's frames end: the hatched stretch of the tracks says so (no label above the plot)
   const spec = {
     x0: 0, x1: 1440, xticks: xt, markRows: 2, marks,
@@ -79,14 +79,14 @@ function model(RG: Day, RU: Day) {
   };
   // opens on the guard's first reaction after the fault (its bench), else on the fault
   const react = evs.find(e => /fallback engaged|locked out/.test(e.text)) || evs.find(e => /fault injected/.test(e.text));
-  return { RG, RU, gi, ui, t0, t1, xToT, sg, su, summary, evs, minOfT, spec, tip, at: react ? react.t : null, ticks: evs.filter(e => /fault injected|fallback engaged|locked out/.test(e.text)).map(e => e.t) };
+  return { RG, RU, gi, ui, t0, t1, xToT, sg, su, summary, evs, minOfT, spec, tip, at: react ? react.t : null, ticks: ticksOf(marks) };
 }
 type M = ReturnType<typeof model>;
 
 function Head({ s, r, lab, tone }: { s: ReturnType<typeof sumOf>; r: Day; lab: string; tone: string }) {
-  return <div><dt>{lab}</dt><dd>{s ? <><b className={'num th-' + tone}>{(s.low * 100).toFixed(1)}% below 54 mg/dL</b>
-    <span>lowest {s.min.toFixed(0)} mg/dL{s.min < .5 ? ' (the model holds glucose at 0, as simglucose does)' : ''}, {Math.round(s.tir * 100)}% of the day in 70-180{upTo(r)}</span></>
-    : <><b className="th-pend">QNX recording pending</b><span><code>{r.file}</code>: {r.why}</span></>}</dd></div>;
+  return <span>{lab}: {s ? <><b className={'num th-' + tone}>{(s.low * 100).toFixed(1)}%</b> of the day below 54 mg/dL,
+    lowest {s.min.toFixed(0)} mg/dL{s.min < .5 ? ' (the model holds glucose at 0, as simglucose does)' : ''}, {Math.round(s.tir * 100)}% of the day in 70–180{upTo(r)}</>
+    : <><b className="th-pend">QNX recording pending</b> (<code>{r.file}</code>: {r.why})</>}</span>;
 }
 const bgc = (v: number) => v < 54 ? 'bad' : v < 70 ? 'warn' : v > 180 ? 'warn' : 'ok';
 
@@ -101,15 +101,16 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
   const gI = fg && fg.ins, uI = fu && fu.ins, none = (x: Day) => x.day ? 'no frames' : 'pending';
   return (
     <div ref={ref}>
-      <dl className="th-heads th-two">
+      <p className="th-sum th-rows">
         <Head s={m.sg} r={RG} lab="With the guard, on QNX 8.0" tone="ok" />
         <Head s={m.su} r={RU} lab="Guardian off (comparison)" tone="bad" />
-      </dl>
-      <Controls r={r} text={`${hhmm(min)} / 24:00`} ticks={m.ticks} />
+      </p>
+      {/* the transport runs on the chart's axis: the minute of the day, to 24:00 */}
+      <Controls r={r} marks={m.ticks} axis={{ t: min, from: m.minOfT(m.t0), to: 1440, fmt: hhmm, seek: x => r.seek(m.xToT(x)) }} />
       <div className="th-body">
         <div className="th-chart">
           <Plot spec={m.spec} cursor={min} tip={m.tip} onSeek={x => r.jump(m.xToT(x))} summary={m.summary} />
-          <Legend items={[['line', C.g, 'BG, with the guard'], ['dash', C.u, 'BG, guardian off'], ['box', 'rgba(11,122,75,.3)', '70-180 mg/dL'], ['dot', C.warn, '70'], ['dot', C.low, '54'],
+          <Legend items={[['line', C.g, 'BG, with the guard'], ['dash', C.u, 'BG, guardian off'], ['box', 'rgba(11,122,75,.3)', '70–180 mg/dL'], ['dot', C.warn, '70'], ['dot', C.low, '54'],
             ['line', C.prop, 'insulin rate, with the guard (U/h; boluses in U)'], ['box', 'rgba(184,110,0,.45)', 'suspended'], ['vm', C.fb, 'AI benched']]} />
         </div>
         <div className="th-side">
@@ -139,5 +140,5 @@ export default function Insulin({ qt, auto, onSettled, head }: PanelProps) {
   }, [a, b]);
   return head(!st ? undefined : st.m ? <Recorded recs={[st.RG, st.RU].filter(r => r.day)} /> : null,
     !st ? null : st.m ? <Replay m={st.m} qt={qt} auto={auto} />
-      : <HostCheck h={{ check: "Check: the AI's output x4 (a units confusion) through lunch.", without: 'BG 0 mg/dL', with: 'BG no lower than 99 mg/dL', also: "the AI's normal day is 98% in 70-180" }} recs={[st.RG, st.RU]} />);
+      : <HostCheck h={{ check: "Check: the AI's output ×4 (a units confusion) through lunch.", without: 'BG 0 mg/dL', with: 'BG no lower than 99 mg/dL', also: "the AI's normal day is 98% in 70–180" }} recs={[st.RG, st.RU]} />);
 }

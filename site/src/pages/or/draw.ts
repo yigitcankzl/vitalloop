@@ -31,7 +31,7 @@ export function drawStrip(cv: HTMLCanvasElement, S: Strip, M: Model | null, i: n
   const s = sizeCanvas(cv); if (!s) return;
   const { c, W, H } = s, col = P[S.id], G = 34, top = 18, bot = H - 6, PW = W - G - 8;
   const Y = (y: number) => bot - (Math.max(S.lo, Math.min(S.hi, y)) - S.lo) / (S.hi - S.lo) * (bot - top);
-  c.font = `500 11px ${P.font}`; c.textBaseline = 'middle';
+  c.font = `500 12px ${P.font}`; c.textBaseline = 'middle';
   if (S.band) { c.fillStyle = 'rgba(199,155,255,.10)'; c.fillRect(G, Y(S.band[1]), PW, Y(S.band[0]) - Y(S.band[1])); }
   // the scale: its range and two ticks, small, on the left
   c.fillStyle = col; c.globalAlpha = .55; c.textAlign = 'right';
@@ -77,7 +77,7 @@ export function drawArm(cv: HTMLCanvasElement, M: Model | null, i: number | null
   // to scale, from 6.5 mm above the tissue (the fallback withdraws the tool to 5 mm above it, the planned path starts
   // there) to the bottom of the no-fly zone (23 mm deep), clear of the legend line
   const k = Math.min((W - L - 10) / 0.09, (H - 30) / 0.0295), X = (x: number) => L + (W - L) / 2 + k * (x - A.vx), Y = (y: number) => 8 + 0.0065 * k - k * y;
-  c.font = `500 11px ${P.font}`; c.textBaseline = 'middle';
+  c.font = `500 12px ${P.font}`; c.textBaseline = 'middle';
   // tissue
   const ys = Y(0); c.fillStyle = '#140708'; c.fillRect(L, ys, W - L, H - ys);
   c.strokeStyle = '#6B3A40'; c.lineWidth = 1; c.beginPath(); c.moveTo(L, ys); c.lineTo(W, ys); c.stroke();

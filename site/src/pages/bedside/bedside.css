@@ -1,10 +1,9 @@
 /* Bedside monitor. The page chrome is light; the monitor is a dark device display laid out at a fixed size and scaled. */
-.bs-page { padding-top:26px; padding-bottom:72px; }
-.bs-top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px 40px; flex-wrap:wrap; margin-bottom:16px; }
-.bs-top h1 { font-size:clamp(32px, 3.2vw, 44px); }
+.bs-page { padding-bottom:72px; min-height:100vh; }
+.bs-top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px 40px; flex-wrap:wrap; padding-bottom:16px; }
 .bs-pick { display:flex; align-items:center; gap:12px; color:var(--ink2); font-size:15px; min-width:0; max-width:100%; }
 .bs-pick span { white-space:nowrap; }
-.bs-pick select { font:500 16px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:6px; height:40px; padding:0 10px; min-width:0; max-width:min(100%, 520px); cursor:pointer; }
+.bs-pick select { font:500 15px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:var(--r-ctl); height:32px; padding:0 10px; min-width:0; max-width:min(100%, 520px); cursor:pointer; }
 .bs-pick select:hover { border-color:var(--ink); }
 
 /* ---------- the device ---------- */
@@ -14,6 +13,10 @@
 .bs-on { height:100%; }
 .bs-flow .bs-fit { position:static; container-type:normal; }
 .bs-wait { height:100%; min-height:240px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--s-dim); font-size:24px; text-align:center; padding:24px; }
+/* a phone shows the monitor as one long column: its loading box fills the screen, so nothing below it moves when the recording arrives */
+.bs-flow .bs-wait { min-height:calc(100vh - var(--bar) - var(--sub, 0px) - 60px); font-size:17px; }
+.bs-none { display:flex; flex-direction:column; gap:4px; padding:20px 22px; border:1px solid var(--rule2); border-radius:var(--r); background:var(--card); max-width:70ch; color:var(--ink2); overflow-wrap:anywhere; }
+.bs-none b { font:600 21px/1.2 var(--head); color:var(--ink); }
 .bs-wait b { color:var(--s-warn); font:600 30px var(--head); } .bs-wait code { color:var(--s-txt); }
 
 .bs-mon { height:100%; display:flex; flex-direction:column; background:#000; color:var(--s-txt); font:15px/1.3 var(--body); cursor:default; }
@@ -73,9 +76,9 @@
 /* header: label and unit stacked on the left, limits (only those the recording or its configuration has) stacked on the right */
 .bs-hd { display:grid; grid-template-columns:auto minmax(0, 1fr); column-gap:8px; align-items:start; }
 .bs-hd b { font:600 17px/1.15 var(--head); white-space:nowrap; }
-.bs-lim { grid-row:1 / span 2; grid-column:2; display:flex; flex-direction:column; align-items:flex-end; font:500 11.5px/1.3 var(--body); font-variant-numeric:tabular-nums; color:var(--s-dim); white-space:nowrap; overflow:hidden; }
-.bs-tag { font:600 11px/1 var(--body); border:1px solid currentColor; padding:2px 4px; margin-left:7px; vertical-align:2px; }
-.bs-unit { font:500 11.5px var(--body); color:var(--s-dim); white-space:nowrap; }
+.bs-lim { grid-row:1 / span 2; grid-column:2; display:flex; flex-direction:column; align-items:flex-end; font:500 12px/1.3 var(--body); font-variant-numeric:tabular-nums; color:var(--s-dim); white-space:nowrap; overflow:hidden; }
+.bs-tag { font:600 12px/1 var(--body); border:1px solid currentColor; padding:2px 4px; margin-left:7px; vertical-align:2px; }
+.bs-unit { font:500 12px var(--body); color:var(--s-dim); white-space:nowrap; }
 .bs-v { min-height:0; display:flex; align-items:center; justify-content:flex-end; font-size:9.4cqh; line-height:.9; overflow:hidden; }
 .bs-s { font:500 12.5px var(--body); font-variant-numeric:tabular-nums; color:var(--s-dim); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .bs-s b { color:var(--s-txt); font-weight:600; }
@@ -132,33 +135,35 @@
 .bs-phone .bs-al, .bs-phone .bs-al.top { font-size:13.5px; padding:6px 10px; flex:1 1 100%; } .bs-phone .bs-at { display:block; } .bs-phone .bs-p { font-size:16px; }
 .bs-phone .bs-main, .bs-phone .bs-left { display:block; border-right:0; }
 .bs-phone .bs-row { grid-template-columns:minmax(0, 1fr) 128px; height:128px; }
-.bs-phone .bs-lab { left:34px; top:4px; font-size:10.5px; gap:6px; } .bs-phone .bs-lab b { font-size:13px; } .bs-phone .bs-tr { display:none; }
+.bs-phone .bs-lab { left:34px; top:4px; font-size:12px; gap:6px; } .bs-phone .bs-lab b { font-size:13px; } .bs-phone .bs-tr { display:none; }
 .bs-phone .bs-flag { font-size:22px; }
-.bs-phone .bs-tile { padding:6px 10px; } .bs-phone .bs-unit, .bs-phone .bs-tag { display:none; } .bs-phone .bs-lim { font-size:10px; }
-.bs-phone .bs-v { font-size:50px; } .bs-phone .bs-s { font-size:11px; white-space:normal; line-height:1.25; }
+.bs-phone .bs-tile { padding:6px 10px; } .bs-phone .bs-unit, .bs-phone .bs-tag { display:none; } .bs-phone .bs-lim { font-size:12px; }
+.bs-phone .bs-v { font-size:50px; } .bs-phone .bs-s { font-size:12px; white-space:normal; line-height:1.25; }
 .bs-phone .bs-second { grid-auto-flow:row; grid-template-columns:repeat(3, minmax(0, 1fr)); }
-.bs-phone .bs-second > div { padding:7px 9px; border-bottom:1px solid #111b24; } .bs-phone .bs-second .bs-k { font-size:11px; white-space:normal; } .bs-phone .bs-second .bs-n { font-size:19px; }
+.bs-phone .bs-second > div { padding:7px 9px; border-bottom:1px solid #111b24; } .bs-phone .bs-second .bs-k { font-size:12px; white-space:normal; } .bs-phone .bs-second .bs-n { font-size:19px; }
 .bs-phone .bs-right { overflow:visible; border-top:1px solid var(--s-line); }
 .bs-phone .bs-sec, .bs-phone .bs-log { padding:10px 12px; } .bs-phone .bs-capl { white-space:normal; }
 
-/* ---------- transport (page chrome) ---------- */
-.bs-transport { display:flex; align-items:center; gap:14px; margin-top:14px; }
-.bs-pp { width:82px; text-align:center; height:44px; flex:0 0 auto; }
-.bs-speeds { display:flex; border:1px solid var(--rule2); border-radius:6px; overflow:hidden; background:var(--card); flex:0 0 auto; }
-.bs-speeds button { background:none; border:0; border-left:1px solid var(--rule); height:42px; padding:0 13px; font:500 15px var(--body); color:var(--ink2); cursor:pointer; font-variant-numeric:tabular-nums; }
-.bs-speeds button:first-child { border-left:0; } .bs-speeds button:hover { color:var(--ink); }
-.bs-speeds button.on { background:var(--ink); color:#fff; }
+/* ---------- transport (page chrome): the look of the shared Transport, with the run's minimap as its track ---------- */
+.bs-deck { display:flex; flex-direction:column; }
+.bs-transport { order:-1; display:flex; align-items:center; gap:12px; min-height:56px; padding-bottom:8px; }
+.bs-transport .btn { height:32px; padding:0 14px; border-radius:var(--r-ctl); line-height:30px; }
+.bs-pp { min-width:72px; text-align:center; flex:0 0 auto; }
+.bs-speeds { display:flex; border:1px solid var(--rule2); border-radius:var(--r-ctl); overflow:hidden; background:var(--card); flex:0 0 auto; }
+.bs-speeds button { background:none; border:0; border-left:1px solid var(--rule); height:30px; min-width:44px; padding:0 10px; font:500 15px var(--body); color:var(--ink2); cursor:pointer; font-variant-numeric:tabular-nums; }
+.bs-speeds button:first-child { border-left:0; } .bs-speeds button:hover:not(:disabled):not(.on) { color:var(--ink); background:rgba(20,32,43,.05); }
+.bs-speeds button.on { background:var(--ink); color:#fff; } .bs-speeds button:disabled { opacity:.45; cursor:default; }
 .bs-speeds button:focus-visible { outline-offset:-3px; }
-.bs-tpos { font-size:19px; color:var(--ink3); white-space:nowrap; flex:0 0 auto; min-width:118px; } .bs-tpos b { color:var(--ink); font-weight:600; }
-.bs-scrub { flex:1; min-width:0; height:44px; position:relative; cursor:pointer; border-radius:5px; overflow:hidden; touch-action:none; }
+.bs-tpos { font-size:17px; color:var(--ink); white-space:nowrap; flex:0 0 auto; min-width:104px; text-align:right; }
+.bs-scrub { flex:1; min-width:0; height:40px; position:relative; cursor:pointer; border-radius:var(--r-ctl); overflow:hidden; touch-action:none; box-shadow:none; }
 .bs-scrub canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
 .bs-shade { position:absolute; left:0; right:0; top:0; bottom:5px; background:rgba(0,0,0,.5); transform-origin:100% 50%; pointer-events:none; }
 .bs-head { position:absolute; left:-1px; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
-.bs-head::after { content:''; position:absolute; left:-4px; top:50%; width:10px; height:18px; margin-top:-11px; border-radius:3px; background:#fff; }
+.bs-head::after { content:''; position:absolute; left:-4px; top:50%; width:10px; height:18px; margin-top:-9px; border-radius:var(--r-chip); background:#fff; }
 
 .bs-about { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); gap:32px 64px; margin-top:44px; align-items:start; }
-.bs-what h2 { font-size:clamp(26px, 2.3vw, 34px); margin-bottom:12px; }
-.bs-legend { color:var(--ink2); font-size:15.5px; line-height:1.5; margin:12px 0 0; max-width:78ch; }
+.bs-what h2 { margin-bottom:12px; }
+.bs-legend { margin-top:12px; max-width:78ch; }
 .bs-sq { display:inline-block; width:10px; height:10px; margin-right:5px; vertical-align:0; }
 .bs-sq.ai { background:#1f6b45; } .bs-sq.fb { background:#ffb020; } .bs-sq.cl { background:#4cc9f0; } .bs-sq.off { background:#ff4d5e; }
 .bs-facts { width:100%; border-collapse:collapse; font-size:15.5px; border-top:1px solid var(--ink); }
@@ -167,12 +172,12 @@
 .bs-facts td { color:var(--ink2); overflow-wrap:anywhere; } .bs-facts em { font-style:normal; color:var(--warn); }
 .bs-faults { list-style:none; margin:0; padding:0; columns:2; column-gap:24px; }
 .bs-faults button { background:none; border:0; padding:2px 0; color:var(--link); cursor:pointer; font:inherit; text-align:left; display:flex; gap:10px; }
-.bs-faults button:hover { text-decoration:underline; text-underline-offset:3px; } .bs-faults .num { color:var(--ink3); min-width:46px; }
+.bs-faults u { text-decoration-thickness:1px; text-underline-offset:3px; } .bs-faults button:hover u { text-decoration-thickness:2px; } .bs-faults .num { color:var(--ink3); min-width:46px; }
 
 @media (max-width:900px) {
-  .bs-page { padding-top:18px; }
   .bs-about { grid-template-columns:minmax(0, 1fr); margin-top:28px; }
-  .bs-transport { flex-wrap:wrap; gap:10px; position:sticky; bottom:0; z-index:4; background:var(--paper); padding:10px 0; margin-top:6px; border-top:1px solid var(--rule); }
+  .bs-transport { order:1; flex-wrap:wrap; gap:8px; position:sticky; bottom:0; z-index:4; background:var(--paper); padding:10px 0; margin-top:6px; border-top:1px solid var(--rule); }
+  .bs-transport .btn { height:36px; } .bs-speeds button { height:34px; }
   .bs-scrub { flex:1 1 100%; order:5; height:40px; } .bs-tpos { margin-left:auto; min-width:0; }
   .bs-pick { flex:1 1 100%; } .bs-pick select { flex:1; }
   .bs-facts th { width:104px; } .bs-faults { columns:1; }

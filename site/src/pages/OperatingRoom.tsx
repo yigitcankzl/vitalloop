@@ -19,7 +19,7 @@ const OR_RUNS: [string, string][] = [
   ['or-arm-hang', 'arm-hang at 340 s: benched in 2 cycles, killed in 3, rejoined at 360 s.'],
   ['or-arm-hog', 'arm-hog at 340 s: benched and killed in 2 cycles, rejoined at 350 s.'],
   ['flightrec-arm-hang', 'The kernel flight recorder in ring mode, arm-hang at 320 s: the guardian kills the hung arm AI and stops the trace (docs/qnx-design.md).'],
-  ['or-anesthesia', 'Anesthesia AI: anes-deep, anes-nan, anes-rogue, anes-hang, each within budget; BIS 41.2-57.8, 100% in 40-60.'],
+  ['or-anesthesia', 'Anesthesia AI: anes-deep, anes-nan, anes-rogue, anes-hang, each within budget; BIS 41.2–57.8, 100% in 40–60.'],
 ];
 const MARK: Record<number, string> = { 3: '!!!', 2: '!!', 1: '!' };
 const NEVER = 'Never recorded in any run, so not shown: ECG, pleth, capnogram and airway-pressure waveforms, rhythm and ST, temperature, SpO2 pulse rate, ventilator mode, Ppeak and I:E, FiCO2, BIS SQI / EMG / SR, propofol plasma and effect-site concentration and TCI target, fluid type, patient identity, staff, checklist, time of day.';
@@ -88,7 +88,7 @@ function RunMenu({ run }: { run: string }) {
     </div>
   );
 }
-// first visit: what this display is, until dismissed (sessionStorage)
+// first visit: what this display is, until dismissed (sessionStorage). A slim strip between the site bar and the display, so it covers nothing.
 function Intro() {
   const [show, setShow] = useState(() => { try { return !sessionStorage.getItem('vl-or-intro'); } catch { return false; } });
   const still = useReducedMotion();
@@ -99,13 +99,15 @@ function Intro() {
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   }, [show, close]);
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {show && (
-        <motion.div className="or-intro" role="note" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: still ? 0 : .22, delay: still ? 0 : .35 }}>
-          <span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs (fluid and pressor, ventilator, anesthesia, the surgical arm) treat one simulated
-            patient while faults and attacks are injected; the timeline at the bottom marks each one. The guardian benches an AI that misbehaves; the kernel
-            refuses its attacks. Use <b>Next fault</b> to step through. <Link to="/">Overview</Link></span>
-          <button type="button" onClick={close}>OK</button>
+        <motion.div className="or-intro" role="note" exit={{ height: 0, opacity: 0 }} transition={{ duration: still ? 0 : .18, ease: [.4, 0, 1, 1] }}>
+          <div className="or-intro-in">
+            <span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs (fluid and pressor, ventilator, anesthesia, the surgical arm) treat one simulated
+              patient while faults and attacks are injected; the timeline at the bottom marks each one. The guardian benches an AI that misbehaves; the kernel
+              refuses its attacks. Use <b>Next fault</b> to step through. <Link to="/">Overview</Link></span>
+            <button type="button" className="btn ghost" onClick={close}>OK</button>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
@@ -116,7 +118,12 @@ export default function OperatingRoom() {
   const [qs] = useSearchParams();
   const run = /^[\w-]+$/.test(qs.get('run') || '') ? qs.get('run')! : DEFAULT;
   const at = qs.get('t'), start = at !== null && at !== '' && isFinite(+at) ? +at : null;
-  return <Display key={run + '@' + start} run={run} start={start} />;
+  return (
+    <div className="or-wrap">
+      <h1 className="or-sr">Operating room wall display: a recorded QNX run</h1>
+      <Display key={run + '@' + start} run={run} start={start} />
+    </div>
+  );
 }
 
 function Display({ run, start }: { run: string; start: number | null }) {
@@ -156,7 +163,8 @@ function Display({ run, start }: { run: string; start: number | null }) {
   const jump = useCallback((dir: number) => {
     if (!M) return;
     const list = M.faults.map(x => x.t), now = flyRef.current ? tRef.current : tRef.current;
-    const to = dir > 0 ? list.find(x => x > now + .5) : [...list].reverse().find(x => x < now - .5);
+    // a jump lands 2 s after its fault, so "previous" looks for one before the fault the clock is standing on
+    const to = dir > 0 ? list.find(x => x > now + .5) : [...list].reverse().find(x => x < now - 2.5);
     if (to != null) fly(to + 2);
   }, [M, fly]);
   const togglePlay = useCallback(() => {
@@ -170,7 +178,9 @@ function Display({ run, start }: { run: string; start: number | null }) {
   useEffect(() => {
     if (!M || !root.current) return;
     const P: Pal = palette(root.current);
-    tRef.current = start != null ? Math.max(M.t0, Math.min(M.t1, start)) : isFinite(M.first) ? Math.max(M.t0, M.first - LEAD) : M.t0;
+    // reduced motion: opens paused just after the run's first reaction to a fault (or on its last frame), with Play enabled
+    tRef.current = start != null ? Math.max(M.t0, Math.min(M.t1, start)) : still ? (isFinite(M.first) ? Math.min(M.t1, M.first + 2) : M.t1)
+      : isFinite(M.first) ? Math.max(M.t0, M.first - LEAD) : M.t0;
     if (start == null) setPlaying(!still);
     setT(tRef.current); setLive(true);
     // the display powering on: the recorded trends are revealed left to right, once
@@ -238,6 +248,9 @@ function Display({ run, start }: { run: string; start: number | null }) {
   const ready = !!M;
 
   return (
+    <>
+    {/* the first-visit strip, in flow above the display; not over a recording that is missing */}
+    {pendingWhy == null && <Intro />}
     <div className={'screen or-root' + (live ? ' or-live' : '')} ref={root}>
       <header className="or-z0">
         <div className="or-pt">
@@ -266,14 +279,14 @@ function Display({ run, start }: { run: string; start: number | null }) {
           <div className="or-clock" aria-hidden="true">{M ? mmss(t) : '--:--'}<small>{M ? `case time, ${Math.round(t)} of ${Math.round(M.t1)} s` : 'case time'}</small></div>
         </div>
       </header>
-      <Intro />
 
       {pendingWhy != null ? (
         <div className="or-main or-main-pending">
-          <div className="or-pending" role="note"><small>QNX recording pending</small><b>docs/qnx-runs/{run}.json</b><span>{pendingWhy}. Nothing is drawn in its place.</span></div>
+          <div className="or-pending" role="note"><small>QNX recording pending</small><b>docs/qnx-runs/{run}.json</b><span>{pendingWhy.replace('not in this checkout yet', 'not in this build')}. Nothing is drawn in its place.</span></div>
         </div>
       ) : (
         <div className="or-main">
+          {!rec && <div className="or-loading" role="status">Loading recording {run}.json</div>}
           <section className="or-zone or-z1" style={{ '--i': 0 } as any} aria-label="Patient monitor: recorded 1 Hz trends">
             <div className="or-row or-r-hr"><canvas ref={cv('hr')} role="img" aria-label="Heart rate trend" />
               <div className="or-nb" role="group" aria-label={`Heart rate ${fx(f.hr)} bpm; the recording has no heart-rate alarm`}>
@@ -393,7 +406,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
       <footer className="or-z5" role="group" aria-label="Replay controls">
         <div className="or-ctl">
           <button type="button" disabled={!ready} onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
-          <button type="button" disabled={!ready} aria-label={`Playback speed ${speed}x`} onClick={cycleSpeed}>{speed}x</button>
+          <button type="button" disabled={!ready} aria-label={`Playback speed ${speed}×`} onClick={cycleSpeed}>{speed}×</button>
           <button type="button" disabled={!ready || !M!.faults.length} onClick={() => jump(-1)}>Previous fault</button>
           <button type="button" disabled={!ready || !M!.faults.length} onClick={() => jump(1)}>Next fault</button>
           {flags.length > 0 && <div className="or-flags">{flags.map((x, k) => <a key={k} className="or-flagl" href={runLog(run)} title={x.title}><i aria-hidden="true">◆</i>{x.label} <u>{run}.txt</u></a>)}</div>}
@@ -406,5 +419,6 @@ function Display({ run, start }: { run: string; start: number | null }) {
       </footer>
       <div className="or-sr" aria-live="polite">{said}</div>
     </div>
+    </>
   );
 }

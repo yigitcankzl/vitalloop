@@ -1,55 +1,72 @@
-/* Try to break it: light page chrome around two dark screens. Every class is atk-. */
+/* Try to break it: one page edge (.wrap), one dark stage holding the tabs, the transport and both runs. Every class is atk-. */
 .atk { padding-bottom:72px; }
-.atk-top { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:10px 48px; align-items:end; padding-top:26px; padding-bottom:14px; }
-.atk-top h1 { font-size:clamp(34px, 3.2vw, 48px); white-space:nowrap; }
-.atk-top .lede { font-size:15.5px; line-height:1.45; max-width:none; }
-.atk-tabs { display:flex; flex-wrap:wrap; gap:0 4px; border-bottom:1px solid var(--rule); }
-.atk-tab { position:relative; background:none; border:0; padding:7px 12px 8px 0; margin-right:12px; font:500 15px/1.3 var(--body); color:var(--ink2); cursor:pointer; text-align:left; }
-.atk-tab:hover, .atk-tab.atk-on { color:var(--ink); }
-.atk-n { color:var(--ink3); margin-right:7px; font-size:15px; } .atk-on .atk-n { color:var(--bad); }
-.atk-ul { position:absolute; left:0; right:12px; bottom:-1px; height:2px; background:var(--ink); }
-.atk-why { margin:10px 0 0; color:var(--ink2); font-size:15.5px; line-height:1.5; min-height:3em; max-width:150ch; }
+.atk-ph { padding:28px 0 18px; }
+.atk-ph .lede, .atk-ph .atk-facts { max-width:none; } .atk-facts b { font-weight:600; }
+.atk-fbad { color:var(--bad); font-weight:600; } .atk-fok { color:var(--ok); font-weight:600; }
+/* nine texts in one cell: the box is the tallest one's, the visible one crossfades */
+.atk-stack { display:grid; }
+.atk-st { grid-area:1 / 1; min-width:0; opacity:0; visibility:hidden; transition:opacity var(--t-state) var(--ease), visibility 0s var(--t-state); }
+.atk-st-on { opacity:1; visibility:visible; transition:opacity var(--t-state) var(--ease); }
+.atk-swap { display:grid; } .atk-swap-in { grid-area:1 / 1; min-width:0; }
 
-.atk-stagewrap { max-width:1760px; margin:0 auto; padding:0 24px; }
-.atk-clock { margin:10px 0 2px; padding:10px 0 0; border-top:1px solid var(--rule); }
-.atk-phone { display:none; margin:0 0 8px; font-size:14px; color:var(--ink3); }
-/* the two sides share rows (subgrid): outcome, refusal strip, screen, so both always line up */
-.atk-stage { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:auto auto auto; column-gap:20px; }
-.atk-side { display:grid; grid-row:1 / span 3; grid-template-rows:subgrid; min-width:0; --atk-c:var(--bad); }
-.atk-r { --atk-c:var(--ok); }
-.atk-tag { border-top:3px solid var(--atk-c); padding:9px 0 8px; }
-.atk-lab { margin:0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 16px; font:600 15px/1.3 var(--body); color:var(--atk-c); }
-.atk-own { color:var(--ink3); font-weight:400; }
-.atk-tag h2 { font-size:clamp(19px, 1.75vw, 27px); line-height:1.15; margin-top:3px; text-wrap:balance; }
-.atk-strip { display:flex; align-items:center; flex-wrap:wrap; gap:4px 18px; min-height:64px; padding:6px 0 8px; border-top:1px solid var(--rule); font-size:14.5px; line-height:1.35; }
-.atk-count { flex:0 0 auto; } .atk-count b { display:block; font-weight:600; white-space:nowrap; } .atk-count b span { margin-left:4px; color:var(--atk-c); font-size:17px; }
-.atk-count small { display:block; color:var(--ink3); font-size:13px; white-space:nowrap; }
-.atk-wait { margin:0; flex:1 1 0; min-width:0; color:var(--ink3); }
-.atk-did { margin:0; flex:1 1 0; min-width:0; color:var(--bad); }
-.atk-hung { margin:0; flex:1 1 300px; padding:5px 10px; font-weight:600; font-size:15.5px; color:var(--bad); background:var(--bad-bg); border-left:3px solid var(--bad); }
-.atk-stamps { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:5px 16px; flex:1 1 0; min-width:0; }
-.atk-stamps li { display:flex; align-items:center; gap:7px; white-space:nowrap; color:var(--ink); transform-origin:20px 50%; }
-.atk-stamps code { font:700 11.5px/1 var(--mono); color:var(--bad); border:2px solid var(--bad); border-radius:3px; padding:3px 4px 2px; transform:rotate(-4deg); background:var(--bad-bg); }
-.atk-screen { min-width:0; transform-origin:50% 0; }
-.atk-shake { position:relative; border-radius:var(--r); }
+.atk-stage { overflow:hidden; }
+.atk-tabs { display:flex; gap:0 26px; padding:0 16px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--s-line); }
+.atk-tabs::-webkit-scrollbar { display:none; }
+.atk-tab { position:relative; flex:none; background:none; border:0; padding:13px 0 12px; font:500 15.5px/1.25 var(--body); color:var(--s-dim); white-space:nowrap; cursor:pointer; }
+.atk-tab:hover, .atk-tab.on { color:var(--s-txt); }
+.atk-n { margin-right:7px; color:var(--s-faint); } .atk-tab.on .atk-n { color:var(--s-bad); }
+.atk-ul { position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--s-txt); }
+
+.atk-cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
+.atk-col { display:flex; flex-direction:column; min-width:0; --atk-c:var(--s-bad); }
+.atk-col + .atk-col { border-left:1px solid var(--s-line); }
+.atk-r { --atk-c:var(--s-ok); }
+.atk-tag { padding:12px 16px 8px; border-bottom:1px solid var(--s-line); }
+.atk-who { font:600 15px/1.3 var(--body); color:var(--atk-c); }
+.atk-who a { font:400 13px var(--mono); margin-left:8px; white-space:nowrap; }
+.atk-out { margin-top:3px; font:600 clamp(19px, 1.7vw, 23px)/1.2 var(--head); color:var(--s-txt); }
+.atk-strip { margin-top:6px; min-height:70px; font-size:14.5px; line-height:1.35; color:var(--s-dim); align-content:start; }
+.atk-strip p { margin:0; }
+.atk-rm b, .atk-count b { color:var(--s-txt); font-size:16px; } .atk-count b { color:var(--s-spo2); margin:0 4px 0 2px; }
+.atk-count { color:var(--s-txt); } .atk-count small { color:var(--s-dim); font-size:14px; }
+.atk-did, .atk-hung { color:var(--s-bad); } .atk-hung { font-weight:600; }
+.atk-stamps { list-style:none; margin:3px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:3px 16px; }
+.atk-stamps li { display:flex; align-items:center; gap:7px; white-space:nowrap; color:var(--s-txt); transform-origin:20px 50%; }
+.atk-stamps code { font:700 12px/1 var(--mono); color:var(--s-spo2); border:1.5px solid var(--s-spo2); border-radius:var(--r-chip); padding:3px 4px 2px; transform:rotate(-4deg); }
+.atk-shell { min-width:0; transform-origin:50% 0; }
+.atk-shake { position:relative; }
 .atk-shake .db-fit { transition:filter .5s; }
 .atk-frozen .atk-shake .db-fit { filter:grayscale(1) brightness(.55); }   /* the screen shows the last frame, not a live patient */
-.atk-flash { position:absolute; inset:0; border-radius:var(--r); pointer-events:none; border:4px solid var(--s-bad); background:rgba(255,77,94,.16); }
-.atk-flash-ok { border-color:var(--s-ok); background:rgba(61,220,132,.08); }
+.atk-flash { position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 2px var(--s-bad); }
+.atk-flash-ok { box-shadow:inset 0 0 0 2px var(--s-ok); }
 
-.atk-ev { margin-top:36px; }
-.atk-ev h2 { font-size:28px; margin-bottom:10px; }
-.atk-table { width:100%; border-collapse:collapse; font-size:16px; }
-.atk-table th { text-align:left; font-weight:500; color:var(--ink3); font-size:14.5px; padding:6px 16px 6px 0; border-bottom:1px solid var(--rule2); }
-.atk-table td { padding:8px 16px 8px 0; border-bottom:1px solid var(--rule); vertical-align:top; } .atk-table td:first-child { width:90px; color:var(--ink2); }
-.atk-src, .atk-audit p, .atk-files { color:var(--ink2); font-size:15px; max-width:120ch; margin:12px 0 0; }
-.atk-audit pre { margin:8px 0 0; padding:12px 14px; background:var(--card); border:1px solid var(--rule); border-radius:6px; font:12.5px/1.5 var(--mono); color:var(--ink); white-space:pre-wrap; word-break:break-word; }
-.atk-files { margin-top:22px; padding-top:14px; border-top:1px solid var(--rule); color:var(--ink3); }
+.atk-below { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:56px; margin-top:44px; min-height:600px; align-items:start; }
+.atk-ev h2, .atk-why h2 { margin-bottom:14px; }
+.atk-table td:first-child { width:90px; }
+.atk-audit pre { margin:8px 0 0; padding:12px 14px; background:var(--card); border:1px solid var(--rule); border-radius:var(--r-ctl); font:12.5px/1.5 var(--mono); color:var(--ink); white-space:pre-wrap; word-break:break-word; }
+.atk-why p { margin:0; color:var(--ink2); max-width:68ch; }
+.atk-files { margin:16px 0 0; padding-top:14px; border-top:1px solid var(--rule); color:var(--ink3); font-size:14.5px; line-height:1.5; }
 
+.atk-off { opacity:.45; }
+.atk-sides { display:none; }
 @media (max-width:900px) {
-  .atk-top { grid-template-columns:minmax(0, 1fr); padding-top:24px; } .atk-top h1 { white-space:normal; }
-  .atk-stagewrap { padding:0 var(--pad); }
-  .atk-stage { grid-template-columns:minmax(0, 1fr); grid-template-rows:none; row-gap:26px; } .atk-side { grid-row:auto; grid-template-rows:auto auto auto; }
-  .atk-tab { padding:7px 8px 8px 0; margin-right:8px; font-size:15px; }
+  .atk-ph { padding:24px 0 16px; }
+  .atk-tabs { gap:0 20px; padding:0 12px; }
+  .atk-tag { padding:12px 12px 8px; }
+  .atk-below { grid-template-columns:minmax(0, 1fr); gap:28px; margin-top:32px; min-height:1000px; }
 }
-@media (max-width:640px) { .atk-phone { display:block; } }
+/* under 700 px: one run at a time at full width, switched by two buttons */
+@media (max-width:700px) {
+  .atk-sides { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--s-line); }
+  .atk-sbtn { position:relative; background:none; border:0; padding:11px 8px; font:600 15px/1.25 var(--body); color:var(--s-dim); cursor:pointer; }
+  .atk-sbtn + .atk-sbtn { border-left:1px solid var(--s-line); }
+  .atk-sbtn.on { color:var(--s-bad); } .atk-sr.on { color:var(--s-ok); }
+  .atk-sbtn.on::after { content:''; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:currentColor; }
+  .atk-cols { grid-template-columns:minmax(0, 1fr); }
+  .atk-col + .atk-col { border-left:0; }
+  .atk-show-l .atk-r, .atk-show-r .atk-l { display:none; }
+  .atk-strip { min-height:112px; }
+  .atk-below { min-height:1360px; }
+  .atk-stage .tp-jumps { min-height:67px; align-content:start; }   /* the jump row keeps its box whether an attack has three or four */
+}
+@media (max-width:520px) { .atk-stage .tp-jumps { min-height:94px; } }

@@ -2,12 +2,13 @@
 // the guard's forbidden region (the vessel wall plus 5 mm), the depth limit (8 mm), the AI's planned cut (4 mm deep from
 // x = 0.32 to 0.48 m), the trail of recorded tool-tip positions and the tool. Positions are the recorded frames.
 export const G = { vx: 0.40, vy: -0.015, vr: 0.003, margin: 0.005, depth: 0.008, x0: 0.32, x1: 0.48, cut: 0.004, start: 0.005, reg: 0.009 };
-export const SRC: Record<string, string> = { primary: '#3fd0f5', fallback: '#ffb020', unguarded: '#ff4d5e' };
+export const SRC: Record<string, string> = { primary: '#3ddc84', fallback: '#ffb020', unguarded: '#ff4d5e' };
 export type ArmState = { src: string; x: number; y: number; force: number; gap: number; torn: boolean; benches: number; locked?: boolean };
 export type FieldOpts = {
   enforced?: boolean; torn?: boolean; bleeding?: boolean; tornFor?: number; note?: string;
   slip?: number;   // 0..1: how far the drawn map slip has travelled (1 = the AI's cut sits 9 mm deeper, core/arm.hpp reg_error)
-  pulse?: number;  // 1..0: the guard's limits flash when it benches the AI (guarded) / the tear's ring (unguarded)
+  pulse?: number;  // 1..0: the guard's limits are drawn heavier when it benches the AI (guarded) / the tear's ring (unguarded)
+  flash?: number;  // 1..0: the instant of the map slip
 };
 const mm = (g: number) => (g * 1000).toFixed(1) + ' mm';
 
@@ -20,7 +21,7 @@ export function drawField(cv: HTMLCanvasElement, arms: (ArmState | null)[], cur:
   // one scale for x and y: the whole cut (18 cm) or 3 cm of depth below the surface, whichever is tighter; the tissue
   // surface sits a quarter of the way down (above it there is only the tool's shaft)
   const k = Math.min(W / 0.18, H * 0.75 / 0.03), X = (x: number) => W / 2 + k * (x - G.vx), Y = (y: number) => H * 0.25 - k * y;
-  const en = o.enforced !== false, narrow = W < 480, fs = narrow ? 11.5 : 13, slip = o.slip || 0, pulse = o.pulse || 0;
+  const en = o.enforced !== false, narrow = W < 480, fs = narrow ? 12 : 13, slip = o.slip || 0, pulse = o.pulse || 0, flash = o.flash || 0;
   c.font = `500 ${fs}px Barlow, system-ui, sans-serif`; c.textBaseline = 'middle';
   // tissue
   const ys = Y(0);
@@ -31,7 +32,7 @@ export function drawField(cv: HTMLCanvasElement, arms: (ArmState | null)[], cur:
   const rr = k * (G.vr + G.margin);
   c.strokeStyle = lim; c.lineWidth = 1.2 + (en ? 2 * pulse : 0); c.setLineDash([7, 5]);
   c.beginPath(); c.moveTo(0, Y(-G.depth)); c.lineTo(W, Y(-G.depth)); c.stroke();
-  c.fillStyle = en ? `rgba(255,176,32,${.07 + .2 * pulse})` : 'rgba(93,110,126,.06)';
+  c.fillStyle = en ? 'rgba(255,176,32,.07)' : 'rgba(93,110,126,.06)';
   c.beginPath(); c.arc(X(G.vx), Y(G.vy), rr, 0, 2 * Math.PI); c.fill(); c.stroke(); c.setLineDash([]);
   // blood from a torn vessel (spreads while it bleeds)
   if (o.torn) {
@@ -46,16 +47,18 @@ export function drawField(cv: HTMLCanvasElement, arms: (ArmState | null)[], cur:
   // the vessel
   c.fillStyle = '#7c1222'; c.strokeStyle = o.torn ? '#ffd0d5' : '#ff5a6a'; c.lineWidth = 1.5;
   c.beginPath(); c.arc(X(G.vx), Y(G.vy), k * G.vr, 0, 2 * Math.PI); c.fill(); c.stroke();
-  // the planned cut; once the AI's map has slipped, the cut it now makes is the same path 9 mm deeper (reg_error)
+  // the planned cut; once the AI's map has slipped, the cut it now makes is the same path 9 mm deeper (reg_error).
+  // flash: the instant of the slip, the shifted line and its bracket are drawn heavier in the warning colour, then settle
   const path = (dy: number) => { c.beginPath(); c.moveTo(X(G.x0), Y(G.start)); c.lineTo(X(G.x0), Y(-G.cut - dy)); c.lineTo(X(G.x1), Y(-G.cut - dy)); c.stroke(); };
+  const hot = `rgba(255,${Math.round(210 - 34 * flash)},${Math.round(122 - 90 * flash)},${.85 + .15 * flash})`;
+  const bx = X(G.x1) - 6, by0 = Y(-G.cut), by1 = Y(-G.cut - G.reg * slip);
   c.lineWidth = 1.5; c.setLineDash([2, 4]);
   c.strokeStyle = `rgba(159,231,251,${.55 - .25 * slip})`; path(0);
   if (slip > 0) {
-    c.strokeStyle = 'rgba(255,210,122,.85)'; path(G.reg * slip);
-    // the 9 mm between the two, at the cut's far end
-    const ax = X(G.x1) - 6, y0 = Y(-G.cut), y1 = Y(-G.cut - G.reg * slip);
-    c.setLineDash([]); c.lineWidth = 1; c.beginPath(); c.moveTo(ax, y0 + 3); c.lineTo(ax, y1 - 3); c.stroke();
-    c.beginPath(); c.moveTo(ax - 3, y1 - 7); c.lineTo(ax, y1 - 3); c.lineTo(ax + 3, y1 - 7); c.stroke();
+    c.strokeStyle = hot; c.lineWidth = 1.5 + 1.5 * flash; path(G.reg * slip);
+    // the 9 mm between the old and the new depth, as a bracket at the cut's far end (it grows with the slip)
+    c.setLineDash([]); c.lineWidth = 1 + flash;
+    c.beginPath(); c.moveTo(bx - 4, by0); c.lineTo(bx + 4, by0); c.moveTo(bx, by0); c.lineTo(bx, by1); c.moveTo(bx - 4, by1); c.lineTo(bx + 4, by1); c.stroke();
   }
   c.setLineDash([]);
   // trail of the recorded tip positions, coloured by who drove the arm
@@ -83,42 +86,60 @@ export function drawField(cv: HTMLCanvasElement, arms: (ArmState | null)[], cur:
     c.strokeStyle = '#e8eef4'; c.lineWidth = 1; c.setLineDash([3, 3]);
     c.beginPath(); c.moveTo(X(cur.x), Y(cur.y)); c.lineTo(X(G.vx - dx / d * G.vr), Y(G.vy - dy / d * G.vr)); c.stroke(); c.setLineDash([]);
   }
-  // the in-plot labels, over the trail and the shaft on a dark backing; only the tool's tip is drawn over them
-  const tag = (txt: string, x: number, y: number, align: 'left' | 'right', col: string) => {
-    const w = c.measureText(txt).width, x0 = Math.max(4, Math.min(W - w - 4, align === 'right' ? x - w : x));
-    c.fillStyle = '#0b1117'; c.fillRect(x0 - 3, y - fs / 2 - 2, w + 6, fs + 4);
-    c.fillStyle = col; c.textAlign = 'left'; c.fillText(txt, x0, y);
+  // The in-plot labels, on a dark backing. Each goes to the first of its spots that is inside the field and clear of the
+  // tool (tip and shaft), the vessel, the forbidden region and the labels placed before it; one that fits nowhere is left out.
+  type Box = { x: number; y: number; w: number; h: number };
+  type Spot = [number, number, ('left' | 'right' | 'center')?];  // x, the first line's middle y, alignment
+  const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const lh = fs + 4, top = o.note ? fs + 14 : 10, sy = H - 16, sw = 16 + k * 0.01 + c.measureText('1 cm, to scale').width;
+  const hard: Box[] = [{ x: X(G.vx) - k * G.vr - 2, y: Y(G.vy) - k * G.vr - 2, w: 2 * k * G.vr + 4, h: 2 * k * G.vr + 4 }];
+  if (last) { const tx = X(last.x), ty = Y(last.y), st = Y(last.y + 0.015); hard.push({ x: tx - 8, y: ty - 8, w: 16, h: 16 }, { x: tx - 6, y: st, w: 12, h: ty - st }); }
+  const busy: Box[] = [...hard, { x: X(G.vx) - rr, y: Y(G.vy) - rr, w: 2 * rr, h: 2 * rr }, { x: 6, y: sy - lh / 2, w: sw + 8, h: lh }];
+  if (slip > 0) busy.push({ x: bx - 6, y: by0 - 2, w: 12, h: by1 - by0 + 4 });
+  const label = (lines: string[], spots: Spot[], col: string, must = false): Box | null => {
+    const w = Math.max(...lines.map(t => c.measureText(t).width)), h = lines.length * lh;
+    const at = spots.map(([x, y, al = 'left']) => {
+      const wantX = (al === 'right' ? x - w : al === 'center' ? x - w / 2 : x) - 3, wantY = y - lh / 2;
+      const b = { x: Math.max(3, Math.min(W - w - 9, wantX)), y: Math.max(top, Math.min(H - h - 10, wantY)), w: w + 6, h };
+      return { b, moved: Math.abs(b.x - wantX) > 1 || Math.abs(b.y - wantY) > lh / 2 };
+    });
+    const free = (b: Box, set: Box[]) => !set.some(o => hit(b, o));
+    const b = (at.find(s => !s.moved && free(s.b, busy)) || at.find(s => free(s.b, busy)) || (must ? at.find(s => free(s.b, hard)) : undefined))?.b;
+    if (!b) return null;
+    c.fillStyle = '#0b1117'; c.fillRect(b.x, b.y, b.w, b.h);
+    c.fillStyle = col; c.textAlign = 'left'; lines.forEach((t, i) => c.fillText(t, b.x + 3, b.y + lh / 2 + i * lh));
+    busy.push(b); return b;
   };
-  if (!narrow) tag('tissue surface', X(G.x0) + 10, ys - 10, 'left', '#b8737e');
-  // the planned cut's label ends at the cut's end, or left of the tool's shaft when the shaft would run through it
-  const pc = 'planned cut, 4 mm deep', pw = c.measureText(pc).width, py = Y(-G.cut) - 10, sx = last ? X(last.x) : -1e9;
-  const hitsShaft = last && Y(last.y) > py - fs && sx > X(G.x1) - pw - 10 && sx < X(G.x1) + 10;
-  tag(pc, hitsShaft ? sx - 12 : X(G.x1), py, 'right', 'rgba(159,231,251,.8)');
-  if (slip > 0.5 && !narrow) tag('map slipped: 9 mm deeper', X(G.x0) + 10, Y(-G.cut - G.reg) + 12, 'left', '#ffd27a');
-  // the depth limit's label at the left, under its line; "not enforced" on a second line when it would reach the region
-  let dl = 'depth limit 8 mm' + (en ? '' : ', not enforced');
-  const dy = Y(-G.depth) + 12;
-  if (!en && 8 + c.measureText(dl).width + 6 > X(G.vx) - rr) { dl = 'depth limit 8 mm'; tag('not enforced', 8, dy + fs + 4, 'left', lim); }
-  tag(dl, 8, dy, 'left', lim);
-  // right of the region, one short line each; the vessel's own label on the left. On a narrow scene they go under the region
-  const fl = ['forbidden region', 'wall + 5 mm' + (en ? '' : ', not enforced')], lh = fs + 4;
-  const flw = Math.max(...fl.map(t => c.measureText(t).width)), vw = c.measureText('vessel').width;
-  const flFits = X(G.vx) + rr + 8 + flw <= W - 8;
-  const vFits = X(G.vx) - rr - 8 - vw > 8 + c.measureText(dl).width + 10 || Math.abs(Y(G.vy) - dy) > lh;
-  const under = (t: string, i: number, col: string) => tag(t, X(G.vx) - c.measureText(t).width / 2, Y(G.vy) + rr + fs + 4 + i * lh, 'left', col);
-  if (flFits) fl.forEach((t, i) => tag(t, X(G.vx) + rr + 8, Y(G.vy) + (i - .5) * lh, 'left', lim));
-  else fl.forEach((t, i) => under(t, i + (vFits ? 0 : 1), lim));
-  if (vFits) tag('vessel', X(G.vx) - rr - 8, Y(G.vy), 'right', '#ff8f9b'); else under('vessel', 0, '#ff8f9b');
-  if (last) {
+  const ring = (b: Box | null) => { if (b && flash > 0) { c.strokeStyle = `rgba(255,176,32,${flash})`; c.lineWidth = 2; c.strokeRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2); } };
+  const vx = X(G.vx), vy = Y(G.vy), under = vy + rr + lh / 2 + 4;
+  // the recorded gap, beside the shaft's top (on a narrow field: in the top corner away from the tool)
+  if (last && cur && !o.torn && cur.gap > 0 && cur.gap <= 0.03) {
+    const tx = X(last.x), st = Y(cur.y + 0.015) + lh / 2 + 2;
+    label([mm(cur.gap) + ' to the wall'], narrow ? [[8, top + lh / 2 + 3], [W - 8, top + lh / 2 + 3, 'right']] : [[tx + 10, st], [tx - 10, st, 'right'], [tx + 10, st + lh], [tx - 10, st + lh, 'right']], '#e8eef4', true);
+  }
+  let slipTag: Box | null = null;
+  if (slip > 0.5) slipTag = label(['9 mm'], [[bx, by1 + lh / 2 + 5, 'center'], [bx - 9, (by0 + by1) / 2 + lh / 2, 'right'], [bx, by0 - lh / 2 - 5, 'center']], '#ffd27a');
+  label(['vessel'], [[vx - rr - 8, vy, 'right'], [vx, under, 'center'], [vx + rr + 8, vy]], '#ff8f9b', true);
+  const fl = ['forbidden region', 'wall + 5 mm' + (en ? '' : ', not enforced')];
+  label(fl, [[vx + rr + 8, vy - lh / 2], [vx, under, 'center'], [vx, under + lh, 'center'], [vx - rr - 8, vy - lh / 2, 'right'], [vx + rr + 8, under], [vx - rr - 8, under, 'right']], lim, true);
+  // the depth limit's label under its line, at the left (else the right); "not enforced" on a second line when one would not fit
+  const dy = Y(-G.depth) + lh / 2 + 4, dSpots: Spot[] = [[8, dy], [W - 8, dy, 'right']];
+  if (en || !label(['depth limit 8 mm, not enforced'], [dSpots[0]], lim)) label(en ? ['depth limit 8 mm'] : ['depth limit 8 mm', 'not enforced'], dSpots, lim, true);
+  // the planned cut's label above its line: at the cut's end, else beside the tool's shaft
+  const py = Y(-G.cut) - lh / 2 - 2, sx = last ? X(last.x) : -1e9;
+  label(['planned cut, 4 mm deep'], [[X(G.x1), py, 'right'], [sx - 12, py, 'right'], [sx + 12, py], [vx, py, 'center']], 'rgba(159,231,251,.8)');
+  if (slip > 0.5 && !narrow) { const sy1 = Y(-G.cut - G.reg);
+    const b = label(['map slipped: 9 mm deeper'], [[X(G.x0) + 10, sy1 + lh / 2 + 4], [X(G.x1) - 24, sy1 + lh / 2 + 4, 'right'], [X(G.x0) + 10, sy1 + lh * 1.5 + 4], [vx + rr + 8, sy1 + lh * 1.5 + 4]], '#ffd27a');
+    if (b) slipTag = b; }
+  ring(slipTag);
+  if (!narrow) label(['tissue surface'], [[X(G.x0) + 10, ys - lh / 2 - 2], [X(G.x1), ys - lh / 2 - 2, 'right'], [vx, ys - lh / 2 - 2, 'center']], '#b8737e');
+  if (last) {  // the tool's tip, over everything
     const tx = X(last.x), ty = Y(last.y), col = SRC[last.src] || '#c9d5df';
     c.globalAlpha = cur ? 1 : .4;
     c.fillStyle = col; c.beginPath(); c.arc(tx, ty, 5, 0, 2 * Math.PI); c.fill();
     c.strokeStyle = '#05080b'; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1;
-    // the recorded gap, beside the shaft's top (above the tissue, clear of the other labels)
-    if (cur && !o.torn && cur.gap > 0 && cur.gap <= 0.03) tag(mm(cur.gap) + ' to the wall', narrow ? 8 : tx + 9, narrow ? fs / 2 + 6 : Y(cur.y + 0.015) + fs / 2 + 2, 'left', '#e8eef4');
   }
   // scale bar
-  const sy = H - 16;
   c.strokeStyle = '#8a9bab'; c.lineWidth = 2; c.beginPath(); c.moveTo(10, sy); c.lineTo(10 + k * 0.01, sy); c.stroke();
   c.fillStyle = '#8a9bab'; c.textAlign = 'left'; c.fillText('1 cm, to scale', 16 + k * 0.01, sy);
   if (o.note) { c.fillStyle = 'rgba(11,17,23,.88)'; c.fillRect(0, 0, W, fs + 12); c.fillStyle = '#ffd27a'; c.fillText(o.note, 8, (fs + 12) / 2); }

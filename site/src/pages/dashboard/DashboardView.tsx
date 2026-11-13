@@ -2,9 +2,11 @@
 //   <DashboardView frames={rec.frames} t={clock} ... />   the run as it stood at patient time t (controlled: the host owns the clock)
 //   <ReplayDashboard replay="secure-rogue" from={840} x={10} embed />   a recording with its own clock
 //   <LiveDashboard base="http://host:8080" embed />   a live target's /history and /events
-// embed: the dashboard inside another page's panel (Attack, Station): laid out about 960 px wide and scaled to the
-// panel (0.5 to 1), showing only what stays legible: the clock and abnormal states, the last event, the patient, the
-// trends, the numbers and one status line for the processes.
+// embed: the dashboard inside another page's panel (Attack, Station). A panel of 816 px or more is laid out 960 px wide
+// and scaled to it (0.85 to 1): the clock and abnormal states, the last event, the patient, the trends, the numbers and
+// one status line for the processes. A narrower panel gets the compact layout (scale 0.85 to 1, no text under 12 px):
+// no body figure and no clock of its own (the host page has one clock); the last event, abnormal states, the trends,
+// the readouts, the alarms and the status line stay. Every embed has a fixed height, so the host can reserve its box.
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -12,6 +14,7 @@ import { useRun, type Frame } from '../../lib/rec';
 import { usePlayback } from '../../lib/playback';
 import { DUR, buildModel, countAt, floorOf, fmt, fmt2, kind, mapTxt, upTo, type Model } from './model';
 import { Trends } from './Trends';
+import Transport, { type Mark } from '../../ui/Transport';
 import './dashboard.css';
 
 export type LiveCtl = { cmd: (q: string) => Promise<void>; speedNow: number | null };
@@ -41,20 +44,21 @@ export function DashboardView(p: ViewProps) {
   useLayoutEffect(() => {
     const el = box.current!;
     const measure = () => {
-      const w = el.clientWidth, k = p.embed ? Math.max(.5, Math.min(1, w / 960)) : 1;
-      setFit(f => { const h = p.embed ? (p.height ?? 620) : el.clientHeight; return f.w === w && f.h === h && f.k === k ? f : { w, h, k }; });
+      const w = el.clientWidth, d = embedFit(w, p.height), k = p.embed ? d.k : 1;
+      setFit(f => { const h = p.embed ? d.h : el.clientHeight; return f.w === w && f.h === h && f.k === k ? f : { w, h, k }; });
     };
     measure(); const ro = new ResizeObserver(measure); ro.observe(el); addEventListener('resize', measure);
     return () => { ro.disconnect(); removeEventListener('resize', measure); };
   }, [p.embed, p.height]);
   const lw = fit.w / fit.k;   // layout width, as the old page's frame saw it
-  const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', p.replayName ? 'db-replay' : '', p.playing === false ? 'db-paused' : '',
-    lw <= 1400 ? 'db-w1400' : '', lw <= 900 ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
-    lw > 900 && (p.embed ? fit.h : innerHeight) <= 800 ? 'db-short' : ''].filter(Boolean).join(' ');
+  const compact = !!p.embed && fit.w > 0 && fit.w < COMPACT;
+  const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.playing === false ? 'db-paused' : '',
+    lw <= 1400 ? 'db-w1400' : '', lw <= 900 && !compact ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
+    !compact && lw > 900 && (p.embed || innerHeight <= 800) ? 'db-short' : ''].filter(Boolean).join(' ');
   return (
     <div ref={box} className={p.embed ? 'db-fit' : 'db-fit db-fit-full'} style={p.embed ? { height: fit.h * fit.k } : undefined}>
       <div className={cls} style={p.embed ? { width: lw || '100%', height: fit.h, transform: `scale(${fit.k})` } : undefined}>
-        <Screen model={model} n={n} embed={!!p.embed} playing={p.playing} speed={p.speed ?? null} replayName={p.replayName} live={p.live ?? null}
+        <Screen model={model} n={n} embed={!!p.embed} compact={compact} playing={p.playing} speed={p.speed ?? null} replayName={p.replayName} live={p.live ?? null}
           nolive={!!p.nolive} loading={p.frames === undefined} file={p.file} why={p.why}
           seek={p.onSeek ? stable.seek : undefined} toggle={p.onToggle ? stable.toggle : undefined} restart={p.onRestart ? stable.restart : undefined} />
       </div>
@@ -62,10 +66,20 @@ export function DashboardView(p: ViewProps) {
   );
 }
 
-type ScreenProps = { model: Model | null; n: number; embed: boolean; playing?: boolean; speed: number | null; replayName?: string; live: LiveCtl | null; nolive: boolean;
+// An embedded dashboard's scale and layout height for a panel w px wide.
+export const COMPACT = 816;
+export function embedFit(w: number, height?: number) {
+  if (w >= COMPACT || !w) return { k: Math.min(1, (w || 960) / 960), h: height ?? 620 };
+  if (w >= 612) return { k: Math.min(1, w / 720), h: 556 };   // compact: chart beside the readouts, laid out 720 px wide
+  return { k: .85, h: 800 };                                   // compact on a phone: chart above the readouts
+}
+/** the height an embedded dashboard takes in a panel w px wide (to reserve its box before it mounts) */
+export const embedHeight = (w: number, height?: number) => { const d = embedFit(w, height); return d.h * d.k; };
+
+type ScreenProps = { model: Model | null; n: number; embed: boolean; compact?: boolean; playing?: boolean; speed: number | null; replayName?: string; live: LiveCtl | null; nolive: boolean;
   loading: boolean; file?: string; why?: string; seek?: (t: number) => void; toggle?: () => void; restart?: () => void };
 
-const Screen = memo(function Screen({ model, n, embed, playing, speed, replayName, live, nolive, loading, file, why, seek, toggle, restart }: ScreenProps) {
+const Screen = memo(function Screen({ model, n, embed, compact, playing, speed, replayName, live, nolive, loading, file, why, seek, toggle, restart }: ScreenProps) {
   const uid = useId().replace(/:/g, ''), still = useReducedMotion();
   const frames = model ? model.frames : [], s: Frame | undefined = frames[n - 1];
   const lockedOut = !!(model && n && model.locked[n - 1]);
@@ -79,7 +93,9 @@ const Screen = memo(function Screen({ model, n, embed, playing, speed, replayNam
   }, [evN]);   // eslint-disable-line react-hooks/exhaustive-deps
   const replay = !!replayName;
 
-  if (!model && !loading) return (
+  // until the frames are in: one line in the reserved box; no clock, figure or readouts that could be read as a patient
+  if (!model && loading) return <div className="db-pending db-loading" role="status">{file ? <span>Loading recording {file}</span> : <span>Connecting to the live target</span>}</div>;
+  if (!model) return (
     <div className="db-pending" role="note"><strong>{nolive ? 'No live target here' : 'QNX recording pending'}</strong>
       {nolive ? <span><Link to="/">Open a recorded run</Link> or <Link to="/runs">pick one from the list</Link>.</span>
         : <span>{file}: {why}. Nothing is drawn in its place.</span>}</div>
@@ -129,9 +145,9 @@ const Screen = memo(function Screen({ model, n, embed, playing, speed, replayNam
         <span className="db-btxt">{le ? le.event : loading || !replay ? 'waiting for the first frame…' : 'replaying the recorded run'}</span>
       </div>
 
-      <div className="db-main">
+      <div className={'db-main' + (bed ? ' db-mbed' : '')}>
         <div className="db-pt">
-          <Patient uid={uid} s={s} f0={frames[0]} />
+          {!compact && <Patient uid={uid} s={s} f0={frames[0]} />}
           <Alarms s={s} frames={frames} n={n} />
         </div>
         <div className="db-chart">
@@ -152,9 +168,11 @@ const Screen = memo(function Screen({ model, n, embed, playing, speed, replayNam
               {!s ? '' : !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : lockedOut ? 'FALLBACK, AI LOCKED OUT' : 'from FALLBACK'}</span></div>
             <div className="db-val num" style={{ color: 'var(--s-pump)' }}>{s ? s.pump.toFixed(0) : '--'}</div>
             <div className="db-nsub"><span>infused {s ? s.infused : 0} mL</span>{s && s.pressor > 0 && <span>norepinephrine {s.pressor.toFixed(1)} µg/min</span>}</div></div>
-          {bed !== 'ward' && <div className="db-num db-small db-lost"><div className="db-lbl"><span>Blood lost mL</span>
+          {(bed !== 'ward' || compact) && <div className="db-num db-small db-lost"><div className="db-lbl"><span>Blood lost mL</span>
             {s && <span style={{ color: s.bleed > 0 ? 'var(--s-bad)' : 'var(--s-ok)' }}>{s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped'}</span>}</div>
-            <div className="db-val num">{s ? Math.round(s.lost) : '--'}</div></div>}
+            <div className="db-val num">{s ? Math.round(s.lost) : '--'}</div>
+            {/* compact: the body figure's caption, as text */}
+            {compact && s && <div className="db-nsub">{s.vol ? <span>blood volume {Math.round(100 * volFrac(s, frames[0]))}%</span> : null}<span>given {((s.infused || 0) / 1000).toFixed(1)} of 4 L</span></div>}</div>}
           {bed && s && <Bedside s={s} bed={bed} />}
         </div>
       </div>
@@ -172,8 +190,9 @@ const Screen = memo(function Screen({ model, n, embed, playing, speed, replayNam
 
 // The patient at a glance: blood volume fills the body, the wound drips with the bleed, the IV bag empties against the
 // guardian's 4 L cap and its tube shows who drives the pump (green primary, amber fallback, blue clinician, red unguarded).
+const volFrac = (s: Frame | undefined, f0?: Frame) => (s ? Math.max(0, Math.min(1.1, s.vol / (f0 && f0.t < 60 && f0.vol ? f0.vol : 5500))) : 0);
 function Patient({ uid, s, f0 }: { uid: string; s?: Frame; f0?: Frame }) {
-  const v0 = f0 && f0.t < 60 && f0.vol ? f0.vol : 5500, r = s ? Math.max(0, Math.min(1.1, s.vol / v0)) : 0;
+  const r = volFrac(s, f0);
   const dead = !!s && s.alive === false, top = 15, bot = 312;
   const left = Math.max(0, 1 - ((s && s.infused) || 0) / 4000);
   const col = !s || !s.treat || s.pump < 1 ? '#8a9bab' : !s.guarded ? '#ff4d5e' : s.active === 'clinician' ? '#3fd0f5' : s.active === 'fallback' ? '#ffb020' : '#3ddc84';
@@ -377,14 +396,35 @@ function Controls({ s, live }: { s?: Frame; live: LiveCtl | null }) {
   );
 }
 
-/** A recorded run with its own clock: frames before `from` are there at once (the trends show them), playback starts there at x frames a second. */
-export function ReplayDashboard({ replay, from = 0, x = 20, still = false, embed, height }: { replay: string; from?: number; x?: number; still?: boolean; embed?: boolean; height?: number }) {
-  const rec = useRun(replay + '.json');
-  const pb = usePlayback({ from: 0, to: rec?.end ?? DUR, rate: x, autoplay: false, still: from });
+/** A recorded run with its own clock. Frames before `from` are there at once (the trends show them) and playback starts
+ *  there at x patient seconds a second; without `from` it starts at the recording's first frame (a run may start late).
+ *  transport: the site's transport bar above the screen (the full page); reduced motion opens paused on the final frame. */
+export function ReplayDashboard({ replay, from, x = 20, still = false, embed, height, transport }: { replay: string; from?: number; x?: number; still?: boolean; embed?: boolean; height?: number; transport?: boolean }) {
+  const rec = useRun(replay + '.json'), reduced = useReducedMotion();
+  const first = rec?.frames ? rec.frames[0].t : 0, end = rec?.end ?? DUR;
+  const pb = usePlayback({ from: 0, to: end, rate: x, autoplay: false, still: from ?? 0 });
   const started = useRef(false);
-  useEffect(() => { if (rec?.frames && !still && !started.current) { started.current = true; pb.play(); } }, [rec, still]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return <DashboardView frames={rec ? rec.frames : undefined} file={replay + '.json'} why={rec?.why} t={pb.t} playing={pb.playing} speed={pb.playing ? x : null}
-    replayName={replay} embed={embed} height={height} onSeek={pb.seek} onToggle={pb.done ? pb.restart : pb.toggle} onRestart={pb.restart} />;
+  useEffect(() => {
+    if (!rec?.frames || started.current) return;
+    started.current = true;
+    if (reduced && !still) { pb.seek(rec.end!); return; }
+    if (from == null) pb.seek(first);
+    if (!still) pb.play();
+  }, [rec, still]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const restart = () => { pb.seek(from ?? first); pb.play(); };
+  const toggle = () => (!pb.playing && pb.t >= end ? restart() : pb.toggle());
+  const marks = useMemo<Mark[]>(() => (rec?.frames || []).filter(f => f.event && /fault injected: /.test(f.event))
+    .map(f => ({ t: f.t, label: f.event!.split(' · ').filter((e: string) => e.startsWith('fault injected: ')).map((e: string) => e.slice(16)).join(', '), tone: 'warn' as const })), [rec]);
+  const rates = [...new Set([x, 60, 5])];
+  return (
+    <>
+      {transport && <div className={'screen db-tpbar' + (rec?.frames ? '' : ' db-tpoff')} inert={!rec?.frames}>
+        <Transport t={pb.t} from={Math.min(first, from ?? first)} to={end} playing={pb.playing} onToggle={toggle} onRestart={restart} onSeek={pb.seek} fmt={fmt2}
+          rate={pb.rate} rates={rates} onRate={pb.setRate} marks={marks} label={`Replay time of ${replay}`} /></div>}
+      <DashboardView frames={rec ? rec.frames : undefined} file={replay + '.json'} why={rec?.why} t={pb.t} playing={pb.playing} speed={pb.playing ? pb.rate : null}
+        replayName={replay} embed={embed} height={height} onSeek={pb.seek} onToggle={transport ? undefined : toggle} onRestart={transport ? undefined : restart} />
+    </>
+  );
 }
 
 /** A live target: its /history, then its /events stream. base '' is this page's own origin. */

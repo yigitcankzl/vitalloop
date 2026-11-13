@@ -6,7 +6,7 @@ import { mmss } from '../../lib/rec';
 import { FAULT, HIT, SHORT, type Model } from './model';
 
 export type TimelineApi = { set: (t: number) => void };
-const FONT = '500 11px "Barlow SC", "Barlow", system-ui, sans-serif';
+const FONT = '500 12px "Barlow SC", "Barlow", system-ui, sans-serif';
 let meas: CanvasRenderingContext2D | null = null;
 const textW = (s: string) => { meas = meas || document.createElement('canvas').getContext('2d'); meas!.font = FONT; return meas!.measureText(s).width; };
 
@@ -51,7 +51,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
       // no room in either row (a narrow screen): the marker without its label; the tooltip still names it
       const x0 = right ? px - 3 - tw : px + 3, row = !W ? -1 : rowEnd[0] < x0 - 6 ? 0 : rowEnd[1] < x0 - 6 ? 1 : -1;
       if (row >= 0) rowEnd[row] = right ? px : x0 + tw;
-      return { ...x, fl, label, x0, row, pct: pc(x.t), title: `${mmss(x.t)} · ${FAULT[x.name] || x.name} (fault injected: ${x.name})` };
+      return { ...x, fl, label, x0, row, pct: pc(x.t), title: `${mmss(x.t)}: ${FAULT[x.name] || x.name} (fault injected: ${x.name})` };
     });
   }, [M, W, flagged, fonts]);  // eslint-disable-line
   // time ticks every 5 min; on a narrow track every 10, 15 or 30, so the labels never run together
@@ -62,6 +62,8 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
     return out;
   }, [M, W, fonts]);
   const cur = [...M.faults].reverse().find(x => x.t <= t);
+  // a phone has no room for every label: only the fault the clock is on (or, before the first, the next one) is named
+  const narrow = W > 0 && W < 500, solo = narrow ? (cur || M.faults[0]) : null;
 
   return (
     <div className="or-tl">
@@ -70,9 +72,9 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
       </div>
       <div className="or-tl-track" ref={track}>
         <div className="or-tl-flabels">
-          {marks.map(m => m.row >= 0 && (
-            <button type="button" key={m.name + m.t} className={'or-fl' + (m.fl ? ' or-flag' : '') + (t >= m.t ? ' or-lit' : '') + (t >= m.t && t - m.t < HIT ? ' or-now' : '')}
-              style={{ left: m.x0, top: m.row * 10 }} title={m.title} aria-label={`Go to ${m.title}`} onClick={() => onFly(m.t + 2)}>{m.label}</button>
+          {marks.map(m => (narrow ? solo && m.t === solo.t && m.name === solo.name : m.row >= 0) && (
+            <button type="button" key={m.name + m.t} className={'or-fl' + (narrow ? ' or-solo' : '') + (m.fl ? ' or-flag' : '') + (t >= m.t ? ' or-lit' : '') + (t >= m.t && t - m.t < HIT ? ' or-now' : '')}
+              style={narrow ? (m.pct > 50 ? { right: (100 - m.pct) + '%', marginRight: 4 } : { left: m.pct + '%', marginLeft: 4 }) : { left: m.x0, top: m.row * 10 }} title={m.title} aria-label={`Go to ${m.title}`} onClick={() => onFly(m.t + 2)}>{m.label}</button>
           ))}
         </div>
         <div className="or-tl-lanes" role="img" aria-label={M.label}>
@@ -83,7 +85,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
           <div className="or-veil" ref={veil} />
         </div>
         {marks.map(m => <i key={m.name + m.t} className={'or-fline' + (m.fl ? ' or-flag' : '') + (t >= m.t ? ' or-lit' : '') + (t >= m.t && t - m.t < HIT ? ' or-now' : '')}
-          style={{ left: m.pct + '%', top: (m.row === 1 ? 10 : 0) + 9 }} />)}
+          style={{ left: m.pct + '%', top: narrow ? 4 : (m.row === 1 ? 10 : 0) + 9 }} />)}
         <div className="or-cursor" ref={cursor} />
         <input className="or-scrub" type="range" min={M.t0} max={M.t1} step={1} value={Math.round(t)} aria-label="Replay time" title={tip}
           aria-valuetext={`${mmss(t)}, ${Math.round(t)} s` + (cur ? `, after ${cur.name}` : '')} style={{ width: pc(M.t1) + '%' }}
@@ -91,7 +93,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
           onMouseMove={e => {  // the timeline's tooltip: the injected fault nearest the pointer, with its slug
             const mx = e.clientX - track.current!.getBoundingClientRect().left;
             const near = M.faults.reduce((b, x) => { const d = Math.abs(pc(x.t) / 100 * W - mx); return d < b.d ? { x, d } : b; }, { x: null as any, d: 12 }).x;
-            setTip(near ? `${mmss(near.t)} · ${FAULT[near.name] || near.name} (fault injected: ${near.name})` : undefined);
+            setTip(near ? `${mmss(near.t)}: ${FAULT[near.name] || near.name} (fault injected: ${near.name})` : undefined);
           }}
           onKeyDown={e => { if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); onSeek(t + (e.key === 'ArrowRight' ? 10 : -10)); } }} />
       </div>

@@ -69,11 +69,15 @@ function Strip({ i, M, idx, res, children }: { i: number; M: Model; idx: number;
   return <div className="bs-wave">{children}<canvas ref={cv} role="img" aria-label={S.what + ' trend'} /></div>;
 }
 
-// a value that changes state (who drives the pump, a process state): the new text rises in, once
+// a value that changes state (who drives the pump, a process state): the old word leaves upward, the new one rises in (the site's word swap)
 function Swap({ k, className, children }: { k: string; className?: string; children: ReactNode }) {
-  const still = useReducedMotion(), first = useRef(k);
-  return <motion.span key={k} className={className} style={{ display: 'inline-block' }} initial={still || first.current === k ? false : { opacity: 0, y: 10 }}
-    animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 28 }}>{children}</motion.span>;
+  const still = useReducedMotion();
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.span key={k} className={className} style={{ display: 'inline-block' }} initial={still ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0, transition: { duration: still ? 0 : .18, delay: still ? 0 : .08 } }} exit={still ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -8, transition: { duration: .12 } }}>{children}</motion.span>
+    </AnimatePresence>
+  );
 }
 // a process row: when its state changes (the guardian benches the AI, a process stops answering) the row is marked in the
 // new state's colour and the mark decays

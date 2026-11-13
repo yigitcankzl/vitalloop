@@ -1,17 +1,17 @@
 /* Kernel trace: a chart with ink axes on a white card. Prefix tr-. Thread colours are muted for paper (no neon). */
-.tr-page { padding-top:56px; padding-bottom:96px;
-  --tr-run:var(--bad); --tr-pat:#12915c; --tr-grd:var(--link); --tr-pmp:#6a4c93; --tr-fb:#b06a00; --tr-mon:#7c8894; --tr-oth:#a3adb6; --tr-idle:#dfe4e8; --tr-idle-key:#b9c1c8; }
-.tr-lede { margin-top:18px; }
-.tr-lede .num { color:var(--ink); font-size:1.08em; }
-.tr-page code { background:#e6eaed; padding:1px 5px; border-radius:3px; word-break:break-word; }
-.tr-fail { margin-top:28px; padding:18px 20px; border:1px solid var(--warn); border-radius:8px; color:var(--warn); max-width:96ch; }
+.tr-page { padding-bottom:96px; min-height:100vh;
+  --tr-run:var(--bad); --tr-pat:#12915c; --tr-grd:var(--ink); --tr-pmp:#6a4c93; --tr-fb:var(--warn); --tr-mon:#7c8894; --tr-oth:#a3adb6; --tr-idle:#dfe4e8; --tr-idle-key:#b9c1c8; }
+.tr-lede .num { color:var(--ink); font-size:1.08em; line-height:1; }
+.tr-page code { word-break:break-word; }
+.tr-fail { margin-top:28px; padding:18px 20px; border:1px solid var(--warn); border-radius:var(--r); color:var(--warn); max-width:96ch; }
 
-.tr-fig { margin:34px 0 0; }
+.tr-fig { margin:4px 0 0; }
 .tr-bar { display:flex; align-items:center; gap:14px; margin-bottom:10px; min-height:34px; }
-.tr-btn { padding:5px 13px; font-size:14.5px; }
-.tr-btn:disabled { opacity:.5; cursor:default; }
+.tr-btn { height:32px; padding:0 14px; line-height:30px; font-size:14.5px; }
 .tr-clock { font:600 17px var(--head); font-variant-numeric:tabular-nums; color:var(--ink); }
-.tr-plot { position:relative; background:var(--card); border:1px solid var(--rule); border-radius:8px; padding:14px 10px 8px; }
+.tr-plot { position:relative; background:var(--card); border:1px solid var(--rule); border-radius:var(--r); padding:14px 10px 8px; }
+/* the chart's box while the trace loads (the size it has at full width) */
+.tr-hold { aspect-ratio:1240 / 315; display:grid; place-items:center; color:var(--ink3); font-size:16px; }
 .tr-svg { display:block; width:100%; height:auto; overflow:visible; }
 .tr-svg text { font:12px var(--body); fill:var(--ink2); }
 .tr-svg .tr-lab { font:600 14px var(--body); fill:var(--ink); }
@@ -39,12 +39,11 @@
 .tr-zoomwin { fill:rgba(29,79,215,.07); stroke:var(--link); stroke-width:1; stroke-dasharray:3 3; }
 .tr-hit { fill:transparent; cursor:crosshair; }
 .tr-msg { fill:var(--ink); stroke:var(--ink); stroke-width:1; } .tr-pulse { fill:#fff; stroke:var(--ink); stroke-width:1; }
-.tr-tip { position:absolute; pointer-events:none; display:none; z-index:3; white-space:nowrap; background:var(--ink); color:#fff; border-radius:5px; padding:6px 10px; font:13px/1.45 var(--body); font-variant-numeric:tabular-nums; }
-.tr-cap { margin:10px 0 0; color:var(--ink3); font-size:15px; max-width:130ch; }
+.tr-tip { position:absolute; pointer-events:none; display:none; z-index:3; white-space:nowrap; background:var(--ink); color:#fff; border-radius:var(--r-ctl); padding:6px 10px; font:13px/1.45 var(--body); font-variant-numeric:tabular-nums; }
+.tr-cap { max-width:130ch; }
 .tr-after { margin:12px 0 0; color:var(--ink2); font-size:16px; max-width:112ch; }
 
 .tr-two { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:40px; margin-top:52px; align-items:start; }
-.tr-two h2 { font-size:28px; }
 .tr-h { margin:6px 0 12px; color:var(--ink2); font-size:15px; min-height:3em; font-variant-numeric:tabular-nums; }
 .tr-ctl { display:flex; align-items:center; gap:12px; margin:10px 2px 0; color:var(--ink2); font-size:14.5px; }
 .tr-ctl input { flex:1; min-width:60px; accent-color:var(--ink); }
@@ -54,14 +53,13 @@
 .tr-tbl { border-collapse:collapse; width:100%; font-size:14.5px; font-variant-numeric:tabular-nums; }
 .tr-tbl th, .tr-tbl td { padding:7px 8px; text-align:right; border-bottom:1px solid var(--rule); white-space:nowrap; }
 .tr-tbl th:first-child, .tr-tbl td:first-child { text-align:left; padding-left:0; }
-.tr-tbl thead th { color:var(--ink3); font-weight:600; font-size:14px; border-bottom-color:var(--ink); }
+.tr-tbl thead th { color:var(--ink3); font-weight:500; font-size:14px; border-bottom-color:var(--ink); }
 .tr-tbl tbody td { color:var(--ink2); }
 .tr-tbl tbody td:first-child { color:var(--ink); }
 .tr-tbl td.tr-spincol { background:var(--bad-bg); color:var(--ink); font-weight:600; }
 .tr-tbl th.tr-spincol { color:var(--bad); }
 .tr-key { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:8px; vertical-align:-1px; }
 .tr-tbl sup, .tr-fn sup { color:var(--warn); font-weight:600; font-size:11px; }
-.tr-fn { margin:10px 0 0; color:var(--ink3); font-size:14px; }
 
 .tr-dl { margin:14px 0 0; display:grid; grid-template-columns:max-content 1fr; gap:0; font-size:15.5px; border-top:1px solid var(--ink); }
 .tr-dl dt { color:var(--ink3); padding:9px 20px 9px 0; border-bottom:1px solid var(--rule); }
@@ -70,7 +68,6 @@
 .tr-miss li { padding:9px 0; border-bottom:1px solid var(--rule); }
 
 @media (max-width:980px) {
-  .tr-page { padding-top:36px; }
   .tr-two { grid-template-columns:minmax(0, 1fr); gap:44px; }
   .tr-plot { overflow-x:auto; } .tr-main { min-width:900px; } .tr-zoom { min-width:560px; }
   .tr-dl { grid-template-columns:1fr; } .tr-dl dt { border-bottom:0; padding-bottom:0; } .tr-dl dd { padding-top:2px; }

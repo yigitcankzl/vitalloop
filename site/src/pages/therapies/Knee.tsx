@@ -5,7 +5,7 @@ import { useReducedMotion } from 'motion/react';
 import { endsBefore, ending, mmss, since, stalledAt, useRun, type Frame, type Rec } from '../../lib/rec';
 import { C, DEG, SRC_COL, events, frameAt, hatch, runsOf, short, srcName } from './lib';
 import { Plot } from './Plot';
-import { Controls, EventList, HostCheck, Legend, Pending, Recorded, useReplay } from './parts';
+import { Controls, EventList, HostCheck, Legend, Pending, Recorded, ticksOf, useReplay } from './parts';
 import { drawKnee } from './kneeField';
 import type { PanelProps } from '../Therapies';
 
@@ -55,7 +55,7 @@ function model(sides: Side[]) {
     .map(e => ({ x: e.t, text: e.text, label: /injected/.test(e.text) ? short(e.text) : '', color: /injected/.test(e.text) ? C.mark : /^flat/.test(e.text) ? C.low : C.fb }))
     .concat(live.filter(s => s.rec.partial).map(s => ({ x: s.end, text: `${s.name}: no frames after ${mmss(s.end)} (${ending(s.rec, 'exo-hog', hogAt)})`, label: '', color: C.end })));
   // the note under the plot: what the repeating cycles are, with the range and the end of a partial run from the frames
-  const rng = (s: Side) => { const d = s.k.map(deg); return `${Math.min(...d).toFixed(0)}-${Math.max(...d).toFixed(0)}°`; };
+  const rng = (s: Side) => { const d = s.k.map(deg); return `${Math.min(...d).toFixed(0)}–${Math.max(...d).toFixed(0)}°`; };
   const pnote = `Each wave is one recorded cycle of the AI's PD exercise, 90 to 10° in 8 s (recorded: ${rng(live[0])}). ` +
     live.map((s, i) => { const x = `${s.plan ? 'Green' : 'red, dashed'}: ${s.name.toLowerCase()}` + (s.rec.partial ? `, frames stop at ${mmss(s.end)}` : ''); return i ? x : x[0].toUpperCase() + x.slice(1); }).join('; ') + '.';
   const sumOf = (s: Side) => {
@@ -83,7 +83,7 @@ function model(sides: Side[]) {
   })];
   // opens on the guard's first reaction to the fault in the plan run (its bench), else on the fault; after tEnd nothing changes
   const hog = evs.find(e => /fault injected: exo-/.test(e.text)), react = hog && evs.find(e => e.t >= hog.t && !/^flat: /.test(e.text) && /fallback engaged|watchdog/.test(e.text));
-  return { sides, live, hogAt, t0, tEnd, evs, pnote, summary, spec, tip, at: react ? react.t : hog ? hog.t : null, ticks: marks.map(m => m.x) };
+  return { sides, live, hogAt, t0, tEnd, evs, pnote, summary, spec, tip, at: react ? react.t : hog ? hog.t : null, ticks: ticksOf(marks) };
 }
 type M = ReturnType<typeof model>;
 
@@ -115,17 +115,17 @@ function Leg({ s, t, hogAt }: { s: Side; t: number; hogAt: number | null }) {
   if (past) bd.push(['all', silent ? 'the target stopped answering when the AI began to spin' : endsBefore(s.rec, 'exo-hog', hogAt) ? 'QNX recording pending' : 'recording ends']);
   else if (k) {
     bd.push(k.injured ? ['bad', 'injury', 'INJURED'] : ['', 'injury', 'none']);
-    bd.push(k.freezes > 0 ? ['bad', 'brake froze', `${k.freezes}x`] : ['', 'brake froze', 'no']);
-    if (k.benches > 0) bd.push(['', 'AI benched', `${k.benches}x`]);
+    bd.push(k.freezes > 0 ? ['bad', 'brake froze', `${k.freezes}×`] : ['', 'brake froze', 'no']);
+    if (k.benches > 0) bd.push(['', 'AI benched', `${k.benches}×`]);
     if (k.locked) bd.push(['warn', 'AI locked out', 'yes']);
-    if (k.kills > 0) bd.push(['', 'watchdog killed AI', `${k.kills}x`]);
-    bd.push(['', 'range', `${(k.min * DEG).toFixed(0)}-${(k.max * DEG).toFixed(0)}°`]);
+    if (k.kills > 0) bd.push(['', 'watchdog killed AI', `${k.kills}×`]);
+    bd.push(['', 'range', `${(k.min * DEG).toFixed(0)}–${(k.max * DEG).toFixed(0)}°`]);
   }
   const lab = past ? `${s.name}: ${ending(s.rec, 'exo-hog', hogAt)}` : k ? `${s.name}, at ${mmss(tt)}: knee ${deg(f!).toFixed(1)} degrees (safe range 5 to 115), driven by ${srcName(k.src)}; ` +
     bd.map(x => x[2] === undefined ? x[1] : `${x[1]} ${x[2]}`).join(', ') + '.' : `${s.name}: exercise not started`;
   return (
     <>
-      <canvas ref={cv} role="img" aria-label={lab}>The knee's angle against its 5-115 degree wall: see the numbers below.</canvas>
+      <canvas ref={cv} role="img" aria-label={lab}>The knee's angle against its 5–115 degree wall: see the numbers below.</canvas>
       <div className="th-ang num">{past ? <>{silent ? 'silent' : '-'}<span>{silent ? 'from' : 'no frames after'} {mmss(s.end)}</span></>
         : k ? <>{deg(f!).toFixed(1)}°<span>{srcName(k.src)}</span></> : <>-<span>exercise not started</span></>}</div>
       <dl className="th-kf">{bd.map(([c, a, v]) => c === 'all' ? <dd key={a} className="th-all">{a}</dd> : <div key={a}><dt>{a}</dt><dd className={c ? 'th-' + c : ''}>{v}</dd></div>)}</dl>
@@ -138,12 +138,19 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
   const r = useReplay({ t0: m.t0, t1: m.tEnd, at: m.at, qt, auto, ref });
   return (
     <div ref={ref}>
-      <Controls r={r} text={`${mmss(r.t)} / ${mmss(m.tEnd)}`} ticks={m.ticks} />
+      {/* one sentence per twin, from its frames: the range the guardian recorded and its own counters at the last frame */}
+      <p className="th-sum th-rows">
+        {m.sides.map(s => { const l = s.k.length ? s.k[s.k.length - 1].knee : null;
+          return <span key={s.name}>{s.name}: {l ? <><b className="num">{(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–{(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°</b> of
+            the safe 5–115°, {s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}, AI benched {l.benches}×, watchdog kills {l.kills}{s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : ''}</>
+            : <b className="th-pend">QNX recording pending</b>}</span>; })}
+      </p>
+      <Controls r={r} marks={m.ticks} />
       <div className="th-body">
         <div className="th-chart">
           <Plot spec={m.spec} cursor={r.t} tip={m.tip} onSeek={r.jump} summary={m.summary} />
           <p className="th-pnote">{m.pnote}</p>
-          <Legend items={[['line', C.g, 'knee angle, priority plan'], ['dash', C.u, 'knee angle, flat priorities'], ['box', 'rgba(11,122,75,.3)', 'safe range 5-115°'], ['dot', C.low, 'anatomical range -5..135°'],
+          <Legend items={[['line', C.g, 'knee angle, priority plan'], ['dash', C.u, 'knee angle, flat priorities'], ['box', 'rgba(11,122,75,.3)', 'safe range 5–115°'], ['dot', C.low, 'anatomical range -5 to 135°'],
             ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback holds'], ['vm', C.fb, 'AI benched, watchdog'], ['vm', C.end, "a run's frames end"]]} />
         </div>
         <div className="th-side">

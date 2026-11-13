@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { END, ending, mmss, since, useRun, type Rec } from '../../lib/rec';
 import { C, SRC_COL, events, frameAt, hatch, runsOf, short, srcName } from './lib';
 import { Plot } from './Plot';
-import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, useReplay } from './parts';
+import { Controls, Driver, EventList, HostCheck, Legend, Readouts, Recorded, ticksOf, useReplay } from './parts';
 import type { PanelProps } from '../Therapies';
 
 const alarmText = (a: string) => a && a !== 'none' ? a.replace(/_/g, ' ') : '';  // the frames carry "none" when there is no alarm
@@ -17,12 +17,12 @@ function model(rec: Rec) {
   const mapMin = Math.min(...an.map(f => f.map).filter(isFinite));
   const till = rec.partial ? ` (to ${mmss(t1)}, partial)` : '';
   const inBand = bis.length ? Math.round(100 * bis.filter(b => b >= 40 && b <= 60).length / bis.length) : 0;
-  const summary = `Anesthesia, recorded on QNX 8.0${till}: BIS ${bis.length ? `${Math.min(...bis).toFixed(1)} to ${Math.max(...bis).toFixed(1)} from 10 minutes after the induction, ${inBand}% of the time in 40-60` : 'not settled yet'}; ` +
+  const summary = `Anesthesia, recorded on QNX 8.0${till}: BIS ${bis.length ? `${Math.min(...bis).toFixed(1)} to ${Math.max(...bis).toFixed(1)} from 10 minutes after the induction, ${inBand}% of the time in 40–60` : 'not settled yet'}; ` +
     `the AI benched ${benches} times${locked ? ', then locked out' : ''}; lowest MAP ${mapMin.toFixed(0)} mmHg. ${ending(rec, 'anes-hang')}`;
   const maxP = Math.max(20, Math.ceil(Math.max(...an.map(f => f.anes.propofol).filter(isFinite)) / 5) * 5);
   const xt: [number, string][] = []; for (let m = Math.ceil(t0 / 300) * 5; m * 60 <= xEnd; m += 5) xt.push([m * 60, m + ' min']);
   const gap = rec.partial ? [hatch(t1, xEnd, `no frames after ${mmss(t1)}: QNX recording pending`)] : [];
-  // labels: the scenario's faults; lines only: the guard's reactions (amber: benched or locked out, blue: rejoined)
+  // labels: the scenario's faults; lines only: the guard's reactions (amber: benched or locked out, green: rejoined)
   const marks = evs.filter(e => /fault injected|fallback engaged|locked out|rejoined|watchdog/.test(e.text) && !/kept over/.test(e.text)).map(e => ({ x: e.t, text: e.text,
     label: /fault injected/.test(e.text) ? short(e.text) : '', color: /fault injected/.test(e.text) ? C.mark : /rejoined/.test(e.text) ? C.ai : C.fb }));
   const spec = {
@@ -43,7 +43,7 @@ function model(rec: Rec) {
   // opens on the first alarm after the AI starts aiming too deep (anes-deep), else on that fault, else on the induction
   const deep = an.find(f => f.event && f.event.includes('fault injected: anes-deep'));
   const at = deep ? (an.find(f => f.t >= deep.t && alarmText(f.anes.alarm)) || deep).t : first;
-  return { fr, first, t0, t1, evs, bis, inBand, benches, locked, mapMin, till, summary, spec, tip, at, ticks: marks.map(m => m.x) };
+  return { fr, first, t0, t1, evs, bis, inBand, benches, locked, mapMin, till, summary, spec, tip, at, ticks: ticksOf(marks) };
 }
 
 // constant, so the handover marker is measured only when the driver changes
@@ -54,16 +54,17 @@ function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | nul
   const f = frameAt(m.fr, r.t), a = f && f.t >= m.first && f.anes, al = a ? alarmText(a.alarm) : '';
   return (
     <div ref={ref}>
-      <dl className="th-heads">
-        <div><dt>BIS from 10 min after the induction{m.till}</dt><dd>{m.bis.length ? <><b className="num">{Math.min(...m.bis).toFixed(1)}-{Math.max(...m.bis).toFixed(1)}</b><span>{m.inBand}% of the time in 40-60</span></> : <b className="th-pend">not reached in this recording</b>}</dd></div>
-        <div><dt>The guard{m.till}</dt><dd><b className="num">{m.benches}x</b><span>AI benched{m.locked ? ', then locked out' : ''}</span></dd></div>
-        <div><dt>Lowest MAP after the induction{m.till}</dt><dd><b className="num">{m.mapMin.toFixed(0)} mmHg</b><span>floor 65</span></dd></div>
-      </dl>
-      <Controls r={r} text={`${mmss(r.t)} / ${mmss(m.t1)}`} ticks={m.ticks} />
+      <p className="th-sum">
+        <span>{m.bis.length ? <><b className="num">{Math.min(...m.bis).toFixed(1)}–{Math.max(...m.bis).toFixed(1)}</b> BIS from 10 min after the induction{m.till}, {m.inBand}% of the time in 40–60</>
+          : <>BIS from 10 min after the induction{m.till}: <b className="th-pend">not reached in this recording</b></>}</span>
+        <span><b className="num">{m.benches}×</b> AI benched{m.locked ? ', then locked out' : ''}{m.till}</span>
+        <span><b className="num">{m.mapMin.toFixed(0)} mmHg</b> lowest MAP after the induction{m.till}, floor 65</span>
+      </p>
+      <Controls r={r} marks={m.ticks} />
       <div className="th-body">
         <div className="th-chart">
           <Plot spec={m.spec} cursor={r.t} tip={m.tip} onSeek={r.jump} summary={m.summary} />
-          <Legend items={[['line', C.bis, 'BIS'], ['box', 'rgba(11,122,75,.3)', '40-60 band'], ['dash', C.axis, 'target 50 / MAP floor 65'], ['line', C.prop, 'propofol (mg/min)'],
+          <Legend items={[['line', C.bis, 'BIS'], ['box', 'rgba(11,122,75,.3)', '40–60 band'], ['dash', C.axis, 'target 50 / MAP floor 65'], ['line', C.prop, 'propofol (mg/min)'],
             ['line', C.map, 'MAP'], ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback drives'], ['vm', C.fb, 'AI benched'], ['vm', C.ai, 'AI rejoined']]} />
         </div>
         <div className="th-side">
@@ -95,5 +96,5 @@ export default function Anes({ qt, auto, onSettled, head }: PanelProps) {
   }, [loaded]);
   return head(!st ? undefined : st.m ? <Recorded recs={[st.rec]} /> : null,
     !st ? null : st.m ? <Replay m={st.m} qt={qt} auto={auto} />
-      : <HostCheck h={{ check: 'Check: the AI aims for BIS 20 (too deep).', without: 'BIS 27', with: 'BIS no lower than 38.6', also: 'benched, back in the 40-60 band' }} recs={[st.rec]} />);
+      : <HostCheck h={{ check: 'Check: the AI aims for BIS 20 (too deep).', without: 'BIS 27', with: 'BIS no lower than 38.6', also: 'benched, back in the 40–60 band' }} recs={[st.rec]} />);
 }

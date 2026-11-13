@@ -2,7 +2,7 @@
 // Data: docs/media/fault-wall.json (scripts/fault-wall.py). Every number below is read from that file.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from 'motion/react';
 import { REPO, RUNS, doc } from '../lib/rec';
 import { target } from './runs/route';
 import { WORD, type Fault, type Gauge, type Note, type Row, type Wall, faultsOf, label, lostWhy, mmss, noDot, plural } from './faults/model';
@@ -37,17 +37,21 @@ const Go = ({ old, children }: { old?: string; children: React.ReactNode }) => {
 function Bar({ g, i, still }: { g: Gauge; i: number; still: boolean }) {
   if (g.kind === 'none') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv fw-bad">no reaction seen</b></div>;
   if (g.kind === 'skipped') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv">not exercised</b><span className="fw-note fw-wide">fallback already in charge</span></div>;
+  return <Track g={g} i={i} still={still} />;
+}
+// The bar grows once from zero to the slowest measured reaction when it scrolls into view; the solid part is fastest to slowest and the
+// budget tick fades in at the end. A class and a CSS transition, not motion's `initial`: the rows live inside an AnimatePresence
+// with initial={false}, which would suppress it.
+function Track({ g, i, still }: { g: Extract<Gauge, { kind: 'bar' }>; i: number; still: boolean }) {
+  const ref = useRef<HTMLDivElement>(null), seen = useInView(ref, { once: true, amount: .6 });
   const tone = g.tick == null ? ' fw-unb' : g.over ? ' fw-over' : '';
-  // the bar grows once from zero to the slowest measured reaction; the solid part is fastest to slowest
-  const grow = { initial: still ? false : { scaleX: 0 }, whileInView: { scaleX: 1 }, viewport: { once: true, amount: .6 },
-    transition: { duration: .55, delay: Math.min(i * .035, .35), ease: EASE } } as const;
   return (
     <div className="fw-g">
       <span className="fw-gn">{g.name}</span>
-      <div className={'fw-track' + tone} aria-hidden="true">
-        <motion.span className="fw-grow" style={{ width: g.hi + '%' }} {...grow}>
+      <div ref={ref} className={'fw-track' + tone + (seen || still ? ' fw-in' : '')} style={{ '--i': Math.min(i, 10) } as React.CSSProperties} aria-hidden="true">
+        <span className="fw-grow" style={{ width: g.hi + '%' }}>
           <span className="fw-band" style={{ left: (g.hi ? g.lo / g.hi * 100 : 0) + '%' }} />
-        </motion.span>
+        </span>
         {g.tick != null && <span className="fw-tick" style={{ left: g.tick + '%' }} />}
       </div>
       <b className={'fw-gv' + (g.over ? ' fw-bad' : '')}>{g.text}</b>
@@ -63,14 +67,14 @@ function Detail({ f, d }: { f: Fault; d: Wall }) {
     <div className="fw-detail">
       <p className="fw-dh">{f.therapies}, {d.classes.find(c => c.id === f.cls)?.title || ''}</p>
       <div className="fw-tblw">
-        <table className="fw-tbl">
+        <table className="tbl fw-tbl">
           <thead><tr><th>Run</th><th className="fw-r">Injected</th><th>Reaction</th><th className="fw-r">Cycles</th><th className="fw-r">Wall s</th><th>Budget</th><th>Verdict</th><th>Open</th></tr></thead>
           <tbody>
             {f.rows.map((r: Row, i) => (
               <Fragment key={i}>
                 <tr className={r.note ? 'fw-hasnote' : ''}>
                   <td className="fw-run">{r.run}</td><td className="fw-r" data-l="injected">{mmss(r.injectedAt)}</td><td>{r.reaction}</td>
-                  <td className="fw-r" data-l="cycles">{r.measured.cycles ?? '-'}</td><td className="fw-r" data-l="wall s">{r.measured.wall_s == null ? '-' : r.measured.wall_s.toFixed(2)}</td>
+                  <td className="fw-r" data-l="cycles">{r.measured.cycles ?? '–'}</td><td className="fw-r" data-l="wall s">{r.measured.wall_s == null ? '–' : r.measured.wall_s.toFixed(2)}</td>
                   <td>{r.budget}</td><td><span className={'fw-v fw-v-' + r.verdict}>{WORD[r.verdict]}</span></td>
                   <td className="fw-go"><Go old={r.links.log}>Log</Go><Go old={r.links.dashboard}>Replay</Go><Go old={r.links.monitor}>Monitor</Go><Go old={r.links.sideBySide}>Side by side</Go></td>
                 </tr>
@@ -199,7 +203,7 @@ export default function Faults() {
   useEffect(() => { if (d && !q) jumped.current = true; }, [d, q]);
 
   if (err) return (
-    <div className="wrap fw-page"><h1>Every timed fault, judged against its reaction budget</h1>
+    <div className="wrap fw-page"><header className="ph"><h1>Every timed fault, judged against its reaction budget</h1></header>
       <p className="fw-msg" role="alert">Could not load <code>docs/{DATA}</code> ({err}). Serve the repository root and generate the file with <code>scripts/fault-wall.py</code>. Nothing is drawn in its place.</p></div>
   );
 
@@ -212,18 +216,19 @@ export default function Faults() {
   const pass = FILTERS.find(x => x[0] === filter)![2];
   const shown = faults.filter(pass);
   const move = { duration: still ? 0 : .34, ease: EASE };
+  const spring = still ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 34 };
   const row = (f: Fault, i: number) => <FaultRow key={f.f} f={f} d={d!} i={i} open={openF === f.f} toggle={() => toggle(f.f)} still={still} />;
 
   return (
     <div className="wrap fw-page">
-      <header>
+      <header className="ph">
         <h1>Every timed fault, judged against its reaction budget</h1>
-        <p className="lede fw-lede">One row per fault in the committed QNX 8.0 runs: each reaction's bar runs to what was measured (control cycles or
+        <p className="lede">One row per fault in the committed QNX 8.0 runs: each reaction's bar runs to what was measured (control cycles or
           seconds), fastest to slowest across its runs, against the budget line. Open a fault for each run, its log and its replay.</p>
       </header>
 
       <div className="fw-sum" aria-live="polite">
-        {!d ? <p className="fw-sum-main">Loading the recorded reaction tables…</p> : <>
+        {!d ? <p className="fw-sum-main" role="status">Loading recording fault-wall.json</p> : <>
           <p className="fw-sum-main">
             <span><b className="num">{n('ok')}/{judged}</b> within budget, of the reactions that have one</span>
             <span><b className={'num' + (n('over') ? ' fw-bad' : '')}>{n('over')}</b> over budget</span>
@@ -237,17 +242,17 @@ export default function Faults() {
 
       {d && <>
         <div className="fw-ctl">
-          <div className="fw-tabs" role="group" aria-label="Show">
+          <div className="tabs fw-tabs" role="group" aria-label="Show">
             {FILTERS.map(([k, name, fn]) => (
-              <button key={k} type="button" className={'fw-tab' + (filter === k ? ' fw-on' : '')} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-                {name} <span>{faults.filter(fn).length}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={move} />}
+              <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                {name} <span>{faults.filter(fn).length}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={spring} />}
               </button>
             ))}
           </div>
-          <div className="fw-tabs" role="group" aria-label="Order">
+          <div className="tabs fw-tabs" role="group" aria-label="Order">
             {([['class', 'By failure class'], ['slow', 'Slowest against its budget first']] as const).map(([k, name]) => (
-              <button key={k} type="button" className={'fw-tab' + (sort === k ? ' fw-on' : '')} aria-pressed={sort === k} onClick={() => setSort(k)}>
-                {name}{sort === k && <motion.i className="fw-ul" layoutId="fw-ul2" transition={move} />}
+              <button key={k} type="button" className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>
+                {name}{sort === k && <motion.i className="fw-ul" layoutId="fw-ul2" transition={spring} />}
               </button>
             ))}
           </div>
@@ -289,7 +294,7 @@ export default function Faults() {
 
         <p className="fw-fda">The first four classes are grouped from the FDA's categories in <a href={d.fda.url}>{d.fda.title}</a> (content current as
           of {d.fda.asOf}). A fault filed under one is in the <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event.
-          Security, AI behaviour and patient events are our own classes. VitalLoop ran in QEMU with a simulated patient; it is not a medical device.</p>
+          Security, AI behaviour and patient events are our own classes. VitalLoop ran in QEMU with a simulated patient.</p>
         <Tail d={d} />
       </>}
     </div>

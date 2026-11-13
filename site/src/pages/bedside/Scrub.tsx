@@ -41,6 +41,7 @@ export default function Scrub({ M, idx, onSeek, onDone }: { M: Model; idx: numbe
   return (
     <div className="bs-scrub screen" ref={box} role="slider" tabIndex={0} aria-label="Position in the recorded run" aria-valuemin={t0} aria-valuemax={t1} aria-valuenow={H[idx].t}
       aria-valuetext={fmt2(H[idx].t)} title={(tip || fmt2(H[idx].t)) + ', click or drag to seek'}
+      onKeyDown={e => { if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); onSeek(e.key === 'Home' ? t0 : t1); onDone(); } }}
       onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); onSeek(at(e)); }}
       onPointerMove={e => {
         const t = at(e); if (e.buttons & 1 && e.currentTarget.hasPointerCapture(e.pointerId)) { drag.current = true; onSeek(t); }

@@ -3,7 +3,7 @@
 // angles coloured by who drove the knee, and the shank at the current frame. Angles are the recorded frames' knee.q
 // (rad; 0 = straight, 90 degrees = hanging). This is the device's view: a dark screen.
 const D = Math.PI / 180, WALL = [5, 115], ANAT = [-5, 135];
-export const SRC: Record<string, string> = { primary: '#3fd0f5', fallback: '#ffb020', unguarded: '#ff4d5e' };
+export const SRC: Record<string, string> = { primary: '#3ddc84', fallback: '#ffb020', unguarded: '#ff4d5e' };
 // knees: the frames' knee objects in time order (null where a frame had none); cur: the current one (or null);
 // o: { enforced, color (the shank), braked, clamp (0..1: how far the brake's ring has closed on the joint), note }
 export function drawKnee(cv: HTMLCanvasElement, knees: any[], cur: any, o: { enforced?: boolean; color?: string; braked?: boolean; clamp?: number; note?: string } = {}) {
