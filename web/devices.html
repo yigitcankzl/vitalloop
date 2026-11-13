@@ -500,7 +500,7 @@ Promise.all([Rec.load('ap-overdose.json'), Rec.load('ap-overdose-unguarded.json'
     if (!r.day.length) r.why = 'no insulin-pump frames in it';
     else if (off !== isOff) r.why = off ? 'its frames show the guardian on (guarded: true), not the comparison run' : 'its frames show the guardian off, not the guarded run';
     if (r.why) r.frames = r.day = null;
-    else { r.dayEnd = r.day[r.day.length - 1]; r.partial = r.dayEnd.ins.min < 1440; r.end = r.dayEnd.t; r.cover = `partial: the day to ${hhmm(r.dayEnd.ins.min)} of 24:00`; }
+    else { r.dayEnd = r.day[r.day.length - 1]; r.partial = r.dayEnd.ins.min < 1439 /* a whole day ends in minute 23:59 */; r.end = r.dayEnd.t; r.cover = `partial: the day to ${hhmm(r.dayEnd.ins.min)} of 24:00`; }
   }
   const G = RG.day, U = RU.day;
   if (!G && !U) { hostCheck(I, { test: 'tests/insulin_checks.cpp', check: "Check: the AI's output x4 (a units confusion) through lunch.",
@@ -511,13 +511,13 @@ Promise.all([Rec.load('ap-overdose.json'), Rec.load('ap-overdose-unguarded.json'
   const t0 = Math.min(...[gi, ui].filter(x => x.length).map(x => x[0].t)), t1 = Math.max(...[gi, ui].filter(x => x.length).map(x => x[x.length - 1].t));
   // the panel's clock is the frame time t; the x axis is the minute of the day of the frame at t
   I.xToT = m => { const f = main.reduce((b, f) => Math.abs(f.ins.min - m) < Math.abs(b.ins.min - m) ? f : b, main[0]); return f.t; };
-  const summary = x => { const bg = x.map(f => f.ins.bg).filter(isFinite); return bg.length ? { min: Math.min(...bg), tir: bg.filter(v => v >= 70 && v <= 180).length / bg.length } : null; };
+  const summary = x => { const bg = x.map(f => f.ins.bg).filter(isFinite); return bg.length ? { min: Math.min(...bg), tir: bg.filter(v => v >= 70 && v <= 180).length / bg.length, low: bg.filter(v => v < 54).length / bg.length } : null; };
   const sg = summary(gi), su = summary(ui);
   const upTo = r => r.partial ? ` (to ${hhmm(r.dayEnd.ins.min)}, partial)` : '';
-  const head = (s, r, c, lab) => `<div style="--c:${c}"><small>${lab}</small>${s ? `<b>min BG ${s.min.toFixed(0)} mg/dL</b><span>${Math.round(s.tir * 100)}% of the day in 70-180${upTo(r)}</span>` : `<b class="pend">QNX recording pending</b><span>${Rec.esc(r.file)}: ${Rec.esc(r.why)}</span>`}</div>`;
+  const head = (s, r, c, lab) => `<div style="--c:${c}"><small>${lab}</small>${s ? `<b>${(s.low * 100).toFixed(1)}% below 54 mg/dL</b><span>lowest ${s.min.toFixed(0)} mg/dL · ${Math.round(s.tir * 100)}% of the day in 70-180${upTo(r)}</span>` : `<b class="pend">QNX recording pending</b><span>${Rec.esc(r.file)}: ${Rec.esc(r.why)}</span>`}</div>`;
   I.q('.heads').innerHTML = head(sg, RG, COL.g, 'With the guard · QNX 8.0') + head(su, RU, COL.u, 'Guardian off (comparison)');
   I.summary = 'Insulin pump, recorded on QNX 8.0. ' + [[sg, RG, 'With the guard'], [su, RU, 'Guardian off']].map(([s, r, n]) =>
-    s ? `${n}: lowest blood glucose ${s.min.toFixed(0)} mg/dL, ${Math.round(s.tir * 100)}% of the day in 70-180${upTo(r)}.` : `${n}: QNX recording pending.`).join(' ');
+    s ? `${n}: ${(s.low * 100).toFixed(1)}% of the day below 54 mg/dL, lowest blood glucose ${s.min.toFixed(0)} mg/dL, ${Math.round(s.tir * 100)}% of the day in 70-180${upTo(r)}.` : `${n}: QNX recording pending.`).join(' ');
   I.q('.stats').innerHTML = statsHtml([['src', 'insulin driven by (with the guard)', 1], ['clock', 'time of day'], ['rate', 'insulin rate (guard)'], ['bgg', 'BG, with the guard'], ['bgu', 'BG, guardian off'], ['iob', 'insulin on board (guard)', 1]]);
   const evFr = gi.length ? RG.frames : RU.frames, evEnd = main[main.length - 1].t;  // events of the day (not after its last minute)
   const evs = events(evFr.filter(f => f.t <= evEnd), /^insulin: (?!insulin (suspended|resumed))|ins-|meal/);
