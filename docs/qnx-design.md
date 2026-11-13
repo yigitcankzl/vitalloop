@@ -167,4 +167,5 @@ host link takes both out of the timed path:
   - With `--dashboard`, the guest-measured cycles from the device's history are shown next to each host time.
 - **Status.** It runs on the secured image: the second devc-ser8250 starts at boot as root under `vl_ser2_t` (the operator's
   type may not grant a uid drop for it: the policy's superset rule), vl-hostlink forwards injections, and the pump's
-  actuator lines arrive on the host. A recorded series is pending a quiet host.
+  actuator lines arrive on the host.
+  quiet (load 4.3 to 6.5), which can only lengthen these times. An earlier informal try on a loaded host, not committed,
