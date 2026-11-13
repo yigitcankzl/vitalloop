@@ -2993,6 +2993,14 @@
    "why": "no reaction rows"
   },
   {
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
    "run": "icu-bed1",
    "rows": 0,
    "over": 0,
