@@ -133,7 +133,7 @@
 .db-short .db-proc { padding-top:6px; padding-bottom:6px; } .db-short .db-st { margin-top:2px; }
 
 /* embed: only what stays legible after the scale */
-.db-embed, .db-embed.db-replay { grid-template-rows:auto auto minmax(0, 1fr) auto; height:auto; position:absolute; left:0; top:0; }
+.db-embed, .db-embed.db-replay, .db-embed:not(.db-replay) { grid-template-rows:auto auto minmax(0, 1fr) auto; height:auto; position:absolute; left:0; top:0; }
 .db-embed .db-head { flex-wrap:wrap; padding:6px 14px; gap:6px 10px; min-height:44px; }
 .db-embed .db-title, .db-embed .db-sub, .db-embed .db-chip.db-ok, .db-embed .db-chip.db-info, .db-embed .db-c-policy, .db-embed .db-c-prio, .db-embed .db-c-replay { display:none; }
 .db-embed .db-chip { font-size:15px; padding:4px 9px; }
@@ -162,7 +162,7 @@
 
 /* compact embed (a panel under 816 px): no body figure, no clock of its own; the last event with the abnormal states
    beside it, the trends, the readouts, the alarms under the chart, the status line. Fixed height, nothing under 14.5 px. */
-.db-compact, .db-compact.db-replay { grid-template-columns:minmax(0, 1fr) auto; grid-template-rows:auto minmax(0, 1fr) auto; }
+.db-compact, .db-compact.db-replay, .db-compact:not(.db-replay) { grid-template-columns:minmax(0, 1fr) auto; grid-template-rows:auto minmax(0, 1fr) auto; }
 .db-compact .db-clock { display:none; }
 .db-compact .db-head { grid-row:1; grid-column:2; flex-wrap:wrap; justify-content:flex-end; align-content:center; max-width:330px; min-height:0; padding:6px 14px 6px 0; gap:4px 6px; }
 .db-compact .db-chip { font-size:14.5px; padding:3px 8px; }
