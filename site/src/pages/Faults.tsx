@@ -16,7 +16,7 @@ const EMPTY: Record<string, string> = {
   hw: 'No fault in the committed reaction tables falls in this class: every run is QNX 8.0 in QEMU, with no pump hardware, battery or power supply to break.',
 };
 const FILTERS: [string, string, (f: Fault) => boolean][] = [
-  ['all', 'All faults', () => true],
+  ['all', 'All', () => true],
   ['red', 'Over budget or failed', f => f.lamp === 'fail' || f.lamp === 'over'],
   ['ok', 'Within budget', f => f.lamp === 'ok'],
   ['unbudgeted', 'No budget set', f => f.lamp === 'unbudgeted'],
@@ -241,8 +241,7 @@ export default function Faults() {
             <span><b className={'num' + (n('fail') ? ' fw-bad' : '')}>{n('fail')}</b> failed (no reaction seen)</span>
             <span><b className="num">{rows.length}</b> recorded reactions, {plural(faults.length, 'fault type', 'fault types')}, {plural(runs, 'run', 'runs')}</span>
           </p>
-          <p className="fw-sum-rest">Also on the wall: {n('unbudgeted')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.
-            {offOver ? <> <span className="fw-bad">Off the wall: <button type="button" className="link-btn" onClick={() => document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })}>{offOver} over budget</button> in an earlier hand-collected series.</span></> : null}</p>
+          <p className="fw-sum-rest">Also on the wall: {plural(n('unbudgeted'), 'reaction', 'reactions')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.</p>
         </>}
       </div>
 
@@ -251,7 +250,7 @@ export default function Faults() {
           <div className="tabs fw-tabs" role="group" aria-label="Show" onKeyDown={rowKeys}>
             {FILTERS.map(([k, name, fn]) => (
               <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-                {name} <span>{faults.filter(fn).length}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={spring} />}
+                {name} <span>· {plural(faults.filter(fn).length, 'fault', 'faults')}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={spring} />}
               </button>
             ))}
           </div>
@@ -298,6 +297,9 @@ export default function Faults() {
           })}
         </LayoutGroup>
 
+        {/* off the wall: reactions over budget in committed logs without the runner's table; a note, not a headline number */}
+        {offOver ? <p className="fw-off">Note: {plural(offOver, 'reaction', 'reactions')} over budget in an earlier hand-collected series, on earlier images, are not on this wall;
+          the runner's tables above supersede it. They are listed under <button type="button" className="link-btn" onClick={() => document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })}>Reds and gaps</button>.</p> : null}
         <p className="fw-fda">The first four classes are grouped from the FDA's categories in <a href={d.fda.url}>{d.fda.title}</a> (content current as
           of {d.fda.asOf}). A fault filed under one is in the <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event.
           Security, AI behaviour and patient events are our own classes. VitalLoop ran in QEMU with a simulated patient.</p>

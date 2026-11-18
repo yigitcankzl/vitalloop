@@ -232,6 +232,9 @@ export default function Trace() {
       <p className="cap tr-cap">Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
         Dark: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last {gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true
         widths in the zoom below). Faint green: the patient model.</p>
+      {/* docs/qnx-design.md: vl-patient is the bench ("root (bench)"); "The simulated body and the observer run above the device (50/49), so physiology never waits for the device's CPU" */}
+      <p className="cap tr-cap">Why the patient model (prio {prio('patient')}) outranks the guardian (prio {prio('guardian')}): it is the test bench standing in for the
+        physical patient, not part of the device. It runs above every device process so the simulated physiology never waits for the device's CPU.</p>
       <p className="tr-after">On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.
         The runaway stops talking to the guardian: its last message to it is at {lastBefore ? f3(lastBefore.t) + ' s' : '?'}, before the spin starts at {f3(S.from)} s,
         and it sends {inSpin || 'none'} during the spin before the SIGKILL{afterSig.length ? ` (the ${afterSig.map((s: any) => s.kind === 'msg' ? 'message' : s.kind).join(' and ')} at ${f3(afterSig[0].t)} s come after the signal: its teardown)` : ''},
@@ -283,7 +286,8 @@ export default function Trace() {
             <dt>Decoded</dt><dd><code>traceprinter</code> of the QNX SDP 8.0 on the host: {nf(D.events)} events, {nf(D.thrunning_events)} of them
               THRUNNING; <a href={REPO + 'scripts/kev-timeline.py'}>scripts/kev-timeline.py</a> turns them into <a href={doc(SRC)}>trace-cpu-hog-plan.json</a></dd>
             <dt>Timing</dt><dd>the guest's cycle counter, {nf(hz)} cycles per second (trace header). Durations are as the QEMU guest saw them, not bare-metal timings</dd>
-            <dt>Priorities</dt><dd>{D.prio_plan_source}</dd>
+            <dt>Priorities</dt><dd>{D.prio_plan_source.replace(/\.$/, '')}. The patient model is the test bench standing in for the physical patient, not part of the
+              device; it runs above the device so physiology never waits for it (<a href={doc('qnx-design.md')}>docs/qnx-design.md</a>)</dd>
             <dt>Who is who</dt><dd>process names from the trace; the primary is the pid SLM names as component <code>{death ? death.component : ''}</code> when it dies
               (the SLM configuration's name for the primary), the fallback is the other <code>vl-controller</code></dd>
           </dl>

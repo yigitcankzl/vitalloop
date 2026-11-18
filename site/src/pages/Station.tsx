@@ -138,6 +138,9 @@ function Recorded({ at }: { at: number | null }) {
       <header className="ph ph-stage">
         <h1>Two beds, one QNX target</h1>
         <p className="lede">{LEDE}</p>
+        {/* icu-bed1 and icu-bed2: the same patient model and scenario, started together; their vitals are equal frame for frame until bed 2's flood (15:01) */}
+        <p className="stn-same">Why the beds look identical at first: both run the same patient model with the same scenario, started together, so their
+          vitals match until bed 2's own faults from 15:01. Its 10:01 attack on bed 1 is refused, so it changes neither patient.</p>
       </header>
       <section className="screen stn-stage" aria-label="The two recorded beds">
         <Transport t={pb.t} from={FROM} to={DUR} playing={pb.playing} onToggle={toggle} onRestart={restart} onSeek={pb.seek} fmt={fmt2}
@@ -145,7 +148,7 @@ function Recorded({ at }: { at: number | null }) {
         <div className="stn-band" aria-live="off">
           <div className="stn-side"><b>Bed 1's pump and channels</b>
             <span>{q1 ? (!q1.pumpWriter || q1.pumpWriter === q1.guardianPid ? `pump last written by its own guardian (pid ${q1.guardianPid})` : `pump last written by pid ${q1.pumpWriter}`) : ''}</span></div>
-          <div className="stn-wall"><span className="stn-walllab">QNX kernel, security policy</span>
+          <div className="stn-wall"><span className="stn-walllab"><b>QNX kernel boundary</b> security policy refuses bed 2's AI access to bed 1</span>
             {bump > 0 && <motion.i key={bump} initial={stacked ? { opacity: 1, scaleY: 5 } : { opacity: 1, scaleX: 5 }} animate={stacked ? { opacity: 0, scaleY: 1 } : { opacity: 0, scaleX: 1 }} transition={{ duration: .4, ease: 'easeOut' }} />}</div>
           <div className="stn-side stn-side2">
             {/* the lane is the packet's own: no landed path is ever under it */}

@@ -1,8 +1,8 @@
 // The landing page: the claim, the recording that backs it, and where to go next. Port of web/home.html.
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { doc, runLog } from '../lib/rec';
-import Duo from './home/Duo';
+import { runLog } from '../lib/rec';
+import Duo, { T1 } from './home/Duo';
 import Diagram from './home/Diagram';
 import Roll, { Nums } from './home/Roll';
 import './home/home.css';
@@ -12,14 +12,23 @@ const Ward3D = lazy(() => import('./home/ward/Ward3D'));
 
 const ALL = 'secure-1cpu-all-faults';
 
-// a result: the number links to its log (or its page); it rolls or fades in once, row after row
-function Row({ n, href, to, t, d }: { n: string; href?: string; to?: string; t: string; d: string }) {
-  const num: ReactNode = <Roll value={n} />;
+// a result: the recorded number, what it measures, and a link to the log it comes from; it rolls or fades in once, row after row
+function Row({ n, href, t, d }: { n: string; href: string; t: string; d: string }) {
   return (
-    <div>{to ? <Link className="hm-n" to={to}>{num}</Link> : <a className="hm-n" href={href}>{num}</a>}
-      <span className="hm-t">{t}</span><span className="hm-d">{d}</span></div>
+    <div><span className="hm-n"><Roll value={n} /></span>
+      <span className="hm-t">{t}</span><span className="hm-d">{d}</span>
+      <a className="hm-log" href={href} aria-label={`log for ${n}: ${t}`}>log</a></div>
   );
 }
+
+// the QNX 8.0 mechanisms the safety case rests on (README.md, "Why QNX"), each linked to where it is shown working
+const QNX: { w: string; q: string; to?: string; href?: string }[] = [
+  { w: 'Kernel-enforced isolation', q: 'secpol types · EPERM', to: '/attack' },
+  { w: 'Guardian outranks the AI', q: 'SCHED_FIFO · procnto -P39', to: '/twin' },
+  { w: 'Crashed guardian restarted', q: 'SLM', to: '/faults' },
+  { w: 'Kernel scheduler trace', q: 'tracelogger', to: '/trace' },
+  { w: 'Signed binaries', q: 'QTD · ed448', href: runLog('qtd-signed-binaries') },
+];
 
 export default function Home() {
   const [q] = useSearchParams();
@@ -38,24 +47,29 @@ export default function Home() {
           </div>
         </div>
         <Suspense fallback={<div className="w3-hold" />}><Ward3D /></Suspense>
+        <ul className="hm-qnx" aria-label="QNX 8.0 mechanisms VitalLoop uses">
+          {QNX.map(c => {
+            const body = <><b>{c.w}</b><code>{c.q.split(' · ').map((x, i) => <Fragment key={i}>{i ? ' · ' : ''}<span>{x}</span></Fragment>)}</code></>;
+            return <li key={c.w}>{c.to ? <Link to={c.to}>{body}</Link> : <a href={c.href}>{body}</a>}</li>;
+          })}
+        </ul>
       </div>
 
       <section className="hm-blk" id="chart">
         <div className="wrap">
-          <h2 className="hm-h2 h2-lg">The same two recordings, as a chart.</h2>
-          <Duo still={still} solo={false} />
+          <h2 className="hm-h2 h2-lg">Recorded MAP, both runs</h2>
+          {/* on this page the chart is the whole recorded run, frozen at its last frame: no clock or replay of its own */}
+          <Duo still={still ?? T1} solo={false} />
         </div>
       </section>
 
       <section className="hm-blk" id="numbers">
         <div className="wrap">
-          <h2 className="hm-h2 h2-lg">The numbers, each linked to its log.</h2>
-          <p className="hm-sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00. The model figure is an offline evaluation on the host.</p>
+          <h2 className="hm-h2 h2-lg">Results</h2>
+          <p className="hm-sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00.</p>
           <Nums>
             <Row n="14" href={runLog(ALL)} t="faults and attacks in one secured run" d="survives, 0% hypotension, every reaction within budget" />
             <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway CPU hog with the priority plan" d="flat priorities: 62% hypotensive, ends at MAP 38" />
-            <Row n="9" to="/attack" t="attacks by the AI, each recorded twice on QNX" d="with and without the protection" />
-            <Row n="5.3%" href={doc('mlp-eval.txt')} t="hypotension of the retrained model v2 on a held-out case" d="offline evaluation on the host (Pulse, no QNX); v1: 34.1%" />
             <Row n="5,782" href={runLog('secure-http-flood')} t="dashboard requests served in a network flood" d="none failed (1,365 refused by design), no missed deadline" />
           </Nums>
           <p className="cap hm-src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</p>
@@ -64,31 +78,9 @@ export default function Home() {
 
       <section className="hm-blk" id="how">
         <div className="wrap">
-          <h2 className="hm-h2 h2-lg">The AI is treated as untrusted. QNX makes the guardian trustworthy.</h2>
-          <p className="hm-sub">The dosing brain is a learned controller: nothing inside it guarantees a sane dose. Every command passes a guardian, and a simpler
-            fallback takes over on any fault (a Simplex architecture). QNX 8.0 enforces the isolation that this depends on.</p>
+          <h2 className="hm-h2 h2-lg">How it works</h2>
+          <p className="hm-sub">The dosing AI is untrusted. Every command passes a guardian, a simpler fallback takes over on any fault, and QNX 8.0 enforces the isolation between them.</p>
           <Diagram />
-          <dl className="hm-gloss">
-            <div><dt>secpol</dt><dd>The QNX security policy: a type per process and the rules the kernel enforces between types.</dd></div>
-            <div><dt>procnto -P39</dt><dd>The kernel keeps unprivileged threads below priority 39.</dd></div>
-            <div><dt>SLM</dt><dd>QNX's System Launch and Monitor, which restarts a process that dies.</dd></div>
-            <div><dt>TimerTimeout</dt><dd>A kernel timeout on a blocking call.</dd></div>
-            <div><dt>QTD</dt><dd>QNX Trusted Disk, a signed filesystem image the binaries are started from.</dd></div>
-            <div><dt>EPERM</dt><dd>The error the kernel returns when the policy refuses a call.</dd></div>
-          </dl>
-        </div>
-      </section>
-
-      <section className="hm-blk" id="more">
-        <div className="wrap">
-          <h2 className="hm-h2 h2-lg">Go deeper.</h2>
-          <ul className="hm-more">
-            <li><Link to="/therapies">Six therapies</Link><span>Fluid and pressor, ventilator, anesthesia, surgical arm, insulin pump and knee exoskeleton: each AI with its own guard, through one file, <code>core/simplex.hpp</code>.</span></li>
-            <li><Link to="/faults">Fault wall</Link><span>Every injected fault and attack, its reaction and its budget, linked to the log.</span></li>
-            <li><Link to="/trace">Kernel trace</Link><span>The QNX scheduler, thread by thread, while a runaway AI hogs the CPU.</span></li>
-            <li><a href={doc('clinical-review.md')}>Clinical review</a><span>The guardian's rules, point by point; the residual risk (ISO 14971) is graded not acceptable yet.</span></li>
-            <li><a href={doc('codelab.md')}>Codelab</a><span>Build it and run an attack on QNX 8.0 in QEMU in about an hour.</span></li>
-          </ul>
         </div>
       </section>
     </div>

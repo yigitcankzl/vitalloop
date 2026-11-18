@@ -10,7 +10,7 @@ import { frameAt, usePlayback } from '../lib/playback';
 import Transport, { type Mark } from '../ui/Transport';
 import { DashboardView, statesOf } from './dashboard/DashboardView';
 import { DUR, fmt2 } from './dashboard/model';
-import { ATTACKS, TR, answeredAt, injectedAt, reactions, useLedger, type Attack as A, type Ledger } from './attack/data';
+import { ATTACKS, answeredAt, injectedAt, reactions, useLedger, withIt, without, type Attack as A, type Ledger } from './attack/data';
 import './attack/attack.css';
 
 const X = 10, RATES = [10, 20, 4];   // patient seconds a second of both replays
@@ -109,6 +109,8 @@ export default function Attack() {
           <h1>Try to break it</h1>
           <p className="lede">Nine attacks, each recorded twice on QNX 8.0: once with one protection layer removed, once with it.</p>
         </header>
+        {/* what the selected attack tries and what stops it: one line per tab, the tallest one's box */}
+        <Stack on={tab} className="atk-plot" render={x => <p><b>Attack:</b> {x.tries}. <b>Stopped by:</b> {x.stop}.</p>} />
 
         <section className="screen atk-stage" aria-label="The two recorded runs of the selected attack">
           <div className="atk-tabs" role="tablist" aria-label="Attacks" onKeyDown={keys} ref={tabs}>
@@ -129,10 +131,11 @@ export default function Attack() {
           <div className={'atk-cols atk-show-' + side}>
             <div className={'atk-col atk-l' + (hung ? ' atk-frozen' : '')} role="group" aria-label="Left: recorded run without the protection">
               <header className="atk-tag">
-                <Stack on={vt} className="atk-who" render={x => <><span>{x.tl}</span> <a href={RUNS + x.l[0] + '.json'}>{x.l[0]}.json</a></>} />
+                <Stack on={vt} className="atk-who" render={x => <><span>{without(x)}</span> <a href={RUNS + x.l[0] + '.json'}>{x.l[0]}.json</a></>} />
+                <div className="atk-top"><span className="atk-olab">Recorded outcome:</span></div>
                 <Stack on={vt} className="atk-out" render={x => x.lo} />
                 <Swap k={vt} className="atk-strip">
-                  <p className="atk-rm">Removed: {va.own}.{led && <> Kernel refusals <b className="num">{led.left.refusals}</b> {led.left.hasLog ? "in this run's log" : '(no event log for this run)'}.</>}
+                  <p className="atk-rm">Removed: {va.rm}.{led && <> Kernel refusals <b className="num">{led.left.refusals}</b> {led.left.hasLog ? "in this run's log" : '(no event log for this run)'}.</>}
                     {lst.length > 0 && <> <span className="atk-state">{lst.join('. ')}.</span></>}</p>
                   {/* what the attack did here keeps its lines from the start, so the screens do not move when it appears */}
                   {led?.left.did && <p className="atk-did" style={lt >= led.left.did.t ? undefined : { visibility: 'hidden' }} aria-hidden={lt < led.left.did.t}><span className="num">{fmt2(led.left.did.t)}</span> {led.left.did.text}</p>}
@@ -149,9 +152,10 @@ export default function Attack() {
             </div>
             <div className="atk-col atk-r" role="group" aria-label="Right: recorded run on QNX 8.0 with the protection">
               <header className="atk-tag">
+                <Stack on={vt} className="atk-who" render={x => <><span>{withIt(x)}</span> <a href={RUNS + x.r[0] + '.json'}>{x.r[0]}.json</a></>} />
                 <div className="atk-top">
-                  <Stack on={vt} className="atk-who" render={x => <><span>{x.tr || TR}</span> <a href={RUNS + x.r[0] + '.json'}>{x.r[0]}.json</a></>} />
-                  {/* the slot is kept for a pair without a ledger, so where this wraps (a narrow column) every tab has the same lines */}
+                  <span className="atk-olab">Recorded outcome:</span>
+                  {/* the slot is kept for a pair without a ledger, so every tab has the same lines */}
                   <p className="atk-count" style={led ? undefined : { visibility: 'hidden' }} aria-hidden={!led}>Kernel refusals <b className="num">{stamps.n} / {led ? led.rows.length : 0}</b></p>
                 </div>
                 <Stack on={vt} className="atk-out" render={x => x.ro} />

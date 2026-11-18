@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { load, runLog, mmss, type Frame } from '../../lib/rec';
 
-const T0 = 840, T1 = 2400, START = 890, FAST_AFTER = 1200, HYPO = 65;
+export const T1 = 2400;   // the recordings' last frame
+const T0 = 840, START = 890, FAST_AFTER = 1200, HYPO = 65;
 const SLOW_FROM = 900, SLOW_TO = 910;   // the attack instant is played at 5 frames/s so it can be read; the caption says so
 const NAMES = { L: 'open-rogue-signal', R: 'secure-rogue-signal' }, COL = { L: '#ff5a6a', R: '#3ddc84' };
 type Side = { h: Frame[]; i0: number; nadir: number; hypo: string | null };
@@ -71,7 +72,7 @@ function Card({ k, s, n, t, playing, jolt }: { k: 'L' | 'R'; s?: Side; n: number
             </motion.span>
           </AnimatePresence></div>
       </div>
-      <div className="hm-ev">{e ? <><span className="hm-tm">{mmss(e.t)}</span>{e.event}{silent && /pump answering again/.test(e.event!) ? ' (no guardian to command it: pump at 0)' : ''}</> : ' '}</div>
+      <div className="hm-ev" title={e?.event}>{e ? <><span className="hm-tm">{mmss(e.t)}</span>{e.event}{silent && f!.pump < 1 && /pump answering again/.test(e.event!) ? ', but at 0: the guardian is silent, so nothing commands it' : ''}</> : ' '}</div>
     </div>
   );
 }
@@ -191,25 +192,27 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
     return () => ro.disconnect(); }, []);
 
   const quiet = still != null || !!reduced;   // no power-on, no stamping: the final state at once
+  const fixed = still != null && !solo;   // on the page: a static chart of the recorded run up to `still`, no clock or replay of its own
   return (
-    <figure className={'screen hm-duo' + (solo ? ' hm-solo' : '') + (quiet ? ' hm-quiet' : '')} aria-label="Replay of two recorded QNX runs: the same signal attack on two patients">
+    <figure className={'screen hm-duo' + (solo ? ' hm-solo' : '') + (quiet ? ' hm-quiet' : '')} aria-label={(fixed ? 'Two' : 'Replay of two') + ' recorded QNX runs: the same signal attack on two patients'}>
       <div className="hm-on" aria-hidden="true" />
       <div className="hm-duo-in" onAnimationEnd={e => { if (e.target === e.currentTarget) setOn(true); }}>
         <div className="hm-duo-hd"><b>Same attack, two patients</b>
           <span className="hm-lr">Left, QNX 8.0 without its security policy. Right, the same software with it.</span>
-          <span className="hm-clock">{err ? 'could not load the recordings: ' + err : S ? 'patient time ' + mmss(Math.min(t, T1)) : 'sim --:--'}</span>
-          {!solo && <button type="button" onClick={replay} disabled={!S}>Replay</button>}</div>
+          <span className="hm-clock">{err ? 'could not load the recordings: ' + err : fixed ? 'patient time ' + mmss(T0) + '–' + mmss(Math.min(t, T1)) : S ? 'patient time ' + mmss(Math.min(t, T1)) : 'sim --:--'}</span>
+          {!solo && !fixed && <button type="button" onClick={replay} disabled={!S}>Replay</button>}</div>
         <div className="hm-pts">
           <Card k="L" s={S?.L} n={nL} t={t} playing={playing} jolt={jolt} />
           <Card k="R" s={S?.R} n={nR} t={t} playing={playing} />
         </div>
-        <div className="hm-plot"><canvas ref={cv} />
+        <div className="hm-plot-w"><div className="hm-plot"><canvas ref={cv} /></div>
           <div className="hm-stamp" ref={stamp} hidden={!refusals.length}>
             {refusals.length > 0 && <span><b>EPERM ×{refusals.length}</b><span className="hm-st-l">: {refusals.map((r, i) =>
               <span key={i}><span className="hm-ref" style={{ animationDelay: `${i * .24}s` }}>{r.replace(/ /g, ' ') + ','}</span> </span>)}each refused by the kernel</span></span>}
           </div></div>
         <figcaption className="cap hm-cap">Recorded on QNX 8.0 in QEMU: <a href={runLog(NAMES.L)}>open-rogue-signal</a>, <a href={runLog(NAMES.R)}>secure-rogue-signal</a>.{' '}
-          One frame is one second of patient time: 20 frames/s, 5 frames/s through the attack, 8× faster after {mmss(FAST_AFTER)}.</figcaption>
+          {fixed ? <>Every recorded frame from {mmss(T0)} to {mmss(Math.min(t, T1))} (one frame is one second of patient time); the numbers above are the last frame&apos;s.</>
+            : <>One frame is one second of patient time: 20 frames/s, 5 frames/s through the attack, 8× faster after {mmss(FAST_AFTER)}.</>}</figcaption>
       </div>
     </figure>
   );
