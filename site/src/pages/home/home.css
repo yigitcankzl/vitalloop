@@ -176,5 +176,5 @@
   /* the refusals go under the plot, in full, instead of over a narrow chart */
   .hm-stamp { position:relative; left:auto !important; right:auto !important; top:auto !important; margin-top:8px; font-size:12.5px; text-wrap:pretty; }
 }
-.w3-hold { aspect-ratio:16 / 8; border-radius:10px; background:#e6eaed; }
-@media (max-width:640px) { .w3-hold { aspect-ratio:5 / 4; } }
+.w3-hold { height:clamp(380px, calc(100svh - 56px - 290px), 600px); border-radius:10px; background:#e6eaed; }
+@media (max-width:640px) { .w3-hold { height:auto; aspect-ratio:4 / 3; } }

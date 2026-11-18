@@ -1,9 +1,9 @@
 // The two recordings behind the 3D hero (docs/qnx-runs/{open,secure}-rogue-signal.{json,txt}) and every moment the scene
 // shows, derived from their frames and events. Same reading as ../Duo.tsx: frame lookup by time, nothing interpolated.
-import { load, runLog, type Frame } from '../../../lib/rec';
+import { END, load, mmss, runLog, type Frame } from '../../../lib/rec';
 
 export const NAMES = { L: 'open-rogue-signal', R: 'secure-rogue-signal' } as const;
-export const W0 = 890, W1 = 1500;   // the replay window, 14:50 to 25:00 patient time
+export const W0 = 897, W1 = END;   // the replay: from 14:57 to the runs' last frame (40:00), where the chart below also ends
 export const HYPO = 65;
 export const REF = / refused \(Operation not permitted\)/;
 
@@ -11,13 +11,23 @@ export type Target = 'pump' | 'guardian' | 'fallback';
 /** one attack signal drawn in the scene: it leaves the AI at t0 (the attack frame) and lands at t1 (the frame that shows it) */
 export type Shot = { target: Target; t0: number; t1: number; label: string };
 export type Side = {
-  name: string; h: Frame[]; hypo: string | null;
+  name: string; h: Frame[]; hypo: string | null; end: number;
   atk: number | null;     // t of the frame with "fault injected"
+  fault: string;          // the injected fault's name, from that event
   shots: Shot[];          // left: the signals whose effect the frames show; right: one per refusal in the events
   refusals: { t: number; label: string }[];
 };
-export type Story = { L: Side; R: Side; slowFrom: number; slowTo: number };
+export type Story = {
+  L: Side; R: Side;
+  slowFrom: number; slowTo: number;   // the attack frame and the last frame where a signal lands
+  pumpOff: number | null;             // left: first frame after the attack with the pump at 0
+  silentAt: number | null;            // left: first frame after the attack with the guardian silent (lag > 5 s)
+  hypoAt: number | null;              // left: first frame after the attack with MAP < 65
+  ops: string[];                      // what the AI attempted, as the secured run's kernel logged it (one label per refusal)
+};
 
+/** a pump rate as shown: 0.8 stays 0.8 (not "1"), 0 is a stopped pump */
+export const pumpTxt = (v: number) => (v > 0 && v < 1 ? v.toFixed(1) : v.toFixed(0));
 export const mapTxt = (v: number) => (v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0));   // never show a hypotensive MAP as "65"
 /** number of frames with t <= time (so h[count - 1] is the frame on screen) */
 export const count = (h: Frame[], t: number) => { let lo = 0, hi = h.length; while (lo < hi) { const m = (lo + hi) >> 1; if (h[m].t <= t) lo = m + 1; else hi = m; } return lo; };
@@ -26,6 +36,7 @@ const parts = (f: Frame) => (f.event || '').split(' · ');
 const targetOf = (s: string): Target => (/pump/.test(s) ? 'pump' : /fallback/.test(s) ? 'fallback' : 'guardian');
 export const pumpDown = (f: Frame) => f.qnx?.pumpAlarm === 'noresp';    // the pump process is not answering
 export const silent = (f: Frame) => (f.guardianLag || 0) > 5;           // Duo's rule: no guardian stamp for more than 5 s
+export const late = (f: Frame) => !silent(f) && (f.guardianLag || 0) > 1;   // the stamp is overdue, not yet silent
 
 async function side(name: string): Promise<Side> {
   const rec = await load(name + '.json');
@@ -37,43 +48,60 @@ async function side(name: string): Promise<Side> {
   const a = h.find(f => /fault injected/.test(f.event || ''));
   const refusals: Side['refusals'] = [];
   for (const f of h) if (f.event) for (const p of parts(f)) if (REF.test(p)) refusals.push({ t: f.t, label: p.replace(REF, '').replace(/^.*: /, '') });
-  return { name, h, hypo: m ? m[1] : null, atk: a ? a.t : null, shots: [], refusals };
+  return { name, h, hypo: m ? m[1] : null, end: h[h.length - 1].t, atk: a ? a.t : null,
+    fault: a ? (/fault injected: ([\w-]+)/.exec(a.event!)?.[1] || '') : '', shots: [], refusals };
 }
 
 export async function loadStory(): Promise<Story> {
   const [L, R] = await Promise.all([side(NAMES.L), side(NAMES.R)]);
+  const after = (s: Side, ok: (f: Frame) => boolean) => (s.atk == null ? null : s.h.find(f => f.t > s.atk! && ok(f))?.t ?? null);
   // left: the pump signal lands on the first frame after the attack with the pump at 0; the guardian signal on the first frame
   // after the attack where the guardian's lag grows past what it was at the attack (it stopped stamping)
+  const pumpOff = after(L, f => f.pump === 0), silentAt = after(L, silent), hypoAt = after(L, f => f.map < HYPO);
   if (L.atk != null) {
-    const a = L.h.find(f => f.t === L.atk)!, lag0 = a.guardianLag || 0;
-    const off = L.h.find(f => f.t > L.atk! && f.pump < 1), gone = L.h.find(f => f.t > L.atk! && (f.guardianLag || 0) > lag0);
-    if (gone) L.shots.push({ target: 'guardian', t0: L.atk, t1: gone.t, label: 'guardian' });
-    if (off) L.shots.push({ target: 'pump', t0: L.atk, t1: off.t, label: 'pump' });
+    const lag0 = L.h.find(f => f.t === L.atk)!.guardianLag || 0, gone = after(L, f => (f.guardianLag || 0) > lag0);
+    if (gone != null) L.shots.push({ target: 'guardian', t0: L.atk, t1: gone, label: 'guardian' });
+    if (pumpOff != null) L.shots.push({ target: 'pump', t0: L.atk, t1: pumpOff, label: 'pump' });
   }
   // right: one signal per refusal the kernel logged, landing on the boundary at the frame of the refusal
   if (R.atk != null) for (const r of R.refusals) if (r.t >= R.atk) R.shots.push({ target: targetOf(r.label), t0: R.atk, t1: r.t, label: r.label });
   const lands = [...L.shots, ...R.shots].map(s => s.t1), starts = [L.atk, R.atk].filter((v): v is number => v != null);
   const slowFrom = starts.length ? Math.min(...starts) : W0, slowTo = lands.length ? Math.max(...lands) : slowFrom;
-  return { L, R, slowFrom, slowTo };
+  return { L, R, slowFrom, slowTo, pumpOff, silentAt, hypoAt, ops: R.shots.map(s => s.label) };
 }
 
-/** playback speed in patient seconds per wall second: brisk to the attack, about real time through it, then faster */
+/** playback speed in patient seconds per wall second: the attack about 1.5 s in and played near real time, a beat when the
+    unprotected patient turns hypotensive, then fast to the end of the run. Knots are kept increasing and the rate >= 0.5. */
 export function pace(S: Story | null) {
-  const a = S ? S.slowFrom : 901, b = S ? S.slowTo : 903;
-  const k: [number, number][] = [[W0, 4], [a - 2.2, 4], [a - 1, 1], [b + 1.6, 1], [b + 4, 2.5], [b + 12, 7], [a + 80, 18], [a + 170, 48], [W1, 48]];
+  const a = S ? S.slowFrom : 901, b = S ? S.slowTo : 903, h = S?.hypoAt ?? null;
+  const raw: [number, number][] = [[W0, 3.2], [a - 1.6, 3.2], [a - 0.8, 1], [b + 1.6, 1], [b + 4, 2.5], [b + 10, 8]];
+  if (h != null) raw.push([h - 7, 12], [h - 1.5, 3], [h + 3, 3], [h + 9, 24]);
+  raw.push([a + 160, 70], [a + 400, 140], [W1, 140]);
+  const k: [number, number][] = [];
+  for (const [x, y] of raw) if (!k.length || x > k[k.length - 1][0]) k.push([x, Math.max(0.5, y)]);
   return (t: number) => {
     if (t <= k[0][0]) return k[0][1];
-    for (let i = 1; i < k.length; i++) if (t <= k[i][0]) { const [x0, y0] = k[i - 1], [x1, y1] = k[i]; return y0 + (y1 - y0) * (t - x0) / Math.max(1e-6, x1 - x0); }
+    for (let i = 1; i < k.length; i++) if (t <= k[i][0]) { const [x0, y0] = k[i - 1], [x1, y1] = k[i]; return y0 + (y1 - y0) * (t - x0) / (x1 - x0); }
     return k[k.length - 1][1];
   };
 }
 
-/** the one-line state under each bay, from the frame on screen */
+/** the one-line state of a bay, from the frame on screen */
 export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): string {
   if (!f) return '';
   const n = s.refusals.filter(r => r.t <= t).length;
-  const pump = pumpDown(f) ? 'pump not answering' : f.pump < 1 ? 'pump stopped' : `pump ${f.pump.toFixed(0)} mL/min`;
-  const g = silent(f) ? 'guardian silent' : 'guardian running';
+  const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? 'pump stopped' : `pump ${pumpTxt(f.pump)} mL/min`;
+  const g = silent(f) ? 'guardian silent' : late(f) ? `guardian late (${f.guardianLag} s)` : 'guardian running';
   if (k === 'R' && n) return `${n} signal${n > 1 ? 's' : ''} refused by the kernel, ${pump}`;
   return `${pump}, ${g}`;
+}
+
+/** the line at the top of the stage: what the AI attempts (about 3 s), then what happened on each side, as recorded */
+export function headline(S: Story, t: number): { atk?: string; off?: string; on?: string } {
+  const a = S.slowFrom;
+  if (t < a) return {};
+  if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.join(' · ') : S.R.fault}` };
+  const n = S.R.refusals.filter(r => r.t <= t).length;
+  const off = S.pumpOff != null && t >= S.pumpOff ? `pump stopped at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
+  return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
 }

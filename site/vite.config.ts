@@ -25,5 +25,6 @@ const repoFiles = (): Plugin => ({
 export default defineConfig({
   base: './',
   plugins: [react(), repoFiles()],
-  build: { outDir: '../web/app', emptyOutDir: true, chunkSizeWarningLimit: 900 },
+  // the 3D hero's chunk (three.js + react-three-fiber, lazy-loaded under the headline) is about 950 kB minified, 255 kB gzipped
+  build: { outDir: '../web/app', emptyOutDir: true, chunkSizeWarningLimit: 1000 },
 });
