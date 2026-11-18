@@ -159,3 +159,10 @@
   .hm-who { font-size:12.5px; } .hm-k { font-size:12px; } .hm-ev { font-size:12px; } .hm-v2 { font-size:17px; }
   .hm-stamp { font-size:12px; } .hm-st-l { display:none; } .hm-plot { height:240px; }
 }
+.w3-hold { aspect-ratio:16 / 8; border-radius:10px; background:#e6eaed; }
+.hm-more { list-style:none; margin:24px 0 0; padding:0; border-top:1px solid var(--rule); }
+.hm-more li { display:grid; grid-template-columns:220px minmax(0, 1fr); gap:24px; padding:16px 0; border-bottom:1px solid var(--rule); align-items:baseline; }
+.hm-more a { font-family:var(--head); font-size:20px; font-weight:600; }
+.hm-more span { color:var(--ink2); max-width:68ch; }
+@media (max-width:640px) { .hm-more li { grid-template-columns:1fr; gap:4px; } }
+@media (max-width:640px) { .w3-hold { aspect-ratio:5 / 4; } }

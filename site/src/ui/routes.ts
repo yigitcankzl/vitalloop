@@ -1,4 +1,4 @@
-// The site map: one lazy chunk per page, the five navigation groups, and the document title of every route.
+// The site map: one lazy chunk per page, the three navigation groups, and the document title of every route.
 import { createElement, lazy, useState, type ComponentType } from 'react';
 
 type Loader = () => Promise<{ default: ComponentType<any> }>;
@@ -32,10 +32,9 @@ export function warmAll() {
 export type Group = { label: string; pages: [path: string, label: string][] };
 export const GROUPS: Group[] = [
   { label: 'Overview', pages: [['/', 'Overview']] },
-  { label: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/twin', 'Priority plan on and off'], ['/station', 'Two beds']] },
-  { label: 'Therapies', pages: [['/therapies', 'All six'], ['/or', 'Operating room'], ['/arm', 'Surgical arm'], ['/bedside', 'Bedside monitor'], ['/dashboard', 'Engineering view']] },
-  { label: 'Kernel', pages: [['/trace', 'Scheduler trace']] },
-  { label: 'Evidence', pages: [['/faults', 'Fault wall'], ['/runs', 'All runs']] },
+  { label: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/twin', 'Priority plan'], ['/station', 'Two beds']] },
+  { label: 'Evidence', pages: [['/therapies', 'Six therapies'], ['/or', 'Operating room'], ['/arm', 'Surgical arm'], ['/bedside', 'Bedside monitor'],
+    ['/trace', 'Kernel trace'], ['/faults', 'Fault wall'], ['/runs', 'All runs'], ['/dashboard', 'Engineering view']] },
 ];
 export const groupOf = (pathname: string) => GROUPS.find(g => g.pages.some(([p]) => p === pathname));
 

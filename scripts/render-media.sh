@@ -19,6 +19,7 @@ JOBS=${JOBS:-$(( $(nproc) > 8 ? 8 : $(nproc) ))}
 GIF_MAX=$((6 * 1024 * 1024))
 
 for t in python3 ffmpeg; do command -v "$t" >/dev/null || { echo "render-media: $t not found" >&2; exit 1; }; done
+[ -x "$CHROME" ] || CHROME=$(command -v google-chrome chromium chromium-browser 2>/dev/null | head -1)   # any installed Chrome runs headless too
 [ -x "$CHROME" ] || { echo "render-media: no headless Chromium at $CHROME (set CHROME=...)" >&2; exit 1; }
 
 TMP=$(mktemp -d)
@@ -35,7 +36,7 @@ shot() {
   rm -f "$1"
   for try in 1 2 3; do
     prof=$(mktemp -d "$TMP/prof.XXXX")
-    timeout -k 5 60 "$CHROME" --no-sandbox --hide-scrollbars --mute-audio --force-prefers-reduced-motion --user-data-dir="$prof" --window-size="$2,$3" \
+    timeout -k 5 60 "$CHROME" --headless --no-sandbox --hide-scrollbars --mute-audio --force-prefers-reduced-motion --user-data-dir="$prof" --window-size="$2,$3" \
       --virtual-time-budget="${5:-6000}" --screenshot="$1" "$4" >/dev/null 2>&1 || true
     rm -rf "$prof"
     [ -s "$1" ] && return 0

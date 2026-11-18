@@ -1,12 +1,14 @@
 // The landing page: the claim, the recording that backs it, and where to go next. Port of web/home.html.
-import { type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { doc, runLog } from '../lib/rec';
 import Duo from './home/Duo';
 import Diagram from './home/Diagram';
 import Roll, { Nums } from './home/Roll';
-import BedsidePreview from './home/BedsidePreview';
 import './home/home.css';
+
+// three.js is a separate chunk: the headline paints before it arrives
+const Ward3D = lazy(() => import('./home/ward/Ward3D'));
 
 const ALL = 'secure-1cpu-all-faults';
 
@@ -35,9 +37,15 @@ export default function Home() {
             <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the nine attacks</Link><Link to="/trace">Read the kernel trace</Link></div>
           </div>
         </div>
-        <Duo still={still} solo={false} />
-        <nav className="hm-next" aria-label="More recordings"><Link to="/or">Operating room</Link><Link to="/faults">Fault wall</Link><Link to="/runs">All 62 runs</Link></nav>
+        <Suspense fallback={<div className="w3-hold" />}><Ward3D /></Suspense>
       </div>
+
+      <section className="hm-blk" id="chart">
+        <div className="wrap">
+          <h2 className="hm-h2 h2-lg">The same two recordings, as a chart.</h2>
+          <Duo still={still} solo={false} />
+        </div>
+      </section>
 
       <section className="hm-blk" id="numbers">
         <div className="wrap">
@@ -68,55 +76,18 @@ export default function Home() {
             <div><dt>QTD</dt><dd>QNX Trusted Disk, a signed filesystem image the binaries are started from.</dd></div>
             <div><dt>EPERM</dt><dd>The error the kernel returns when the policy refuses a call.</dd></div>
           </dl>
-          <dl className="hm-dl">
-            <div><dt>Untrusted AI</dt>
-              <dd>Each controller is its own process with its own security type and uid. It can read the vitals and write its own command slot, nothing else.</dd>
-              <dd><ul><li>Priority capped at 38 by <code>procnto -P39</code></li><li>Model updates need an ed25519 signature, then run in shadow before promotion</li></ul></dd></div>
-            <div><dt>Guardian</dt>
-              <dd>Judges every command against the patient's state and the therapy limits, and hands over to the fallback on any fault: crash, hang, NaN, implausible dose.</dd>
-              <dd><ul><li>Fresh commands only: a stale or replayed dose is ignored</li><li>Restarted by SLM with its state restored from shared memory</li></ul></dd></div>
-            <div><dt>QNX isolation</dt>
-              <dd>What makes the guardian trustworthy. The AI's pump access, guardian switch, signals, priority 63 and sockets are refused by the kernel with <code>EPERM</code>.</dd>
-              <dd><ul><li>SCHED_FIFO priority plan with priority inheritance</li><li>TimerTimeout on every vitals read and pump command</li></ul></dd></div>
-          </dl>
         </div>
       </section>
 
-      <section className="hm-blk" id="monitor"><BedsidePreview /></section>
-
-      {/* two short statements side by side, each with its way in */}
-      <section className="hm-blk">
-        <div className="wrap hm-pair">
-        <div id="six">
-          <h2 className="hm-h2 h2-lg">Six therapies switch through one file.</h2>
-          <p className="hm-sub">Every therapy pairs an untrusted AI with a simple fallback, and the switching between them is one file, <code>core/simplex.hpp</code>: the same{' '}
-            <code>vl::Simplex</code> decides who drives each actuator, the AI or its fallback (deadline, bench, rejoin, lockout, envelope, clinician takeover).
-            Each therapy adds only its own rules; thresholds and models are illustrative.</p>
-          <p className="hm-go"><Link to="/therapies">All six therapies and their guards</Link></p>
-        </div>
-        <div id="clinician">
-          <h2 className="hm-h2 h2-lg">The AI proposes, the guardian bounds, the clinician orders.</h2>
-          <p className="hm-sub">Orders go in on the device console, an operator channel that neither the AI nor the network dashboard can open. Every command and every
-            refusal is written to the black box.</p>
-          <p className="hm-body">There the clinician sets the MAP target (default 74, permissive 60, head-injury 85), confirms a model update before it goes live and clears a lockout.
-            Most of the guardian's rules were added in answer to a clinical review, checked on the host and recorded on QNX; the overall residual risk (ISO 14971) is graded not acceptable yet.</p>
-          <p className="hm-go"><a href={doc('ifu.md') + '#console-commands'}>Console commands in the instructions for use</a><a href={doc('clinical-review.md')}>The clinical review, point by point</a></p>
-          <p className="cap hm-note">Also: <a href={doc('falsification.md') + '#around-a-given-model'}>falsification around a given model</a>, <a href={doc('risk.md')}>risk file</a>, <a href={doc('codelab.md')}>codelab: try it in an hour</a></p>
-        </div>
-        </div>
-      </section>
-
-      <section className="hm-blk" id="who">
-        <div className="wrap hm-who-grid">
-          <h2 className="hm-h2 h2-lg">For teams building closed-loop infusion pumps and ventilators with a learned controller.</h2>
-          <ul className="hm-who-list">
-            <li><h3>Prove the AI cannot override the safety layer</h3>
-              <p>Each attack runs against the device software on the RTOS it would ship on, with and without the protection, and leaves a log a reviewer can read.</p></li>
-            <li><h3>Ship model updates without opening a hole</h3>
-              <p>A signed model runs in shadow and on probation before it drives a pump, the kind of evidence a predetermined change control plan (PCCP) asks for.</p></li>
-            <li><h3>Start before any hardware exists</h3>
-              <p>A virtual patient (the open Pulse engine) and QNX 8.0 in QEMU. QNX already ships in medical devices and has a safety-certified variant;
-                these runs use the standard QNX SDP 8.0 in QEMU, not that variant.</p></li>
+      <section className="hm-blk" id="more">
+        <div className="wrap">
+          <h2 className="hm-h2 h2-lg">Go deeper.</h2>
+          <ul className="hm-more">
+            <li><Link to="/therapies">Six therapies</Link><span>Fluid and pressor, ventilator, anesthesia, surgical arm, insulin pump and knee exoskeleton: each AI with its own guard, through one file, <code>core/simplex.hpp</code>.</span></li>
+            <li><Link to="/faults">Fault wall</Link><span>Every injected fault and attack, its reaction and its budget, linked to the log.</span></li>
+            <li><Link to="/trace">Kernel trace</Link><span>The QNX scheduler, thread by thread, while a runaway AI hogs the CPU.</span></li>
+            <li><a href={doc('clinical-review.md')}>Clinical review</a><span>The guardian's rules, point by point; the residual risk (ISO 14971) is graded not acceptable yet.</span></li>
+            <li><a href={doc('codelab.md')}>Codelab</a><span>Build it and run an attack on QNX 8.0 in QEMU in about an hour.</span></li>
           </ul>
         </div>
       </section>
