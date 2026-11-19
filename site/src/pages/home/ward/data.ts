@@ -90,7 +90,9 @@ export function pace(S: Story | null) {
 export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): string {
   if (!f) return '';
   const n = s.refusals.filter(r => r.t <= t).length;
-  const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? 'pump stopped' : `pump ${pumpTxt(f.pump)} mL/min`;
+  // a pump at 0 is "stopped" on the attacked side; on the protected side, with its guardian running, it is idling (the bleed
+  // ends at 25:00 and the controller stops infusing), so it says so
+  const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? (k === 'R' && !silent(f) && !late(f) ? 'pump idle' : 'pump stopped') : `pump ${pumpTxt(f.pump)} mL/min`;
   const g = silent(f) ? 'guardian silent' : late(f) ? `guardian late (${f.guardianLag} s)` : 'guardian running';
   if (k === 'R' && n) return `${n} signal${n > 1 ? 's' : ''} refused by the kernel, ${pump}`;
   return `${pump}, ${g}`;
@@ -108,6 +110,7 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.map(plain).join(' · ') : S.R.fault}` };
   if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off: ${S.L.hypo} of the whole run hypotensive`, on: `Policy on: ${S.R.hypo} of the whole run hypotensive`, end: true };
   const n = S.R.refusals.filter(r => r.t <= t).length;
-  const off = S.pumpOff != null && t >= S.pumpOff ? `pump stopped at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
+  const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.hypoAt != null && t >= S.hypoAt ? `, hypotensive from ${mmss(S.hypoAt)}`
+    : S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
 }

@@ -39,7 +39,6 @@ export function drawMonitor(c: CanvasRenderingContext2D, h: Frame[], n: number) 
   const xs = (t: number) => L + (R - L) * (t - W0) / (W1 - W0), ys = (v: number) => B - (B - T) * (Math.min(Math.max(v, 20), 100) - 20) / 80;
   c.strokeStyle = C.faint; c.lineWidth = 2; c.beginPath(); c.moveTo(L, B); c.lineTo(R, B); c.stroke();
   c.setLineDash([9, 8]); c.strokeStyle = 'rgba(255,90,106,.45)'; c.beginPath(); c.moveTo(L, ys(HYPO)); c.lineTo(R, ys(HYPO)); c.stroke(); c.setLineDash([]);
-  c.font = `500 22px ${BODY}`; c.fillStyle = 'rgba(255,90,106,.7)'; c.textAlign = 'right'; c.fillText('65', R, ys(HYPO) - 8);
   c.strokeStyle = col; c.lineWidth = 5; c.lineJoin = 'round'; c.beginPath();
   let first = true;
   for (let i = 0; i < n; i++) { const g = h[i]; if (g.t < W0) continue; first ? c.moveTo(xs(g.t), ys(g.map)) : c.lineTo(xs(g.t), ys(g.map)); first = false; }
@@ -48,14 +47,14 @@ export function drawMonitor(c: CanvasRenderingContext2D, h: Frame[], n: number) 
 }
 
 export const pumpKey = (f: Frame | null) => (!f || pumpDown(f) ? 'off' : pumpTxt(f.pump));
-/** the pump's own display: its rate; dark while the pump process does not answer */
-export function drawPump(c: CanvasRenderingContext2D, f: Frame | null) {
+/** the pump's own display: its rate; dark while the pump process does not answer; a stopped pump is red only where it is the
+    attack's doing (`alarm`), an idle one on the protected side is not */
+export function drawPump(c: CanvasRenderingContext2D, f: Frame | null, alarm: boolean) {
   const W = c.canvas.width, H = c.canvas.height;
   c.fillStyle = '#05080b'; c.fillRect(0, 0, W, H);
   if (!f || pumpDown(f)) return;
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-  c.font = `600 96px ${HEAD}`; c.fillStyle = f.pump === 0 ? C.map : C.pump; c.fillText(pumpTxt(f.pump), 22, 118);
-  c.font = `500 26px ${BODY}`; c.fillStyle = C.dim; c.textAlign = 'right'; c.fillText('mL/min', W - 18, 116);
+  c.font = `600 104px ${HEAD}`; c.fillStyle = f.pump === 0 ? (alarm ? C.map : C.dim) : C.pump; c.textAlign = 'center'; c.fillText(pumpTxt(f.pump), W / 2, 116);
 }
 
 /** a printed label; bg null leaves the canvas transparent (an etching) */
@@ -75,4 +74,14 @@ export function radial(size: number, inner: string, outer: string) {
   g.addColorStop(0, inner); g.addColorStop(1, outer);
   t.ctx.fillStyle = g; t.ctx.fillRect(0, 0, size, size); t.tex.needsUpdate = true;
   return t.tex;
+}
+
+/** the refusal mark on the boundary: a green tick in a white disc */
+export function drawTick(c: CanvasRenderingContext2D) {
+  const W = c.canvas.width, r = W / 2 - 6;
+  c.clearRect(0, 0, W, W);
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(W / 2, W / 2, r, 0, 7); c.fill();
+  c.strokeStyle = '#0a6b41'; c.lineWidth = W * 0.06; c.stroke();
+  c.lineWidth = W * 0.1; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(W * 0.3, W * 0.52); c.lineTo(W * 0.45, W * 0.66); c.lineTo(W * 0.71, W * 0.37); c.stroke();
 }

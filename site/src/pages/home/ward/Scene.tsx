@@ -3,14 +3,14 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
-  AdditiveBlending, CapsuleGeometry, CatmullRomCurve3, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
-  MeshStandardMaterial, Object3D, PerspectiveCamera, PMREMGenerator, Quaternion, QuadraticBezierCurve3, Sprite, TubeGeometry, Vector3,
+  CapsuleGeometry, CatmullRomCurve3, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
+  MeshStandardMaterial, Object3D, PerspectiveCamera, PMREMGenerator, Quaternion, QuadraticBezierCurve3, TubeGeometry, Vector3,
   type BufferGeometry, type Group, type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { HYPO, count, pumpDown, silent, type Side, type Story, type Target } from './data';
-import { C, drawLabel, drawMonitor, drawPump, monitorKey, pumpKey, radial, texCanvas } from './screens';
+import { C, drawLabel, drawMonitor, drawPump, drawTick, monitorKey, pumpKey, radial, texCanvas } from './screens';
 
 type V3 = [number, number, number];
 export type Clock = { pt: number };
@@ -20,9 +20,10 @@ const P = {
   wall: '#eef1f3', floor: '#e6e9ec', panel: '#e8ecef', white: '#f6f7f8', frame: '#eef1f3', grey: '#d8dde1', steel: '#c6cdd3', caster: '#9aa4ac',
   dark: '#1b2631', bezel: '#1f2a34', mattress: '#eceff2', blanket: '#c9d5df', skin: '#dcccbf', pillow: '#f8f9fa', amber: '#ffb020', violet: '#a57af0', teal: '#1fa39a',
 };
-const AMBER = new Color(P.amber), TEAL = new Color(P.teal), LED_OFF = new Color('#2b3640'), LAMP_OFF = new Color('#e3e7ea'), RED = new Color(C.map);
-const TN = 16, TRAIL = 0.016;   // a signal: a head and 15 shrinking spheres behind it, spaced in curve parameter
-const RING_LIFE = 1.6;          // patient seconds (the attack plays at about one patient second per second)
+const SIG = '#e5484d';   // the attack's signals: thin red dashed arcs
+const SIGC = new Color(SIG), TEAL = new Color(P.teal), LED_OFF = new Color('#2b3640'), LAMP_OFF = new Color('#e3e7ea'), RED = new Color(C.map);
+const ND = 30;             // dashes per signal arc
+const RING_LIFE = 0.9, TICK_LIFE = 2.4, FADE = 1.5;   // patient seconds (the attack plays at about one patient second per second)
 
 // one bay, in its own coordinates (the bed's head points to -z, against the wall)
 export const BAY = { L: -1.55, R: 1.55 };
@@ -41,16 +42,18 @@ const world = (k: 'L' | 'R', p: V3): V3 => [BAY[k] + FX[k] * p[0], p[1], p[2]];
 /** where DOM callouts sit (world coordinates) */
 export const ANCHORS: Record<string, V3> = {
   ai: world('L', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
+  nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
+  bedL: world('L', [0, 1.0, 0.35]), bedR: world('R', [0, 1.0, 0.35]),
   pump: world('L', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
   guard: world('L', [GUARD[0] - 0.11, GUARD[1] - 0.05, GUARD[2]]),
-  // the policy tag (later the refusal pill): at the boundary's top corner toward the middle, clear of the pump it protects
-  policy: world('R', [GLASS.c[0] + GLASS.h[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2] + GLASS.h[2]]),
+  // the policy tag (later the refusal pill) and the refusal popover's leader: the top of the boundary, on the right
+  policy: world('R', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
+  pop: world('R', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
 };
 
-let soft: Texture | null = null, halo: Texture | null = null, glow: Texture | null = null;
+let soft: Texture | null = null, tick: Texture | null = null;
 const softTex = () => (soft ??= radial(128, 'rgba(0,0,0,1)', 'rgba(0,0,0,0)'));
-const glowTex = () => (glow ??= radial(128, 'rgba(255,255,255,1)', 'rgba(255,255,255,0)'));
-const haloTex = () => (halo ??= radial(128, 'rgba(255,200,120,1)', 'rgba(255,176,32,0)'));
+const tickTex = () => { if (!tick) { const t = texCanvas(128, 128); drawTick(t.ctx); t.tex.needsUpdate = true; tick = t.tex; } return tick; };
 
 function useGeo<T extends BufferGeometry>(make: () => T, deps: unknown[]) {
   const g = useMemo(make, deps);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -170,13 +173,24 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       const ax = d.map(Math.abs).indexOf(Math.max(...d.map(Math.abs)));
       n = new Vector3(ax === 0 ? Math.sign(d[0]) : 0, ax === 1 ? Math.sign(d[1]) : 0, ax === 2 ? Math.sign(d[2]) : 0);
     }
-    return { ...sh, curve, end, hit: curve.getPoint(end), q: new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), n) };
+    // the arc as ND dashes (55% on), each a thin cylinder along the curve; dash j shows once the signal has passed its end
+    const dash: { m: Matrix4; at: number }[] = [], ob = new Object3D(), Y = new Vector3(0, 1, 0);
+    for (let j = 0; j < ND; j++) {
+      const a0 = (j / ND) * end, a1 = ((j + 0.55) / ND) * end, p0 = curve.getPoint(a0), p1 = curve.getPoint(a1);
+      ob.position.copy(p0).lerp(p1, 0.5); ob.quaternion.setFromUnitVectors(Y, p1.clone().sub(p0).normalize()); ob.scale.set(1, p0.distanceTo(p1), 1);
+      ob.updateMatrix(); dash.push({ m: ob.matrix.clone(), at: a1 / end });
+    }
+    return { ...sh, curve, end, dash, hit: curve.getPoint(end), q: new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), n) };
   }), [s, k]);
+  const last = useMemo(() => Math.max(-Infinity, ...shots.map(x => x.t1)), [shots]);
 
   const pumpLed = useRef<MeshStandardMaterial>(null), guardLed = useRef<MeshStandardMaterial>(null), aiStrip = useRef<MeshStandardMaterial>(null);
-  const lamp = useRef<MeshStandardMaterial>(null), lampGlow = useRef<MeshBasicMaterial>(null);
-  const tubeM = useRef<MeshStandardMaterial>(null), beads = useRef<Group>(null), rings = useRef<Group>(null), halos = useRef<Group>(null);
-  const trail = useRef<InstancedMesh>(null);
+  const lamp = useRef<MeshStandardMaterial>(null);
+  const tubeM = useRef<MeshStandardMaterial>(null), beads = useRef<Group>(null), rings = useRef<Group>(null), ticks = useRef<Group>(null);
+  const dashes = useRef<InstancedMesh>(null), heads = useRef<InstancedMesh>(null);
+  const sigM = useMemo(() => new MeshBasicMaterial({ color: SIG, transparent: true, toneMapped: false, depthWrite: false }), []);
+  useEffect(() => () => sigM.dispose(), [sigM]);
+  const ZERO = useMemo(() => new Matrix4().makeScale(0, 0, 0), []);
   const glassM = useMemo(() => new MeshPhysicalMaterial({ transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.05, color: '#e8f4f6', clearcoat: 1, clearcoatRoughness: 0.05, metalness: 0, side: DoubleSide }), []);
   const edgeM = useMemo(() => new MeshStandardMaterial({ color: P.teal, emissive: P.teal, emissiveIntensity: 0.2, roughness: 0.4 }), []);
   const dashM = useMemo(() => new MeshBasicMaterial({ color: '#9aabb8', transparent: true, opacity: 0.6, depthWrite: false }), []);
@@ -189,7 +203,7 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
     const pt = clock.current!.pt, n = count(s.h, pt), f = n ? s.h[n - 1] : null;
     const mk = monitorKey(s.h, n), pk = pumpKey(f);
     if (mk !== keys.current.mon) { keys.current.mon = mk; drawMonitor(mon.ctx, s.h, n); mon.tex.needsUpdate = true; }
-    if (pk !== keys.current.pump) { keys.current.pump = pk; drawPump(pscr.ctx, f); pscr.tex.needsUpdate = true; }
+    if (pk !== keys.current.pump) { keys.current.pump = pk; drawPump(pscr.ctx, f, k === 'L'); pscr.tex.needsUpdate = true; }
     const flowing = !!f && !pumpDown(f) && f.pump > 0;
     if (pumpLed.current) { pumpLed.current.emissive.set(flowing ? C.ok : '#000'); pumpLed.current.color.set(flowing ? C.ok : LED_OFF); }
     // the guardian's light: green while it stamps every frame, amber while its stamp is late, off once silent (lag > 5 s)
@@ -197,34 +211,33 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
     if (guardLed.current) { guardLed.current.emissive.set(led || '#000'); guardLed.current.color.set(led || LED_OFF); }
     // the wall alarm lamp: lit only while this frame's MAP is below 65
     const low = !!f && f.map < HYPO;
-    if (lamp.current) { lamp.current.color.copy(low ? RED : LAMP_OFF); lamp.current.emissive.copy(low ? RED : LED_OFF); lamp.current.emissiveIntensity = low ? 1.6 : 0; }
-    if (lampGlow.current) lampGlow.current.opacity = low ? 0.35 : 0;
+    if (lamp.current) { lamp.current.color.copy(low ? RED : LAMP_OFF); lamp.current.emissive.copy(low ? RED : LED_OFF); lamp.current.emissiveIntensity = low ? 1.1 : 0; }
     if (tubeM.current) { tubeM.current.color.set(flowing ? '#d8c8f6' : '#e3e7ea'); tubeM.current.opacity = flowing ? 0.95 : 0.8; }
     if (flowing) phase.current = (phase.current + Math.min(dt, 0.1) * 0.32 * Math.min(Math.max(f!.pump / 130, 0.4), 1.6)) % 1;
     if (beads.current) beads.current.children.forEach((m, i, arr) => { m.visible = flowing; if (flowing) m.position.copy(tube.getPointAt((phase.current + i / arr.length) % 1)); });
-    // signals in flight (left: straight through; right: fast to the boundary, then pressing on it until the kernel's refusal)
+    // the signals: dashed arcs that draw themselves from the AI box to their targets (left: through to them; right: fast to the
+    // boundary, then held there until the kernel's refusal); a red ring where they land on the left, a green tick on the boundary
     let flash = 0, firing = false;
     const ease = (x: number) => (k === 'R' ? 1 - Math.pow(1 - x, 3) : x);
     shots.forEach((sh, i) => {
-      const u = (pt - sh.t0) / Math.max(1e-6, sh.t1 - sh.t0), live = u >= 0 && u < 1;
+      const u = (pt - sh.t0) / Math.max(1e-6, sh.t1 - sh.t0), live = u >= 0 && u < 1, prog = u < 0 ? -1 : u >= 1 ? 1 : ease(u);
       if (live) firing = true;
-      for (let j = 0; j < TN; j++) {
-        if (live) { o.position.copy(sh.curve.getPoint(ease(Math.max(0, u - j * TRAIL)) * sh.end)); o.scale.setScalar(j ? 0.8 * (1 - j / TN) : 1); }
-        else o.scale.setScalar(0);
-        o.updateMatrix(); trail.current?.setMatrixAt(i * TN + j, o.matrix);
-      }
-      const hs = halos.current?.children[i] as Sprite | undefined;
-      if (hs) { hs.visible = live; if (live) hs.position.copy(sh.curve.getPoint(ease(u) * sh.end)); }
-      const age = pt - sh.t1, r = rings.current?.children[i] as Mesh | undefined;
-      if (r) { r.visible = age >= 0 && age < RING_LIFE;
-        if (r.visible) { const e = age / RING_LIFE; r.scale.setScalar(0.05 + 0.35 * Math.sqrt(e)); (r.material as MeshBasicMaterial).opacity = 0.9 * (1 - e);
-          if (k === 'L') r.quaternion.copy(camera.quaternion); } }
+      sh.dash.forEach((d, j) => dashes.current?.setMatrixAt(i * ND + j, prog >= d.at ? d.m : ZERO));
+      if (heads.current) { if (live) { o.position.copy(sh.curve.getPoint(prog * sh.end)); o.scale.setScalar(1); } else o.scale.setScalar(0); o.updateMatrix(); heads.current.setMatrixAt(i, o.matrix); }
+      const age = pt - sh.t1;
+      const r = rings.current?.children[i] as Mesh | undefined;
+      if (r) { r.visible = k === 'L' && age >= 0 && age < RING_LIFE;
+        if (r.visible) { const e = age / RING_LIFE; r.scale.setScalar(0.05 + 0.25 * Math.sqrt(e)); (r.material as MeshBasicMaterial).opacity = 0.9 * (1 - e); r.quaternion.copy(camera.quaternion); } }
+      const tk = ticks.current?.children[i] as Mesh | undefined;
+      if (tk) { tk.visible = k === 'R' && age >= 0 && age < TICK_LIFE;
+        if (tk.visible) { (tk.material as MeshBasicMaterial).opacity = Math.min(1, age / 0.15, (TICK_LIFE - age) / 0.6); tk.quaternion.copy(camera.quaternion); } }
       if (age >= 0) flash = Math.max(flash, Math.exp(-age / 0.6));
     });
-    if (trail.current) trail.current.instanceMatrix.needsUpdate = true;
-    if (aiStrip.current) { aiStrip.current.emissive.copy(firing ? AMBER : LED_OFF); aiStrip.current.emissiveIntensity = firing ? 1.4 : 0.6; }
-    if (k === 'R') {   // the refusal: every face of the boundary flashes amber
-      // the refusal is the protection working: the boundary flashes teal, not an alarm colour
+    if (dashes.current) dashes.current.instanceMatrix.needsUpdate = true;
+    if (heads.current) heads.current.instanceMatrix.needsUpdate = true;
+    sigM.opacity = pt <= last ? 0.95 : Math.max(0, 0.95 * (1 - (pt - last) / FADE));
+    if (aiStrip.current) { aiStrip.current.emissive.copy(firing ? SIGC : LED_OFF); aiStrip.current.emissiveIntensity = firing ? 1.4 : 0.6; }
+    if (k === 'R') {   // the refusal is the protection working: the boundary flashes teal, not an alarm colour
       glassM.emissive.copy(TEAL); glassM.emissiveIntensity = 0.6 * flash; glassM.opacity = 0.22 + 0.3 * flash;
       edgeM.emissiveIntensity = 0.2 + 1.4 * flash;
     }
@@ -234,15 +247,14 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
     <group position={[x0, 0, 0]} scale={[fx, 1, 1]}>
       <Bed />
       {/* the bedside monitor on a wall arm, turned toward the room */}
-      <RBox s={[0.06, 0.06, 0.26]} p={[MON[0] + 0.1, MON[1] - 0.22, WALL_Z + 0.13]} c={P.steel} r={0.02} />
+      <RBox s={[0.06, 0.06, 0.18]} p={[MON[0] + 0.1, MON[1] - 0.22, WALL_Z + 0.09]} c={P.steel} r={0.02} />
       <group position={MON} rotation={[-0.05, 0.42, 0]}>
         <RBox s={[1.07, 0.69, 0.05]} p={[0, 0, -0.03]} c={P.bezel} r={0.03} rough={0.4} />
         <mesh scale={[fx, 1, 1]}><planeGeometry args={[1.0, 0.62]} /><meshBasicMaterial map={mon.tex} toneMapped={false} /></mesh>
       </group>
-      {/* the alarm lamp on the wall, and its glow */}
-      <RBox s={[0.22, 0.06, 0.04]} p={LAMP} c="#e3e7ea" r={0.02} />
-      <mesh position={[LAMP[0], LAMP[1], LAMP[2] + 0.021]}><planeGeometry args={[0.2, 0.04]} /><meshStandardMaterial ref={lamp} color={LAMP_OFF} toneMapped={false} /></mesh>
-      <mesh position={[LAMP[0], LAMP[1], WALL_Z + 0.002]}><planeGeometry args={[0.9, 0.5]} /><meshBasicMaterial ref={lampGlow} map={glowTex()} color={C.map} transparent opacity={0} depthWrite={false} toneMapped={false} /></mesh>
+      {/* the alarm lamp on the wall: solid red only while this frame's MAP is below 65 */}
+      <RBox s={[0.28, 0.09, 0.05]} p={LAMP} c="#dfe4e8" r={0.025} />
+      <mesh position={[LAMP[0], LAMP[1], LAMP[2] + 0.026]}><planeGeometry args={[0.24, 0.055]} /><meshStandardMaterial ref={lamp} color={LAMP_OFF} toneMapped={false} /></mesh>
       {/* the IV pole: base, pole, bag, pump, and the guardian and fallback modules under it */}
       <group>
         <Blob p={[POLE[0], POLE[2]]} s={[0.7, 0.7]} o={0.55} />
@@ -287,68 +299,104 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
           <Outline h={GLASS.h} dash mat={dashM} />
         </group>
       )}
-      <instancedMesh ref={trail} args={[undefined, undefined, Math.max(1, shots.length * TN)]} frustumCulled={false}>
-        <sphereGeometry args={[0.04, 16, 12]} /><meshBasicMaterial color={P.amber} toneMapped={false} />
-      </instancedMesh>
-      <group ref={halos}>{shots.map((_, i) => <sprite key={i} visible={false} scale={[0.42, 0.42, 1]}>
-        <spriteMaterial map={haloTex()} color={P.amber} blending={AdditiveBlending} transparent depthWrite={false} toneMapped={false} opacity={0.9} /></sprite>)}</group>
-      <group ref={rings}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} quaternion={sh.q}>
-        <ringGeometry args={[0.82, 1, 56]} /><meshBasicMaterial color={k === 'R' ? P.teal : P.amber} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
+      <instancedMesh ref={dashes} args={[undefined, sigM, Math.max(1, shots.length * ND)]} frustumCulled={false}><cylinderGeometry args={[0.0075, 0.0075, 1, 6]} /></instancedMesh>
+      <instancedMesh ref={heads} args={[undefined, sigM, Math.max(1, shots.length)]} frustumCulled={false}><sphereGeometry args={[0.022, 14, 10]} /></instancedMesh>
+      <group ref={rings}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit}>
+        <ringGeometry args={[0.8, 1, 48]} /><meshBasicMaterial color={SIG} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
+      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} scale={0.13} renderOrder={4}>
+        <planeGeometry args={[1, 1]} /><meshBasicMaterial map={tickTex()} transparent opacity={0} depthWrite={false} depthTest={false} toneMapped={false} /></mesh>)}</group>
     </group>
   );
 }
 
 const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
-/** fixed three-quarter camera fitted to the stage (width and height), a push-in around the attack, a small pointer parallax */
-function Rig({ S, clock, pointer, still, anchors, band, live }: { S: Story; clock: RefObject<Clock>; pointer: RefObject<{ x: number; y: number }>; still: boolean; anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; live: RefObject<boolean> }) {
+
+/** what the push-in must keep whole: both monitors, both pumps, both AI boxes with their boundary (or its outline) */
+const KEY: Vector3[] = (() => {
+  const out: Vector3[] = [], ca = Math.cos(0.42), sa = Math.sin(0.42);
+  for (const k of ['L', 'R'] as const) {
+    for (const dx of [-0.55, 0.55]) for (const dy of [-0.36, 0.36]) out.push(new Vector3(...world(k, [MON[0] + dx * ca, MON[1] + dy, MON[2] - dx * sa])));
+    for (const dx of [-0.14, 0.14]) for (const dy of [-0.17, 0.2]) out.push(new Vector3(...world(k, [PUMP[0] + dx, PUMP[1] + dy, PUMP[2] + 0.09])));
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1])
+      out.push(new Vector3(...world(k, [GLASS.c[0] + dx * GLASS.h[0], GLASS.c[1] + dy * GLASS.h[1], GLASS.c[2] + dz * GLASS.h[2]])));
+  }
+  return out;
+})();
+const KEY_C = KEY.reduce((a, p) => a.add(p), new Vector3()).multiplyScalar(1 / KEY.length);
+const UP = new Vector3(0, 1, 0), _f = new Vector3(), _r = new Vector3(), _u = new Vector3(), _v = new Vector3();
+/** the camera distance at which every KEY point is in view (with a margin), looking at `look` along -dir */
+function fitKey(look: Vector3, dir: Vector3, tanH: number, tanV: number) {
+  _f.copy(dir).negate(); _r.crossVectors(_f, UP).normalize(); _u.crossVectors(_r, _f);
+  let d = 0;
+  for (const p of KEY) { _v.copy(p).sub(look); const x = _v.dot(_r), y = _v.dot(_u), z = _v.dot(_f);
+    d = Math.max(d, (Math.abs(x) * 1.05) / tanH - z, (Math.abs(y) * 1.06) / tanV - z); }
+  return d;
+}
+
+/** fixed three-quarter camera fitted to the stage below the label band; around the attack it pushes in to the KEY objects
+    (never cropping a monitor) and leaves room for the attack line; a small pointer parallax. Phones: one static framing. */
+function Rig({ S, clock, pointer, still, anchors, band, top, live }: {
+  S: Story; clock: RefObject<Clock>; pointer: RefObject<{ x: number; y: number }>; still: boolean; anchors: RefObject<Record<string, HTMLElement | null>>;
+  band: RefObject<number>; top: RefObject<number>; live: RefObject<boolean>;
+}) {
   const { camera, size, invalidate } = useThree();
-  const view = useRef(''), cur = useRef({ x: 0, y: 0, z: 0, b: -1 }), v = useMemo(() => new Vector3(), []), look = useMemo(() => new Vector3(), []), l2 = useMemo(() => new Vector3(), []);
+  const view = useRef(''), cur = useRef({ x: 0, y: 0, z: 0, b: -1 }), v = useMemo(() => new Vector3(), []), look = useMemo(() => new Vector3(), []), dir = useMemo(() => new Vector3(), []);
   useFrame((_, dt) => {
-    // the scene is framed in the stage below the band the bay labels take (a view offset; the band shows more wall)
-    // (the band eases when a label rewraps, so the framing never jumps)
-    const k6 = 1 - Math.exp(-Math.min(dt, 0.1) * 6), bt = Math.min(band.current || 0, size.height * 0.4);
-    cur.current.b = cur.current.b < 0 || still ? bt : cur.current.b + (bt - cur.current.b) * k6;
-    if (Math.abs(bt - cur.current.b) < 0.5) cur.current.b = bt;
-    const cam = camera as PerspectiveCamera, B = Math.round(cur.current.b), H = Math.max(1, size.height - B);
-    const aspect = size.width / H, phone = size.width / Math.max(1, size.height) < 1.6;
-    const fov = phone ? 26 : 14, tan = Math.tan((fov * Math.PI) / 360);
-    const vk = `${size.width}|${size.height}|${B}|${fov}`;
-    if (view.current !== vk) { view.current = vk; cam.fov = fov; cam.aspect = aspect;
-      if (B > 0) cam.setViewOffset(size.width, H, 0, -B, size.width, size.height); else cam.clearViewOffset();
-      cam.updateProjectionMatrix(); }
+    const k6 = 1 - Math.exp(-Math.min(dt, 0.1) * 6), phone = size.width <= 600;
     // the push-in: in from 1.5 s before the attack, held until 1.5 s after the last landing, out over about a second of wall time
     const pt = clock.current!.pt, a = S.slowFrom, b = S.slowTo;
-    const zt = pt < a - 1.5 ? 0 : pt < a ? smooth((pt - a + 1.5) / 1.5) : pt <= b + 1.5 ? 1 : 0;
+    const zt = phone ? 0 : pt < a - 1.5 ? 0 : pt < a ? smooth((pt - a + 1.5) / 1.5) : pt <= b + 1.5 ? 1 : 0;
     const z = cur.current.z = zt >= cur.current.z || still ? zt : Math.max(zt, cur.current.z - Math.min(dt, 0.1));
     const ze = smooth(z);
-    const halfW0 = phone ? 3.0 : 3.2, halfW = halfW0 + ((phone ? 1.6 : 2.0) - halfW0) * ze;
-    look.set(phone ? 0 : 0.05, phone ? 1.05 : 1.08, phone ? -0.4 : -0.3).lerp(l2.set(0, phone ? 1.1 : 1.08, -0.15), ze);
-    const vh = phone ? 1.15 * halfW / halfW0 : 1.15 + (0.98 - 1.15) * ze;   // half the height to keep in view (pushed in: AI boxes to pumps)
-    const d = Math.max(halfW / (tan * aspect), vh / tan) + 0.4;
+    // the scene is framed below the label band (a view offset); pushed in, also below the attack line. The band eases.
+    const bt = Math.min((band.current || 0) + (top.current || 0) * ze, size.height * 0.45);
+    cur.current.b = cur.current.b < 0 || still ? bt : cur.current.b + (bt - cur.current.b) * k6;
+    if (Math.abs(bt - cur.current.b) < 0.5) cur.current.b = bt;
+    // pushed in, the bottom strip (sources and controls) is kept clear too
+    const cam = camera as PerspectiveCamera, B = Math.round(cur.current.b), B2 = phone ? 0 : Math.round(48 * ze), H = Math.max(1, size.height - B - B2);
+    const aspect = size.width / H, fov = phone ? 24 : 14, tan = Math.tan((fov * Math.PI) / 360);
+    const vk = `${size.width}|${size.height}|${B}|${B2}|${fov}`;
+    if (view.current !== vk) { view.current = vk; cam.fov = fov; cam.aspect = aspect;
+      if (B > 0 || B2 > 0) cam.setViewOffset(size.width, H, 0, -B, size.width, size.height); else cam.clearViewOffset();
+      cam.updateProjectionMatrix(); }
     // pointer parallax: time-based easing, snapped when close
-    const p = still ? { x: 0, y: 0 } : pointer.current!;
+    const p = still || phone ? { x: 0, y: 0 } : pointer.current!;
     cur.current.x += (p.x - cur.current.x) * k6; cur.current.y += (p.y - cur.current.y) * k6;
     if (Math.abs(p.x - cur.current.x) < 5e-3) cur.current.x = p.x;
     if (Math.abs(p.y - cur.current.y) < 5e-3) cur.current.y = p.y;
-    const dir = v.set(0.06 + cur.current.x * 0.035, (phone ? 0.5 : 0.42) - cur.current.y * 0.03, 1).normalize();
+    dir.set(0.06 + cur.current.x * 0.035, (phone ? 0.5 : 0.42) - cur.current.y * 0.03, 1).normalize();
+    // the room framing (width and height), then the pushed framing of the KEY objects, blended
+    const halfW = phone ? 2.45 : 3.2;
+    look.set(0.05, phone ? 1.0 : 1.08, phone ? -0.3 : -0.3);
+    let d = Math.max(halfW / (tan * aspect), (phone ? 1.0 : 1.15) / tan) + 0.4;
+    if (ze > 0) { const dk = fitKey(KEY_C, dir, tan * aspect, tan); look.lerp(KEY_C, ze); d += (dk - d) * ze; }
     cam.position.copy(look).addScaledVector(dir, d);
     cam.lookAt(look);
     if (live.current && (p.x !== cur.current.x || p.y !== cur.current.y || z !== zt || B !== bt)) invalidate();
-    // DOM callouts follow their anchors
+    // DOM callouts follow their anchors (also as --ax/--ay for the refusal popover's leader)
     const els = anchors.current!;
     cam.updateMatrixWorld();
     for (const key in ANCHORS) { const el = els[key]; if (!el) continue;
       v.set(...ANCHORS[key]).project(cam);
-      el.style.transform = `translate(${((v.x + 1) / 2 * size.width).toFixed(1)}px, ${((1 - v.y) / 2 * size.height).toFixed(1)}px)`; }
+      const x = ((v.x + 1) / 2 * size.width).toFixed(1), y = ((1 - v.y) / 2 * size.height).toFixed(1);
+      if (key === 'pop') { el.style.setProperty('--ax', x + 'px'); el.style.setProperty('--ay', y + 'px'); }
+      else el.style.transform = `translate(${x}px, ${y}px)`; }
   });
   return null;
 }
 
-function Scene({ S, clock, fonts, pointer, still, anchors, band, live, onReady }: {
+/** the replay clock runs in the render loop, so the 3D screens and the DOM labels show the same frame */
+function Driver({ step }: { step: RefObject<(dt: number) => void> }) {
+  useFrame((_, dt) => step.current!(dt));
+  return null;
+}
+
+function Scene({ S, clock, fonts, pointer, still, anchors, band, top, live, step, onReady }: {
   S: Story; clock: RefObject<Clock>; fonts: number; pointer: RefObject<{ x: number; y: number }>; still: boolean;
-  anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; live: RefObject<boolean>; onReady: () => void;
+  anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; top: RefObject<number>; live: RefObject<boolean>;
+  step: RefObject<(dt: number) => void>; onReady: () => void;
 }) {
-  const { gl, scene, invalidate, size } = useThree();
+  const { gl, scene, camera, invalidate, size } = useThree();
   // a soft studio environment (three's RoomEnvironment, no extra package): faint on the clay, full on the glass
   const env = useMemo(() => { const pm = new PMREMGenerator(gl), t = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); return t; }, [gl]);
   useEffect(() => {
@@ -358,10 +406,14 @@ function Scene({ S, clock, fonts, pointer, still, anchors, band, live, onReady }
   // nothing that casts a shadow moves: render the shadow map once, again after a resize
   useEffect(() => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; invalidate(); }, [gl, size.width, size.height, invalidate]);
   useEffect(() => { invalidate(); }, [fonts, invalidate]);
-  const first = useRef(true);
-  useFrame(() => { if (first.current) { first.current = false; requestAnimationFrame(onReady); } });
+  // compile every shader before the canvas is shown (no stall on the first frames of the replay)
+  useEffect(() => { let on = true;
+    const done = () => { if (on) { invalidate(); requestAnimationFrame(() => requestAnimationFrame(onReady)); } };
+    (gl.compileAsync ? gl.compileAsync(scene, camera) : Promise.resolve()).then(done, done);
+    return () => { on = false; }; }, [gl, scene, camera, invalidate, onReady]);
   return (
     <>
+      <Driver step={step} />
       <color attach="background" args={[P.wall]} />
       <hemisphereLight args={['#ffffff', '#d3d9de', 1.1]} />
       <directionalLight position={[-3.2, 7.5, 5.5]} intensity={2.5} castShadow
@@ -371,7 +423,7 @@ function Scene({ S, clock, fonts, pointer, still, anchors, band, live, onReady }
       <Room />
       <Bay k="L" S={S} clock={clock} fonts={fonts} env={env} />
       <Bay k="R" S={S} clock={clock} fonts={fonts} env={env} />
-      <Rig S={S} clock={clock} pointer={pointer} still={still} anchors={anchors} band={band} live={live} />
+      <Rig S={S} clock={clock} pointer={pointer} still={still} anchors={anchors} band={band} top={top} live={live} />
     </>
   );
 }

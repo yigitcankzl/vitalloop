@@ -183,4 +183,7 @@
 /* the 3D hero's place while its chunk loads: the stage's own height (ward.css), and on phones the stage, the bay lines and the caption */
 .w3-hold { height:clamp(380px, calc(100svh - 56px - 250px), 640px); border-radius:10px; background:#e6eaed; }
 @media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); } }
-.hm-u { margin-left:12px; font:500 16px var(--head); color:var(--ink2); white-space:nowrap; }
+.hm-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+.hm-odo { position:relative; }
+.hm-v2.hm-late { color:#ffb020; }
+.hm-x { font-size:14px; }
