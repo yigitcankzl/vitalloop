@@ -132,7 +132,8 @@ The change control plan behind it is in [`docs/pccp.md`](docs/pccp.md), inspired
 
 ## Results on QNX
 QNX 8.0 x86_64 in QEMU, one vCPU, 5x real time; the Pulse patient bleeds severely from 1:00 to 25:00 and receives
-whole blood. Hypotension is the share of time with MAP < 65 mmHg; patient times are simulated; reaction times are host
+whole blood. Hypotension is the share of time with MAP < 65 mmHg from the start of the bleed (1:00) on, as each run's
+summary line computes it; patient times are simulated; reaction times are host
 wall seconds (one frame is 0.2 s wall = 1 s of patient time). Each run fails if a reaction exceeds its budget, and CI
 checks that these headline numbers match the recordings they cite (`tests/claims_check.py`). All runs and the OS-side
 evidence are in the [run index](docs/qnx-runs/); full notes per row are in
