@@ -113,7 +113,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
         </div>
         <div className="th-side">
           <div className="screen th-dev">
-            <Driver id="ins" src={gI ? gI.src : null} susp={!!(gI && gI.susp)} none={none(RG)} what="Insulin driven by (with the guard)"
+            <Driver id="ins" src={gI ? gI.src : null} susp={!!(gI && gI.susp)} none={none(RG)} what="With the guard, insulin is driven by"
               ai={SEAT_AI} fb={SEAT_FB} />
             <Readouts rows={[
               ['Time of day', hhmm(min)], ['Insulin rate (guard)', gI ? (gI.rate * 60).toFixed(2) + ' U/h' : '-', gI && gI.susp ? 'warn' : 'pump'],

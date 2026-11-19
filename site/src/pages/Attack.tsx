@@ -125,8 +125,8 @@ export default function Attack() {
             rate={pb.rate} rates={RATES} onRate={pb.setRate} marks={marks} jumps={[{ t: start, label: 'replay starts' }, ...marks]} label="Replay time of both runs" /></div>
           {/* a phone shows one run at a time, full width; the clock is one for both */}
           <div className="atk-sides" role="group" aria-label="Which run to show">
-            <button type="button" className={'atk-sbtn atk-sl' + (side === 'l' ? ' on' : '')} aria-pressed={side === 'l'} onClick={() => setSide('l')}>Layer removed</button>
-            <button type="button" className={'atk-sbtn atk-sr' + (side === 'r' ? ' on' : '')} aria-pressed={side === 'r'} onClick={() => setSide('r')}>With it</button>
+            <button type="button" className={'atk-sbtn atk-sl' + (side === 'l' ? ' on' : '')} aria-pressed={side === 'l'} onClick={() => setSide('l')}>{va.pill} off</button>
+            <button type="button" className={'atk-sbtn atk-sr' + (side === 'r' ? ' on' : '')} aria-pressed={side === 'r'} onClick={() => setSide('r')}>{va.pill} on</button>
           </div>
           <div className={'atk-cols atk-show-' + side}>
             <div className={'atk-col atk-l' + (hung ? ' atk-frozen' : '')} role="group" aria-label="Left: recorded run without the protection">

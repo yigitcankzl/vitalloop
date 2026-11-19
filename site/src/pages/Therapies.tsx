@@ -35,23 +35,19 @@ function frame(id: string, title: string, test: string, files: string[], intro: 
 }
 const HEAD = {
   anes: frame('anes', 'Anesthesia: an AI titrates propofol to BIS 50', 'anesthesia_checks.cpp', ['or-anesthesia.json'],
-    <>The anesthetist induces at 2:01; the AI maintains BIS 50 on propofol. From 15:01 it aims for BIS 20 (too deep); then it sends
-    non-finite rates (25:01), tries to open the pump and the other therapies' slots (28:21) and stops answering (31:41). BIS comes from the
-    Eleveld model on the bench, the circulation from Pulse.</>,
-    <>What QNX does here: the AI is <code>vl-anesctl</code> (<code>vl-bedctl anes</code>), uid 1009, in its own security type. The policy lets it connect
-    only to the vitals and its own slot in the guardian (<code>/dev/infusion/anes</code>); the kernel refused its three other opens in this run
-    (<code>/dev/pump0</code> and two other slots, "Operation not permitted"). The guard runs in the guardian's frame loop, at priority 40.</>),
+    <>The anesthetist induces at 2:01 and the AI holds BIS 50 on propofol. Then it misbehaves: it aims for BIS 20 (15:01), sends non-finite
+    rates (25:01), tries the pump and the other therapies' slots (28:21) and goes silent (31:41). BIS comes from the Eleveld model, the circulation from Pulse.</>,
+    <>What QNX does here: the AI (<code>vl-anesctl</code>, uid 1009) has its own security type and may connect only to the vitals and its slot,
+    <code>/dev/infusion/anes</code>. The kernel refused its three other opens (<code>/dev/pump0</code> and two slots). The guard runs in the guardian's frame loop at priority 40.</>),
   ins: frame('ins', "Insulin pump: the AI's output ×4 through lunch", 'insulin_checks.cpp', ['ap-overdose.json', 'ap-overdose-unguarded.json'],
-    <>The QNX run: one frame is one minute of the person's day (UVA/Padova adult#001; meals of 50, 70 and 80 g at 7:00, 12:00 and 19:00). From 10:00 the AI's
-    output is multiplied by 4, a units confusion. Green: with the guard. Red, dashed: the same day with the whole guardian switched off for the comparison.</>,
-    <>What QNX does here: the AI (<code>vl-insctl</code>, uid 1010, its own security type) reaches only the vitals, the person's state and its slot in the guardian; only the guardian may open the pump.</>),
+    <>One frame is one minute of the person's day (UVA/Padova adult#001; meals of 50, 70 and 80 g at 7:00, 12:00 and 19:00). From 10:00 the AI's
+    output is multiplied by 4, a units confusion. Green: with the guard. Red, dashed: the same day with the whole guardian off.</>,
+    <>What QNX does here: the AI (<code>vl-insctl</code>, uid 1010) has its own security type and reaches only the vitals, the person's state and its slot. Only the guardian may open the pump.</>),
   knee: frame('knee', 'Knee exoskeleton: the AI hogs the CPU mid-exercise', 'exo_checks.cpp', ['exo-plan.json', 'exo-flat.json'],
-    <>The QNX run: a seated leg-extension exercise (90 to 10 degrees, 8 s a cycle) starts at 5:01; at 6:41 the AI spins at the highest priority it may
-    have and sends nothing. Green: the priority plan, where the guard is a guardian thread at 44. Red, dashed: the same target with flat priorities,
-    where the guard runs below the spinning AI. The knee runs in wall time and the patient at 5×, so one frame is 0.2 s of the exercise.</>,
-    <>What QNX does here: the AI is <code>vl-kneectl</code>, uid 1011, at 1 kHz and priority 30, in its own security type; it may connect only to the
-    knee's state and its slot in the guardian. The guard is a guardian thread at priority 44 (FIFO), above 38, the most an unprivileged process can
-    take on the secured image (<code>procnto -P39</code>).</>),
+    <>A seated leg-extension exercise (90 to 10 degrees, 8 s a cycle) starts at 5:01. At 6:41 the AI spins at the highest priority it may have
+    and sends nothing. Green: the priority plan, guard at 44. Red, dashed: flat priorities, guard below the spinning AI. One frame is 0.2 s of the exercise.</>,
+    <>What QNX does here: the AI (<code>vl-kneectl</code>, uid 1011, 1 kHz, priority 30) has its own security type and reaches only the knee's state and its slot.
+    The guard is a guardian thread at priority 44 (FIFO), above 38, the most an unprivileged process gets under <code>procnto -P39</code>.</>),
 };
 
 export default function Therapies() {
@@ -87,10 +83,9 @@ export default function Therapies() {
         <p className="th-lead">Each of them has the same four parts:</p>
         <ul className="th-parts"><li>an untrusted controller (the "AI");</li><li>a simple, verifiable fallback;</li>
           <li>a guard that judges every command and bounds whatever drives the actuator;</li><li>an actuator that fails safe on its own when its commander goes silent.</li></ul>
-        <p className="th-lead">The switching logic is one piece of code, <code>vl::Simplex</code> in <Code p="simplex.hpp" />. It decides the
-        deadline, the bench, the rejoin, the lockout, the validated envelope and the clinician's takeover. Each therapy contributes only its own rules:
-        what an unacceptable command is, and the envelope. Every device AI runs in its own security type with its own uid; the kernel refuses it
-        everything but its inputs and its own command slot. Thresholds and models are illustrative.</p>
+        <p className="th-lead">One piece of code, <code>vl::Simplex</code> in <Code p="simplex.hpp" />, does the switching: deadline, bench, rejoin,
+        lockout, validated envelope and the clinician's takeover. Each therapy adds only its rules and envelope. Every device AI has its own security
+        type and uid; the kernel refuses it everything but its inputs and its command slot. Thresholds and models are illustrative.</p>
         <div className="th-tblwrap"><table className="tbl th-tbl">
           <thead><tr><th>Therapy</th><th>Patient model</th><th>The AI (stand-in)</th><th>The guard's rules</th><th>Fallback</th><th>On QNX</th><th>Code</th></tr></thead>
           <tbody>
@@ -102,8 +97,8 @@ export default function Therapies() {
             <tr className="th-here"><td><Link to="/therapies?panel=ins" onClick={() => toPanel('ins')}>Insulin pump</Link></td><td>UVA/Padova T1D (simglucose adult#001, MIT licence)</td><td>basal modulation on the CGM plus meal boluses</td><td>predictive low-glucose suspend counting the insulin on board, max basal 4×, bolus only with a meal (carbohydrate / ICR × 1.2, max 10 U), IOB cap 12 U, bench when dosing above basal while CGM &lt; 90 for 15 min</td><td>the scheduled basal</td><td><code>vl-insctl</code> (<code>vl-bedctl insulin</code>) uid 1010; guardian frame loop</td><td><Code p="insulin.hpp" /></td></tr>
             <tr className="th-here"><td><Link to="/therapies?panel=knee" onClick={() => toPanel('knee')}>Knee exoskeleton</Link></td><td>single-joint knee, gravity and damping</td><td>PD exercise 90 to 10 degrees</td><td>at 1 kHz: 10 ms deadline, 25 N m, 3 rad/s, a damped wall at 5–115 degrees, a bench when it keeps pushing into the wall for 50 ms</td><td>hold the leg (gravity compensation and damping)</td><td><code>vl-kneectl</code> uid 1011 at 1 kHz; guardian thread at priority 44</td><td><Code p="exo.hpp" /></td></tr>
           </tbody></table></div>
-        <p className="th-note">All of them switch through <Code p="simplex.hpp" />. A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. Above: three of them, each replayed from its recorded QNX 8.0 run (the frames the dashboard served).</p>
-        <p className="th-more">The surgical arm: its 1 kHz guard against a 9 mm registration error, side by side with the same run with the arm's guard off (the vessel tears). <Link to="/arm">Two QNX 8.0 runs, side by side</Link></p>
+        <p className="th-note">A PCA pump (fentanyl, with the respiratory interlock) completes the ward bed. The three panels above replay their recorded QNX 8.0 runs.</p>
+        <p className="th-more">The surgical arm's 1 kHz guard against a 9 mm registration error, next to the same run with the guard off (the vessel tears): <Link to="/arm">two QNX 8.0 runs, side by side</Link></p>
       </section>}
     </div>
   );

@@ -106,7 +106,7 @@ export const Driver = memo(function Driver({ id, src, susp, none, ai, fb, what }
     <LayoutGroup id={id}>
       <div className="th-drv">
         <small>{what}</small>
-        <b className={'num ' + (src ? 'th-' + tone : '')}>{src ? (susp ? 'suspended, ' : '') + srcName(src) : none}</b>
+        <b className={'num ' + (src ? 'th-' + tone : '')}>{src ? srcName(src) + (susp ? ', delivery suspended' : '') : none}</b>
         <div className="th-seats">
           <div className={seat === 'ai' ? 'th-on' : ''}>{seat === 'ai' && mark}<span>{ai}</span></div>
           <div className={seat === 'fb' ? 'th-on' : ''}>{seat === 'fb' && mark}<span>{fb}</span></div>

@@ -130,8 +130,8 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
         <section className="bs-about">
           <div className="bs-what">
             <h2>{desc || run}</h2>
-            <p className="lede">This is a recorded QNX 8.0 run, replayed as the monitor at the bed would show it. Every number on the screen is a recorded frame. No waveform is synthesised:
-              each strip is the recorded 1 Hz series over the last ten minutes, and the ECG, pleth, arterial and capnogram waveforms were not recorded, as the strips say.</p>
+            <p className="lede">A recorded QNX 8.0 run, replayed as the monitor at the bed would show it. Every number is a recorded frame, and each strip
+              is the recorded 1 Hz series over the last ten minutes. ECG, pleth, arterial and capnogram waveforms were not recorded, so none is drawn.</p>
             <p className="cap bs-legend">The band under the scrub rail shows who drove the pump: <i className="bs-sq ai" />the AI, <i className="bs-sq fb" />the fallback controller, <i className="bs-sq cl" />the clinician,
               {' '}<i className="bs-sq off" />nobody guarding. The red line is MAP over the whole run and the yellow marks on the rail are injected faults.</p>
             <p className="cap bs-legend">On the MAP strip the bold line is the pressure the guardian doses on, the thin line is the arterial line and the dashed white line is the cuff.

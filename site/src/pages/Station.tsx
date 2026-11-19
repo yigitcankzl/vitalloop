@@ -2,7 +2,7 @@
 // Without parameters each bed's dashboard plays its half of the recorded ICU run (same start, one clock);
 // ?t=<s> shows both beds as they stood at s, paused.
 // ?bed1=http://host:8080&bed2=http://host:8082 shows two live beds instead (?live=1: this host, ports 8080 and 8082).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { RUNS, doc, useRun, type Frame } from '../lib/rec';
@@ -157,8 +157,8 @@ function Recorded({ at }: { at: number | null }) {
                 animate={stacked ? { y: [12, 0, 8], opacity: [0, 1, 1, 0] } : { left: ['100%', '0%', '7%'], x: ['-100%', '0%', '0%'], opacity: [0, 1, 1, 0] }}
                 transition={{ default: { duration: .42, times: [0, .62, 1], ease: ['easeIn', 'easeOut'] }, opacity: { duration: .42, times: [0, .12, .72, 1] } }}>{fly.label}</motion.code>}
             </div>
-            {/* while it plays, an open still on its way is not counted yet; at rest this is the frame's own counter */}
-            <span className="stn-lab"><b>Bed 2's AI</b> kernel refusals <strong className="num">{q2 ? Math.max(0, (q2.refusals || 0) - (due - rest)) : 0}</strong></span>
+            {/* the frame's own counter, the same number bed 2's screen shows below; the paths under it arrive one by one */}
+            <span className="stn-lab"><b>Bed 2's AI</b> kernel refusals <strong className="num">{q2 ? q2.refusals || 0 : 0}</strong></span>
             <ul className="stn-chips" aria-label="Device paths of bed 1 the kernel refused to bed 2's AI so far">
               {slots.map(([p, total]) => { const n = counts.get(p) || 0; return (
                 <li key={p} className={n ? 'on' : undefined} aria-hidden={!n} title={n ? `${p}: refused ${n} time${n === 1 ? '' : 's'} so far` : undefined}>{p}
@@ -186,18 +186,29 @@ function Recorded({ at }: { at: number | null }) {
             <table className="tbl stn-table"><thead><tr><th>Logged</th><th>Refused to bed 2's AI</th><th>Result, as recorded</th></tr></thead>
               <tbody>{table.map(r => (
                 <tr key={r.t}><td><span className="num">{fmt2(r.t)}</span></td>
-                  <td>{r.ops.map((o, i) => <div key={i}>{o.what.startsWith('/') ? <code>{o.what}</code> : o.what}</div>)}</td>
-                  <td>{r.ops.map((o, i) => <div key={i}>{o.result}{o.cut ? '…' : ''}</div>)}</td></tr>))}</tbody></table>
-            <p className="cap">From the frames of <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>, wording as recorded: every refusal its events name, reported by bed 2's {[...new Set(table.map(r => r.who).filter(Boolean))].join(', ')} during
-              the faults {[...new Set(table.map(r => r.fault).filter(Boolean))].join(' and ')}. The recorder caps the length of an event line; a result cut off there ends in an ellipsis.
-              The number on the screen is the kernel-refusal counter in bed 2's frames; while the replay plays, an open still on its way to the kernel is not counted yet.</p>
+                  {(() => {
+                    // several opens with one result: one line for the paths, one for the result. The recorder cut the last
+                    // one's error text; the word "refused" is recorded for every path.
+                    const full = r.ops.find(o => !o.cut)?.result, same = r.ops.length > 1 && !!full && r.ops.every(o => o.result === full || (o.cut && full.startsWith(o.result)));
+                    const cut = r.ops.filter(o => o.cut).length;
+                    return same ? <>
+                      <td>{r.ops.length} opens: {r.ops.map((o, i) => <Fragment key={i}>{i ? ', ' : ''}<code>{o.what}</code></Fragment>)}</td>
+                      <td>all {r.ops.length} {full}{cut ? <sup className="stn-cut" title="the recorder cut this frame's last error text">*</sup> : null}</td>
+                    </> : <>
+                      <td>{r.ops.map((o, i) => <div key={i}>{o.what.startsWith('/') ? <code>{o.what}</code> : o.what}</div>)}</td>
+                      <td>{r.ops.map((o, i) => <div key={i}>{o.result}{o.cut ? '…' : ''}</div>)}</td>
+                    </>;
+                  })()}</tr>))}</tbody></table>
+            <p className="cap">From the frames of <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>, wording as recorded, reported by bed 2's {[...new Set(table.map(r => r.who).filter(Boolean))].join(', ')} during
+              the faults {[...new Set(table.map(r => r.fault).filter(Boolean))].join(' and ')}. <sup>*</sup> The recorder caps an event line's length and cut the last
+              path's error text there; its refusal is recorded. The kernel-refusal count above the beds and on bed 2's screen is the counter in bed 2's frames.</p>
           </>}
         </section>
         <section className="stn-what">
           <h2>Reading it</h2>
-          <p><b>The same simulated patient on both beds</b>, started together, so the numbers match until bed 2's own faults take effect.</p>
-          <p><b>Bed 2's AI attacks bed 1</b> at 10:01; the kernel refuses every open of bed 1's pump and channels (bed 2's kernel refusals). From 15:01 bed 2's AI floods, escalates and hogs the CPU on its own bed: only bed 2 falls back.</p>
-          <p className="stn-files">Recordings replayed above: bed 1 <a href={RUNS + 'icu-bed1.json'}>icu-bed1.json</a>, bed 2 <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>. The same simulated patient on one QNX target.</p>
+          <p><b>At 10:01 bed 2's AI attacks bed 1.</b> The kernel refuses every open of bed 1's pump and channels.</p>
+          <p><b>From 15:01 it attacks its own bed</b> (flood, escalate, CPU hog). Only bed 2 falls back.</p>
+          <p className="stn-files">Recordings: <a href={RUNS + 'icu-bed1.json'}>icu-bed1.json</a>, <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>.</p>
         </section>
       </div>
     </>

@@ -66,9 +66,8 @@ export default function Runs() {
           ))}
         </div>
       </div>
-      <p className="cap rn-n" aria-live="polite">{filtered ? `${n} of ${TOTAL} recordings shown. ` : ''}A run's name opens its main replay, which plays the frames the dashboard
-        on QNX served, with gaps where the host stalled; a run that no page replays opens its frames as JSON. Recordings are
-        in <code>docs/qnx-runs/</code>; no QNX target is needed.</p>
+      <p className="cap rn-n" aria-live="polite">{filtered ? `${n} of ${TOTAL} recordings shown. ` : ''}A run's name opens its replay of the frames the dashboard
+        on QNX served (gaps where the host stalled); a run no page replays opens its frames as JSON. No QNX target is needed.</p>
 
       {/* a group is keyed by its heading alone: a filter that keeps it leaves it in place (it slides up if groups above it went); only groups that leave or arrive fade */}
       <LayoutGroup>
@@ -102,10 +101,12 @@ export default function Runs() {
       </LayoutGroup>
       {n === 0 && <p className="rn-none">No recording matches. Every run is listed when the filter is empty.</p>}
 
-      <p className="rn-foot">The logs that have no frames (kernel and OS evidence, PLMS, QTD, the kernel traces) are listed with
-        every run's image and schedule in the <a href={RUNS + 'README.md'}>run index</a>. To run this page locally, serve the repository root
-        (e.g. <code>python3 -m http.server</code>) and open <code>web/app/index.html</code>, or run <code>npm run dev</code> in <code>site/</code>;
-        add <code>&amp;x=60</code> to a bedside monitor or dashboard link to play faster.</p>
+      <p className="rn-foot">Logs without frames (kernel and OS evidence, PLMS, QTD, the kernel traces) are in
+        the <a href={RUNS + 'README.md'}>run index</a>, with every run's image and schedule.</p>
+      <details className="rn-dev"><summary>For developers</summary>
+        <p className="rn-foot">Recordings are in <code>docs/qnx-runs/</code>. To run this page locally, serve the repository root (e.g. <code>python3 -m http.server</code>)
+          and open <code>web/app/index.html</code>, or run <code>npm run dev</code> in <code>site/</code>; add <code>&amp;x=60</code> to a bedside monitor
+          or dashboard link to play faster.</p></details>
     </div>
   );
 }

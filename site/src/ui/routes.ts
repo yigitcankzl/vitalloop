@@ -32,7 +32,7 @@ export function warmAll() {
 export type Group = { label: string; pages: [path: string, label: string][] };
 export const GROUPS: Group[] = [
   { label: 'Overview', pages: [['/', 'Overview']] },
-  { label: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/twin', 'CPU hog: priorities on and off'], ['/station', 'Two beds']] },
+  { label: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/twin', 'CPU hog: flat vs priority plan'], ['/station', 'Two beds']] },
   { label: 'Therapies', pages: [['/therapies', 'Six therapies'], ['/or', 'Operating room'], ['/arm', 'Surgical arm'], ['/bedside', 'Bedside monitor']] },
   { label: 'Evidence', pages: [['/trace', 'Kernel trace'], ['/faults', 'Fault wall'], ['/runs', 'All runs'], ['/dashboard', 'Engineering view']] },
 ];
@@ -40,7 +40,7 @@ export const groupOf = (pathname: string) => GROUPS.find(g => g.pages.some(([p])
 
 export const HOME_TITLE = 'VitalLoop: untrusted AI at the bedside, made safe by QNX 8.0';
 const TITLES: Record<string, string> = {
-  '/attack': 'Nine attacks', '/twin': 'CPU hog: priorities on and off', '/station': 'Two beds', '/therapies': 'Six therapies', '/or': 'Operating room',
+  '/attack': 'Nine attacks', '/twin': 'CPU hog: flat vs priority plan', '/station': 'Two beds', '/therapies': 'Six therapies', '/or': 'Operating room',
   '/arm': 'Surgical arm', '/bedside': 'Bedside monitor', '/dashboard': 'Engineering view', '/trace': 'Kernel trace', '/faults': 'Fault wall', '/runs': 'All runs',
 };
 export const titleOf = (pathname: string) => pathname === '/' ? HOME_TITLE : `${TITLES[pathname] || 'Page not found'} | VitalLoop`;

@@ -46,7 +46,7 @@ export function gauge(name: string, rs: Row[]): Gauge | null {
   const scale = Math.max(b ? b.v : 0, hi) * 1.18 || 1;
   const nSkip = rs.filter(r => r.verdict === 'skipped').length;
   const why = (rs.find(r => r.verdict === 'unbudgeted')?.budget || '-').replace(/^none: | ok$/g, '');
-  return { name, kind: 'bar', text: `${range} ${unit === 's' ? 's' : 'cycles'}${b ? ` / ≤ ${b.v}` : ''}`, over: !!b && hi > b.v,
+  return { name, kind: 'bar', text: `${range} ${unit === 's' ? 's' : lo === hi && hi === 1 ? 'cycle' : 'cycles'}${b ? ` / ≤ ${b.v}` : ''}`, over: !!b && hi > b.v,
     lo: lo / scale * 100, hi: hi / scale * 100, tick: b ? b.v / scale * 100 : null, ratio: b ? hi / b.v : -1,
     unb: b ? '' : (why === '-' ? 'no budget set' : why), skip: nSkip ? `${plural(nSkip, 'run', 'runs')}: not exercised, fallback already in charge` : '' };
 }

@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { load, runLog, mmss, type Frame } from '../../lib/rec';
+import { pumpTxt } from './ward/data';   // the hero's pump format: 0.8 stays 0.8, never "1"
 
 export const T1 = 2400;   // the recordings' last frame
 const T0 = 840, START = 890, FAST_AFTER = 1200, HYPO = 65;
 const SLOW_FROM = 900, SLOW_TO = 910;   // the attack instant is played at 5 frames/s so it can be read; the caption says so
 const NAMES = { L: 'open-rogue-signal', R: 'secure-rogue-signal' }, COL = { L: '#ff5a6a', R: '#3ddc84' };
-type Side = { h: Frame[]; i0: number; nadir: number; hypo: string | null };
+type Side = { h: Frame[]; i0: number; nadir: number; hypo: string | null; nadirTxt: string | null; bleedEnd: number | null };
 
 const mapTxt = (v: number) => (v < 65 && v >= 64.5 ? v.toFixed(1) : v.toFixed(0));   // never show a hypotensive MAP as "65"
 const count = (h: Frame[], t: number) => { let lo = 0, hi = h.length; while (lo < hi) { const m = (lo + hi) >> 1; if (h[m].t <= t) lo = m + 1; else hi = m; } return lo; };
@@ -20,9 +21,11 @@ async function side(name: string): Promise<Side> {
   if (!rec.frames) throw new Error(`${name}.json: ${rec.why}`);
   const r = await fetch(runLog(name));
   if (!r.ok) throw new Error(`${name}.txt: HTTP ${r.status}`);
-  const m = /hypotension \(MAP<65\)=(\d+%)/.exec(await r.text());   // share of the run hypotensive, from the run's own summary line
-  const h = rec.frames;
-  return { h, i0: h.findIndex(f => f.t >= T0), nadir: Math.min(...h.map(f => f.map)), hypo: m ? m[1] : null };
+  const txt = await r.text();
+  const m = /hypotension \(MAP<65\)=(\d+%)/.exec(txt), nd = /MAP nadir=([\d.]+)/.exec(txt);   // from the run's own summary line
+  const h = rec.frames, bled = h.filter(f => (f.bleed || 0) > 0);   // the last frame the recorded patient is still bleeding
+  return { h, i0: h.findIndex(f => f.t >= T0), nadir: Math.min(...h.map(f => f.map)), hypo: m ? m[1] : null, nadirTxt: nd ? nd[1] : null,
+    bleedEnd: bled.length ? bled[bled.length - 1].t : null };
 }
 
 /** digits that roll to their value (an odometer); the text is exactly `text`. A digit rolls (.22 s) only when it can be
@@ -41,7 +44,8 @@ function Odo({ text, fast, slow }: { text: string; fast: boolean; slow: boolean 
   );
 }
 
-function Card({ k, s, n, t, playing, jolt }: { k: 'L' | 'R'; s?: Side; n: number; t: number; playing: boolean; jolt?: number }) {
+// outcome: on the static page chart at the last frame, the card ends on the run's recorded outcome instead of its last event
+function Card({ k, s, n, t, playing, jolt, outcome }: { k: 'L' | 'R'; s?: Side; n: number; t: number; playing: boolean; jolt?: number; outcome?: boolean }) {
   const still = useReducedMotion();
   const [scope, animate] = useAnimate();
   useEffect(() => {
@@ -62,7 +66,7 @@ function Card({ k, s, n, t, playing, jolt }: { k: 'L' | 'R'; s?: Side; n: number
         <div><span className="hm-k">MAP, mmHg</span>
           <span className={'hm-v' + (f && f.map < HYPO ? ' hm-low' : '') + (playing ? ' hm-playing' : '')}>{f ? <Odo text={mapTxt(f.map)} fast={fast} slow={playing && t >= SLOW_FROM && t <= SLOW_TO} /> : '--'}</span></div>
         <div><span className="hm-k">Pump, mL/min</span>
-          <span className={'hm-v2' + (f && f.pump < 1 && f.map < HYPO ? ' hm-alarm' : '')}>{f ? f.pump.toFixed(0) : '--'}</span></div>
+          <span className={'hm-v2' + (f && f.pump < 1 && f.map < HYPO ? ' hm-alarm' : '')}>{f ? pumpTxt(f.pump) : '--'}</span></div>
         <div className="hm-flip"><span className="hm-k">Guardian</span>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span key={silent ? 's' : 'r'} className={'hm-v2' + (silent ? ' hm-alarm' : '')}
@@ -72,7 +76,8 @@ function Card({ k, s, n, t, playing, jolt }: { k: 'L' | 'R'; s?: Side; n: number
             </motion.span>
           </AnimatePresence></div>
       </div>
-      <div className="hm-ev" title={e?.event}>{e ? <><span className="hm-tm">{mmss(e.t)}</span>{e.event}{silent && f!.pump < 1 && /pump answering again/.test(e.event!) ? ', but at 0: the guardian is silent, so nothing commands it' : ''}</> : ' '}</div>
+      <div className="hm-ev" title={outcome ? undefined : e?.event}>{outcome && s && s.hypo ? <><span className="hm-tm">whole run</span>{s.hypo} hypotensive, MAP nadir {s.nadirTxt ?? s.nadir.toFixed(1)} (<a href={runLog(NAMES[k])}>log</a>)</>
+        : e ? <><span className="hm-tm">{mmss(e.t)}</span>{e.event}{silent && f!.pump < 1 && /pump answering again/.test(e.event!) ? ', but at 0: the guardian is silent, so nothing commands it' : ''}</> : ' '}</div>
     </div>
   );
 }
@@ -92,6 +97,9 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
     Promise.all([side(NAMES.L), side(NAMES.R)]).then(([L, R]) => live && setS({ L, R })).catch(e => { if (live) setErr(String(e.message || e)); console.error(e); });
     return () => { live = false; }; }, []);
   useEffect(() => { if (on) return; const id = setTimeout(() => setOn(true), 1100); return () => clearTimeout(id); }, [on]);   // in case animationend never fires
+  // a later change of ?still (the hash) moves the chart there, paused
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } if (still != null) { setPlaying(false); tRef.current = still; setT(still); } }, [still]);
   // start once the recordings are in and the screen is on (reduced motion: the recorded outcome at once; Replay still plays it)
   const started = useRef(false);
   useEffect(() => { if (S && on && still == null && !started.current) { started.current = true; if (reduced) { tRef.current = T1; setT(T1); } else setPlaying(true); } }, [S, on, still, reduced]);
@@ -162,6 +170,14 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
       for (let i = s.i0; i < n; i++) { const f = s.h[i]; i > s.i0 ? c.lineTo(x(f.t), y(f[key])) : c.moveTo(x(f.t), y(f[key])); } c.stroke(); };
     line(S.L, nL, 'pump', yp, 'rgba(255,90,106,.75)', 1.6); line(S.R, nR, 'pump', yp, 'rgba(61,220,132,.75)', 1.6);
     line(S.R, nR, 'map', ym, COL.R, small ? 2.4 : 3.2); line(S.L, nL, 'map', ym, COL.L, small ? 2.4 : 3.2);
+    // the scenario's bleed ends where the recording's bleed rate drops to 0 (both runs): so a pump tapering after it reads as what it is
+    const be = S.R.bleedEnd;
+    if (be != null && be > T0 && t > be) {   // once a frame without bleeding is drawn
+      c.strokeStyle = '#4a5b6b'; c.lineWidth = 1; c.setLineDash([3, 4]); c.beginPath(); c.moveTo(x(be) + .5, pTop); c.lineTo(x(be) + .5, H - B); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#9fb0bf'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `${small ? 10.5 : 12.5}px Barlow, sans-serif`;
+      c.fillText((small ? 'bleeding stops ' : 'bleeding stops at ') + mmss(be), x(be) + 6, pTop + (small ? 8 : 11));
+      c.font = `${fs}px Barlow, sans-serif`; c.textBaseline = 'alphabetic';
+    }
     // left: the first hypotensive frame after the attack
     let hy: Frame | undefined;
     if (atk) for (let i = S.L.i0; i < nL; i++) if (S.L.h[i].t > atk.t && S.L.h[i].map < HYPO) { hy = S.L.h[i]; break; }
@@ -179,7 +195,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
         c.fillStyle = 'rgba(6,10,15,.88)'; c.fillRect(xx - w, yy - (small ? 11 : 14), w, small ? 20 : 26);
         c.fillStyle = col; c.fillText(txt, xx - 8, yy + (small ? 4 : 5)); };
       const fL = head(S.L, nL), fR = head(S.R, nR);
-      end(fL, COL.L, `nadir MAP ${S.L.nadir.toFixed(0)}, ${S.L.hypo} hypotensive`, -22);
+      end(fL, COL.L, `nadir MAP ${S.L.nadirTxt ?? S.L.nadir.toFixed(0)}, ${S.L.hypo} hypotensive`, -22);
       if (fR) end(fR, COL.R, `MAP ${mapTxt(fR.map)}, ${S.R.hypo} hypotensive`, -22);
     }
     c.textAlign = 'left'; c.textBaseline = 'alphabetic';
@@ -202,8 +218,8 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
           <span className="hm-clock">{err ? 'could not load the recordings: ' + err : fixed ? 'patient time ' + mmss(T0) + '–' + mmss(Math.min(t, T1)) : S ? 'patient time ' + mmss(Math.min(t, T1)) : 'sim --:--'}</span>
           {!solo && !fixed && <button type="button" onClick={replay} disabled={!S}>Replay</button>}</div>
         <div className="hm-pts">
-          <Card k="L" s={S?.L} n={nL} t={t} playing={playing} jolt={jolt} />
-          <Card k="R" s={S?.R} n={nR} t={t} playing={playing} />
+          <Card k="L" s={S?.L} n={nL} t={t} playing={playing} jolt={jolt} outcome={fixed && done} />
+          <Card k="R" s={S?.R} n={nR} t={t} playing={playing} outcome={fixed && done} />
         </div>
         <div className="hm-plot-w"><div className="hm-plot"><canvas ref={cv} /></div>
           <div className="hm-stamp" ref={stamp} hidden={!refusals.length}>

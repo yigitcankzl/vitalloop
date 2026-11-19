@@ -12,11 +12,12 @@ const Ward3D = lazy(() => import('./home/ward/Ward3D'));
 
 const ALL = 'secure-1cpu-all-faults';
 
-// a result: the recorded number, what it measures, and a link to the log it comes from; it rolls or fades in once, row after row
-function Row({ n, href, t, d }: { n: string; href: string; t: string; d: string }) {
+// a result: the recorded number (u: the same in other units) and what it measures, the detail (x: a second line of it), and a
+// link to the log it comes from; the number rolls or fades in once, row after row
+function Row({ n, u, href, t, d, x }: { n: string; u?: string; href: string; t: string; d: string; x?: string }) {
   return (
-    <div><span className="hm-n"><Roll value={n} /></span>
-      <span className="hm-t">{t}</span><span className="hm-d">{d}</span>
+    <div><span className="hm-nt"><span><span className="hm-n"><Roll value={n} /></span>{u && <span className="hm-u">{u}</span>}</span><span className="hm-t">{t}</span></span>
+      <span className="hm-d">{d}{x && <span className="hm-x">{x}</span>}</span>
       <a className="hm-log" href={href} aria-label={`log for ${n}: ${t}`}>log</a></div>
   );
 }
@@ -69,8 +70,9 @@ export default function Home() {
           <p className="hm-sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00.</p>
           <Nums>
             <Row n="14" href={runLog(ALL)} t="faults and attacks in one secured run" d="survives, 0% hypotension, every reaction within budget" />
-            <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway CPU hog with the priority plan" d="flat priorities: 62% hypotensive, ends at MAP 38" />
-            <Row n="5,782" href={runLog('secure-http-flood')} t="dashboard requests served in a network flood" d="none failed (1,365 refused by design), no missed deadline" />
+            <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway CPU hog with the priority plan" u="frames = 1.2 s wall" d="flat priorities: 62% hypotensive, ends at MAP 38" />
+            <Row n="5,782" href={runLog('secure-http-flood')} t="dashboard requests served in a network flood" d="none failed (1,365 refused by design), no missed deadline"
+              x="the 1,365 got a 503 from the cap of 4 concurrent /history replies" />
           </Nums>
           <p className="cap hm-src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</p>
         </div>

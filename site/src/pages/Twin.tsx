@@ -25,8 +25,8 @@ export default function Twin() {
     <div className="tw-page">
       <div className="wrap">
         <header className="ph ph-stage">
-          <h1>A runaway AI on two QNX targets</h1>
-          <p className="lede">Same patient, controller and fault, injected into both at once; only the priority plan
+          <h1>A runaway AI: flat priorities vs the priority plan</h1>
+          <p className="lede">Two QNX targets, same patient, controller and fault, injected into both at once; only the priority plan
             differs{live ? '.' : ' (no security policy on either side).'}</p>
         </header>
         {live ? <Live sp={sp} /> : <Replay sp={sp} />}
@@ -48,17 +48,17 @@ function Replay({ sp }: { sp: URLSearchParams }) {
       <div className="tw-below">
         <section>
           <h2>What was recorded</h2>
-          <p className="tw-outcome">Replay of the recorded runs <Link to="/bedside?run=twin-cpu-hog-L&from=840">twin-cpu-hog-L</Link> (flat priorities)
-            and <Link to="/bedside?run=twin-cpu-hog-R&from=840">twin-cpu-hog-R</Link> (priority plan): a runaway SCHED_FIFO loop is injected into the AI at 15:01 on both.
-            Recorded outcome: flat priorities, the guardian never runs again and the patient ends at MAP 38, 62% hypotensive; with the plan, the runaway is killed at 15:07 and hypotension stays at 1%.</p>
+          <p className="tw-outcome">At 15:01 a runaway SCHED_FIFO loop is injected into the AI on both targets
+            (<Link to="/bedside?run=twin-cpu-hog-L&from=840">twin-cpu-hog-L</Link>, <Link to="/bedside?run=twin-cpu-hog-R&from=840">twin-cpu-hog-R</Link>).
+            Flat priorities: the guardian never runs again and the patient ends at MAP 38, 62% hypotensive. With the plan, the runaway is killed at 15:07 and hypotension stays at 1%.</p>
         </section>
         <section>
           <h2>Reading it</h2>
-          <p className="tw-note">Sim time is shown per side. The heartbeat strip has one tick for every recorded second in which the guardian had
-            run (green while the AI drives the pump, amber on the fallback); a starved guardian leaves it flat. The figures are in the
-            run's log, <a href={RUNS + 'twin-cpu-hog.txt'}><code>twin-cpu-hog.txt</code></a>.</p>
-          <p className="tw-note">With two running targets, <Link to="/twin?live=1">open the live view</Link> (<code>#/twin?left=URL&amp;right=URL</code>,
-            default :8080 and :8090).</p>
+          <p className="tw-note">The heartbeat strip ticks once for each recorded second the guardian ran: green while the AI drives the pump,
+            amber on the fallback. A starved guardian leaves it flat. Figures: <a href={RUNS + 'twin-cpu-hog.txt'}><code>twin-cpu-hog.txt</code></a>.</p>
+          <details className="tw-dev"><summary>For developers</summary>
+            <p className="tw-note">With two running targets, <Link to="/twin?live=1">open the live view</Link>: <code>#/twin?left=URL&amp;right=URL</code>,
+              default :8080 and :8090. Sim time is shown per side.</p></details>
         </section>
       </div>
     </>

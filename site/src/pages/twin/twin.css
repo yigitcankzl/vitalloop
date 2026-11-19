@@ -52,6 +52,7 @@
 .tw-below p + p { margin-top:10px; }
 .tw-below .tw-outcome { color:var(--ink); }
 .tw-note { font-size:15.5px; }
+.tw-dev { margin-top:12px; } .tw-dev summary { cursor:pointer; font-size:14.5px; color:var(--ink3); } .tw-dev p { margin-top:6px; }
 @media (max-width:900px) {
   .tw-time { display:none; }
   .tw-sides { grid-template-columns:minmax(0, 1fr); }

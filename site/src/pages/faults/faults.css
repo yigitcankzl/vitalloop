@@ -130,3 +130,4 @@
 /* a note under the wall: reactions over budget in a hand-collected series not on it (listed under Reds and gaps) */
 .fw-off { margin:36px 0 0; color:var(--ink3); font-size:15px; max-width:92ch; }
 .fw-off + .fw-fda { margin-top:20px; }
+.fw-none { margin-top:46px; padding-top:14px; border-top:1px solid var(--rule); } .fw-none summary { color:var(--ink2); }

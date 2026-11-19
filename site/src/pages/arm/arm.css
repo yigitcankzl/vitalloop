@@ -44,6 +44,7 @@
 .arm-rows div { display:grid; grid-template-columns:11em 1fr; gap:12px; padding:8px 0; border-bottom:1px solid var(--rule); }
 .arm-rows dt { color:var(--ink3); } .arm-rows dd { margin:0; color:var(--ink); }
 .arm-note { font-size:15.5px; }
+.arm-dev { margin-top:12px; } .arm-dev summary { cursor:pointer; font-size:14.5px; color:var(--ink3); } .arm-dev p { margin-top:6px; }
 @media (max-width:900px) {
   .arm-sides { grid-template-columns:minmax(0, 1fr); }
   .arm-side + .arm-side { border-left:0; border-top:6px solid var(--paper); }

@@ -45,3 +45,5 @@
 @media (max-width:560px) {
   .rn-open { gap:0 20px; flex-wrap:wrap; } .rn-open a { line-height:32px; min-height:32px; }
 }
+.rn-dev { margin-top:12px; } .rn-dev summary { cursor:pointer; font-size:14.5px; color:var(--ink3); }
+.rn-dev .rn-foot { margin-top:6px; padding-top:0; border-top:0; }

@@ -103,9 +103,8 @@ export default function Arm() {
         <div className="arm-below">
           <section>
             <h2>What QNX does here</h2>
-            <p>The guard is a thread of the guardian at priority 44, above the arm's AI (30), so it sees every 1 ms command before
-              the arm does; the AI runs under its own security type and uid 1008 and may connect only to the arm's state and the
-              guardian's input, never to the arm itself. Both runs are on the same QNX 8.0 image; the comparison switches the guard off.</p>
+            <p>The guard runs above the arm's AI, so it sees every 1 ms command before the arm does. Both runs use the same QNX 8.0 image;
+              the left one has the guard switched off.</p>
             <dl className="arm-rows">
               <div><dt>Arm's guard</dt><dd>a guardian thread at priority 44, 1 kHz</dd></div>
               <div><dt>Arm's AI</dt><dd>priority 30, its own security type, uid 1008</dd></div>
@@ -115,12 +114,11 @@ export default function Arm() {
           </section>
           <section>
             <h2>Reading the two runs</h2>
-            <p>Right: the arm's guard (1 kHz, a thread of the guardian at priority 44) cuts every command at the depth limit and around
-              the vessel, benches the AI when it keeps pushing, and the fallback withdraws the tool. Left: the same run with the arm's guard
-              switched off for the comparison.</p>
-            <p className="arm-note">The arm's geometry and tissue are illustrative (<a href={REPO + 'core/arm.hpp'}><code>core/arm.hpp</code></a>).
-              The replay starts just before the slip; drag the slider or press Play at the end to watch from the surgery's start
-              (<code>#/arm?t=&lt;s&gt;</code> opens it paused at a time).</p>
+            <p>Right: the guard cuts every command at the depth limit and around the vessel, benches the AI when it keeps pushing, and the
+              fallback withdraws the tool. Left: the same run with the guard off.</p>
+            <p className="arm-note">Geometry and tissue are illustrative (<a href={REPO + 'core/arm.hpp'}><code>core/arm.hpp</code></a>). The replay
+              starts just before the slip; drag the slider, or press Play at the end, to watch from the surgery's start.</p>
+            <details className="arm-dev"><summary>For developers</summary><p className="arm-note"><code>#/arm?t=&lt;s&gt;</code> opens the replay paused at s seconds.</p></details>
           </section>
         </div>
       </div>

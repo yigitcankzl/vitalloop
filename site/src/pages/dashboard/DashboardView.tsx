@@ -57,7 +57,7 @@ export function DashboardView(p: ViewProps) {
   const compact = !!p.embed && fit.w > 0 && fit.w < COMPACT;
   const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.embed && p.noBanner ? 'db-nobanner' : '', p.playing === false ? 'db-paused' : '',
     lw <= 1400 ? 'db-w1400' : '', lw <= 900 && !compact ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
-    !compact && lw > 900 && (p.embed || innerHeight <= 800) ? 'db-short' : ''].filter(Boolean).join(' ');
+    !compact && lw > 900 && (p.embed || innerHeight <= 800 || (fit.h > 0 && fit.h < SHORT)) ? 'db-short' : ''].filter(Boolean).join(' ');
   return (
     <div ref={box} className={p.embed ? 'db-fit' : 'db-fit db-fit-full'} style={p.embed ? { height: fit.h * fit.k } : undefined}>
       <div className={cls} style={p.embed ? { width: lw || '100%', height: fit.h, transform: `scale(${fit.k})` } : undefined}>
@@ -71,6 +71,9 @@ export function DashboardView(p: ViewProps) {
 
 // An embedded dashboard's scale and layout height for a panel w px wide.
 export const COMPACT = 816;
+// a full-page screen lower than this (a 1440x900 window leaves about 720 px) takes the short layout: at full size the right-hand
+// readouts need about 470 px of the middle row and would overlap
+const SHORT = 880;
 export function embedFit(w: number, height?: number, noBanner?: boolean) {
   const cut = noBanner ? 58 : 0;   // the last-event row
   if (w >= COMPACT || !w) return { k: Math.min(1, (w || 960) / 960), h: height ?? 620 - (noBanner ? 64 : 0) };

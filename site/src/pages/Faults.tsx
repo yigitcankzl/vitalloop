@@ -220,6 +220,14 @@ export default function Faults() {
   // reaction rows in committed logs that are not on the wall (hand-collected series without the runner's table)
   const offOver = (d?.excluded || []).filter(e => e.over || e.fail).reduce((a, e) => a + e.over, 0);
   const pass = FILTERS.find(x => x[0] === filter)![2];
+  // Security and attacks first; a class no fault falls in is not a section of its own
+  const classes = d?.classes || [], has = (id: string) => faults.some(f => f.cls === id);
+  const order = [...classes.filter(c => c.id === 'security'), ...classes.filter(c => c.id !== 'security')].filter(c => has(c.id));
+  const empty = classes.filter(c => !has(c.id));
+  const names = (cs: typeof classes) => { const t = cs.map(c => c.title); return t.length > 1 ? t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1] : t[0] || ''; };
+  const fdaHas = classes.filter(c => c.source === 'fda' && has(c.id)), fdaNone = classes.filter(c => c.source === 'fda' && !has(c.id)).length;
+  const fdaNames = `${names(fdaHas)}${fdaNone ? ` (and the ${plural(fdaNone, 'class', 'classes')} with no faults)` : ''}`;
+  const ourNames = names(classes.filter(c => c.source !== 'fda'));
   const shown = faults.filter(pass);
   const move = { duration: still ? 0 : .34, ease: EASE };
   const spring = still ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 34 };
@@ -278,10 +286,9 @@ export default function Faults() {
               </ul>
               {!shown.length && <p className="fw-empty">No fault on the wall is in this group.</p>}
             </motion.section>
-          ) : d.classes.map(c => {
+          ) : order.map(c => {
             const all = faults.filter(f => f.cls === c.id), fs = shown.filter(f => f.cls === c.id);
-            if (all.length && !fs.length) return null;
-            if (!all.length && filter !== 'all') return null;
+            if (!fs.length) return null;
             return (
               <motion.section key={c.id} className="fw-cls" aria-labelledby={'fw-h-' + c.id} layout="position" transition={move}>
                 <header className="fw-ch">
@@ -289,20 +296,22 @@ export default function Faults() {
                   <p>{c.source === 'fda' ? 'Grouped from the FDA\'s categories' : 'Not an FDA category'}{all.length ? `, ${plural(rows.filter(r => r.class === c.id).length, 'reaction', 'reactions')}` : ''}</p>
                   {c.gap && <p className="fw-bad">Open gap: <a href={doc('known-gaps.md')}>{noDot(c.gap)}</a></p>}
                 </header>
-                {all.length
-                  ? <ul className="fw-rows"><AnimatePresence initial={false} mode="popLayout">{fs.map(row)}</AnimatePresence></ul>
-                  : <p className="fw-empty">{EMPTY[c.id] || 'No fault in the committed reaction tables falls in this class.'}</p>}
+                <ul className="fw-rows"><AnimatePresence initial={false} mode="popLayout">{fs.map(row)}</AnimatePresence></ul>
               </motion.section>
             );
           })}
         </LayoutGroup>
+        {/* the classes no fault of these runs falls in: one line at the end, each one's reason folded */}
+        {sort === 'class' && filter === 'all' && empty.length > 0 && (
+          <details className="fw-more fw-none"><summary>{plural(empty.length, 'FDA class', 'FDA classes')} with no faults in these runs: {empty.map(c => c.title).join('; ')}</summary>
+            <ul className="fw-list">{empty.map(c => <li key={c.id}><b>{c.title}.</b> {EMPTY[c.id] || 'No fault in the committed reaction tables falls in this class.'}</li>)}</ul></details>)}
 
         {/* off the wall: reactions over budget in committed logs without the runner's table; a note, not a headline number */}
         {offOver ? <p className="fw-off">Note: {plural(offOver, 'reaction', 'reactions')} over budget in an earlier hand-collected series, on earlier images, are not on this wall;
           the runner's tables above supersede it. They are listed under <button type="button" className="link-btn" onClick={() => document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })}>Reds and gaps</button>.</p> : null}
-        <p className="fw-fda">The first four classes are grouped from the FDA's categories in <a href={d.fda.url}>{d.fda.title}</a> (content current as
+        <p className="fw-fda">{fdaNames} are grouped from the FDA's categories in <a href={d.fda.url}>{d.fda.title}</a> (content current as
           of {d.fda.asOf}). A fault filed under one is in the <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event.
-          Security, AI behaviour and patient events are our own classes. VitalLoop ran in QEMU with a simulated patient.</p>
+          {ourNames} are our own classes. VitalLoop ran in QEMU with a simulated patient.</p>
         <Tail d={d} />
       </>}
     </div>
