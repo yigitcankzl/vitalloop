@@ -75,3 +75,5 @@
   .atk-stage .tp-jumps { min-height:67px; align-content:start; }   /* the jump row keeps its box whether an attack has three or four */
 }
 @media (max-width:520px) { .atk-stage .tp-jumps { min-height:94px; } }
+.atk-take { margin:0 0 12px; color:var(--ink); }
+.atk-howd { margin-top:12px; } .atk-howd summary { cursor:pointer; font-size:14.5px; color:var(--ink3); } .atk-howd .cap { margin-top:6px; }

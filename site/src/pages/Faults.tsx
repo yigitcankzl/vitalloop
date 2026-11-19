@@ -94,13 +94,13 @@ function Detail({ f, d }: { f: Fault; d: Wall }) {
   );
 }
 
-function FaultRow({ f, d, i, open, toggle, still }: { f: Fault; d: Wall; i: number; open: boolean; toggle: () => void; still: boolean }) {
+function FaultRow({ f, d, i, open, toggle, still, flash }: { f: Fault; d: Wall; i: number; open: boolean; toggle: () => void; still: boolean; flash?: boolean }) {
   const seen = new Set<string>();
   const notes = f.rows.filter(r => r.note && !seen.has(r.run + r.note.text) && seen.add(r.run + r.note.text));
   const off = d.excluded.filter(e => e.over && e.faults.includes(f.f));
   const count = `${plural(f.rows.length, 'reaction', 'reactions')} in ${plural(f.runs, 'run', 'runs')}`;
   return (
-    <motion.li className={'fw-row fw-' + f.lamp + (open ? ' fw-open' : '')} id={'fw-' + f.f} layout="position"
+    <motion.li className={'fw-row fw-' + f.lamp + (open ? ' fw-open' : '') + (flash ? ' fw-flash' : '')} id={'fw-' + f.f} layout="position"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : .34, ease: EASE }}>
       <div className="fw-main">
         <button type="button" className="fw-head" aria-expanded={open} onClick={toggle}
@@ -188,6 +188,7 @@ export default function Faults() {
   const [sp, setSp] = useSearchParams();
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState<'class' | 'slow'>('class');
+  const [flash, setFlash] = useState('');
   const jumped = useRef(false);
 
   useEffect(() => {
@@ -220,6 +221,15 @@ export default function Faults() {
   // reaction rows in committed logs that are not on the wall (hand-collected series without the runner's table)
   const offOver = (d?.excluded || []).filter(e => e.over || e.fail).reduce((a, e) => a + e.over, 0);
   const pass = FILTERS.find(x => x[0] === filter)![2];
+  // the headline's failed count leads to the fault: shown, opened, scrolled to and marked for a moment
+  const failF = faults.find(f => f.lamp === 'fail');
+  const goFail = (f: string) => {
+    setFilter('all'); setFlash(f);
+    setSp(p => { const q = new URLSearchParams(p); q.set('fault', f); return q; }, { replace: true, preventScrollReset: true });
+    // after the row's runs have unfolded (.32 s), so the scroll lands where the row ends up
+    setTimeout(() => document.getElementById('fw-' + f)?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }), 420);
+    setTimeout(() => setFlash(''), 2600);
+  };
   // Security and attacks first; a class no fault falls in is not a section of its own
   const classes = d?.classes || [], has = (id: string) => faults.some(f => f.cls === id);
   const order = [...classes.filter(c => c.id === 'security'), ...classes.filter(c => c.id !== 'security')].filter(c => has(c.id));
@@ -231,7 +241,7 @@ export default function Faults() {
   const shown = faults.filter(pass);
   const move = { duration: still ? 0 : .34, ease: EASE };
   const spring = still ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 34 };
-  const row = (f: Fault, i: number) => <FaultRow key={f.f} f={f} d={d!} i={i} open={openF === f.f} toggle={() => toggle(f.f)} still={still} />;
+  const row = (f: Fault, i: number) => <FaultRow key={f.f} f={f} d={d!} i={i} open={openF === f.f} toggle={() => toggle(f.f)} still={still} flash={flash === f.f} />;
 
   return (
     <div className={'wrap fw-page' + (d ? '' : ' fw-loading')}>
@@ -246,7 +256,9 @@ export default function Faults() {
           <p className="fw-sum-main">
             <span><b className="num">{n('ok')}/{judged}</b> within budget, of the reactions that have one</span>
             <span><b className={'num' + (n('over') ? ' fw-bad' : '')}>{n('over')}</b> over budget</span>
-            <span><b className={'num' + (n('fail') ? ' fw-bad' : '')}>{n('fail')}</b> failed (no reaction seen)</span>
+            <span>{failF
+              ? <button type="button" className="link-btn fw-tofail" onClick={() => goFail(failF.f)}><b className="num fw-bad">{n('fail')}</b> failed (no reaction seen)</button>
+              : <><b className="num">{n('fail')}</b> failed (no reaction seen)</>}</span>
             <span><b className="num">{rows.length}</b> recorded reactions, {plural(faults.length, 'fault type', 'fault types')}, {plural(runs, 'run', 'runs')}</span>
           </p>
           <p className="fw-sum-rest">Also on the wall: {plural(n('unbudgeted'), 'reaction', 'reactions')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.</p>

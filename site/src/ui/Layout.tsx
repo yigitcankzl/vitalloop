@@ -29,9 +29,19 @@ export default function Layout() {
   useEffect(() => { const id = requestAnimationFrame(() => document.documentElement.classList.add('sub-ease')); return () => cancelAnimationFrame(id); }, []);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.title = titleOf(pathname); }, [pathname]);
   useEffect(() => { warmAll(); }, []);
-  // on a phone the sub-tab row scrolls: bring the active tab into view
-  useEffect(() => { const on = document.querySelector<HTMLElement>('.subbar a.on'), row = on?.parentElement;   // horizontally only: scrollIntoView would cancel the scroll to the top
-    if (on && row) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }, [pathname]);
+  // on a phone both rows scroll sideways: bring the active link into view (horizontally only: scrollIntoView would cancel
+  // the scroll to the top), and while a row has more to its right, its edge fades (data-more) as the hint that it scrolls
+  useEffect(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>('.bar nav, .subbar .tabs')];
+    for (const row of rows) { const on = row.querySelector<HTMLElement>('a.on');
+      if (on) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2; }
+    const mark = () => rows.forEach(r => {   // 'l', 'r' or 'lr': the sides with more of the row beyond them
+      const more = (r.scrollLeft > 2 ? 'l' : '') + (r.scrollLeft + r.clientWidth < r.scrollWidth - 2 ? 'r' : '');
+      if (more) r.dataset.more = more; else delete r.dataset.more; });
+    mark();
+    const ro = new ResizeObserver(mark); rows.forEach(r => { ro.observe(r); r.addEventListener('scroll', mark, { passive: true }); });
+    return () => { ro.disconnect(); rows.forEach(r => r.removeEventListener('scroll', mark)); };
+  }, [pathname, sub]);
   return (
     <>
       <a className="skip" href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
@@ -67,6 +77,8 @@ export default function Layout() {
       </>}
       {/* a keyed CSS fade: an exit animation around lazy routes could leave the next page at opacity 0 */}
       <main key={pathname} id="main" tabIndex={-1} className="page-in"><Suspense fallback={null}><Outlet /></Suspense></main>
+      {/* the two pages without a footer say it in the top bar; where the bar has no room for it (a phone), under the page */}
+      {!bare && FULL.includes(pathname) && <p className="nmd-foot">Not a medical device.</p>}
       {!bare && !FULL.includes(pathname) && <Footer />}
     </>
   );

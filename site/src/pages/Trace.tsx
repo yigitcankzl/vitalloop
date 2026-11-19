@@ -229,16 +229,20 @@ export default function Trace() {
       </header>
 
       <Timeline m={m} za={a} onPick={flyTo} still={still} />
-      <p className="cap tr-cap">Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
-        Dark: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last {gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true
-        widths in the zoom below). Faint green: the patient model.</p>
+      <p className="tr-after"><b>On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.</b> The runaway
+        stops talking to the guardian, so the guardian's watchdog fires and kills it.</p>
       {/* docs/qnx-design.md: vl-patient is the bench ("root (bench)"); "The simulated body and the observer run above the device (50/49), so physiology never waits for the device's CPU" */}
-      <p className="cap tr-cap">Why the patient model (prio {prio('patient')}) outranks the guardian (prio {prio('guardian')}): it is the test bench standing in for the
-        physical patient, not part of the device. It runs above every device process so the simulated physiology never waits for the device's CPU.</p>
-      <p className="tr-after">On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.
-        The runaway stops talking to the guardian: its last message to it is at {lastBefore ? f3(lastBefore.t) + ' s' : '?'}, before the spin starts at {f3(S.from)} s,
-        and it sends {inSpin || 'none'} during the spin before the SIGKILL{afterSig.length ? ` (the ${afterSig.map((s: any) => s.kind === 'msg' ? 'message' : s.kind).join(' and ')} at ${f3(afterSig[0].t)} s come after the signal: its teardown)` : ''},
-        against {fbSends} from the fallback, so the guardian's watchdog fires. SLM's log line: <code>{death ? death.slog : ''}</code> at {death ? f3(death.t) : '?'} s.</p>
+      <p className="cap tr-cap">Dark: each guardian dispatch. Faint green: the patient model. Why the patient model (prio {prio('patient')}) outranks the guardian
+        (prio {prio('guardian')}): it is the test bench standing in for the physical patient, not part of the device. It runs above every device process so the
+        simulated physiology never waits for the device's CPU.</p>
+      <details className="tr-howd"><summary>How this was measured</summary>
+        <p className="cap tr-cap">Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
+          Dark: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last {gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true
+          widths in the zoom below).</p>
+        <p className="cap tr-cap">The runaway's last message to the guardian is at {lastBefore ? f3(lastBefore.t) + ' s' : '?'}, before the spin starts at {f3(S.from)} s,
+          and it sends {inSpin || 'none'} during the spin before the SIGKILL{afterSig.length ? ` (the ${afterSig.map((s: any) => s.kind === 'msg' ? 'message' : s.kind).join(' and ')} at ${f3(afterSig[0].t)} s come after the signal: its teardown)` : ''},
+          against {fbSends} from the fallback. SLM's log line: <code>{death ? death.slog : ''}</code> at {death ? f3(death.t) : '?'} s.</p>
+      </details>
 
       <div className="tr-two">
         <section>

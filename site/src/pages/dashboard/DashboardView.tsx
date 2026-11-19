@@ -13,7 +13,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useRun, type Frame } from '../../lib/rec';
 import { usePlayback } from '../../lib/playback';
-import { DUR, buildModel, countAt, floorOf, fmt, fmt2, kind, mapTxt, upTo, type Model } from './model';
+import { DUR, buildModel, compactRefusals, countAt, isCut, floorOf, fmt, fmt2, kind, mapTxt, upTo, type Model } from './model';
 import { Trends } from './Trends';
 import Transport, { type Mark } from '../../ui/Transport';
 import './dashboard.css';
@@ -163,7 +163,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
       {/* the slot is there from the start; nothing is written in it before the first frame of a recording is in */}
       {!noBanner && <div className={'db-banner ' + (fresh && le ? 'db-fresh db-' + kind(le.event!) : 'db-stale')}>
         <span className="db-bt num">{le ? fmt2(le.t) : s ? fmt2(s.t) : ''}</span>
-        <span className="db-btxt">{le ? le.event : replay ? (s ? 'replaying the recorded run' : '') : 'waiting for the first frame…'}</span>
+        <span className="db-btxt" title={le ? le.event : undefined}>{le ? compactRefusals(le.event!) : replay ? (s ? 'replaying the recorded run' : '') : 'waiting for the first frame…'}</span>
       </div>}
 
       <div className={'db-main' + (bed ? ' db-mbed' : '')}>
@@ -278,9 +278,9 @@ function alarmsOf(s: Frame, frames: Frame[], n: number): [number, string][] {
   if (!G && s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   let low = '';   // the newest refusal or rejection of the last 30 s
   for (let i = n - 1; i >= 0 && frames[i].t > s.t - 30 && !low; i--) if (frames[i].event)
-    low = [...frames[i].event!.split(' · ')].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e)) || '';
+    low = [...compactRefusals(frames[i].event!).split(' · ')].reverse().find(e => /refused|rejected|pressor held|pressor capped/.test(e)) || '';
   // the recorded event line has a length cap: a part cut off mid-text (an unclosed bracket) is marked with an ellipsis
-  if (low) A.push([1, low.replace(/^vl-\S+ /, '') + ((low.match(/\(/g) || []).length > (low.match(/\)/g) || []).length ? '…' : '')]);
+  if (low) A.push([1, low.replace(/^vl-\S+ /, '') + (isCut(low) ? '…' : '')]);
   return A.sort((a, b) => b[0] - a[0]);
 }
 function Alarms({ s, frames, n }: { s?: Frame; frames: Frame[]; n: number }) {

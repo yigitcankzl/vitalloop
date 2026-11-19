@@ -86,7 +86,7 @@ type M = ReturnType<typeof model>;
 // one run's row of the result strip
 const head = (s: ReturnType<typeof sumOf>, r: Day, label: string, tone: 'ok' | 'bad'): ResRow => s ? { label, cells: [
   { n: `${(s.low * 100).toFixed(1)}%`, tone, text: 'of the day below 54 mg/dL' },
-  { n: `${s.min.toFixed(0)} mg/dL`, text: 'lowest blood glucose' + (s.min < .5 ? ' (the model holds glucose at 0, as simglucose does)' : '') },
+  { n: `${s.min.toFixed(0)} mg/dL`, text: 'lowest blood glucose' + (s.min < .5 ? ", the model's floor (simglucose holds glucose at 0)" + (tone === 'bad' ? ', guardian off' : '') : '') },
   { n: `${Math.round(s.tir * 100)}%`, text: `of the day in 70–180${upTo(r)}` },
 ] } : { label, pending: <> (<code>{r.file}</code>: {r.why})</> };
 const bgc = (v: number) => v < 54 ? 'bad' : v < 70 ? 'warn' : v > 180 ? 'warn' : 'ok';

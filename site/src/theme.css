@@ -103,8 +103,18 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 .subbar .tabs > *::after { bottom:0; }
 .subbar .ul { position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--ink); }
 @media (max-width:900px) { .bar { gap:14px; padding:0 14px; } .bar .nmd { display:none; } .bar nav a { padding:0 9px; } .bar nav .ul { left:9px; right:9px; }
-  .subbar { padding:0; } .subbar .tabs { padding:0 28px 0 14px; mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent); } }
-@media (max-width:560px) { .bar { gap:6px; padding:0 10px; font-size:14px; } .bar .logo span, .bar-r { display:none; } .bar nav { flex:1; justify-content:space-between; } .bar nav a { padding:0 6px; } .bar nav .ul { left:6px; right:6px; } }
+  .subbar { padding:0; } .subbar .tabs { padding:0 28px 0 14px; } }
+/* a row that scrolls sideways fades at its right edge while there is more of it (Layout sets data-more) */
+@media (max-width:900px) { .bar nav { overflow-x:auto; scrollbar-width:none; } .bar nav::-webkit-scrollbar { display:none; } .bar nav .ul { bottom:0; } }
+.bar nav[data-more=r], .subbar .tabs[data-more=r] { mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent); }
+.bar nav[data-more=l], .subbar .tabs[data-more=l] { mask-image:linear-gradient(90deg,transparent,#000 28px); }
+.bar nav[data-more=lr], .subbar .tabs[data-more=lr] { mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 56px),transparent); }
+/* a phone: the logo and a smaller wordmark, the sections scrolling between it and Docs */
+@media (max-width:560px) { .bar { gap:10px; padding:0 10px; font-size:14px; } .bar .logo { font-size:17px; gap:7px; } .bar .logo svg { width:22px; height:22px; }
+  .bar nav { flex:1; } .bar nav a { padding:0 7px; } .bar nav .ul { left:7px; right:7px; } .bar-r { gap:0; } }
+/* "Not a medical device" under the two footerless pages, where the top bar has no room for it */
+.nmd-foot { display:none; margin:0; padding:10px 16px 14px; color:var(--ink3); font-size:13.5px; }
+@media (max-width:900px) { .nmd-foot { display:block; } }
 @media (max-width:900px) { :root { --pad:16px; } body { font-size:16.5px; } }
 @keyframes page-in { from { opacity:.6; } }
 .page-in { animation:page-in .18s ease-out; }

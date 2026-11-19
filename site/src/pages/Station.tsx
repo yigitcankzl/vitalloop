@@ -182,6 +182,7 @@ function Recorded({ at }: { at: number | null }) {
       <div className={'stn-below' + (r2 ? '' : ' stn-loading')}>
         <section className="stn-ev">
           <h2>What the kernel refused</h2>
+          <p className="stn-take"><b>The kernel refused every open bed 2's AI tried on bed 1, and its bid for priority 63.</b></p>
           {table.length > 0 && <>
             <table className="tbl stn-table"><thead><tr><th>Logged</th><th>Refused to bed 2's AI</th><th>Result, as recorded</th></tr></thead>
               <tbody>{table.map(r => (
@@ -199,9 +200,11 @@ function Recorded({ at }: { at: number | null }) {
                       <td>{r.ops.map((o, i) => <div key={i}>{o.result}{o.cut ? '…' : ''}</div>)}</td>
                     </>;
                   })()}</tr>))}</tbody></table>
-            <p className="cap">From the frames of <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>, wording as recorded, reported by bed 2's {[...new Set(table.map(r => r.who).filter(Boolean))].join(', ')} during
-              the faults {[...new Set(table.map(r => r.fault).filter(Boolean))].join(' and ')}. <sup>*</sup> The recorder caps an event line's length and cut the last
-              path's error text there; its refusal is recorded. The kernel-refusal count above the beds and on bed 2's screen is the counter in bed 2's frames.</p>
+            <p className="cap stn-foot"><sup>*</sup> The recorder caps an event line's length and cut the last path's error text there; its refusal is recorded.</p>
+            <details className="stn-howd"><summary>How this was measured</summary>
+              <p className="cap">From the frames of <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>, wording as recorded, reported by bed 2's {[...new Set(table.map(r => r.who).filter(Boolean))].join(', ')} during
+                the faults {[...new Set(table.map(r => r.fault).filter(Boolean))].join(' and ')}. The kernel-refusal count above the beds and on bed 2's screen is the counter in bed 2's frames.</p>
+            </details>
           </>}
         </section>
         <section className="stn-what">

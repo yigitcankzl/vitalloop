@@ -72,3 +72,6 @@
   .tr-dl { grid-template-columns:1fr; } .tr-dl dt { border-bottom:0; padding-bottom:0; } .tr-dl dd { padding-top:2px; }
 }
 @media (prefers-reduced-motion: reduce) { .tr-killg.tr-in .tr-ring { animation:none; } }
+/* qualifiers and the measurement's detail, folded under one line */
+.tr-howd { margin:10px 0 0; max-width:130ch; } .tr-howd summary { cursor:pointer; font-size:14.5px; color:var(--ink3); }
+.tr-howd .tr-cap { margin-top:6px; }

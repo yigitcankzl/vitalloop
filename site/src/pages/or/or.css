@@ -48,7 +48,7 @@
 .or-z0 { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:stretch; border-bottom:1px solid var(--rule); min-width:0; }
 .or-pt { display:flex; align-items:center; gap:10px; padding:0 14px 0 6px; min-width:0; white-space:nowrap; }
 .or-menu { position:relative; }
-.or-menu > button { cursor:pointer; width:32px; height:32px; display:grid; place-items:center; color:var(--dim); border:1px solid var(--rule); background:none; padding:0; }
+.or-menu > button { cursor:pointer; height:32px; display:flex; align-items:center; gap:7px; padding:0 9px; color:var(--dim); border:1px solid var(--rule); background:none; font:500 13px var(--f); white-space:nowrap; }
 .or-menu > button:hover, .or-menu > button[aria-expanded="true"] { color:var(--txt); border-color:var(--s-line2); }
 .or-menu nav { position:absolute; z-index:30; top:38px; left:0; background:#0a1016; border:1px solid var(--s-line2); padding:6px 0; width:min(460px, calc(100vw - 16px)); max-height:calc(100vh - var(--bar) - 60px); overflow-y:auto; white-space:normal; }
 .or-menu nav a { display:block; padding:7px 14px; color:var(--txt); text-decoration:none; font-size:14px; line-height:1.3; border-left:2px solid transparent; }
@@ -159,6 +159,11 @@
 /* the current fault on one line: its time first, so an ellipsis only ever cuts the description (full text in the tooltip) */
 .or-ms-now { flex:1 1 0; min-width:0; }
 .or-ms .or-m .or-ms-ph { font-size:clamp(13px, calc(1.7 * var(--vh)), 17px); font-weight:600; color:#E6C46A; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+/* 1280 to 1699 px: the current fault has a line of its own above the clocks and wraps rather than being cut (wider, one line has room) */
+@media (min-width:1280px) and (max-width:1699px) {
+  .or-ms { flex-wrap:wrap; row-gap:2px; } .or-ms .or-m:last-child { flex:1 0 100%; order:-1; }
+  .or-ms .or-m .or-ms-ph { white-space:normal; text-overflow:clip; }
+}
 .or-board { display:grid; grid-template-columns:minmax(0, 1.08fr) minmax(0, 1fr); min-height:0; }
 .or-team { border-right:1px solid var(--rule); min-height:0; overflow:hidden; display:flex; flex-direction:column; }
 .or-team h3, .or-logw h3 { margin:0; padding:4px 12px 2px; font:600 12.5px/1.2 var(--f); color:var(--dim); display:flex; justify-content:space-between; gap:0 8px; white-space:nowrap; }
@@ -331,7 +336,7 @@
   .or-main { grid-template-columns:minmax(0, 1fr); grid-template-rows:none; }
   .or-z1 { grid-template-rows:repeat(5, 110px); } .or-z3 { min-height:300px; } .or-board { grid-template-columns:minmax(0, 1fr); } .or-led { max-height:260px; }
   .or-team { border-right:0; } .or-team li { min-height:34px; }
-  .or-info { flex-wrap:wrap; padding-bottom:10px; } .or-jump { margin-left:0; } .or-menu > button { width:36px; height:36px; } .or-flags { display:block; } .or-root a.or-flagl { white-space:normal; display:block; }
+  .or-info { flex-wrap:wrap; padding-bottom:10px; } .or-jump { margin-left:0; } .or-menu > button { height:36px; } .or-flags { display:block; } .or-root a.or-flagl { white-space:normal; display:block; }
   .or-legend, .or-src { white-space:normal; flex:1 1 100%; margin-left:0; }
 }
 /* a phone: the wall display stacks and wraps instead of running off the side */

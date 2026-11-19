@@ -95,12 +95,12 @@
 .th-lead { margin:14px 0 0; color:var(--ink2); max-width:104ch; }
 .th-parts { margin:8px 0 0; padding-left:20px; color:var(--ink2); display:grid; grid-template-columns:1fr 1fr; column-gap:40px; max-width:104ch; }
 .th-tblwrap { overflow-x:auto; margin-top:22px; }
-.th-tbl { min-width:1040px; line-height:1.4; }
+.th-tbl { min-width:940px; line-height:1.4; }
 .th-tbl th { white-space:nowrap; }
 .th-tbl td { font-size:15px; }
 .th-tbl td:first-child { white-space:nowrap; }
 .th-tbl tr.th-sub td:first-child { font-weight:400; padding-left:18px; }
-.th-tbl td:last-child { white-space:nowrap; }
+.th-tbl td:last-child { white-space:nowrap; }   /* the table fits a 944 px page (min-width 940): the other columns wrap instead */
 .th-more { margin:28px 0 0; color:var(--ink2); max-width:104ch; }
 .th-more a { font-weight:500; }
 

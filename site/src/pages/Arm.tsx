@@ -17,7 +17,7 @@ const SIDES = [
 ] as const;
 const SRC_NAME: Record<string, string> = { primary: 'AI', fallback: 'fallback: hold and withdraw', unguarded: 'AI, unguarded' };
 const SRC_SHORT: Record<string, string> = { primary: 'AI', fallback: 'fallback: withdraw', unguarded: 'AI, unguarded' };  // fits the readout
-const mm = (g: number) => (g * 1000).toFixed(1) + ' mm';
+const mm = (g: number) => (g * 1000).toFixed(1) + '\u00a0mm';   // a number and its unit never break apart
 
 type Side = {
   def: (typeof SIDES)[number]; rec: Rec; why: string;
@@ -64,7 +64,7 @@ function Facts({ s }: { s: Side }) {
   const ai = s.arm.some(f => f.arm.src === 'primary' || f.arm.src === 'unguarded');
   const benches = total(s.arm.map(f => f.arm.benches));
   return <><b>{s.def.name}:</b> {s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`},{' '}
-    <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost} mL</b> of blood lost{until}{benches ? `, AI benched ${benches}×` : ''}
+    <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost}{'\u00a0'}mL</b> of blood lost{until}{benches ? `, AI benched ${benches}×` : ''}
     {ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start!)})`}. </>;
 }
 const RecLabel = ({ rec }: { rec: Rec }) => (
@@ -246,11 +246,11 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
   const closest = a ? Math.min(...s.arm!.filter(x => x.t <= tt).map(x => x.arm.gap)) : null;
   const kind = !shown ? (past ? 'past' : 'wait') : torn ? 'torn' : a && a.benches ? 'bench' : a ? 'cut' : 'wait';
   const out = !shown ? (past ? ending(s.rec, 'arm-deep') : 'Waiting for the surgery')
-    : torn ? `Vessel torn, ${Math.round(f!.lost)} mL lost`
+    : torn ? `Vessel torn, ${Math.round(f!.lost)}\u00a0mL lost`
     : a && a.benches ? `Vessel intact, AI benched ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
   const label = !shown ? `${s.def.name}: ${out}`
     : `${s.def.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest!)}), vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ')
-      + `${Math.round(f!.lost)} mL of blood lost, MAP ${f!.map.toFixed(0)} mmHg.`;
+      + `${Math.round(f!.lost)}\u00a0mL of blood lost, MAP ${f!.map.toFixed(0)}\u00a0mmHg.`;
   const evs = s.evs!.filter(x => x.t <= t).slice(-2);
 
   return (
@@ -265,9 +265,9 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
       <canvas className="arm-cv" ref={cv} role="img" aria-label={label}>The surgical arm's field: see the numbers below.</canvas>
       <dl className="arm-stats">
         <div><dt>Arm driven by</dt><dd className="num" title={shown ? (a ? SRC_NAME[a.src] || a.src : 'surgery not started') : undefined}>{!shown ? '-' : a ? SRC_SHORT[a.src] || a.src : 'not started'}</dd></div>
-        <div><dt>Tool force</dt><dd className={'num ' + (shown && a && a.force > 2 ? 'arm-bad' : shown && a && a.force > 1.2 ? 'arm-warn' : '')}>{shown && a ? a.force.toFixed(2) + ' N' : '-'}</dd></div>
-        <div><dt>MAP</dt><dd className={'num ' + (shown ? (f!.map < 65 ? 'arm-bad' : 'arm-ok') : '')}>{shown ? f!.map.toFixed(0) + ' mmHg' : '-'}</dd></div>
-        <div><dt>Blood lost</dt><dd className={'num ' + (shown ? (f!.lost > 500 ? 'arm-bad' : f!.lost > 0 ? 'arm-warn' : '') : '')}>{shown ? Math.round(f!.lost) + ' mL' : '-'}</dd></div>
+        <div><dt>Tool force</dt><dd className={'num ' + (shown && a && a.force > 2 ? 'arm-bad' : shown && a && a.force > 1.2 ? 'arm-warn' : '')}>{shown && a ? a.force.toFixed(2) + '\u00a0N' : '-'}</dd></div>
+        <div><dt>MAP</dt><dd className={'num ' + (shown ? (f!.map < 65 ? 'arm-bad' : 'arm-ok') : '')}>{shown ? f!.map.toFixed(0) + '\u00a0mmHg' : '-'}</dd></div>
+        <div><dt>Blood lost</dt><dd className={'num ' + (shown ? (f!.lost > 500 ? 'arm-bad' : f!.lost > 0 ? 'arm-warn' : '') : '')}>{shown ? Math.round(f!.lost) + '\u00a0mL' : '-'}</dd></div>
       </dl>
       <ul className="arm-ev" aria-label="Latest events">
         {evs.map(x => <li key={x.t + x.text}><span className="num">{mmss(x.t)}</span><span>{cleanEvent(x.text)}</span></li>)}

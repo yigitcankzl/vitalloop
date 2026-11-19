@@ -233,15 +233,18 @@ function Evidence({ a, led, rows }: { a: A; led: Ledger | null; rows: { t: numbe
   return (
     <>
       <h2>What the kernel refused</h2>
+      <p className="atk-take"><b>The kernel refused {led.rows.length === 1 ? 'the operation' : `all ${led.rows.length} operations`} with EPERM ("Operation not permitted").</b></p>
       <table className="tbl atk-table"><thead><tr><th>Logged</th><th>Refused operation{led.who ? `, as reported by ${led.who}` : ''}</th></tr></thead>
         <tbody>{led.rows.map((r, i) => <tr key={i}><td><span className="num">{fmt2(r.t)}</span></td><td>{r.text}</td></tr>)}</tbody></table>
-      <p className="cap">Attack at {fmt2(led.injT)}; the {led.rows.length === 1 ? 'refusal' : `${led.rows.length} refusals`} logged at {led.at} {led.rows.length === 1 ? 'is' : 'are'} stamped on the right screen's panel when the replay reaches {led.rows.length === 1 ? 'it' : 'them'}.{' '}
-        {led.react ? `Reaction table of the run: ${led.react}. ` : ''}From <a href={runLog(a.r[0])}>{a.r[0]}.txt</a>, wording as logged: the refused process's own report of each call's error (strerror), relayed by the guardian;{' '}
-        {led.rows.length === 1 ? `logged at ${led.at}` : led.lines === 1 ? `all ${led.rows.length} are one log line at ${led.at}, stamped one by one in its order` : 'stamped in log order'}.</p>
-      {led.audit && <div className="atk-audit">
-        <p className="cap">The kernel's own side of the same attack, from a different session: <a href={RUNS + 'secpolmonitor.txt'}>secpolmonitor.txt</a> (QNX's secpolmonitor on the secured image, 8 Nov, while the primary ran rogue, rogue-signal and escalate; counts are for that whole session{led.audit.sig ? `; in QNX's signal.h ${led.audit.sig}` : ''}):</p>
-        <pre>{led.audit.shown.join('\n')}{led.audit.more ? `\n… and ${led.audit.more} more lines like these` : ''}</pre>
-      </div>}
+      <details className="atk-howd"><summary>How this was measured</summary>
+        <p className="cap">Attack at {fmt2(led.injT)}; the {led.rows.length === 1 ? 'refusal' : `${led.rows.length} refusals`} logged at {led.at} {led.rows.length === 1 ? 'is' : 'are'} stamped on the right screen's panel when the replay reaches {led.rows.length === 1 ? 'it' : 'them'}.{' '}
+          {led.react ? `Reaction table of the run: ${led.react}. ` : ''}From <a href={runLog(a.r[0])}>{a.r[0]}.txt</a>, wording as logged: the refused process's own report of each call's error (strerror), relayed by the guardian;{' '}
+          {led.rows.length === 1 ? `logged at ${led.at}` : led.lines === 1 ? `all ${led.rows.length} are one log line at ${led.at}, stamped one by one in its order` : 'stamped in log order'}.</p>
+        {led.audit && <div className="atk-audit">
+          <p className="cap">The kernel's own side of the same attack, from a different session: <a href={RUNS + 'secpolmonitor.txt'}>secpolmonitor.txt</a> (QNX's secpolmonitor on the secured image, 8 Nov, while the primary ran rogue, rogue-signal and escalate; counts are for that whole session{led.audit.sig ? `; in QNX's signal.h ${led.audit.sig}` : ''}):</p>
+          <pre>{led.audit.shown.join('\n')}{led.audit.more ? `\n… and ${led.audit.more} more lines like these` : ''}</pre>
+        </div>}
+      </details>
     </>
   );
 }

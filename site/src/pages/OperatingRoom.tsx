@@ -72,7 +72,8 @@ function RunMenu({ run }: { run: string }) {
   return (
     <div className="or-menu" ref={box}>
       <button type="button" aria-label="Operating room recordings" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M0 1h16M0 6h16M0 11h16" stroke="currentColor" strokeWidth="1.6" /></svg>
+        {/* the OR recordings, not a site menu: named, with a down chevron, so it does not read as a third navigation row */}
+        Recordings<svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
       </button>
       <AnimatePresence>
         {open && (

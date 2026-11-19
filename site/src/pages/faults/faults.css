@@ -131,3 +131,7 @@
 .fw-off { margin:36px 0 0; color:var(--ink3); font-size:15px; max-width:92ch; }
 .fw-off + .fw-fda { margin-top:20px; }
 .fw-none { margin-top:46px; padding-top:14px; border-top:1px solid var(--rule); } .fw-none summary { color:var(--ink2); }
+/* the headline's failed count: a link to its row, which is marked for a moment when it lands */
+.fw-tofail { font:inherit; color:inherit; text-align:left; } .fw-tofail b { text-decoration:underline; text-underline-offset:3px; }
+.fw-flash { animation:fw-flash 2.4s ease-out; } @keyframes fw-flash { 0%, 40% { background:rgba(200,30,50,.10); box-shadow:inset 3px 0 0 var(--bad); } 100% { background:transparent; box-shadow:none; } }
+@media (prefers-reduced-motion:reduce) { .fw-flash { animation:none; box-shadow:inset 3px 0 0 var(--bad); } }

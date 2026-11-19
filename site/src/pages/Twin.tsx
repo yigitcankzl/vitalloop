@@ -222,8 +222,9 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
   }, [marks.length]);
 
   const q = f?.qnx || {}, lag = f?.guardianLag || 0, starved = !!f && lag > 5;
-  const gs: [string, string] = !f ? ['--', ''] : !f.guarded ? ['Off', 'bad'] : starved ? ['Starved', 'bad'] : f.active === 'fallback' ? ['Fallback', 'warn']
-    : f.active === 'primary' ? ['Primary', 'ok'] : [String(f.active || '--'), ''];
+  // the guardian's own state; who it lets drive the pump is a line of its own under it (while it runs)
+  const gs: [string, string] = !f ? ['--', ''] : !f.guarded ? ['Off', 'bad'] : starved ? ['Starved', 'bad'] : ['Running', f.active === 'fallback' ? 'warn' : 'ok'];
+  const inCtl = !f || !f.guarded || starved ? '' : f.active === 'primary' ? 'primary AI' : f.active === 'fallback' ? 'fallback' : String(f.active || '');
   const gName = gs[0].charAt(0).toUpperCase() + gs[0].slice(1);
   // the recorded twin: the side's name says its priorities and the lede that neither side has the policy, so only the guardian's state
   const chips: [string, boolean][] = !f ? [] : [
@@ -253,7 +254,7 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
           <dd className={'num tw-g' + (gs[1] ? ' tw-' + gs[1] : '')}>
             <Swap k={gName} on={swap}>{gName}</Swap>
           </dd>
-          <small>{starved && ranAt != null ? `silent for ${fmt2(f!.t - ranAt)}` : ''}</small></div>
+          <small>{starved && ranAt != null ? `silent for ${fmt2(f!.t - ranAt)}` : inCtl ? `in control: ${inCtl}` : ''}</small></div>
         <div><dt>Sim</dt><dd className="num">{f ? fmt2(f.t) : '--'}</dd><small /></div>
       </dl>
       <p className="tw-stamp" aria-live="polite">

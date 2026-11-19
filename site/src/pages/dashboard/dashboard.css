@@ -86,7 +86,7 @@
 .db-root button.db-fault { border-color:#6b4c10; color:var(--s-warn); } .db-root button.db-clin { border-color:#1d4f63; color:var(--s-spo2); } .db-root button.db-sel { border-color:var(--s-spo2); color:var(--s-spo2); }
 .db-note { color:var(--s-dim); font-size:13px; }
 .db-log { border-left:1px solid var(--db-line); padding:8px 14px; overflow:auto; font-size:15px; }
-.db-log div { padding:2px 0; border-bottom:1px solid #111a22; }
+.db-log div { padding:2px 0; border-bottom:1px solid #111a22; overflow-wrap:anywhere; min-width:0; }
 .db-log .db-bad { color:#ff8f9b; } .db-log .db-warn { color:var(--s-warn); } .db-log .db-ok { color:var(--s-ok); } .db-log .db-info { color:var(--s-spo2); }
 .db-tm { color:var(--s-dim); margin-right:8px; }
 /* replay: the live inject and clinician controls would do nothing, so the event log takes the footer */

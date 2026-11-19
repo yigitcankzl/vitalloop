@@ -39,6 +39,29 @@ export type Model = {
   marks: Mark[];       // the chart's event markers
   evFrames: number[];  // indices of the frames that carry an event
 };
+// One frame's event can name several refused opens ("who: fault: /dev/a refused (Operation not permitted) · /dev/b refused (…)").
+// The recorder caps an event line's length, so the last one's error text may be cut mid-word ("(Operation not perm"); the
+// word "refused" is recorded for each. Shown as one line: "who: fault: 4 opens refused (Operation not permitted): /dev/a,
+// /dev/b, …", the error text taken from the ones recorded in full. Anything else is returned as recorded.
+const OPEN = /^((?:[^:·]+: [^:·]+: )?)(\/dev\/\S+) refused \(([^)]*)\)?$/;
+export function compactRefusals(ev: string): string {
+  const parts = ev.split(' · '), out: string[] = [];
+  for (let i = 0; i < parts.length;) {
+    const m0 = parts[i].match(OPEN); let j = i + 1;
+    if (m0) while (j < parts.length) { const m = parts[j].match(OPEN); if (!m || m[1]) break; j++; }
+    const run = parts.slice(i, j).map(p => p.match(OPEN)!);
+    const full = m0 ? run.filter(m => m[0].endsWith(')')).map(m => m[3]) : [];
+    const err = full[0];
+    if (m0 && run.length > 1 && err && full.every(e => e === err) && run.every(m => err.startsWith(m[3])))
+      out.push(`${m0[1]}${run.length} opens refused (${err}): ${run.map(m => m[2]).join(', ')}`);
+    else out.push(...parts.slice(i, j));
+    i = j;
+  }
+  return out.join(' · ');
+}
+/** a part of an event the recorder cut off mid-text (an unclosed bracket) */
+export const isCut = (part: string) => (part.match(/\(/g) || []).length > (part.match(/\)/g) || []).length;
+
 export function buildModel(src: Frame[]): Model {
   const m: Model = { frames: [], locked: [], hypo: [], events: [], marks: [], evFrames: [] };
   let lastT = -1, locked = false, hypo = 0;
@@ -48,7 +71,7 @@ export function buildModel(src: Frame[]): Model {
     m.frames.push(f); lastT = f.t;
     if (f.event) {
       m.evFrames.push(i);
-      f.event.split(' · ').forEach((part: string) => {
+      compactRefusals(f.event).split(' · ').forEach((part: string) => {
         const k = kind(part);
         m.events.push({ i, t: f.t, part, k });
         const fm = part.match(/fault injected: (\S+)/);
