@@ -109,7 +109,9 @@ function draw(c: HTMLCanvasElement, m: Model, n: number, embed: boolean) {
     g.fillStyle = colors.fault; g.fillText(lb.text, x0, yc);
   }
   g.fillStyle = C.dim; g.textBaseline = 'alphabetic';
-  for (let mnt = 0; mnt <= 40; mnt += W - L - R < 330 ? 10 : 5) g.fillText(mnt + 'm', x(mnt * 60) - 10, H - 6);
+  // the last label ends at the chart's right edge rather than past it
+  for (let mnt = 0; mnt <= 40; mnt += W - L - R < 330 ? 10 : 5) { if (mnt === 40) g.textAlign = 'right'; g.fillText(mnt + 'm', mnt === 40 ? W - 2 : x(mnt * 60) - 10, H - 6); }
+  g.textAlign = 'left';
 }
 
 export const Trends = memo(function Trends({ model, n, embed, onSeek }: { model: Model; n: number; embed: boolean; onSeek?: (t: number) => void }) {

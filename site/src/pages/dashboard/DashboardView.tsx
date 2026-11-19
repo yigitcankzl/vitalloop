@@ -56,7 +56,7 @@ export function DashboardView(p: ViewProps) {
   const lw = fit.w / fit.k;   // layout width, as the old page's frame saw it
   const compact = !!p.embed && fit.w > 0 && fit.w < COMPACT;
   const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.embed && p.noBanner ? 'db-nobanner' : '', p.playing === false ? 'db-paused' : '',
-    lw <= 1400 ? 'db-w1400' : '', lw <= 900 && !compact ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
+    lw <= 1400 ? 'db-w1400' : '', (lw <= 900 || (!p.embed && lw <= 1100)) && !compact ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
     !compact && lw > 900 && (p.embed || innerHeight <= 800 || (fit.h > 0 && fit.h < SHORT)) ? 'db-short' : ''].filter(Boolean).join(' ');
   return (
     <div ref={box} className={p.embed ? 'db-fit' : 'db-fit db-fit-full'} style={p.embed ? { height: fit.h * fit.k } : undefined}>
@@ -190,7 +190,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
             <div className="db-val num" style={{ color: 'var(--s-pump)' }}>{s ? s.pump.toFixed(0) : '--'}</div>
             <div className="db-nsub"><span>infused {s ? s.infused : 0} mL</span>{s && s.pressor > 0 && <span>norepinephrine {s.pressor.toFixed(1)} µg/min</span>}</div></div>
           {(bed !== 'ward' || compact) && <div className="db-num db-small db-lost"><div className="db-lbl"><span>Blood lost mL</span>
-            {s && <span style={{ color: s.bleed > 0 ? 'var(--s-bad)' : 'var(--s-ok)' }}>{s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : 'bleeding stopped'}</span>}</div>
+            {s && <span style={{ color: s.bleed > 0 ? 'var(--s-bad)' : s.lost > 0 ? 'var(--s-ok)' : 'var(--s-dim)' }}>{s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : s.lost > 0 ? 'bleeding stopped' : 'not bleeding yet'}</span>}</div>
             <div className="db-val num">{s ? Math.round(s.lost) : '--'}</div>
             {/* compact: the body figure's caption, as text */}
             {compact && s && <div className="db-nsub">{s.vol ? <span>blood volume {Math.round(100 * volFrac(s, frames[0]))}%</span> : null}<span>given {((s.infused || 0) / 1000).toFixed(1)} of 4 L</span></div>}</div>}
@@ -203,7 +203,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
       {!embed && <footer className="db-foot">
         {!replay && <Controls s={s} live={live} />}
         {/* two columns only once there are lines enough for both; a short log runs the full width */}
-        <div className={'db-log' + (model && upTo(model.events, n) < 8 ? ' db-log1' : '')}>{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
+        <div className={'db-log' + (model && upTo(model.events, n) < 8 ? ' db-log1' : '')} tabIndex={0} role="log" aria-label="Event log, newest first">{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
           <div key={a.length - j} className={'db-' + e.k}><span className="db-tm num">{fmt2(e.t)}</span>{e.part}</div>)}</div>
       </footer>}
     </>
@@ -287,7 +287,7 @@ function alarmsOf(s: Frame, frames: Frame[], n: number): [number, string][] {
 function Alarms({ s, frames, n }: { s?: Frame; frames: Frame[]; n: number }) {
   const A = s ? alarmsOf(s, frames, n) : [];
   return (
-    <div className="db-alarms"><div className="db-ah">Alarms</div>
+    <div className="db-alarms" tabIndex={0} role="region" aria-label="Alarms"><div className="db-ah">Alarms</div>
       {A.length ? A.map(([p, t], i) => { const full = t + (s!.audioPaused && p === 3 ? ' (audio paused)' : '');
         // device paths may break after a slash (zero-width space) rather than mid-word; the full text is in the title
         return <div key={i} className={`db-a db-a${p}`}><span className="db-ap">{'!'.repeat(p)}</span><span title={full}>{full.replace(/\//g, '/​')}</span></div>; })

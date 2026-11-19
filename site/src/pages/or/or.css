@@ -88,7 +88,7 @@
 .or-nb { display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:4px 10px; padding:4px 14px 4px 12px; border-left:1px solid var(--rule); min-width:0; min-height:0; overflow:hidden; color:var(--c); position:relative; }
 .or-lab { display:flex; flex-direction:column; gap:1px; align-self:stretch; justify-content:flex-start; padding-top:4px; min-width:0; }
 .or-lab b { font:600 18px/1 var(--f); }
-.or-lab > span { font-size:12px; color:var(--c); opacity:.75; }
+.or-lab > span { font-size:12px; color:var(--c); }   /* full colour: at .75 the red ART line fell to 4.07:1 */
 .or-lab em { font-style:normal; font-size:12px; color:var(--dim); line-height:1.2; }
 .or-hr-note { display:block; white-space:nowrap; font-size:12px; }
 .or-n { font:600 var(--num)/.86 var(--f); font-variant-numeric:tabular-nums; text-align:right; letter-spacing:-.01em; white-space:nowrap; }

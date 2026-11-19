@@ -50,7 +50,8 @@ function Replay({ sp }: { sp: URLSearchParams }) {
           <h2>What was recorded</h2>
           <p className="tw-outcome">At 15:01 a runaway SCHED_FIFO loop is injected into the AI on both targets
             (<Link to="/bedside?run=twin-cpu-hog-L&from=840">twin-cpu-hog-L</Link>, <Link to="/bedside?run=twin-cpu-hog-R&from=840">twin-cpu-hog-R</Link>).
-            Flat priorities: the guardian never runs again and the patient ends at MAP 38, 62% hypotensive. With the plan, the runaway is killed at 15:07 and hypotension stays at 1%.</p>
+            Flat priorities: the guardian never runs again and the patient ends at MAP 38, 62% hypotensive. With the plan, the runaway is killed at 15:07 and hypotension stays at 1%:
+            6 frames after the fault, 1.2 s wall at 5×.</p>
         </section>
         <section>
           <h2>Reading it</h2>
@@ -69,7 +70,7 @@ const Pending = ({ rec }: { rec: Rec }) => (
   <div className="tw-pending" role="note"><strong>QNX recording pending</strong><code>{rec.file}</code><span>{rec.why}. Nothing is drawn in its place.</span></div>
 );
 
-const NAMES = ['Flat priorities', 'Priority plan'], JUMPS = ['runaway starts', 'watchdog kills it, priority plan', "flat side's pump stops itself"];
+const NAMES = ['Flat priorities', 'Priority plan'], JUMPS = ['runaway starts', 'watchdog kills it in 6 frames (1.2 s wall), priority plan', "flat side's pump stops itself"];
 const noop = () => {};
 // The screen's final box while the two recordings load: the same rows as the replay, with no frames, the transport disabled.
 function Shell() {
@@ -246,16 +247,15 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
           : <p className={'tw-out' + (chips[chips.length - 1][1] ? '' : ' tw-bad')}>{chips.map(([text], i) => (i ? ', ' + text.charAt(0).toLowerCase() + text.slice(1) : text)).join('')}</p>}
       </div>
       <dl className="tw-vit">
-        <div><dt>MAP mmHg, patient</dt><dd className={'num tw-big' + (f && f.map < HYPO ? ' tw-bad' : '')}>{f ? mapTxt(f.map) : '--'}</dd><small /></div>
-        <div><dt>Pump mL/min</dt><dd className="num">{f ? f.pump.toFixed(0) : '--'}</dd><small /></div>
-        <div><dt>Commanded</dt><dd className={'num' + (starved || (f && !f.guarded) ? ' tw-stale' : '')}>{f && f.pumpCmd != null ? f.pumpCmd.toFixed(0) : '--'}</dd>
-          <small>{starved && ranAt != null ? `frozen since ${fmt2(ranAt)}` : ''}</small></div>
+        <div><dt>MAP mmHg, patient</dt><dd className={'num tw-big' + (f && f.map < HYPO ? ' tw-bad' : '')}>{f ? mapTxt(f.map) : '--'}<small /></dd></div>
+        <div><dt>Pump mL/min</dt><dd className="num">{f ? f.pump.toFixed(0) : '--'}<small /></dd></div>
+        <div><dt>Commanded</dt><dd className={'num' + (starved || (f && !f.guarded) ? ' tw-stale' : '')}>{f && f.pumpCmd != null ? f.pumpCmd.toFixed(0) : '--'}
+          <small>{starved && ranAt != null ? `frozen since ${fmt2(ranAt)}` : ''}</small></dd></div>
         <div><dt>Guardian</dt>
           <dd className={'num tw-g' + (gs[1] ? ' tw-' + gs[1] : '')}>
             <Swap k={gName} on={swap}>{gName}</Swap>
-          </dd>
-          <small>{starved && ranAt != null ? `silent for ${fmt2(f!.t - ranAt)}` : inCtl ? `in control: ${inCtl}` : ''}</small></div>
-        <div><dt>Sim</dt><dd className="num">{f ? fmt2(f.t) : '--'}</dd><small /></div>
+          <small>{starved && ranAt != null ? `silent for ${fmt2(f!.t - ranAt)}` : inCtl ? `in control: ${inCtl}` : ''}</small></dd></div>
+        <div><dt>Sim</dt><dd className="num">{f ? fmt2(f.t) : '--'}<small /></dd></div>
       </dl>
       <p className="tw-stamp" aria-live="polite">
         <AnimatePresence mode="popLayout" initial={false}>
@@ -271,9 +271,10 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
       <canvas className="tw-chart" ref={chart} role="img"
         aria-label={f ? `${name}, at ${fmt2(f.t)}: MAP ${mapTxt(f.map)} mmHg, pump ${f.pump.toFixed(0)} mL/min, guardian ${gName.toLowerCase()}.` : `${name}: no frames yet`} />
       <ul className="tw-log" aria-label="Events, newest first">
-        <AnimatePresence initial={false}>
+        {/* the rows below step down at once and only the new one fades in: a sliding row would pass under the new one */}
+        <AnimatePresence initial={false} mode="popLayout">
           {log.slice(0, 6).map(e => (
-            <motion.li key={e.t + e.text} layout={moving ? 'position' : false} initial={pop(-8)} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0 } }}
+            <motion.li key={e.t + e.text} initial={moving ? { opacity: 0 } : false} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0 } }}
               transition={{ duration: moving ? .22 : 0 }}>
               <span className="tw-tm num">{fmt2(e.t)}</span><span className={'tw-' + e.k} title={e.text}>{e.text}</span>
             </motion.li>

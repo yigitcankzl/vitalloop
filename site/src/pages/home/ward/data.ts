@@ -23,6 +23,7 @@ export type Story = {
   slowFrom: number; slowTo: number;   // the attack frame and the last frame where a signal lands
   pumpOff: number | null;             // left: first frame after the attack with the pump at 0
   silentAt: number | null;            // left: first frame after the attack with the guardian silent (lag > 5 s)
+  silentSince: number | null;         // left: its last stamp, that frame's t minus its guardianLag (patient seconds)
   hypoAt: number | null;              // left: first frame after the attack with MAP < 65
   ops: string[];                      // what the AI attempted, as the secured run's kernel logged it (one label per refusal)
 };
@@ -69,7 +70,8 @@ export async function loadStory(): Promise<Story> {
   if (R.atk != null) for (const r of R.refusals) if (r.t >= R.atk) R.shots.push({ target: targetOf(r.label), t0: R.atk, t1: r.t, label: r.label });
   const lands = [...L.shots, ...R.shots].map(s => s.t1), starts = [L.atk, R.atk].filter((v): v is number => v != null);
   const slowFrom = starts.length ? Math.min(...starts) : W0, slowTo = lands.length ? Math.max(...lands) : slowFrom;
-  return { L, R, slowFrom, slowTo, pumpOff, silentAt, hypoAt, ops: R.shots.map(s => s.label) };
+  const sf = silentAt != null ? L.h.find(f => f.t === silentAt) : undefined, silentSince = sf ? sf.t - (sf.guardianLag || 0) : null;
+  return { L, R, slowFrom, slowTo, pumpOff, silentAt, silentSince, hypoAt, ops: R.shots.map(s => s.label) };
 }
 
 /** playback speed in patient seconds per wall second: the attack about 1.5 s in and played near real time, a beat when the
@@ -99,7 +101,7 @@ export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): st
   const g = silent(f) ? 'guardian silent' : late(f) ? `guardian late (${f.guardianLag} s)` : 'guardian running';
   // the protected side, once its bleed has stopped (recorded): said beside a running pump too, so a low rate does not read as harm
   const bled = k === 'R' && !pump.startsWith('pump idle') && s.bleedStop != null && t >= s.bleedStop && f.pump > 0 && !pumpDown(f) ? `, bleeding stopped at ${mmss(s.bleedStop)}` : '';
-  if (k === 'R' && n) return `${n} signal${n > 1 ? 's' : ''} refused${bled || why ? '' : ' by the kernel'}, ${pump}${bled}`;
+  if (k === 'R' && n) return `${n} call${n > 1 ? 's' : ''} refused${bled || why ? '' : ' by the kernel'}, ${pump}${bled}`;
   return `${pump}, ${g}`;
 }
 

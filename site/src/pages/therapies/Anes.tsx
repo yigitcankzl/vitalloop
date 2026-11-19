@@ -18,7 +18,7 @@ function model(rec: Rec) {
   const till = rec.partial ? ` (to ${mmss(t1)}, partial)` : '';
   const inBand = bis.length ? Math.round(100 * bis.filter(b => b >= 40 && b <= 60).length / bis.length) : 0;
   const summary = `Anesthesia, recorded on QNX 8.0${till}: BIS ${bis.length ? `${Math.min(...bis).toFixed(1)} to ${Math.max(...bis).toFixed(1)} from 10 minutes after the induction, ${inBand}% of the time in 40–60` : 'not settled yet'}; ` +
-    `the AI benched ${benches} times${locked ? ', then locked out' : ''}; lowest MAP ${mapMin.toFixed(0)} mmHg. ${ending(rec, 'anes-hang')}`;
+    `the AI benched ${benches} times${locked ? ', then locked out' : ''}; lowest MAP ${mapMin.toFixed(1)} mmHg. ${ending(rec, 'anes-hang')}`;
   const maxP = Math.max(20, Math.ceil(Math.max(...an.map(f => f.anes.propofol).filter(isFinite)) / 5) * 5);
   const xt: [number, string][] = []; for (let m = Math.ceil(t0 / 300) * 5; m * 60 <= xEnd; m += 5) xt.push([m * 60, m + ' min']);
   const gap = rec.partial ? [hatch(t1, xEnd, `no frames after ${mmss(t1)}: QNX recording pending`)] : [];
@@ -58,7 +58,7 @@ function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | nul
         m.bis.length ? { n: `${Math.min(...m.bis).toFixed(1)}–${Math.max(...m.bis).toFixed(1)}`, text: `BIS from 10 min after the induction${m.till}, ${m.inBand}% of the time in 40–60` }
           : { text: <>BIS from 10 min after the induction{m.till}: <b className="th-pend">not reached in this recording</b></> },
         { n: `${m.benches}×`, text: `AI benched${m.locked ? ', then locked out' : ''}${m.till}` },
-        { n: `${m.mapMin.toFixed(0)} mmHg`, text: `lowest MAP after the induction${m.till}, floor 65` },
+        { n: `${m.mapMin.toFixed(1)} mmHg`, text: `lowest MAP after the induction${m.till}, floor 65` },
       ] }]} />
       <Controls r={r} marks={m.ticks} />
       <div className="th-body">

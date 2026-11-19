@@ -350,7 +350,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
             </div>
             <div {...hitOf('hd')} className={'or-ws or-ws-hd' + hitOf('hd').className}
               aria-label={`Norepinephrine ${fin(f.pressor) ? f.pressor.toFixed(1) + ' micrograms per minute' : '-'}; fluid pump ${fx(f.pump)} mL per minute, ${fx(f.infused)} mL given; estimated blood loss ${fx(f.lost)} mL` + (f.bleed > 0 ? `, bleeding ${f.bleed.toFixed(0)} mL per minute` : '')}>
-              <h2 className="or-wsh">Haemodynamic drugs and fluid <Driver id="fluid" s={q ? drvOf('fluid', f) : null} /><span className="or-note">{fb ? pretty(fb) : ''}</span></h2>
+              <h2 className="or-wsh">Hemodynamic drugs and fluid <Driver id="fluid" s={q ? drvOf('fluid', f) : null} /><span className="or-note">{fb ? pretty(fb) : ''}</span></h2>
               <div className="or-grid">
                 <M_ pump k="Norepinephrine">{fin(f.pressor) ? (f.pressor > 0 ? <U v={f.pressor} d={1} unit="µg/min" /> : 'off') : '-'}</M_>
                 <M_ s pump k={<>per PBW <Calc /></>}>{fin(f.pressor) && fin(pbw) && f.pressor > 0 ? <U v={f.pressor / pbw} d={3} unit="µg/kg/min" /> : '-'}</M_>

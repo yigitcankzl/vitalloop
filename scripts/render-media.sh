@@ -102,6 +102,10 @@ done
 for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
   | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 15000'   # 15 s: the 3D home hero loads three.js and compiles its shaders first
 
+# hero-3d.png is the README's first image: keep the stage only (GitHub shows it ~880 px wide; the nav, headline and side
+# margins would shrink the labels). The box fits the 1920x1080 layout of the home page; look at the image after a layout change.
+[ -s "$OUT/hero-3d.png" ] && python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).crop((330, 300, 1590, 955)).save(sys.argv[1])" "$OUT/hero-3d.png"
+
 echo "render-media: done (image, size, source recordings in docs/qnx-runs/)"
 note "$OUT/two-patients.gif" "open-rogue-signal + secure-rogue-signal, t=$START..$T1 ($n frames + 3 s hold)"
 for s in "${STILLS[@]}"; do IFS='|' read -r out _ _ _ src <<<"$s"; note "$out" "$src"; done

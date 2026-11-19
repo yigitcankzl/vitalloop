@@ -17,6 +17,7 @@
 /* up and to the left of its anchor (the boundary's corner toward the middle) */
 .w3-t-ul > span { right:2px; bottom:4px; }
 .w3-t-down > span { left:0; top:8px; transform:translateX(-50%); }
+.w3-t-nopol.w3-t-down > span { top:6px; }
 .w3-t-right > span { left:10px; top:0; transform:translateY(-50%); }
 .w3-t-nopol > span { font-weight:600; color:var(--ink2); box-shadow:0 0 0 1px rgba(110,128,142,.6), 0 2px 6px -3px rgba(20,32,43,.18); }
 /* a left-bay tag once the recording shows the attack's effect there */

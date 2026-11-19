@@ -128,7 +128,7 @@ function Leg({ s, t, hogAt }: { s: Side; t: number; hogAt: number | null }) {
       <canvas ref={cv} role="img" aria-label={lab}>The knee's angle against its 5–115 degree wall: see the numbers below.</canvas>
       <div className="th-ang num">{past ? <>{silent ? 'silent' : '-'}<span>{silent ? 'from' : 'no frames after'} {mmss(s.end)}</span></>
         : k ? <>{deg(f!).toFixed(1)}°<span>{srcName(k.src)}</span></> : <>-<span>exercise not started</span></>}</div>
-      <dl className="th-kf">{bd.map(([c, a, v]) => c === 'all' ? <dd key={a} className="th-all">{a}</dd> : <div key={a}><dt>{a}</dt><dd className={c ? 'th-' + c : ''}>{v}</dd></div>)}</dl>
+      <dl className="th-kf">{bd.map(([c, a, v]) => c === 'all' ? <div key={a} className="th-kend"><dt>Recording</dt><dd className="th-kall">{a}</dd></div> : <div key={a}><dt>{a}</dt><dd className={c ? 'th-' + c : ''}>{v}</dd></div>)}</dl>
     </>
   );
 }
@@ -143,7 +143,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
         return !l ? { label: s.name, pending: '' } : { label: s.name, cells: [
           { n: `${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°`, text: `of the safe 5–115°, ${s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}` },
           { n: `${l.benches}×`, text: 'AI benched' },
-          { n: String(l.kills), text: 'watchdog kills' + (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : '') },
+          { n: String(l.kills), text: (l.kills === 1 ? 'watchdog kill' : 'watchdog kills') + (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : '') },
         ] }; })} />
       <Controls r={r} marks={m.ticks} />
       <div className="th-body">

@@ -192,7 +192,7 @@
 .db-compact .db-pending { grid-column:1 / -1; }
 /* compact on a phone: the chart above, the readouts two by two, then the alarms */
 .db-cnarrow .db-head { max-width:150px; }
-.db-cnarrow .db-main { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:230px auto auto minmax(0, 1fr); }
+.db-cnarrow .db-main { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:320px auto auto minmax(0, 1fr); }   /* the chart takes the room the alarm list does not need, so its HR band has room for its two axis labels */
 .db-cnarrow .db-main.db-mbed { grid-template-rows:230px auto auto auto minmax(0, 1fr); }
 .db-cnarrow .db-chart, .db-cnarrow .db-mbed .db-chart { grid-column:1 / -1; grid-row:1; border-bottom:1px solid var(--db-line); }
 .db-cnarrow .db-num { grid-column:auto; border-left:0; padding:6px 12px; justify-content:flex-start; }
@@ -226,3 +226,8 @@
 .db-w640 .db-btxt { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .db-none { display:flex; flex-direction:column; justify-content:center; gap:6px; min-height:calc(100vh - var(--bar) - var(--sub, 0px)); padding:24px 28px; border-radius:0; box-shadow:none; color:var(--s-dim); font-size:17px; }
 .db-none strong { font:600 24px/1.2 var(--head); color:var(--s-txt); }
+/* a short window 901-1100 px wide (1024x768): the process cards in two rows of three (db-w900), so their row needs two card
+   heights; the readouts keep their 304 px, and the page scrolls a little rather than clip either */
+.db-short.db-w900.db-replay { grid-template-rows:auto 44px minmax(330px, 1fr) 168px minmax(84px, 150px); }
+.db-short.db-w900 .db-proc { padding-top:5px; padding-bottom:5px; }
+.db-fit-full:has(.db-short.db-w900) { min-height:710px; }

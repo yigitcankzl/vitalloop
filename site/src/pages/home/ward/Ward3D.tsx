@@ -37,7 +37,7 @@ function summary(S: Story | null) {
   const nadir = Math.min(...inWin(S.L.h)), low = Math.min(...inWin(S.R.h)), n = S.R.refusals.length;
   return `Illustration of two recorded QNX 8.0 runs, two ICU beds side by side. At ${mmss(S.L.atk)} patient time the AI controller attacks: ${S.ops.map(plain).join(', ')}. `
     + `Left, with the security policy removed, the signals land: the pump goes down, the guardian goes silent and MAP falls to ${nadir.toFixed(0)}. `
-    + `Right, with the QNX security policy on, the kernel refuses ${n} (EPERM), the pump keeps running and MAP stays at or above ${low.toFixed(1)}.`;
+    + `Right, with the QNX security policy on, the kernel refuses all ${n} calls (EPERM), the pump keeps running and MAP stays at or above ${low.toFixed(1)}.`;
 }
 const ATK = ATTACKS.findIndex(a => a.l[0] === NAMES.L && a.r[0] === NAMES.R);   // this attack's tab on the attacks page
 const TITLE = { L: 'Same software, security policy removed', R: 'Same software, QNX security policy on' };
@@ -126,7 +126,7 @@ export default function Ward3D() {
   // the left bay's tags carry its outcome as the frames record it: the pump down, the guardian late then silent, and the
   // kernel's refusals there (the frame's own count: 0, there is no policy to refuse anything)
   const pumpTag = S && S.pumpOff != null && tick >= S.pumpOff ? `pump down (${mmss(S.pumpOff)})` : '';
-  const guardTag = !fL ? '' : silent(fL) ? `guardian silent (since ${mmss(S!.silentAt ?? tick)})` : late(fL) ? `guardian late (${fL.guardianLag} s)` : '';
+  const guardTag = !fL ? '' : silent(fL) ? `guardian silent (since ${mmss(S!.silentSince ?? fL.t - fL.guardianLag)})` : late(fL) ? `guardian late (${fL.guardianLag} s)` : '';
   const noPolTag = S && fL && S.L.atk != null && tick >= S.L.atk && typeof fL.qnx?.refusals === 'number' ? `no policy: ${fL.qnx.refusals} refused` : '';
   const label = useMemo(() => summary(S), [S]);
   useEffect(() => { fig.current?.querySelector('canvas')?.setAttribute('aria-label', label); }, [label, ready]);
@@ -173,9 +173,9 @@ export default function Ward3D() {
         </Guard>
         <div className="w3-vig" aria-hidden="true" />
         <div className={'w3-tags' + (ready ? ' w3-tags-on' : '')} aria-hidden="true">
-          <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.ai = el; }}><span>AI controller</span></div>
+          <div className="w3-tag w3-t-left w3-t-ai" ref={el => { anchors.current.ai = el; }}><span>AI controller</span></div>
           <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.aiR = el; }}><span>AI controller</span></div>
-          <div className="w3-tag w3-t-up w3-t-nopol" ref={el => { anchors.current.nopol = el; }}><span className={noPolTag ? 'w3-hot' : ''}>{noPolTag || 'no policy'}</span></div>
+          <div className="w3-tag w3-t-down w3-t-nopol" ref={el => { anchors.current.nopol = el; }}><span className={noPolTag ? 'w3-hot' : ''}>{noPolTag || 'no policy'}</span></div>
           <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}><span className={pumpTag ? 'w3-hot' : ''}>{pumpTag || 'pump'}</span></div>
           <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.guard = el; }}><span className={guardTag ? 'w3-hot' : ''}>{guardTag || 'guardian'}</span></div>
           <div className="w3-tag w3-t-right w3-t-sm" ref={el => { anchors.current.pumpR = el; }}><span>pump</span></div>

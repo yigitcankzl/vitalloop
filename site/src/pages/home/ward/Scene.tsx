@@ -41,10 +41,10 @@ const FX = { L: 1, R: -1 };
 const world = (k: 'L' | 'R', p: V3): V3 => [BAY[k] + FX[k] * p[0], p[1], p[2]];
 /** where DOM callouts sit (world coordinates) */
 export const ANCHORS: Record<string, V3> = {
-  ai: world('L', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
-  aiR: world('R', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
+  ai: world('L', [AI.pos[0] - AI.chip[0] / 2 - 0.02, AI.plinth + AI.chip[1] / 2, AI.pos[2] + AI.chip[2] / 2]),   // beside the box (the outline's tag hangs above it)
+  aiR: world('R', [AI.pos[0], AI.plinth + 0.36, AI.pos[2]]),   // high in the boundary, clear of its etched label
   pumpR: world('R', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
-  nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
+  nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2] + GLASS.h[2]]),   // hanging inside the empty outline's front top edge, under the guardian tag
   bedL: world('L', [0, 1.0, 0.35]), bedR: world('R', [0, 1.0, 0.35]),
   pump: world('L', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
   guard: world('L', [GUARD[0] - 0.11, GUARD[1] - 0.05, GUARD[2]]),

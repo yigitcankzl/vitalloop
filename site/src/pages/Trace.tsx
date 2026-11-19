@@ -310,7 +310,7 @@ export default function Trace() {
             <li>Priorities. This capture's thread events carry a pid and a tid only, so the priority labels come from the build's source, not from the kernel.</li>
             <li>Time inside kernel calls and interrupt handlers as separate events (filtered out by <code>-F1 -F2</code>); it is counted in the thread that was running.</li>
             <li>The other half of the comparison: the same runaway with flat priorities has not been traced yet. Its recorded outcome, side by side with the plan,
-              is on <Link to="/twin?replay=1">Two targets</Link>.</li>
+              is on <Link to="/twin?replay=1">CPU hog: flat vs priority plan</Link>.</li>
             <li>Why priorities rather than CPU partitions or HAM: adaptive partitioning is discontinued in QNX 8.0, and HAM is deprecated with PLMS as its
               replacement, which VitalLoop uses (<a href={doc('submission/qnx-showcase.md')}>sources</a>).</li>
           </ul>
