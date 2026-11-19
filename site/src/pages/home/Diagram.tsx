@@ -19,6 +19,8 @@ const WIRES: { id: string; d: string; stroke: string; w: number; dash?: string; 
   { id: 'd3', d: 'M1160 259 H1190 V212 H1212', stroke: GREY, w: 2 },
   { id: 'v', d: 'M1293 254 V398 H200 V358', stroke: BLUE, w: 1.8, dash: '2 5', marker: 'hm-ar', cap: true },
   { id: 'x', d: 'M322 110 C 420 50, 900 50, 1040 92', stroke: RED, w: 2, dash: '6 5', marker: 'hm-arr' },
+  // the fallback writes its own slot (/dev/infusion/fallback); the guardian applies it when the AI is benched (docs/qnx-design.md)
+  { id: 'f', d: 'M810 304 V290', stroke: GREEN, w: 2.4, marker: 'hm-ag' },
 ];
 // packets: wire, start and end time (s), colour, and the stretch of the wire they cover
 const PK: { wire: string; t0: number; t1: number; col: string; a?: number; b?: number; fade?: boolean }[] = [
@@ -74,7 +76,7 @@ export default function Diagram() {
     <>
       <div className="hm-diagram">
         <svg ref={svg} viewBox="0 0 1400 430" role="img" aria-labelledby="hm-dg-t">
-          <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the pump, ventilator and PCA; QNX refuses any direct path from the AI to a device.</title>
+          <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the pump, ventilator and PCA; a fallback controller's commands take over when an AI is benched; QNX refuses any direct path from the AI to a device.</title>
           <defs>
             {[['hm-ar', GREY], ['hm-ag', GREEN], ['hm-arr', RED]].map(([id, fill]) =>
               <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={fill} /></marker>)}
@@ -99,6 +101,8 @@ export default function Diagram() {
           <text className="hm-ds" x="494" y="236">state in shared memory: survives a restart</text>
           <text className="hm-ds" x="494" y="260">hash-chained black box, slog2</text>
           <rect className="hm-bx" x="470" y="304" width="380" height="54" rx="9" /><text className="hm-dt" x="490" y="338" style={{ fontSize: 16 }}>Fallback controller</text><text className="hm-dm" x="660" y="337">priority 39, uid 1002</text>
+          <text x="866" y="324" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>its commands take over</text>
+          <text x="866" y="343" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>when the AI is benched</text>
           {/* devices */}
           <rect data-pump className="hm-bx" x="960" y="96" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="130" style={{ fontSize: 17 }}>Fluid pump</text>
           <rect className="hm-bx" x="960" y="164" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="198" style={{ fontSize: 17 }}>Ventilator</text>

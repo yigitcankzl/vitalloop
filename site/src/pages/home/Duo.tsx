@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { load, runLog, mmss, type Frame } from '../../lib/rec';
-import { pumpTxt } from './ward/data';   // the hero's pump format: 0.8 stays 0.8, never "1"
+import { pumpTxt, silent as isSilent, late as isLate } from './ward/data';   // the hero's pump format (0.8 stays 0.8) and guardian states
 
 export const T1 = 2400;   // the recordings' last frame
 const T0 = 840, START = 890, FAST_AFTER = 1200, HYPO = 65;
@@ -36,7 +36,8 @@ function Odo({ text, fast, slow }: { text: string; fast: boolean; slow: boolean 
   if (last.current.text !== text) { const now = performance.now(); last.current = { text, at: now, snap: now - last.current.at < 250 }; }
   const snap = fast || (!slow && last.current.snap);
   return (
-    <span className={'hm-odo' + (snap ? ' hm-snap' : '')} role="text" aria-label={text}>
+    <span className={'hm-odo' + (snap ? ' hm-snap' : '')}>
+      <span className="hm-sr">{text}</span>
       {[...text].map((ch, i) => /\d/.test(ch)
         ? <span key={i} className="hm-odo-d" aria-hidden="true"><span style={{ transform: `translateY(${-+ch * 10}%)` }}>{'0123456789'.split('').map(d => <span key={d}>{d}</span>)}</span></span>
         : <span key={i} aria-hidden="true">{ch}</span>)}
@@ -54,7 +55,7 @@ function Card({ k, s, n, t, playing, jolt, outcome }: { k: 'L' | 'R'; s?: Side; 
     animate('.hm-flash', { opacity: [1, 0] }, { duration: .7, ease: 'easeOut' });   // a ring, no fill
   }, [jolt]);
   const f = s && n ? s.h[n - 1] : null;
-  const lag = f ? f.guardianLag || 0 : 0, silent = lag > 5;
+  const lag = f ? f.guardianLag || 0 : 0, silent = !!f && isSilent(f), late = !!f && isLate(f);   // the hero's rules: silent > 5 s, late > 1 s
   const fast = playing && t >= FAST_AFTER, swap = !still && !fast;   // at 8× nothing transitions
   let e: Frame | null = null;
   if (s) for (let i = n - 1; i >= 0 && s.h[i].t > T0; i--) if (s.h[i].event) { e = s.h[i]; break; }
@@ -69,10 +70,10 @@ function Card({ k, s, n, t, playing, jolt, outcome }: { k: 'L' | 'R'; s?: Side; 
           <span className={'hm-v2' + (f && f.pump < 1 && f.map < HYPO ? ' hm-alarm' : '')}>{f ? pumpTxt(f.pump) : '--'}</span></div>
         <div className="hm-flip"><span className="hm-k">Guardian</span>
           <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span key={silent ? 's' : 'r'} className={'hm-v2' + (silent ? ' hm-alarm' : '')}
+            <motion.span key={silent ? 's' : late ? 'l' : 'r'} className={'hm-v2' + (silent ? ' hm-alarm' : late ? ' hm-late' : '')}
               initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: swap ? { duration: .18, delay: .08 } : { duration: 0 } }}
               exit={{ opacity: 0, y: -8, transition: { duration: swap ? .12 : 0 } }}>
-              {!f ? '--' : silent ? 'silent for ' + mmss(lag) : 'running'}
+              {!f ? '--' : silent ? 'silent for ' + mmss(lag) : late ? `late (${lag} s)` : 'running'}
             </motion.span>
           </AnimatePresence></div>
       </div>

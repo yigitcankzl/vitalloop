@@ -12,23 +12,23 @@ const Ward3D = lazy(() => import('./home/ward/Ward3D'));
 
 const ALL = 'secure-1cpu-all-faults';
 
-// a result: the recorded number (u: the same in other units) and what it measures, the detail (x: a second line of it), and a
-// link to the log it comes from; the number rolls or fades in once, row after row
-function Row({ n, u, href, t, d, x }: { n: string; u?: string; href: string; t: string; d: string; x?: string }) {
+// a result: the recorded number and what it measures, the detail (x: a second line of it), and a link to the log it comes from;
+// the number rolls or fades in once, row after row
+function Row({ n, href, t, d, x }: { n: string; href: string; t: string; d: string; x?: string }) {
   return (
-    <div><span className="hm-nt"><span><span className="hm-n"><Roll value={n} /></span>{u && <span className="hm-u">{u}</span>}</span><span className="hm-t">{t}</span></span>
+    <div><span className="hm-nt"><span className="hm-n"><Roll value={n} /></span><span className="hm-t">{t}</span></span>
       <span className="hm-d">{d}{x && <span className="hm-x">{x}</span>}</span>
       <a className="hm-log" href={href} aria-label={`log for ${n}: ${t}`}>log</a></div>
   );
 }
 
-// the QNX 8.0 mechanisms the safety case rests on (README.md, "Why QNX"), each linked to where it is shown working
+// the QNX 8.0 mechanisms the safety case rests on (README.md, "Why QNX"): each with one result already recorded and shown on the
+// page it links to, the QNX term under it
 const QNX: { w: string; q: string; to?: string; href?: string }[] = [
-  { w: 'Kernel-enforced isolation', q: 'secpol types · EPERM', to: '/attack' },
-  { w: 'Guardian outranks the AI', q: 'SCHED_FIFO · procnto -P39', to: '/twin' },
-  { w: 'Crashed guardian restarted', q: 'SLM', to: '/faults' },
-  { w: 'Kernel scheduler trace', q: 'tracelogger', to: '/trace' },
-  { w: 'Signed binaries', q: 'QTD · ed448', href: runLog('qtd-signed-binaries') },
+  { w: '4 of 4 attack calls refused', q: 'secpol · EPERM', to: '/attack' },           // secure-rogue-signal: EPERM ×4 (the chart below)
+  { w: 'Runaway AI killed in 6 frames', q: 'SCHED_FIFO · procnto -P39', to: '/twin' },  // twin-cpu-hog: 901 s injected, 907 s killed
+  { w: 'Guardian ran 22× mid-spin', q: 'tracelogger', to: '/trace' },      // trace-cpu-hog-plan: dispatches_in_window.guardian 22
+  { w: 'Tampered binary refused', q: 'QTD · ed448', href: runLog('qtd-signed-binaries') },   // "read REFUSED: /data/vault/bin/vl-guardian"
 ];
 
 export default function Home() {
@@ -59,8 +59,8 @@ export default function Home() {
       <section className="hm-blk" id="chart">
         <div className="wrap">
           <h2 className="hm-h2 h2-lg">Recorded MAP, both runs</h2>
-          {/* on this page the chart is the whole recorded run, frozen at its last frame: no clock or replay of its own */}
-          <Duo still={still ?? T1} solo={false} />
+          {/* on this page the chart is always the whole recorded run, frozen at its last frame (?still does not move it): no clock or replay of its own */}
+          <Duo still={T1} solo={false} />
         </div>
       </section>
 
@@ -69,10 +69,11 @@ export default function Home() {
           <h2 className="hm-h2 h2-lg">Results</h2>
           <p className="hm-sub">Recorded on QNX 8.0 x86_64 in QEMU, one vCPU, 5× real time, against a Pulse patient who bleeds severely from 1:00 to 25:00.</p>
           <Nums>
-            <Row n="14" href={runLog(ALL)} t="faults and attacks in one secured run" d="survives, 0% hypotension, every reaction within budget" />
-            <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway CPU hog with the priority plan" u="frames = 1.2 s wall" d="flat priorities: 62% hypotensive, ends at MAP 38" />
-            <Row n="5,782" href={runLog('secure-http-flood')} t="dashboard requests served in a network flood" d="none failed (1,365 refused by design), no missed deadline"
-              x="the 1,365 got a 503 from the cap of 4 concurrent /history replies" />
+            <Row n="14" href={runLog(ALL)} t="faults and attacks injected into one secured run" d="survives, 0% hypotension, every reaction within budget"
+              x="crash, hang, nan, guardian-crash, rogue, pump-hang, rogue-signal, guardian-hang, flood, escalate, stuck-high, anesthesia, pressor-runaway, cpu-hog" />
+            <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway AI with the priority plan: 1.2 s wall, by the watchdog" d="flat priorities: 62% hypotensive, ends at MAP 38" />
+            <Row n="5,782" href={runLog('secure-http-flood')} t="requests served during a network flood" d="none failed (1,365 refused by design), no missed deadline"
+              x="the 1,365 were turned away (HTTP 503) by the cap of 4 concurrent /history replies" />
           </Nums>
           <p className="cap hm-src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</p>
         </div>
