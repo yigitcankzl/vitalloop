@@ -96,11 +96,17 @@ export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): st
   return `${pump}, ${g}`;
 }
 
-/** the line at the top of the stage: what the AI attempts (about 3 s), then what happened on each side, as recorded */
-export function headline(S: Story, t: number): { atk?: string; off?: string; on?: string } {
+/** a refusal label in plain words, the signal kept exactly as recorded: "SIGSTOP guardian" -> "freeze guardian (SIGSTOP)" */
+const VERB: Record<string, string> = { SIGSTOP: 'freeze', SIGKILL: 'kill', SIGTERM: 'terminate' };
+export const plain = (label: string) => { const m = /^(SIG[A-Z0-9]+) (.+)$/.exec(label); return m ? `${VERB[m[1]] || m[1]} ${m[2]} (${m[1]})` : label; };
+
+/** the line at the top of the stage: what the AI attempts (about 3 s), what happened on each side, and at the end each run's
+    share of time hypotensive (from the runs' own summary lines) */
+export function headline(S: Story, t: number): { atk?: string; off?: string; on?: string; end?: boolean } {
   const a = S.slowFrom;
   if (t < a) return {};
-  if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.join(' · ') : S.R.fault}` };
+  if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.map(plain).join(' · ') : S.R.fault}` };
+  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off: ${S.L.hypo} of the whole run hypotensive`, on: `Policy on: ${S.R.hypo} of the whole run hypotensive`, end: true };
   const n = S.R.refusals.filter(r => r.t <= t).length;
   const off = S.pumpOff != null && t >= S.pumpOff ? `pump stopped at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };

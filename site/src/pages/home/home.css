@@ -1,17 +1,18 @@
 /* Home (class prefix hm-). The claim, then the recording that backs it, as wide as the page. */
 .hm code { color:var(--ink); }
 /* the headline is a step above the inner pages' 44 px; the text block stays compact (about 250 px at 1440x900) so the 3D stage below it fits */
-.hm-hero { padding-top:20px; padding-bottom:40px; }
+.hm-hero { padding-top:18px; padding-bottom:40px; }
 .hm-pitch { margin-bottom:14px; }
-.hm-h1 { margin:0 0 8px; font-size:clamp(44px, 3.75vw, 60px); line-height:1.04; }
+.hm-h1 { margin:0 0 10px; font-size:clamp(40px, 3.35vw, 56px); line-height:1.04; }
 /* headline, then the sentence, then the two actions under it, left aligned, then the scene */
-.hm-lede-row { display:flex; flex-direction:column; align-items:flex-start; gap:16px; }
+/* the sentence and the two actions share a row where they fit (one column under 1100 px) */
+.hm-lede-row { display:flex; align-items:flex-end; justify-content:space-between; gap:14px 40px; }
 .hm-lede { max-width:74ch; margin:0; }
 .hm-act { display:flex; align-items:center; gap:22px; white-space:nowrap; animation:hm-fade .45s .22s both; }
 .hm-act a:not(.btn) { font-weight:500; }
 @media (min-width:1700px) { .hm-h1 { line-height:1; margin-bottom:16px; } .hm-hero { padding-top:44px; } .hm-pitch { margin-bottom:26px; } }
 /* short laptop screens (1366x768): a smaller headline and less air, so the headline, the actions and most of the stage fit */
-@media (max-height:820px) and (min-width:901px) { .hm-hero { padding-top:14px; } .hm-h1 { font-size:46px; margin-bottom:8px; } .hm-lede-row { gap:14px; } .hm-pitch { margin-bottom:12px; } }
+@media (max-height:820px) and (min-width:901px) { .hm-hero { padding-top:12px; } .hm-h1 { font-size:42px; margin-bottom:6px; } .hm-lede-row { gap:10px 40px; } .hm-pitch { margin-bottom:10px; } }
 
 /* the QNX 8.0 mechanisms under the scene: plain words first, the QNX term second, each a link to its proof */
 .hm-qnx { list-style:none; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; animation:hm-fade .45s .3s both; }
@@ -142,13 +143,16 @@
 
 /* results: one row per recorded number, with a link to its log at the end of the row */
 .hm-nums { border-top:1px solid var(--ink); }
-.hm-nums > div { display:grid; grid-template-columns:170px minmax(0, 5fr) minmax(0, 6fr) auto; gap:4px 32px; align-items:baseline; padding:16px 0; border-bottom:1px solid var(--rule); }
+.hm-nums > div { display:grid; grid-template-columns:minmax(0, 6fr) minmax(0, 5fr) auto; gap:6px 40px; align-items:end; padding:18px 0; border-bottom:1px solid var(--rule); }
+.hm-nt { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.hm-x { display:block; margin-top:2px; color:var(--ink3, var(--ink2)); }
 .hm-n { font:600 40px/1.05 var(--head); font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
 .hm-log { font:500 14px/1 var(--body); padding:5px 11px; border:1px solid var(--rule2); border-radius:var(--r-ctl); text-decoration:none; white-space:nowrap; }
 .hm-log::after { content:' →'; }
 .hm-log:hover, .hm-log:focus-visible { border-color:currentColor; }
 .hm-t { font:400 17px/1.4 var(--body); color:var(--ink); }
-.hm-d { font-size:15px; color:var(--ink2); }
+.hm-d { font-size:15px; color:var(--ink2); padding-bottom:2px; }
+.hm-log { align-self:end; margin-bottom:2px; }
 .hm-src { margin-top:16px; max-width:100ch; }
 
 .hm-note { margin-top:28px; max-width:none; }
@@ -162,7 +166,7 @@
   .hm-hero { padding-top:24px; padding-bottom:36px; } .hm-pitch { margin-bottom:20px; } .hm-h1 { font-size:34px; } .hm-lede { font-size:16.5px; }
   .hm-plot { height:240px; } .hm-lr { flex-basis:100%; order:3; }  .hm-duo-hd { flex-wrap:wrap; gap:6px 14px; }
   .hm-blk { padding:32px 0; }
-  .hm-nums > div { grid-template-columns:minmax(0, 1fr) auto; } .hm-t, .hm-d { grid-column:1 / -1; } .hm-log { grid-column:2; grid-row:1; } .hm-n { font-size:32px; }
+  .hm-nums > div { grid-template-columns:minmax(0, 1fr) auto; align-items:start; } .hm-nt { grid-column:1; grid-row:1; } .hm-d { grid-column:1 / -1; } .hm-log { grid-column:2; grid-row:1; align-self:start; margin-top:6px; } .hm-n { font-size:32px; }
   .hm-qnx { grid-template-columns:1fr 1fr; }
   .hm-dl { grid-template-columns:1fr; gap:22px; }
   .hm-diagram { overflow-x:auto; } .hm-diagram svg { min-width:760px; } .hm-dg-scroll { display:inline; }
@@ -176,5 +180,7 @@
   /* the refusals go under the plot, in full, instead of over a narrow chart */
   .hm-stamp { position:relative; left:auto !important; right:auto !important; top:auto !important; margin-top:8px; font-size:12.5px; text-wrap:pretty; }
 }
-.w3-hold { height:clamp(380px, calc(100svh - 56px - 290px), 600px); border-radius:10px; background:#e6eaed; }
-@media (max-width:640px) { .w3-hold { height:auto; aspect-ratio:4 / 3; } }
+/* the 3D hero's place while its chunk loads: the stage's own height (ward.css), and on phones the stage, the bay lines and the caption */
+.w3-hold { height:clamp(380px, calc(100svh - 56px - 250px), 640px); border-radius:10px; background:#e6eaed; }
+@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); } }
+.hm-u { margin-left:12px; font:500 16px var(--head); color:var(--ink2); white-space:nowrap; }

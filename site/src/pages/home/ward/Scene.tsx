@@ -18,17 +18,17 @@ export type Clock = { pt: number };
 // clay: everything near-white; colour is kept for state (screens, flow, signals, lights, the teal boundary)
 const P = {
   wall: '#eef1f3', floor: '#e6e9ec', panel: '#e8ecef', white: '#f6f7f8', frame: '#eef1f3', grey: '#d8dde1', steel: '#c6cdd3', caster: '#9aa4ac',
-  dark: '#1b2631', bezel: '#1f2a34', mattress: '#eceff2', blanket: '#dfe5ea', skin: '#e6dfd8', pillow: '#f8f9fa', amber: '#ffb020', violet: '#a57af0', teal: '#1fa39a',
+  dark: '#1b2631', bezel: '#1f2a34', mattress: '#eceff2', blanket: '#c9d5df', skin: '#dcccbf', pillow: '#f8f9fa', amber: '#ffb020', violet: '#a57af0', teal: '#1fa39a',
 };
 const AMBER = new Color(P.amber), TEAL = new Color(P.teal), LED_OFF = new Color('#2b3640'), LAMP_OFF = new Color('#e3e7ea'), RED = new Color(C.map);
 const TN = 16, TRAIL = 0.016;   // a signal: a head and 15 shrinking spheres behind it, spaced in curve parameter
 const RING_LIFE = 1.6;          // patient seconds (the attack plays at about one patient second per second)
 
 // one bay, in its own coordinates (the bed's head points to -z, against the wall)
-export const BAY = { L: -2.0, R: 2.0 };
-const AI = { pos: [1.2, 0, 0.62] as V3, plinth: 0.74, chip: [0.28, 0.12, 0.28] as V3 };
+export const BAY = { L: -1.55, R: 1.55 };
+const AI = { pos: [1.08, 0, 0.62] as V3, plinth: 0.74, chip: [0.36, 0.155, 0.36] as V3, base: 0.46 };
 const AI_TOP: V3 = [AI.pos[0], AI.plinth + AI.chip[1] + 0.005, AI.pos[2]];
-const GLASS = { c: [AI.pos[0], AI.plinth + 0.235, AI.pos[2]] as V3, h: [0.29, 0.23, 0.29] as V3 };
+const GLASS = { c: [AI.pos[0], AI.plinth + 0.305, AI.pos[2]] as V3, h: [0.37, 0.3, 0.37] as V3 };
 const POLE: V3 = [0.74, 0, -0.98];
 const PUMP: V3 = [0.62, 1.24, -0.94], GUARD: V3 = [0.665, 1.0, -0.95], FALLB: V3 = [0.665, 0.89, -0.95];
 const HIT: Record<Target, V3> = { pump: [0.62, 1.24, -0.85], guardian: [0.665, 1.0, -0.885], fallback: [0.665, 0.89, -0.885] };
@@ -42,7 +42,9 @@ const world = (k: 'L' | 'R', p: V3): V3 => [BAY[k] + FX[k] * p[0], p[1], p[2]];
 export const ANCHORS: Record<string, V3> = {
   ai: world('L', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
   pump: world('L', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
-  policy: world('R', [GLASS.c[0], GLASS.c[1] + GLASS.h[1] + 0.13, GLASS.c[2]]),
+  guard: world('L', [GUARD[0] - 0.11, GUARD[1] - 0.05, GUARD[2]]),
+  // the policy tag (later the refusal pill): at the boundary's top corner toward the middle, clear of the pump it protects
+  policy: world('R', [GLASS.c[0] + GLASS.h[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2] + GLASS.h[2]]),
 };
 
 let soft: Texture | null = null, halo: Texture | null = null, glow: Texture | null = null;
@@ -146,7 +148,7 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
   useEffect(() => {
     keys.current = { mon: '', pump: '' };
     drawLabel(lid.ctx, 'AI', '#d9e1e8', P.dark, 120); lid.tex.needsUpdate = true;
-    drawLabel(etch.ctx, 'QNX SECPOL', 'rgba(14,104,98,.6)', null, 54, 8); etch.tex.needsUpdate = true;
+    drawLabel(etch.ctx, 'QNX SECPOL', 'rgba(8,92,86,.92)', null, 60, 7); etch.tex.needsUpdate = true;
   }, [fonts, lid, etch]);
 
   const tube = useMemo(() => new CatmullRomCurve3([[0.6, 1.07, -0.9], [0.55, 0.9, -0.74], [0.42, 0.79, -0.5], [0.28, 0.755, -0.06]].map(v => new Vector3(...v))), []);
@@ -175,8 +177,8 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
   const lamp = useRef<MeshStandardMaterial>(null), lampGlow = useRef<MeshBasicMaterial>(null);
   const tubeM = useRef<MeshStandardMaterial>(null), beads = useRef<Group>(null), rings = useRef<Group>(null), halos = useRef<Group>(null);
   const trail = useRef<InstancedMesh>(null);
-  const glassM = useMemo(() => new MeshPhysicalMaterial({ transmission: 1, thickness: 0.04, roughness: 0, ior: 1.5, color: '#e8f4f6', clearcoat: 1, clearcoatRoughness: 0.05, metalness: 0 }), []);
-  const edgeM = useMemo(() => new MeshStandardMaterial({ color: P.teal, emissive: P.teal, emissiveIntensity: 0.55, roughness: 0.4 }), []);
+  const glassM = useMemo(() => new MeshPhysicalMaterial({ transparent: true, opacity: 0.22, depthWrite: false, roughness: 0.05, color: '#e8f4f6', clearcoat: 1, clearcoatRoughness: 0.05, metalness: 0, side: DoubleSide }), []);
+  const edgeM = useMemo(() => new MeshStandardMaterial({ color: P.teal, emissive: P.teal, emissiveIntensity: 0.2, roughness: 0.4 }), []);
   const dashM = useMemo(() => new MeshBasicMaterial({ color: '#9aabb8', transparent: true, opacity: 0.6, depthWrite: false }), []);
   useEffect(() => { glassM.envMap = env; glassM.envMapIntensity = 1.2; glassM.needsUpdate = true; }, [glassM, env]);
   useEffect(() => () => { glassM.dispose(); edgeM.dispose(); dashM.dispose(); }, [glassM, edgeM, dashM]);
@@ -222,8 +224,9 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
     if (trail.current) trail.current.instanceMatrix.needsUpdate = true;
     if (aiStrip.current) { aiStrip.current.emissive.copy(firing ? AMBER : LED_OFF); aiStrip.current.emissiveIntensity = firing ? 1.4 : 0.6; }
     if (k === 'R') {   // the refusal: every face of the boundary flashes amber
-      glassM.emissive.copy(AMBER); glassM.emissiveIntensity = 0.35 * flash;
-      edgeM.color.copy(TEAL).lerp(AMBER, flash); edgeM.emissive.copy(edgeM.color);
+      // the refusal is the protection working: the boundary flashes teal, not an alarm colour
+      glassM.emissive.copy(TEAL); glassM.emissiveIntensity = 0.6 * flash; glassM.opacity = 0.22 + 0.3 * flash;
+      edgeM.emissiveIntensity = 0.2 + 1.4 * flash;
     }
   });
 
@@ -256,7 +259,7 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
         <mesh position={[PUMP[0] - 0.07, PUMP[1] - 0.08, PUMP[2] + 0.088]}><sphereGeometry args={[0.012, 16, 12]} /><meshStandardMaterial ref={pumpLed} color={C.ok} emissive={C.ok} emissiveIntensity={1.2} toneMapped={false} /></mesh>
         <RBox s={[0.1, 0.035, 0.01]} p={[PUMP[0] + 0.04, PUMP[1] - 0.08, PUMP[2] + 0.086]} c="#e1e5e9" r={0.008} />
         {[GUARD, FALLB].map((p, i) => <RBox key={i} s={[0.2, 0.085, 0.13]} p={p} c={i ? '#e6eaed' : P.white} r={0.018} rough={0.5} />)}
-        <mesh position={[GUARD[0] - 0.07, GUARD[1], GUARD[2] + 0.066]}><sphereGeometry args={[0.011, 16, 12]} /><meshStandardMaterial ref={guardLed} color={C.ok} emissive={C.ok} emissiveIntensity={1.2} toneMapped={false} /></mesh>
+        <mesh position={[GUARD[0] - 0.065, GUARD[1], GUARD[2] + 0.066]}><sphereGeometry args={[0.017, 16, 12]} /><meshStandardMaterial ref={guardLed} color={C.ok} emissive={C.ok} emissiveIntensity={1.2} toneMapped={false} /></mesh>
         <RBox s={[0.1, 0.022, 0.01]} p={[GUARD[0] + 0.03, GUARD[1], GUARD[2] + 0.066]} c="#d9dfe3" r={0.006} />
         <RBox s={[0.1, 0.022, 0.01]} p={[FALLB[0] + 0.03, FALLB[1], FALLB[2] + 0.066]} c="#d5dbe0" r={0.006} />
         <mesh position={[FALLB[0] - 0.07, FALLB[1], FALLB[2] + 0.066]}><sphereGeometry args={[0.009, 16, 12]} /><meshStandardMaterial color="#a4aeb7" /></mesh>
@@ -265,17 +268,17 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       <mesh geometry={tubeG} castShadow><meshStandardMaterial ref={tubeM} color="#d8c8f6" roughness={0.3} transparent opacity={0.95} /></mesh>
       <group ref={beads}>{Array.from({ length: 7 }, (_, i) => <mesh key={i}><sphereGeometry args={[0.0125, 12, 10]} /><meshBasicMaterial color={P.violet} toneMapped={false} /></mesh>)}</group>
       {/* the AI controller: a dark box on a plinth */}
-      <Blob p={[AI.pos[0], AI.pos[2]]} s={[0.8, 0.8]} o={0.7} />
-      <RBox s={[0.38, AI.plinth, 0.38]} p={[AI.pos[0], AI.plinth / 2, AI.pos[2]]} c={P.white} r={0.03} rough={0.55} />
+      <Blob p={[AI.pos[0], AI.pos[2]]} s={[0.95, 0.95]} o={0.7} />
+      <RBox s={[AI.base, AI.plinth, AI.base]} p={[AI.pos[0], AI.plinth / 2, AI.pos[2]]} c={P.white} r={0.03} rough={0.55} />
       <RBox s={AI.chip} p={[AI.pos[0], AI.plinth + AI.chip[1] / 2, AI.pos[2]]} c={P.dark} r={0.03} rough={0.35} />
-      <mesh position={[AI.pos[0], AI.plinth + AI.chip[1] + 0.002, AI.pos[2]]} rotation={[-Math.PI / 2, 0, 0]} scale={[fx, 1, 1]}><planeGeometry args={[0.2, 0.2]} /><meshBasicMaterial map={lid.tex} toneMapped={false} /></mesh>
-      <mesh position={[AI.pos[0], AI.plinth + 0.03, AI.pos[2] + AI.chip[2] / 2 + 0.002]}><planeGeometry args={[0.2, 0.012]} /><meshStandardMaterial ref={aiStrip} color="#000" emissive={LED_OFF} toneMapped={false} /></mesh>
+      <mesh position={[AI.pos[0], AI.plinth + AI.chip[1] + 0.002, AI.pos[2]]} rotation={[-Math.PI / 2, 0, 0]} scale={[fx, 1, 1]}><planeGeometry args={[0.26, 0.26]} /><meshBasicMaterial map={lid.tex} toneMapped={false} /></mesh>
+      <mesh position={[AI.pos[0], AI.plinth + 0.04, AI.pos[2] + AI.chip[2] / 2 + 0.002]}><planeGeometry args={[0.26, 0.016]} /><meshStandardMaterial ref={aiStrip} color="#000" emissive={LED_OFF} toneMapped={false} /></mesh>
       {k === 'R' ? (
         <group position={GLASS.c}>
           {/* the QNX boundary: glass, teal edges, an etched label */}
           <mesh geometry={glassG} material={glassM} />
           <Outline h={[GLASS.h[0] - 0.006, GLASS.h[1] - 0.006, GLASS.h[2] - 0.006]} dash={false} mat={edgeM} />
-          <mesh position={[0, -GLASS.h[1] + 0.06, GLASS.h[2] + 0.002]} scale={[fx, 1, 1]}><planeGeometry args={[0.36, 0.0675]} />
+          <mesh position={[0, -GLASS.h[1] + 0.075, GLASS.h[2] + 0.003]} scale={[fx, 1, 1]}><planeGeometry args={[0.5, 0.094]} />
             <meshBasicMaterial map={etch.tex} transparent depthWrite={false} toneMapped={false} /></mesh>
         </group>
       ) : (
@@ -290,21 +293,25 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       <group ref={halos}>{shots.map((_, i) => <sprite key={i} visible={false} scale={[0.42, 0.42, 1]}>
         <spriteMaterial map={haloTex()} color={P.amber} blending={AdditiveBlending} transparent depthWrite={false} toneMapped={false} opacity={0.9} /></sprite>)}</group>
       <group ref={rings}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} quaternion={sh.q}>
-        <ringGeometry args={[0.82, 1, 56]} /><meshBasicMaterial color={P.amber} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
+        <ringGeometry args={[0.82, 1, 56]} /><meshBasicMaterial color={k === 'R' ? P.teal : P.amber} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
     </group>
   );
 }
 
 const smooth = (x: number) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
 /** fixed three-quarter camera fitted to the stage (width and height), a push-in around the attack, a small pointer parallax */
-function Rig({ S, clock, pointer, still, anchors, band }: { S: Story; clock: RefObject<Clock>; pointer: RefObject<{ x: number; y: number }>; still: boolean; anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number> }) {
+function Rig({ S, clock, pointer, still, anchors, band, live }: { S: Story; clock: RefObject<Clock>; pointer: RefObject<{ x: number; y: number }>; still: boolean; anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; live: RefObject<boolean> }) {
   const { camera, size, invalidate } = useThree();
-  const view = useRef(''), cur = useRef({ x: 0, y: 0, z: 0 }), v = useMemo(() => new Vector3(), []), look = useMemo(() => new Vector3(), []), l2 = useMemo(() => new Vector3(), []);
+  const view = useRef(''), cur = useRef({ x: 0, y: 0, z: 0, b: -1 }), v = useMemo(() => new Vector3(), []), look = useMemo(() => new Vector3(), []), l2 = useMemo(() => new Vector3(), []);
   useFrame((_, dt) => {
     // the scene is framed in the stage below the band the bay labels take (a view offset; the band shows more wall)
-    const cam = camera as PerspectiveCamera, B = Math.min(band.current || 0, size.height * 0.4), H = Math.max(1, size.height - B);
+    // (the band eases when a label rewraps, so the framing never jumps)
+    const k6 = 1 - Math.exp(-Math.min(dt, 0.1) * 6), bt = Math.min(band.current || 0, size.height * 0.4);
+    cur.current.b = cur.current.b < 0 || still ? bt : cur.current.b + (bt - cur.current.b) * k6;
+    if (Math.abs(bt - cur.current.b) < 0.5) cur.current.b = bt;
+    const cam = camera as PerspectiveCamera, B = Math.round(cur.current.b), H = Math.max(1, size.height - B);
     const aspect = size.width / H, phone = size.width / Math.max(1, size.height) < 1.6;
-    const fov = phone ? 22 : 15, tan = Math.tan((fov * Math.PI) / 360);
+    const fov = phone ? 26 : 14, tan = Math.tan((fov * Math.PI) / 360);
     const vk = `${size.width}|${size.height}|${B}|${fov}`;
     if (view.current !== vk) { view.current = vk; cam.fov = fov; cam.aspect = aspect;
       if (B > 0) cam.setViewOffset(size.width, H, 0, -B, size.width, size.height); else cam.clearViewOffset();
@@ -314,16 +321,19 @@ function Rig({ S, clock, pointer, still, anchors, band }: { S: Story; clock: Ref
     const zt = pt < a - 1.5 ? 0 : pt < a ? smooth((pt - a + 1.5) / 1.5) : pt <= b + 1.5 ? 1 : 0;
     const z = cur.current.z = zt >= cur.current.z || still ? zt : Math.max(zt, cur.current.z - Math.min(dt, 0.1));
     const ze = smooth(z);
-    const halfW0 = phone ? 2.2 : 3.75, halfW = halfW0 + ((phone ? 1.6 : 2.3) - halfW0) * ze;
+    const halfW0 = phone ? 3.0 : 3.2, halfW = halfW0 + ((phone ? 1.6 : 2.0) - halfW0) * ze;
     look.set(phone ? 0 : 0.05, phone ? 1.05 : 1.08, phone ? -0.4 : -0.3).lerp(l2.set(0, phone ? 1.1 : 1.08, -0.15), ze);
     const vh = phone ? 1.15 * halfW / halfW0 : 1.15 + (0.98 - 1.15) * ze;   // half the height to keep in view (pushed in: AI boxes to pumps)
     const d = Math.max(halfW / (tan * aspect), vh / tan) + 0.4;
+    // pointer parallax: time-based easing, snapped when close
     const p = still ? { x: 0, y: 0 } : pointer.current!;
-    cur.current.x += (p.x - cur.current.x) * 0.08; cur.current.y += (p.y - cur.current.y) * 0.08;
+    cur.current.x += (p.x - cur.current.x) * k6; cur.current.y += (p.y - cur.current.y) * k6;
+    if (Math.abs(p.x - cur.current.x) < 5e-3) cur.current.x = p.x;
+    if (Math.abs(p.y - cur.current.y) < 5e-3) cur.current.y = p.y;
     const dir = v.set(0.06 + cur.current.x * 0.035, (phone ? 0.5 : 0.42) - cur.current.y * 0.03, 1).normalize();
     cam.position.copy(look).addScaledVector(dir, d);
     cam.lookAt(look);
-    if (Math.abs(p.x - cur.current.x) > 1e-3 || Math.abs(p.y - cur.current.y) > 1e-3 || z !== zt) invalidate();
+    if (live.current && (p.x !== cur.current.x || p.y !== cur.current.y || z !== zt || B !== bt)) invalidate();
     // DOM callouts follow their anchors
     const els = anchors.current!;
     cam.updateMatrixWorld();
@@ -334,9 +344,9 @@ function Rig({ S, clock, pointer, still, anchors, band }: { S: Story; clock: Ref
   return null;
 }
 
-function Scene({ S, clock, fonts, pointer, still, anchors, band, onReady }: {
+function Scene({ S, clock, fonts, pointer, still, anchors, band, live, onReady }: {
   S: Story; clock: RefObject<Clock>; fonts: number; pointer: RefObject<{ x: number; y: number }>; still: boolean;
-  anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; onReady: () => void;
+  anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; live: RefObject<boolean>; onReady: () => void;
 }) {
   const { gl, scene, invalidate, size } = useThree();
   // a soft studio environment (three's RoomEnvironment, no extra package): faint on the clay, full on the glass
@@ -361,7 +371,7 @@ function Scene({ S, clock, fonts, pointer, still, anchors, band, onReady }: {
       <Room />
       <Bay k="L" S={S} clock={clock} fonts={fonts} env={env} />
       <Bay k="R" S={S} clock={clock} fonts={fonts} env={env} />
-      <Rig S={S} clock={clock} pointer={pointer} still={still} anchors={anchors} band={band} />
+      <Rig S={S} clock={clock} pointer={pointer} still={still} anchors={anchors} band={band} live={live} />
     </>
   );
 }
