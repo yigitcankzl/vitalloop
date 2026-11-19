@@ -208,6 +208,13 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
     document.fonts?.ready.then(() => drawRef.current());
     return () => ro.disconnect(); }, []);
 
+  // what the canvas shows, in words, from the run summaries and the frames drawn
+  const label = !S ? 'Chart of the two recorded runs, loading' : [
+    `MAP and pump rate from ${mmss(T0)} to ${mmss(Math.min(t, T1))} for the two runs; the AI attacks at ${atk ? mmss(atk.t) : '--'}`,
+    refusals.length ? `with the policy the kernel refuses ${refusals.length} calls (EPERM)` : '',
+    S.R.bleedEnd != null && t > S.R.bleedEnd ? `bleeding stops at ${mmss(S.R.bleedEnd)}` : '',
+    done ? `without the policy: ${S.L.hypo} hypotensive, MAP nadir ${S.L.nadirTxt ?? S.L.nadir.toFixed(1)}; with it: ${S.R.hypo} hypotensive, MAP nadir ${S.R.nadirTxt ?? S.R.nadir.toFixed(1)}` : '',
+  ].filter(Boolean).join('; ') + '.';
   const quiet = still != null || !!reduced;   // no power-on, no stamping: the final state at once
   const fixed = still != null && !solo;   // on the page: a static chart of the recorded run up to `still`, no clock or replay of its own
   return (
@@ -222,7 +229,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
           <Card k="L" s={S?.L} n={nL} t={t} playing={playing} jolt={jolt} outcome={fixed && done} />
           <Card k="R" s={S?.R} n={nR} t={t} playing={playing} outcome={fixed && done} />
         </div>
-        <div className="hm-plot-w"><div className="hm-plot"><canvas ref={cv} /></div>
+        <div className="hm-plot-w"><div className="hm-plot"><canvas ref={cv} role="img" aria-label={label} /></div>
           <div className="hm-stamp" ref={stamp} hidden={!refusals.length}>
             {refusals.length > 0 && <span><b>EPERM ×{refusals.length}</b><span className="hm-st-l">: {refusals.map((r, i) =>
               <span key={i}><span className="hm-ref" style={{ animationDelay: `${i * .24}s` }}>{r.replace(/ /g, ' ') + ','}</span> </span>)}each refused by the kernel</span></span>}
