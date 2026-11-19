@@ -182,7 +182,8 @@ function Player({ sides, slipAt, at }: { sides: Side[]; slipAt: number | null; a
   // the moments of the two runs, from their frames
   const u = ok.find(s => !s.def.enforced), g = ok.find(s => s.def.enforced);
   const jumps = [
-    { t: Math.min(...ok.map(s => s.start!)), label: JUMPS[0] },
+    // the bench's "fault injected: surgery" frame (5:01), as the event list shows it; the arm's own first frame follows it
+    { t: Math.min(...ok.map(s => s.frames!.find(f => f.event && f.event.includes('fault injected: surgery'))?.t ?? s.start!)), label: JUMPS[0] },
     slipAt != null && { t: slipAt, label: JUMPS[1], tone: 'warn' },  // the one jump that flashes (arm.css)
     u && u.tornAt != null && { t: u.tornAt, label: JUMPS[2] },
     g && g.lockedAt != null && { t: g.lockedAt, label: JUMPS[3] },

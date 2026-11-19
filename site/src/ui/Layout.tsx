@@ -65,7 +65,7 @@ export default function Layout() {
       </header>
       <div className="subbar" inert={!sub} aria-hidden={!sub || undefined}>
         {row && (
-          <nav key={row.label} className="tabs" aria-label={row.label}>
+          <nav key={row.label} className="tabs" aria-label={`${row.label} pages`}>
             {row.pages.map(([to, label]) => (
               <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? 'on' : '')} {...pre(to)}>
                 {({ isActive }) => <>{label}{isActive && <motion.span className="ul" layoutId={`sub-ul-${row.label}`} transition={slide} />}</>}

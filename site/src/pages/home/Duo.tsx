@@ -77,7 +77,7 @@ function Card({ k, s, n, t, playing, jolt, outcome }: { k: 'L' | 'R'; s?: Side; 
             </motion.span>
           </AnimatePresence></div>
       </div>
-      <div className="hm-ev" title={outcome ? undefined : e?.event}>{outcome && s && s.hypo ? <><span className="hm-tm">whole run</span>{s.hypo} hypotensive, MAP nadir {s.nadirTxt ?? s.nadir.toFixed(1)} (<a href={runLog(NAMES[k])}>log</a>)</>
+      <div className="hm-ev" title={outcome ? undefined : e?.event}>{outcome && s && s.hypo ? <><span className="hm-tm" title="from the start of the bleed, as the run's summary line computes it">from 1:00</span>{s.hypo} hypotensive, MAP nadir {s.nadirTxt ?? s.nadir.toFixed(1)} (<a href={runLog(NAMES[k])}>log</a>)</>
         : e ? <><span className="hm-tm">{mmss(e.t)}</span>{e.event}{silent && f!.pump < 1 && /pump answering again/.test(e.event!) ? ', but at 0: the guardian is silent, so nothing commands it' : ''}</> : ' '}</div>
     </div>
   );

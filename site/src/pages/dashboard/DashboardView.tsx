@@ -169,7 +169,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
       <div className={'db-main' + (bed ? ' db-mbed' : '')}>
         <div className="db-pt">
           {!compact && <Patient uid={uid} s={s} f0={frames[0]} />}
-          <Alarms s={s} frames={frames} n={n} />
+          <Alarms s={s} frames={frames} n={n} who={replayName || (live ? 'live target' : '')} />
         </div>
         <div className="db-chart">
           {model && <Trends model={model} n={n} embed={embed} onSeek={seek} />}
@@ -203,7 +203,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
       {!embed && <footer className="db-foot">
         {!replay && <Controls s={s} live={live} />}
         {/* two columns only once there are lines enough for both; a short log runs the full width */}
-        <div className={'db-log' + (model && upTo(model.events, n) < 8 ? ' db-log1' : '')} tabIndex={0} role="log" aria-label="Event log, newest first">{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
+        <div className={'db-log' + (model && upTo(model.events, n) < 8 ? ' db-log1' : '')} tabIndex={0} role="log" aria-label={`Event log${replayName ? ', ' + replayName : ''}, newest first`}>{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
           <div key={a.length - j} className={'db-' + e.k}><span className="db-tm num">{fmt2(e.t)}</span>{e.part}</div>)}</div>
       </footer>}
     </>
@@ -284,10 +284,10 @@ function alarmsOf(s: Frame, frames: Frame[], n: number): [number, string][] {
   if (low) A.push([1, low.replace(/^vl-\S+ /, '') + (isCut(low) ? '…' : '')]);
   return A.sort((a, b) => b[0] - a[0]);
 }
-function Alarms({ s, frames, n }: { s?: Frame; frames: Frame[]; n: number }) {
+function Alarms({ s, frames, n, who }: { s?: Frame; frames: Frame[]; n: number; who: string }) {
   const A = s ? alarmsOf(s, frames, n) : [];
   return (
-    <div className="db-alarms" tabIndex={0} role="region" aria-label="Alarms"><div className="db-ah">Alarms</div>
+    <div className="db-alarms" tabIndex={0} role="region" aria-label={who ? `Alarms, ${who}` : 'Alarms'}><div className="db-ah">Alarms</div>
       {A.length ? A.map(([p, t], i) => { const full = t + (s!.audioPaused && p === 3 ? ' (audio paused)' : '');
         // device paths may break after a slash (zero-width space) rather than mid-word; the full text is in the title
         return <div key={i} className={`db-a db-a${p}`}><span className="db-ap">{'!'.repeat(p)}</span><span title={full}>{full.replace(/\//g, '/​')}</span></div>; })

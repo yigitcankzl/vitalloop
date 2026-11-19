@@ -231,3 +231,4 @@
 .db-short.db-w900.db-replay { grid-template-rows:auto 44px minmax(330px, 1fr) 168px minmax(84px, 150px); }
 .db-short.db-w900 .db-proc { padding-top:5px; padding-bottom:5px; }
 .db-fit-full:has(.db-short.db-w900) { min-height:710px; }
+.db-short.db-w900 .db-num { padding-bottom:9px; }   /* the last readout (blood lost) keeps a gap above the process cards */

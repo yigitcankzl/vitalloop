@@ -45,7 +45,7 @@ export default function Home() {
             <span className="hm-line"><span>QNX&nbsp;8.0 makes sure it can't take over.</span></span></h1>
           <div className="hm-lede-row">
             <p className="lede hm-lede">VitalLoop runs AI dosing controllers as untrusted QNX processes: a guardian bounds every command and the kernel refuses everything else.</p>
-            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the 9 attacks</Link><Link to="/attack?tab=1">See the 4 refusals</Link></div>
+            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the 9 attacks</Link><Link to="/attack?tab=1&to=refused">See the 4 refusals</Link></div>
           </div>
         </div>
         <Suspense fallback={<div className={'w3-hold' + (still != null ? ' w3-still' : '')} style={still != null ? undefined : { backgroundImage: `url(${new URL('./home/ward/poster.webp', import.meta.url).href})` }} />}><Ward3D /></Suspense>
@@ -76,7 +76,7 @@ export default function Home() {
             <Row n="5,782" href={runLog('secure-http-flood')} t="requests served during a network flood"
               d="none failed (1,365 refused by design), no missed deadline · HTTP 503 from the cap of 4 concurrent /history replies" />
           </Nums>
-          <p className="cap hm-src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</p>
+          <p className="cap hm-src">Hypotension is the share of time with MAP &lt; 65 mmHg from the start of the bleed (1:00), as each run's summary line computes it; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</p>
           <p className="cap hm-src">Two separate runs, <a href={runLog('open-rogue-signal')}>open-rogue-signal</a> (the chart above) and <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a> (flat
             priorities), happen to end with the same 62% hypotensive and MAP nadir 33.1: in both the pump stops for good within minutes of the 15:01 fault (at 15:02 and 15:12).</p>
         </div>

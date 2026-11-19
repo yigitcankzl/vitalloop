@@ -230,7 +230,7 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
   // the recorded twin: the side's name says its priorities and the lede that neither side has the policy, so only the guardian's state
   const chips: [string, boolean][] = !f ? [] : [
     ...(replay ? [] : [[q.policyEnforced ? 'Security policy' : 'No security policy', !!q.policyEnforced], [q.priorityPlan ? 'Priority plan' : 'Flat priorities', !!q.priorityPlan]] as [string, boolean][]),
-    [!f.guarded ? 'Guardian off' : starved ? 'Guardian starved' : 'Guardian on', !!f.guarded && !starved]];
+    [!f.guarded ? 'Guardian off' : starved ? 'Guardian starved' : 'Guardian running', !!f.guarded && !starved]];
   // when the guardian last ran: the time of the state it last published (stateView.t)
   const ranAt: number | null = starved && typeof f!.stateView?.t === 'number' ? f!.stateView.t : null;
   const dead = !!f && f.alive === false;

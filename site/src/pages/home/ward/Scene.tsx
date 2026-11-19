@@ -42,7 +42,7 @@ const world = (k: 'L' | 'R', p: V3): V3 => [BAY[k] + FX[k] * p[0], p[1], p[2]];
 /** where DOM callouts sit (world coordinates) */
 export const ANCHORS: Record<string, V3> = {
   ai: world('L', [AI.pos[0] - AI.chip[0] / 2 - 0.02, AI.plinth + AI.chip[1] / 2, AI.pos[2] + AI.chip[2] / 2]),   // beside the box (the outline's tag hangs above it)
-  aiR: world('R', [AI.pos[0], AI.plinth + 0.36, AI.pos[2]]),   // high in the boundary, clear of its etched label
+  aiR: world('R', [AI.pos[0], AI.plinth + 0.32, AI.pos[2]]),   // high in the boundary, clear of its etched label
   pumpR: world('R', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
   nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2] + GLASS.h[2]]),   // hanging inside the empty outline's front top edge, under the guardian tag
   bedL: world('L', [0, 1.0, 0.35]), bedR: world('R', [0, 1.0, 0.35]),
@@ -304,7 +304,7 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       <instancedMesh ref={heads} args={[undefined, sigM, Math.max(1, shots.length)]} frustumCulled={false}><sphereGeometry args={[0.022, 14, 10]} /></instancedMesh>
       <group ref={rings}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit}>
         <ringGeometry args={[0.8, 1, 48]} /><meshBasicMaterial color={SIG} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
-      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} scale={0.15} renderOrder={4}>
+      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={[sh.hit.x, sh.hit.y + 0.16, sh.hit.z]} scale={0.15} renderOrder={4}>
         <planeGeometry args={[1, 1]} /><meshBasicMaterial map={tickTex()} transparent opacity={0} depthWrite={false} depthTest={false} toneMapped={false} /></mesh>)}</group>
     </group>
   );

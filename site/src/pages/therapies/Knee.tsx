@@ -62,7 +62,7 @@ function model(sides: Side[]) {
     if (!s.k.length) return `${s.name}: QNX recording pending (${s.rec.why}).`;
     const l = s.k[s.k.length - 1].knee;
     return `${s.name}: range ${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)} to ${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)} degrees, ` +
-      `${s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}, brake froze the knee ${l.freezes} times, AI benched ${l.benches} times, watchdog kills ${l.kills}` +
+      `${s.k.some(f => f.knee.injured) ? 'injured' : s.rec.partial ? `no injury up to ${mmss(s.end)} (no frames after)` : 'no injury'}, brake froze the knee ${l.freezes} times, AI benched ${l.benches} times, watchdog kills ${l.kills}` +
       (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', hogAt)}` : '') + '.';
   };
   const summary = 'Knee angle over time against the safe range 5 to 115 degrees, recorded on QNX 8.0. ' + sides.map(sumOf).join(' ');
@@ -141,7 +141,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
       {/* one sentence per twin, from its frames: the range the guardian recorded and its own counters at the last frame */}
       <Result rows={m.sides.map(s => { const l = s.k.length ? s.k[s.k.length - 1].knee : null;
         return !l ? { label: s.name, pending: '' } : { label: s.name, cells: [
-          { n: `${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°`, text: `of the safe 5–115°, ${s.k.some(f => f.knee.injured) ? 'injured' : 'no injury'}` },
+          { n: `${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°`, text: `of the safe 5–115°, ${s.k.some(f => f.knee.injured) ? 'injured' : s.rec.partial ? `no injury up to ${mmss(s.end)} (no frames after)` : 'no injury'}` },
           { n: `${l.benches}×`, text: 'AI benched' },
           { n: String(l.kills), text: (l.kills === 1 ? 'watchdog kill' : 'watchdog kills') + (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : '') },
         ] }; })} />

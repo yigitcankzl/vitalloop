@@ -5,6 +5,8 @@ import { END, load, mmss, runLog, type Frame } from '../../../lib/rec';
 export const NAMES = { L: 'open-rogue-signal', R: 'secure-rogue-signal' } as const;
 export const W0 = 897, W1 = END;   // the replay: from 14:57 to the runs' last frame (40:00), where the chart below also ends
 export const HYPO = 65;
+/** the runs' summary line counts hypotension over the frames from t >= 60 on (tests/qnx_fault_run.py: `bleeding`), not the whole run */
+export const BLEED_FROM = 60;
 export const REF = / refused \(Operation not permitted\)/;
 
 export type Target = 'pump' | 'guardian' | 'fallback';
@@ -119,7 +121,7 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   // comes back briefly when the unprotected patient turns hypotensive, and for the verdict at the end
   const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt && t < S.hypoAt + 9;
   if (t < W1 && !showOut) return showHypo ? { off: `Policy off: hypotensive from ${mmss(S.hypoAt!)}` } : {};
-  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off: ${S.L.hypo} of the whole run hypotensive`, on: `Policy on: ${S.R.hypo} of the whole run hypotensive`, end: true };
+  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off: ${S.L.hypo} hypotensive after the bleed began (${mmss(BLEED_FROM)})`, on: `Policy on: ${S.R.hypo} hypotensive after the bleed began (${mmss(BLEED_FROM)})`, end: true };
   const n = S.R.refusals.filter(r => r.t <= t).length;
   const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };

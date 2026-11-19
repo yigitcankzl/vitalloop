@@ -92,6 +92,15 @@ export default function Attack() {
     }
   }, [pb.t]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ?to=refused (the home page's "See the 4 refusals"): once the pair and its ledger are in, the refusals table is brought into view, once
+  const toRef = useRef(q.get('to') === 'refused');
+  useEffect(() => {
+    if (!toRef.current || !view || view.tab !== tab) return;
+    // the ledger's audit lines can arrive a moment later and set the view again: only a scroll that happened counts
+    const id = setTimeout(() => { toRef.current = false; document.getElementById('refused')?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }); }, 250);
+    return () => clearTimeout(id);
+  }, [view]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   const marks: Mark[] = [];
   if (inj != null) marks.push({ t: inj, label: 'attack', tone: 'bad' });
   if (ans != null) marks.push({ t: ans, label: led ? 'refused' : 'protected side reacts', tone: 'ok' });
@@ -179,7 +188,7 @@ export default function Attack() {
         <p className="cap">One clock for both sides, {pb.rate} patient seconds a second (the runs were recorded at 5× real time). Left and right are two separate recordings of the same software; the left one has the named layer removed.</p>
 
         <div className={'atk-below' + (view ? '' : ' atk-loading')}>
-          <section className="atk-ev">
+          <section className="atk-ev" id="refused">
             <Swap k={vt} className="atk-evswap"><Evidence a={va} led={led} rows={led ? [] : reactions(Rf, inj)} /></Swap>
           </section>
           <section className="atk-what">

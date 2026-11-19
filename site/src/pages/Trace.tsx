@@ -79,7 +79,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
       <Transport tone="paper" t={t * 1e3} from={x0 * 1e3} to={x1 * 1e3} playing={playing} onSeek={v => { sweep.current = false; pb.seek(v / 1e3); }}
         onToggle={() => { sweep.current = false; if (!playing && t >= x1) pb.seek(x0); pb.toggle(); }} rate={pb.rate} rates={[.25, 1]} rateUnit="seconds of the trace" onRate={r => { sweep.current = false; pb.setRate(r); }}
         fmt={sec} marks={jumps} jumps={jumps} label="Replay time, seconds of the trace" right={<span className="tr-unit">seconds of the trace</span>} />
-      <div className="tr-plot" ref={plot}>
+      <div className="tr-plot" ref={plot} tabIndex={0} role="region" aria-label="Kernel trace timeline">
         <svg ref={svg} className="tr-svg tr-main" role="img" aria-labelledby="tr-main-t" viewBox={`0 0 ${W} ${H}`}>
           <title id="tr-main-t">Running threads, one lane per process</title>
           <defs>
@@ -263,13 +263,13 @@ export default function Trace() {
             <Transport tone="paper" t={(a + SPAN / 2) * 1e3} from={SPAN / 2 * 1e3} to={(m.zmax + SPAN / 2) * 1e3} playing={zplay} onSeek={zseek}
               onToggle={() => { fly.current?.stop(); if (!zplay && a >= m.zmax) setZa(0); setZplay(p => !p); }} rate={zrate} rates={[.02, .1]} rateUnit="seconds of the trace" onRate={setZrate}
               fmt={sec} jumps={[{ t: S.from * 1e3, label: JUMPS[0] }, ...(sig ? [{ t: sig.t * 1e3, label: JUMPS[1] }] : [])]} label={`Centre of the 20 ms window, seconds of the trace`} />
-            <div className="tr-plot"><Zoom m={m} a={a} /></div>
+            <div className="tr-plot" tabIndex={0} role="region" aria-label="20 ms window of the trace"><Zoom m={m} a={a} /></div>
           </div>
         </section>
         <section>
           <h2>Every second of the trace</h2>
           <p className="tr-h">CPU share from RUNNING time, and how many times the kernel dispatched each VitalLoop process (THRUNNING events).</p>
-          <div className="tr-tblw">
+          <div className="tr-tblw" tabIndex={0} role="region" aria-label="CPU share and dispatches, every second of the trace">
             <table className="tr-tbl">
               <thead><tr><th scope="col">second</th>{secs.map((s, i) => <th key={i} scope="col" className={spinSec(s) ? 'tr-spincol' : ''}>{s.from}–{s.to}</th>)}</tr></thead>
               <tbody>{rows.map(([k, name, f, star]) => (

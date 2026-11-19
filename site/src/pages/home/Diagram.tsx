@@ -74,7 +74,7 @@ export default function Diagram() {
 
   return (
     <>
-      <div className="hm-diagram">
+      <div className="hm-diagram" tabIndex={0} role="region" aria-label="Architecture diagram, scrolls sideways on a narrow screen">
         <svg ref={svg} viewBox="0 0 1400 430" role="img" aria-labelledby="hm-dg-t">
           <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the pump, ventilator and PCA; a fallback controller's commands take over when an AI is benched; QNX refuses any direct path from the AI to a device.</title>
           <defs>
