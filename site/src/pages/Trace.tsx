@@ -1,6 +1,6 @@
 // Kernel trace: the scheduler timeline around the kill of a runaway AI. Port of web/sched.html.
 // Data: docs/media/trace-cpu-hog-plan.json (scripts/kev-timeline.py from docs/qnx-runs/trace-cpu-hog-plan.kev).
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { animate, useInView, useReducedMotion } from 'motion/react';
 import { REPO, RUNS, doc } from '../lib/rec';
@@ -109,7 +109,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
             <line x1={X(S.from)} x2={X(S.to)} y1={pl.y + pl.h + 5} y2={pl.y + pl.h + 5} className="tr-spin" />
           </g>
           {/* how often the kernel ran the guardian while the runaway spun, from the trace's own count */}
-          <text x={X(S.from) + 10} y={gl.y + gl.h / 2 + 5} className="tr-gcount">guardian ran {n}× during the spin</text>
+          <Plate x={X(S.from) + 10} y={gl.y + gl.h / 2 + 5} className="tr-gcount">guardian ran {n}× during the spin</Plate>
           <text x={X(S.from)} y={TOP - 12} className="tr-note">spins from {f3(S.from)} s</text>
           {sig && (
             <g className={'tr-killg' + (killed ? ' tr-in' : '')}>
@@ -129,6 +129,14 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
       </div>
     </figure>
   );
+}
+
+// a label on a solid plate of the figure's background, so the translucent patient columns behind it do not cross its text
+function Plate({ x, y, className, children }: { x: number; y: number; className: string; children: React.ReactNode }) {
+  const ref = useRef<SVGTextElement>(null), [box, setBox] = useState<DOMRect | null>(null);
+  useLayoutEffect(() => { if (ref.current) setBox(ref.current.getBBox()); }, [children, x, y]);
+  return <>{box && <rect x={box.x - 4} y={box.y - 2} width={box.width + 8} height={box.height + 4} className="tr-plate" />}
+    <text ref={ref} x={x} y={y} className={className}>{children}</text></>;
 }
 
 function Zoom({ m, a }: { m: Model; a: number }) {

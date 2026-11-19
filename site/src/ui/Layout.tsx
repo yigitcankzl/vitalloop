@@ -78,7 +78,7 @@ export default function Layout() {
       {/* a keyed CSS fade: an exit animation around lazy routes could leave the next page at opacity 0 */}
       <main key={pathname} id="main" tabIndex={-1} className="page-in"><Suspense fallback={null}><Outlet /></Suspense></main>
       {/* the two pages without a footer say it in the top bar; where the bar has no room for it (a phone), under the page */}
-      {!bare && FULL.includes(pathname) && <p className="nmd-foot">Not a medical device.</p>}
+      {!bare && FULL.includes(pathname) && <p className="nmd-foot">Not a medical device. <a href={REPO + 'README.md'} target="_blank" rel="noopener">Docs</a></p>}
       {!bare && !FULL.includes(pathname) && <Footer />}
     </>
   );

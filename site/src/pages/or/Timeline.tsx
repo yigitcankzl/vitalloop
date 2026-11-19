@@ -9,6 +9,8 @@ import { FAULT, HIT, SHORT, type Model } from './model';
 export type TimelineApi = { set: (t: number) => void };
 const FONT = '500 12px "Barlow SC", "Barlow", system-ui, sans-serif';
 let meas: CanvasRenderingContext2D | null = null;
+// the two label rows: ROW px apart (12 px text needs 13), and at least GAP px between two labels in one row
+const ROW = 13, GAP = 14;
 const textW = (s: string) => { meas = meas || document.createElement('canvas').getContext('2d'); meas!.font = FONT; return meas!.measureText(s).width; };
 
 const Lanes = memo(function Lanes({ M }: { M: Model }) {
@@ -50,7 +52,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
       const fl = flagged.has(x.name), px = pc(x.t) / 100 * W, nm = SHORT[x.name] || x.name, label = fl ? `${nm}  ◆ runner flag` : nm;
       const tw = textW(label), right = px + 3 + tw > W - 2;
       // no room in either row (a narrow screen): the marker without its label; the tooltip still names it
-      const x0 = right ? px - 3 - tw : px + 3, row = !W ? -1 : rowEnd[0] < x0 - 6 ? 0 : rowEnd[1] < x0 - 6 ? 1 : -1;
+      const x0 = right ? px - 3 - tw : px + 3, row = !W ? -1 : rowEnd[0] < x0 - GAP ? 0 : rowEnd[1] < x0 - GAP ? 1 : -1;
       if (row >= 0) rowEnd[row] = right ? px : x0 + tw;
       return { ...x, fl, label, x0, row, pct: pc(x.t), title: `${mmss(x.t)}: ${FAULT[x.name] || x.name} (fault injected: ${x.name})` };
     });
@@ -75,7 +77,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
         <div className="or-tl-flabels">
           {marks.map(m => (narrow ? solo && m.t === solo.t && m.name === solo.name : m.row >= 0) && (
             <button type="button" key={m.name + m.t} className={'or-fl' + (narrow ? ' or-solo' : '') + (m.fl ? ' or-flag' : '') + (t >= m.t ? ' or-lit' : '') + (t >= m.t && t - m.t < HIT ? ' or-now' : '')}
-              style={narrow ? (m.pct > 50 ? { right: (100 - m.pct) + '%', marginRight: 4 } : { left: m.pct + '%', marginLeft: 4 }) : { left: m.x0, top: m.row * 10 }} title={m.title} aria-label={`Go to ${m.title}`} onClick={() => onFly(m.t + 2)}>{m.label}</button>
+              style={narrow ? (m.pct > 50 ? { right: (100 - m.pct) + '%', marginRight: 4 } : { left: m.pct + '%', marginLeft: 4 }) : { left: m.x0, top: m.row * ROW }} title={m.title} aria-label={`Go to ${m.title}`} onClick={() => onFly(m.t + 2)}>{m.label}</button>
           ))}
         </div>
         <div className="or-tl-lanes" role="img" aria-label={M.label}>
@@ -86,7 +88,7 @@ export default function Timeline({ M, t, flagged, api, onSeek, onFly }: { M: Mod
           <div className="or-veil" ref={veil} />
         </div>
         {marks.map(m => <i key={m.name + m.t} className={'or-fline' + (m.fl ? ' or-flag' : '') + (t >= m.t ? ' or-lit' : '') + (t >= m.t && t - m.t < HIT ? ' or-now' : '')}
-          style={{ left: m.pct + '%', top: narrow ? 4 : (m.row === 1 ? 10 : 0) + 9 }} />)}
+          style={{ left: m.pct + '%', top: narrow ? 4 : (m.row === 1 ? ROW : 0) + 9 }} />)}
         <div className="or-cursor" ref={cursor} />
         <input className="or-scrub" type="range" tabIndex={-1} aria-hidden="true" min={M.t0} max={M.t1} step={1} value={Math.round(t)} title={tip}
           aria-valuetext={`${mmss(t)}, ${Math.round(t)} s` + (cur ? `, after ${cur.name}` : '')} style={{ width: pc(M.t1) + '%' }}

@@ -242,7 +242,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
   const ka = M ? actAt(M.acts.arm, t) : null, armDrv = arm ? drvOf('arm', f) : null;
   const gap = arm && fin(arm.gap) ? arm.gap * 1000 : null, torn = !!(arm && arm.torn);
   const cur = M ? [...M.faults].reverse().find(x => x.t <= t) : undefined;
-  const nowTxt = !M ? '-' : cur ? `${mmss(cur.t)} ${FAULT[cur.name] || cur.name} (${cur.name})` : M.faults.length ? `before ${M.faults[0].name} (${mmss(M.faults[0].t)})` : 'no injected faults';
+  const nowTxt = !M ? '-' : cur ? `${mmss(cur.t)} ${FAULT[cur.name] || cur.name} (${cur.name})` : M.faults.length ? `${mmss(M.faults[0].t)} ${FAULT[M.faults[0].name] || M.faults[0].name} (${M.faults[0].name})` : 'no injected faults';
   const fb = f.active === 'fallback' && typeof f.alarms === 'string' && (f.alarms.match(/AI_benched:_([^,]+)/) || [])[1];
   const log = useMemo(() => (M ? M.log.filter(e => e.t <= t).reverse() : []), [M, M ? M.log.filter(e => e.t <= t).length : 0]);  // eslint-disable-line
   const since = (t0: number | null) => (!M ? '-' : t0 == null ? <NR>not in recording</NR> : t < t0 ? <NR>at {mmss(t0)}</NR> : mmss(t - t0));
@@ -384,8 +384,8 @@ function Display({ run, start }: { run: string; start: number | null }) {
             <div className="or-ms">
               <M_ k="Anesthesia">{since(M ? M.tInd : null)}</M_>
               <M_ k="Surgery">{since(M ? M.tSurg : null)}</M_>
-              {/* "Now" only while the fault is recent (2 min); after that it is the last one */}
-              <div className="or-m or-ms-now"><span className="or-k">{cur && t - cur.t > 120 ? 'Last fault' : 'Now'}</span><span className="or-v or-ms-ph" title={nowTxt}>{nowTxt}</span></div>
+              {/* the newest injected fault up to the clock, or before the first one, that one; later events are in the log beside it */}
+              <div className="or-m or-ms-now"><span className="or-k">{cur ? 'Last fault' : M && M.faults.length ? 'Next fault' : 'Faults'}</span><span className="or-v or-ms-ph" title={nowTxt}>{nowTxt}</span></div>
             </div>
             <div className="or-board">
               <div className="or-team">

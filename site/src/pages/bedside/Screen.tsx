@@ -118,7 +118,7 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
   return (
     <div className={'bs-mon' + (phone ? ' bs-phone' : '')}>
       <div className="bs-ptbar">
-        <span className="bs-bed">{bed === 'icu' ? 'ICU bed' : bed === 'ward' ? 'Ward bed' : 'Trauma bay'}</span>
+        <span className="bs-bed">{bed === 'icu' ? 'ICU bed' : bed === 'ward' ? 'Ward bed' : 'Fluid resuscitation'}</span>{/* the fluid pump's bed (no ICU or ward devices): the runs name no bay */}
         <span className="bs-scn"><b>{desc}</b>{' '}{bed === 'icu' ? 'Intubated trauma patient.' : bed === 'ward' ? 'Patient on opioid PCA.' : 'Severe hemorrhage, closed-loop transfusion.'} Pulse physiology on {s.platform || 'QNX 8.0'}</span>
         {s.qnx && chip(q.policyEnforced ? 'Security policy' : 'NO SECURITY POLICY', !!q.policyEnforced)}
         {s.qnx && chip(q.priorityPlan ? 'Priority plan' : 'FLAT PRIORITIES', !!q.priorityPlan)}

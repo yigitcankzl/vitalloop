@@ -112,6 +112,9 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 /* a phone: the logo and a smaller wordmark, the sections scrolling between it and Docs */
 @media (max-width:560px) { .bar { gap:10px; padding:0 10px; font-size:14px; } .bar .logo { font-size:17px; gap:7px; } .bar .logo svg { width:22px; height:22px; }
   .bar nav { flex:1; } .bar nav a { padding:0 7px; } .bar nav .ul { left:7px; right:7px; } .bar-r { gap:0; } }
+/* a 390 px phone: the four sections fit without scrolling; Docs is in every page's footer */
+@media (max-width:440px) { .bar { gap:8px; font-size:13.5px; } .bar .logo { font-size:16px; gap:6px; } .bar .logo svg { width:20px; height:20px; }
+  .bar nav a { padding:0 5px; } .bar nav .ul { left:5px; right:5px; } .bar-r { display:none; } }
 /* "Not a medical device" under the two footerless pages, where the top bar has no room for it */
 .nmd-foot { display:none; margin:0; padding:10px 16px 14px; color:var(--ink3); font-size:13.5px; }
 @media (max-width:900px) { .nmd-foot { display:block; } }

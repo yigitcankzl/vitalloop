@@ -56,7 +56,8 @@ export default function Transport(p: TransportProps) {
   return (
     <div className={`tp tp-${p.tone || 'screen'}`}>
       <div className="tp-row">
-        <button type="button" className="btn tp-play" onClick={p.onToggle}>{p.playing ? 'Pause' : 'Play'}</button>
+        {/* at the end every page's toggle starts the replay again, so the button says so */}
+        <button type="button" className="btn tp-play" onClick={p.onToggle}>{p.playing ? 'Pause' : p.t >= p.to && p.to > p.from ? 'Replay' : 'Play'}</button>
         {p.onRestart && <button type="button" className="btn ghost" onClick={() => { jump(); p.onRestart!(); }}>Restart</button>}
         {p.rates && p.onRate && <button type="button" className="btn ghost tp-rate" onClick={next} title={`${p.rate} ${p.rateUnit || 'patient seconds'} per second; click to change`} aria-label={`Speed ${p.rate}×: ${p.rate} ${p.rateUnit || 'patient seconds'} per second, change`}>{p.rate}×</button>}
         <div className={`tp-track${held ? ' held' : ''}${p.under ? ' tp-has-under' : ''}`} ref={track} style={p.trackHeight ? { height: p.trackHeight } : undefined}

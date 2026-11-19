@@ -31,7 +31,7 @@ export default function Dashboard() {
     const lead = <><Link to="/runs">All runs</Link>{what}</>;
     return (
       <div className={'db-page' + (tp ? ' db-hastp' : '') + (embed ? ' db-pembed' : '')}>
-        <h1 className="db-vh">Engineering dashboard</h1>
+        <h1 className="db-vh">Engineering view: the dashboard</h1>
         {embed && <p className="db-ph"><Link to="/runs">All runs</Link><span>{what}</span></p>}
         {embed ? <div style={{ maxWidth: 1100, margin: '0 auto', padding: 16 }}>{el(null)}</div> : el(lead)}
       </div>
@@ -44,7 +44,7 @@ export default function Dashboard() {
   const run = ((q.get('replay') || DEFRUN).match(/([^/]+?)(\.json)?$/) || [])[1] || DEFRUN;
   if (!KNOWN.has(run)) return (
     <div className="db-page">
-      <h1 className="db-vh">Engineering dashboard</h1>
+      <h1 className="db-vh">Engineering view: the dashboard</h1>
       <div className="screen db-none" role="alert"><strong>No recording named {run}</strong><span>See <Link to="/runs">all recorded runs</Link>.</span></div>
     </div>
   );

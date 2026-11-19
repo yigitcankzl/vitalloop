@@ -172,3 +172,4 @@
 }
 /* a phone: the transport stays in reach at the top of the long column */
 @media (max-width:700px) { .bs-tp { position:sticky; top:calc(var(--bar) + var(--sub, 0px)); z-index:4; background:var(--s-bg); border-radius:var(--r) var(--r) 0 0; } }
+.bs-head { min-width:0; } .bs-lede { margin:6px 0 0; color:var(--ink2); font-size:16px; max-width:70ch; }

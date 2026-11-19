@@ -126,7 +126,9 @@ export const Trends = memo(function Trends({ model, n, embed, onSeek }: { model:
     const c = e.currentTarget, r = c.getBoundingClientRect(), px = (e.clientX - r.left) * (c.clientWidth / r.width);
     onSeek!(Math.max(0, Math.min(DUR, (px - PADL) / (c.clientWidth - PADL - PADR) * DUR)));
   };
-  return <canvas ref={ref} className={'db-trends' + (onSeek ? ' db-seek' : '')}
+  // a picture of the history; the values at the clock are the readouts beside it, as text
+  return <canvas ref={ref} className={'db-trends' + (onSeek ? ' db-seek' : '')} role="img"
+    aria-label="Trend chart of the recorded vitals and pump rate up to the replay time; the current values are in the readouts beside it"
     title={onSeek ? 'Drag along the chart to move through the recording' : undefined}
     onPointerDown={onSeek ? e => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); } : undefined}
     onPointerMove={onSeek ? e => { if (e.buttons & 1) seek(e); } : undefined} />;

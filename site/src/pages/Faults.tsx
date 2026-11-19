@@ -36,6 +36,7 @@ const Go = ({ old, children }: { old?: string; children: React.ReactNode }) => {
 };
 
 // A run's name opens its replay, the viewer its name opens on All runs (none for a run no page replays); its log is a link of its own.
+const ALL_RUNS = new Set(GROUPS.flatMap(g => g.runs.map(r => r[0])));   // the runs All runs lists
 const MAIN: Record<string, string> = Object.fromEntries(GROUPS.flatMap(g => g.runs).map(([r, , v]) => { const m = v.find(x => x[2] === 'm') || v[0]; return [r, m[2] === 'q' ? '' : m[1]]; }));
 const RunName = ({ run, alt }: { run: string; alt?: string }) => (MAIN[run] || alt ? <Go old={MAIN[run] || alt}>{run}</Go> : <span className="fw-id">{run}</span>);
 const RunLog = ({ run, old }: { run: string; old?: string }) => <> ({old ? <Go old={old}>log</Go> : <a href={RUNS + run + '.txt'}>log</a>})</>;
@@ -259,11 +260,12 @@ export default function Faults() {
             <span><b className="num">{n('ok')}/{judged}</b> within budget, of the reactions that have one</span>
             <span><b className={'num' + (n('over') ? ' fw-bad' : '')}>{n('over')}</b> over budget</span>
             <span>{failF
-              ? <button type="button" className="link-btn fw-tofail" onClick={() => goFail(failF.f)}><b className="num fw-bad">{n('fail')}</b> failed (no reaction seen)</button>
+              ? <button type="button" className="link-btn fw-tofail" onClick={() => goFail(failF.f)}><b className="num fw-bad">{n('fail')}</b> failed (no reaction seen): <span className="fw-id">{faults.filter(f => f.lamp === 'fail').map(f => label(f.f)).join(', ')}</span></button>
               : <><b className="num">{n('fail')}</b> failed (no reaction seen)</>}</span>
             <span><b className="num">{rows.length}</b> recorded reactions, {plural(faults.length, 'fault type', 'fault types')}, {plural(runs, 'run', 'runs')}</span>
           </p>
-          <p className="fw-sum-rest">Also on the wall: {plural(n('unbudgeted'), 'reaction', 'reactions')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.</p>
+          <p className="fw-sum-rest">{runs} of the {ALL_RUNS.size} recorded runs on <Link to="/runs">All runs</Link> have timed fault reactions on this wall.
+            Also on the wall: {plural(n('unbudgeted'), 'reaction', 'reactions')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.</p>
         </>}
       </div>
 

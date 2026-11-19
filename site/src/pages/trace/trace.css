@@ -75,3 +75,4 @@
 /* qualifiers and the measurement's detail, folded under one line */
 .tr-howd { margin:10px 0 0; max-width:130ch; } .tr-howd summary { cursor:pointer; font-size:14.5px; color:var(--ink3); }
 .tr-howd .tr-cap { margin-top:6px; }
+.tr-svg .tr-plate { fill:#fff; }

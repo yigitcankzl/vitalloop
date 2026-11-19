@@ -179,7 +179,8 @@ export default function Bedside(props: Props) {
   return (
     <div className="wrap bs-page">
       <header className="ph bs-top">
-        <h1>Bedside monitor</h1>
+        <div className="bs-head"><h1>Bedside monitor</h1>
+          <p className="bs-lede">A recorded QNX 8.0 run replayed as the monitor at the bed would show it, from its recorded frames.</p></div>
         {/* outside the keyed player, so the picker keeps the focus when the run changes */}
         <label className="bs-pick"><span>Recorded run</span>
           <select value={unknown ? '' : run} onChange={e => setSp({ run: e.target.value, x: String(x) })}>

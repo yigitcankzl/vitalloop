@@ -41,6 +41,7 @@
 .stn-loading { min-height:600px; }   /* reserved only until bed 2's recording is in */
 .stn-below h2 { margin-bottom:14px; }
 .stn-table td:first-child { width:90px; } .stn-table td div + div { margin-top:2px; }
+.stn-table code { overflow-wrap:anywhere; }   /* a device path wraps rather than push the table past a phone's width */
 .stn-what p { margin:0 0 12px; color:var(--ink2); max-width:68ch; } .stn-what p b { font-weight:600; color:var(--ink); }
 .stn-what .stn-files { margin:16px 0 0; padding-top:14px; border-top:1px solid var(--rule); color:var(--ink3); font-size:14.5px; line-height:1.5; }
 /* a narrow window: the beds are stacked, so the kernel boundary lies between them; a refused open travels up to it */

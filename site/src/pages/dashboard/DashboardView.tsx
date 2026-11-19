@@ -148,7 +148,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
   return (
     <>
       {!(noBanner && compact) && <header className={'db-head' + (hasTarget ? ' db-hastarget' : '') + (what ? ' db-haslead' : '')}>
-        <h2 className="db-title">Dashboard</h2>
+        <h2 className="db-title">Engineering view</h2>
         {what && <span className="db-lead">{what}</span>}
         <span className="db-sub">Virtual patient, closed-loop infusion. Not a medical device.</span>
         {chips.map(c => {
