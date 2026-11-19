@@ -29,6 +29,7 @@
 .w3-tag > .w3-eperm, .w3-pop > .w3-eperm { display:flex; flex-direction:column; align-items:flex-start; gap:6px; padding:8px 10px 9px; background:#fff; color:var(--w3-good);
   box-shadow:0 0 0 1px rgba(10,107,65,.35), 0 10px 22px -12px rgba(20,32,43,.4); border-radius:var(--r-ctl); animation:w3-in .35s var(--ease) both; }
 .w3-tag > .w3-eperm.w3-brief { padding:5px 9px; border-radius:var(--r-chip); }
+.w3-tag > .w3-early { display:none; }   /* while the full popover is open (phones show this pill instead) */
 .w3-eperm b { font:600 18px/1 var(--head); letter-spacing:.01em; white-space:nowrap; }
 .w3-why { font:500 12.5px var(--body); margin-top:-2px; }
 .w3-brief b { font-size:15px; }
@@ -99,17 +100,22 @@
   .w3-who { font-size:12.5px; gap:6px; } .w3-pill { font-size:11px; padding:3px 6px; } .w3-map { font-size:19px; } .w3-k, .w3-u { font-size:12px; } .w3-st { font-size:13px; }
   .w3-head { font-size:13.5px; } .w3-head-end { font-size:15px; } .w3-top { width:86%; }
   .w3-tags .w3-t-sm, .w3-tags .w3-t-nopol { display:none; } .w3-why { display:none; }
-  .w3-gl .w3-cap { position:static; max-width:none; margin-top:8px; } .w3-gl .w3-strip { height:48px; }
+  .w3-gl .w3-cap { position:static; max-width:none; margin-top:8px; } .w3-gl .w3-strip { display:none; }   /* nothing sits on the stage's bottom edge here */
+  .w3-gl .w3-ctl { position:static; margin-top:6px; background:none; padding:0; }   /* under the caption, so its links stay tappable */
 }
 /* phones: the stage keeps the scene; tags give way to a Policy off / Policy on chip over each bed; the rest under the stage */
 @media (max-width:640px) {
   .w3-stage { height:auto; aspect-ratio:4 / 3; }
-  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tags .w3-t-pol, .w3-tags .w3-pop { display:none; }   /* the cards below carry the text */
+  .w3-stage { background-size:contain; background-position:center 58%; }
+  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tags .w3-pop, .w3-tag > .w3-pol { display:none; }   /* the cards below carry the text */
+  .w3-tag > .w3-early { display:block; }   /* the refusal, title only, on the boundary */
+  .w3-ff { font-size:11px; padding:3px 7px; }
+  .w3-btn, .w3-chip { min-height:36px; display:inline-flex; align-items:center; }
   .w3-tags .w3-t-bed { display:block; } .w3-t-bed > .w3-pill { font:600 11px/1 var(--body); padding:4px 7px; }
   .w3-tag > span { font-size:11px; padding:3px 6px; }
   .w3-ops, .w3-why, .w3-lead { display:none; } .w3-tag > .w3-eperm, .w3-pop > .w3-eperm { padding:4px 7px; } .w3-eperm b, .w3-brief b { font-size:13px; }
   .w3-pop > .w3-eperm { left:auto; right:8px; top:calc(var(--w3-toph, 30px) + 14px); }
-  .w3-top { top:8px; width:94%; } .w3-head { font-size:12px; padding:4px 8px; } .w3-head:not(.w3-head-atk):not(.w3-head-end) { display:none; } .w3-head-end { font-size:13px; }
+  .w3-top { top:8px; width:94%; } .w3-head { font-size:12px; padding:4px 8px; } .w3-head { gap:0 10px; } .w3-head-end { font-size:13px; }
   .w3-bays { gap:12px; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } .w3-bay { min-width:0; } .w3-who { font-size:13px; gap:6px; } .w3-map { font-size:22px; flex-wrap:wrap; white-space:normal; column-gap:5px; } .w3-k { flex-basis:100%; } .w3-st { font-size:13.5px; flex-basis:100%; }
 }
 .w3-text .w3-bays { margin-top:0; }

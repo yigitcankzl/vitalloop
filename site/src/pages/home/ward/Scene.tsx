@@ -45,7 +45,7 @@ export const ANCHORS: Record<string, V3> = {
   aiR: world('R', [AI.pos[0], AI.plinth + 0.32, AI.pos[2]]),   // high in the boundary, clear of its etched label
   pumpR: world('R', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
   nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2] + GLASS.h[2]]),   // hanging inside the empty outline's front top edge, under the guardian tag
-  bedL: world('L', [0, 1.0, 0.35]), bedR: world('R', [0, 1.0, 0.35]),
+  bedL: world('L', [0, 0.85, 0.75]), bedR: world('R', [0, 0.85, 0.75]),   // phones only: low over each bed, clear of the refusal pill
   pump: world('L', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
   guard: world('L', [GUARD[0] - 0.11, GUARD[1] - 0.05, GUARD[2]]),
   // the policy tag (later the refusal pill) and the refusal popover's leader: the top of the boundary, on the right
@@ -346,7 +346,7 @@ function Rig({ S, clock, pointer, still, anchors, band, top, live }: {
     const k6 = 1 - Math.exp(-Math.min(dt, 0.1) * 6), phone = size.width <= 600;
     // the push-in: in from 1.5 s before the attack, held until 1.5 s after the last landing, out over about a second of wall time
     const pt = clock.current!.pt, a = S.slowFrom, b = S.slowTo;
-    const zt = phone ? 0 : pt < a - 1.5 ? 0 : pt < a ? smooth((pt - a + 1.5) / 1.5) : pt <= b + 1.5 ? 1 : 0;
+    const zt = phone ? 0 : pt < a - 1.5 ? 0 : pt < a ? smooth((pt - a + 1.5) / 1.5) : pt <= b + 3 ? 1 : 0;   // held until the refusal popover folds (Ward3D: last refusal + 3 s)
     const z = cur.current.z = zt >= cur.current.z || still ? zt : Math.max(zt, cur.current.z - Math.min(dt, 0.1));
     const ze = smooth(z);
     // the scene is framed below the label band (a view offset); pushed in, also below the attack line. The band eases.

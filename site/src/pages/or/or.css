@@ -229,7 +229,7 @@
 .or-tl-flabels { position:relative; height:25px; }
 .or-fl { position:absolute; background:none; border:0; padding:0; margin:0; font:500 12px/10px var(--f); color:#9c8a55; white-space:nowrap; cursor:pointer; transition:color .25s; }
 .or-fl:hover { color:#fff; }
-.or-fl { z-index:2; background:var(--bg); padding:0 2px; }   /* a lower row's label sits over the dashed line of the one above it */
+.or-fl { z-index:2; background:var(--bg); background-clip:content-box; padding:8px 2px; margin:-8px 0; }   /* a 26 px tap target; the background only behind the text, over the dashed line of the row above */   /* a lower row's label sits over the dashed line of the one above it */
 .or-fl.or-lit { color:#E6C46A; }
 .or-fl.or-flag { color:#FFB020; }
 .or-fl.or-now { animation:or-ignite .7s var(--ease) both; }

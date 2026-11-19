@@ -45,7 +45,7 @@ export default function Home() {
             <span className="hm-line"><span>QNX&nbsp;8.0 makes sure it can't take over.</span></span></h1>
           <div className="hm-lede-row">
             <p className="lede hm-lede">VitalLoop runs AI dosing controllers as untrusted QNX processes: a guardian bounds every command and the kernel refuses everything else.</p>
-            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the 9 attacks</Link><Link to="/attack?tab=1&to=refused">See the 4 refusals</Link></div>
+            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the 9 attacks</Link><Link className="hm-refusals" to="/attack?tab=1&to=refused">See the 4 refusals</Link></div>
           </div>
         </div>
         <Suspense fallback={<div className={'w3-hold' + (still != null ? ' w3-still' : '')} style={still != null ? undefined : { backgroundImage: `url(${new URL('./home/ward/poster.webp', import.meta.url).href})` }} />}><Ward3D /></Suspense>

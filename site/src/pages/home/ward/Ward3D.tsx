@@ -182,7 +182,7 @@ export default function Ward3D() {
           <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedL = el; }}><span className="w3-pill w3-pill-off">Policy off</span></div>
           <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedR = el; }}><span className="w3-pill w3-pill-on">Policy on</span></div>
           <div className="w3-tag w3-t-up w3-t-pol" ref={el => { anchors.current.policy = el; }}>
-            {brief ? <span className="w3-eperm w3-brief" key="r"><b>Kernel refused ×{nRef}</b></span> : nRef ? null : <span className="w3-pol" key="p">QNX security policy (secpol)</span>}
+            {nRef ? <span className={'w3-eperm w3-brief' + (brief ? '' : ' w3-early')} key="r"><b>Kernel refused ×{nRef}</b></span> : <span className="w3-pol" key="p">QNX security policy (secpol)</span>}
           </div>
           {/* the refusal, over the right bay: from the top of the boundary, a short leader up to the popover */}
           <div className="w3-pop" ref={el => { anchors.current.pop = el; }}>

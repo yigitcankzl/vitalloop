@@ -21,6 +21,7 @@
 .tp-jumps { display:flex; flex-wrap:wrap; gap:4px 20px; padding:8px 16px; border-bottom:1px solid var(--tp-line); } .tp-paper .tp-jumps { padding:8px 0; }
 .tp-jump { background:none; border:0; border-bottom:1px solid var(--s-line2); padding:2px 0; font:14.5px var(--body); color:var(--tp-dim); cursor:pointer; }
 .tp-paper .tp-jump { border-bottom-color:var(--rule2); }
+.tp-jump { position:relative; } .tp-jump::before { content:''; position:absolute; inset:-5px -6px; }   /* a 33 px tap target without moving the row */
 .tp-jump b { color:var(--tp-txt); font-weight:600; margin-right:4px; } .tp-jump:hover { color:var(--tp-txt); border-bottom-color:currentColor; } .tp-jump:active { transform:translateY(1px); }
 @media (max-width:560px) { .tp-row { flex-wrap:wrap; padding:8px 12px; gap:8px; } .tp-track { order:9; flex-basis:100%; } .tp-time { margin-left:auto; min-width:0; } }
 /* a page's own band under the rail: the rail keeps the top 32px of the track, the band takes the rest */

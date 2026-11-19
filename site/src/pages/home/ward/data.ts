@@ -82,7 +82,7 @@ export function pace(S: Story | null) {
   const a = S ? S.slowFrom : 901, b = S ? S.slowTo : 903, h = S?.hypoAt ?? null;
   const raw: [number, number][] = [[W0, 3.2], [a - 1.6, 3.2], [a - 0.8, 1], [b + 1.6, 1], [b + 4, 2.5], [b + 10, 8]];
   if (h != null) raw.push([h - 7, 12], [h - 1.5, 3], [h + 3, 3], [h + 9, 24]);
-  raw.push([a + 160, 70], [a + 400, 140], [W1, 140]);
+  raw.push([a + 160, 70], [a + 400, 280], [W1, 280]);
   const k: [number, number][] = [];
   for (const [x, y] of raw) if (!k.length || x > k[k.length - 1][0]) k.push([x, Math.max(0.5, y)]);
   return (t: number) => {
@@ -118,8 +118,8 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   if (t < a) return {};
   if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.map(plain).join(' · ') : S.R.fault}` };
   // after the attack line the outcome shows for a few seconds, then the banner gives way to the cards and the callouts; it
-  // comes back briefly when the unprotected patient turns hypotensive, and for the verdict at the end
-  const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt && t < S.hypoAt + 9;
+  // comes back when the unprotected patient turns hypotensive (until the end), then gives way to the verdict
+  const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt;   // and it stays up until the verdict
   if (t < W1 && !showOut) return showHypo ? { off: `Policy off: hypotensive from ${mmss(S.hypoAt!)}` } : {};
   if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off ${S.L.hypo}`, on: `Policy on ${S.R.hypo}`, end: `hypotensive after the bleed began (${mmss(BLEED_FROM)})` };   // one shared definition line keeps it narrow
   const n = S.R.refusals.filter(r => r.t <= t).length;

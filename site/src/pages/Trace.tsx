@@ -73,6 +73,11 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
       .map(s => Object.assign(document.createElement('div'), { textContent: s })));
   };
   const zb = za + SPAN, zoomOn = !(zb < x0 || za > x1);
+  // a phone scrolls the chart sideways: it opens at the spin's start, not at the lane names, so the action is in view
+  useLayoutEffect(() => {
+    const el = plot.current, sv = svg.current; if (!el || !sv || el.scrollWidth <= el.clientWidth) return;
+    el.scrollLeft = Math.max(0, X(S.from) / W * sv.clientWidth - 24);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <figure className="tr-fig">
@@ -191,6 +196,12 @@ export default function Trace() {
   const clamp = (v: number) => Math.max(0, Math.min(m!.zmax, v));
   // the window glides to where it was sent (a spring on its start time: a jump, a click on a chart or on the track); a drag moves it directly
   const [zplay, setZplay] = useState(false), [zrate, setZrate] = useState(.02);
+  // the 20 ms window scrolls sideways on a phone: it opens centred, where the window's events are (the SIGKILL among them)
+  const zplot = useRef<HTMLDivElement>(null), zcentred = useRef(false);
+  useLayoutEffect(() => {
+    const el = zplot.current; if (!el || zcentred.current) return; zcentred.current = true;
+    if (el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  });
   const flyTo = (v: number) => {
     fly.current?.stop(); setZplay(false); const to = clamp(v);
     if (still) return setZa(to);
@@ -263,7 +274,7 @@ export default function Trace() {
             <Transport tone="paper" t={(a + SPAN / 2) * 1e3} from={SPAN / 2 * 1e3} to={(m.zmax + SPAN / 2) * 1e3} playing={zplay} onSeek={zseek}
               onToggle={() => { fly.current?.stop(); if (!zplay && a >= m.zmax) setZa(0); setZplay(p => !p); }} rate={zrate} rates={[.02, .1]} rateUnit="seconds of the trace" onRate={setZrate}
               fmt={sec} jumps={[{ t: S.from * 1e3, label: JUMPS[0] }, ...(sig ? [{ t: sig.t * 1e3, label: JUMPS[1] }] : [])]} label={`Centre of the 20 ms window, seconds of the trace`} />
-            <div className="tr-plot" tabIndex={0} role="region" aria-label="20 ms window of the trace"><Zoom m={m} a={a} /></div>
+            <div className="tr-plot" ref={zplot} tabIndex={0} role="region" aria-label="20 ms window of the trace"><Zoom m={m} a={a} /></div>
           </div>
         </section>
         <section>

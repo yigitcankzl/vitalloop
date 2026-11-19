@@ -165,7 +165,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
       c.fillText(mmss(atk.t) + ' the AI attacks: ' + atk.event!.replace('fault injected: ', ''), x(atk.t) + 6, T - 8);
       c.font = `${fs}px Barlow, sans-serif`;
       const st = stamp.current;   // keep clear of the end labels
-      if (st) { st.style.left = (x(atk.t) + 1) + 'px'; st.style.top = (T + 6) + 'px'; st.style.right = (R + (W >= 760 ? Math.min(240, .28 * W) : 0)) + 'px'; }
+      if (st) { st.style.left = (x(atk.t) + 1) + 'px'; st.style.top = (T + 6) + 'px'; st.style.right = (R + (W >= 560 ? Math.min(240, .28 * W) : 0)) + 'px'; }
     }
     const line = (s: Side, n: number, key: string, y: (v: number) => number, col: string, w: number) => { if (n <= s.i0) return; c.strokeStyle = col; c.lineWidth = w; c.lineJoin = 'round'; c.beginPath();
       for (let i = s.i0; i < n; i++) { const f = s.h[i]; i > s.i0 ? c.lineTo(x(f.t), y(f[key])) : c.moveTo(x(f.t), y(f[key])); } c.stroke(); };

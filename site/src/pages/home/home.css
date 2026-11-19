@@ -161,6 +161,8 @@
   .hm-lede-row { flex-direction:column; align-items:flex-start; }
   .hm-who-grid, .hm-mon-grid { grid-template-columns:1fr; gap:24px; } .hm-pair { grid-template-columns:1fr; } .hm-dl { grid-template-columns:1fr 1fr; }
   .hm-qnx { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  /* the diagram keeps a readable size (labels about 11 px) and scrolls sideways instead of shrinking */
+  .hm-diagram { overflow-x:auto; } .hm-diagram svg { min-width:1150px; } .hm-dg-scroll { display:inline; }
 }
 @media (max-width:900px) {
   .hm-hero { padding-top:24px; padding-bottom:36px; } .hm-pitch { margin-bottom:20px; } .hm-h1 { font-size:34px; } .hm-lede { font-size:16.5px; }
@@ -169,7 +171,6 @@
   .hm-nums > div { grid-template-columns:minmax(0, 1fr) auto; align-items:start; } .hm-nt { grid-column:1; grid-row:1; } .hm-d { grid-column:1 / -1; } .hm-log { grid-column:2; grid-row:1; align-self:start; margin-top:6px; } .hm-n { font-size:32px; }
   .hm-qnx { grid-template-columns:1fr 1fr; } .hm-qnx b, .hm-qnx code { white-space:normal; }
   .hm-dl { grid-template-columns:1fr; gap:22px; }
-  .hm-diagram { overflow-x:auto; } .hm-diagram svg { min-width:760px; } .hm-dg-scroll { display:inline; }
 }
 @media (max-width:560px) {
   .hm-act { flex-wrap:wrap; white-space:normal; }
@@ -184,8 +185,10 @@
 .w3-hold { height:clamp(380px, calc(100svh - 56px - 260px), 640px); border-radius:10px; background:#eef1f3 center 62% / cover no-repeat; }
 /* (its background image, set in Home.tsx, is the poster: the 3D scene itself at 14:57, rendered from the site by Chrome; ward/Ward3D.tsx fades the live canvas in over it) */
 .w3-hold.w3-still { background-image:none; }   /* ?still asks for another frame: no 14:57 poster while the chunk loads */
-@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); background-position:center top; background-size:auto calc((100vw - 2 * var(--pad)) * .75); background-color:#f2f4f5; } }
+@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); background-position:center calc((100vw - 2 * var(--pad)) * .157); background-size:100% auto; background-color:#f2f4f5; } }   /* the poster contained in the 4:3 stage, as ward.css does */
 .hm-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 .hm-odo { position:relative; }
 .hm-v2.hm-late { color:#ffb020; }
 .hm-x { font-size:14px; }
+/* "See the 4 refusals": its tap area is at least 32 px tall, without moving the hero's line */
+.hm-refusals { position:relative; } .hm-refusals::before { content:''; position:absolute; inset:-6px -4px; }
