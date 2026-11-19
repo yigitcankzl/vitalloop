@@ -77,7 +77,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
   return (
     <figure className="tr-fig">
       <Transport tone="paper" t={t * 1e3} from={x0 * 1e3} to={x1 * 1e3} playing={playing} onSeek={v => { sweep.current = false; pb.seek(v / 1e3); }}
-        onToggle={() => { sweep.current = false; if (!playing && t >= x1) pb.seek(x0); pb.toggle(); }} rate={pb.rate} rates={[.25, 1]} onRate={r => { sweep.current = false; pb.setRate(r); }}
+        onToggle={() => { sweep.current = false; if (!playing && t >= x1) pb.seek(x0); pb.toggle(); }} rate={pb.rate} rates={[.25, 1]} rateUnit="seconds of the trace" onRate={r => { sweep.current = false; pb.setRate(r); }}
         fmt={sec} marks={jumps} jumps={jumps} label="Replay time, seconds of the trace" right={<span className="tr-unit">seconds of the trace</span>} />
       <div className="tr-plot" ref={plot}>
         <svg ref={svg} className="tr-svg tr-main" role="img" aria-labelledby="tr-main-t" viewBox={`0 0 ${W} ${H}`}>
@@ -253,7 +253,7 @@ export default function Trace() {
           <div className="tr-fig" onPointerDownCapture={e => { if ((e.target as HTMLElement).closest('.tp-track')) press.current = 1; }}
             onPointerUpCapture={() => { press.current = 0; }} onPointerCancelCapture={() => { press.current = 0; }}>
             <Transport tone="paper" t={(a + SPAN / 2) * 1e3} from={SPAN / 2 * 1e3} to={(m.zmax + SPAN / 2) * 1e3} playing={zplay} onSeek={zseek}
-              onToggle={() => { fly.current?.stop(); if (!zplay && a >= m.zmax) setZa(0); setZplay(p => !p); }} rate={zrate} rates={[.02, .1]} onRate={setZrate}
+              onToggle={() => { fly.current?.stop(); if (!zplay && a >= m.zmax) setZa(0); setZplay(p => !p); }} rate={zrate} rates={[.02, .1]} rateUnit="seconds of the trace" onRate={setZrate}
               fmt={sec} jumps={[{ t: S.from * 1e3, label: JUMPS[0] }, ...(sig ? [{ t: sig.t * 1e3, label: JUMPS[1] }] : [])]} label={`Centre of the 20 ms window, seconds of the trace`} />
             <div className="tr-plot"><Zoom m={m} a={a} /></div>
           </div>

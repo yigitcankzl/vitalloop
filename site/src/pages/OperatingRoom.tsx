@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
-import { END, REPO, RUNS, mmss, runLog, useRun } from '../lib/rec';
+import { END, REPO, RUNS, doc, mmss, runLog, useRun } from '../lib/rec';
 import { CHIP, DEFAULT, FAULT, HIT, LEAD, WHO, actAt, alarmsAt, build, drvOf, fin, frameAt, fx, hitsOf, pretty, short, teamAt, verdict, type Flag, type Model } from './or/model';
 import { STRIPS, drawArm, drawStrip, palette, type Pal } from './or/draw';
 import Timeline, { type TimelineApi } from './or/Timeline';
@@ -305,7 +305,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
             <div className="or-row or-r-hr"><canvas ref={cv('hr')} role="img" aria-label="Heart rate trend" />
               <div className="or-nb" role="group" aria-label={`Heart rate ${fx(f.hr)} bpm; the recording has no heart-rate alarm`}>
                 {/* the recorded alarm system has no heart-rate check, so HR keeps its parameter colour and shows no limits */}
-                <div className="or-lab"><b>HR</b><span>bpm</span><em className="or-hr-note" title="The recorded alarm system makes no heart-rate check, so no HR limits are shown and HR keeps its colour">display only, no alarm</em></div>
+                <div className="or-lab"><b>HR</b><span>bpm</span><em className="or-hr-note" title="The recorded alarm system makes no heart-rate check, so no HR limits are shown and HR keeps its colour"><a href={doc('known-gaps.md')} target="_blank" rel="noopener">display only, no alarm</a></em></div>
                 <div className="or-n">{fx(f.hr)}</div></div></div>
             <div className="or-row or-r-art"><canvas ref={cv('art')} role="img" aria-label="Arterial mean pressure trend" />
               <div className="or-nb" role="group" aria-label={`Arterial mean pressure ${fx(f.map)} mmHg from ${f.sensor || '-'}; NIBP mean ${fx(f.nibp)} mmHg; recorded MAP target ${fx(f.targetMap)} mmHg`}>

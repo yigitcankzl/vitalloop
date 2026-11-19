@@ -11,6 +11,7 @@ export type TransportProps = {
   t: number; from: number; to: number; playing: boolean;
   onToggle: () => void; onSeek: (t: number) => void;
   rate?: number; rates?: number[]; onRate?: (r: number) => void;   // one button that cycles through rates, shown as "4×"
+  rateUnit?: string;                                               // what one × is, per second of replay (its tooltip); default patient seconds
   marks?: Mark[];                                                  // ticks on the track
   jumps?: Mark[];                                                  // labelled jump points under the bar ("6:41 the map slips")
   onRestart?: () => void;
@@ -57,7 +58,7 @@ export default function Transport(p: TransportProps) {
       <div className="tp-row">
         <button type="button" className="btn tp-play" onClick={p.onToggle}>{p.playing ? 'Pause' : 'Play'}</button>
         {p.onRestart && <button type="button" className="btn ghost" onClick={() => { jump(); p.onRestart!(); }}>Restart</button>}
-        {p.rates && p.onRate && <button type="button" className="btn ghost tp-rate" onClick={next} aria-label={`Speed ${p.rate}×, change`}>{p.rate}×</button>}
+        {p.rates && p.onRate && <button type="button" className="btn ghost tp-rate" onClick={next} title={`${p.rate} ${p.rateUnit || 'patient seconds'} per second; click to change`} aria-label={`Speed ${p.rate}×: ${p.rate} ${p.rateUnit || 'patient seconds'} per second, change`}>{p.rate}×</button>}
         <div className={`tp-track${held ? ' held' : ''}${p.under ? ' tp-has-under' : ''}`} ref={track} style={p.trackHeight ? { height: p.trackHeight } : undefined}
           onPointerDown={e => { if (e.button) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setHeld(true); jump(); p.onSeek(at(e)); }}
           onPointerMove={e => { if (held && e.buttons & 1) { drag.current = true; p.onSeek(at(e)); } }}

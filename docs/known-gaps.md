@@ -136,6 +136,9 @@ clinically validated, and everything ran in QEMU.
     kill), but not what the knee did: the brake's freeze it is meant to show is not observable from the recording.
 - **Residual risk.** [`risk.md`](risk.md) grades a number of hazards not yet acceptable and the OPEN ones
   (no verification yet) not acceptable, so the overall residual risk is not acceptable, even on the bench.
+- **No heart-rate alarm.** The alarm system (`core/alarms.hpp`) makes no heart-rate check: HR is displayed only, so a
+  bradycardia or tachycardia raises no alarm on the monitors (the guardian does use HR, to hold the pressor while the
+  patient is tachycardic). The web pages say "display only, no alarm" next to HR.
 
 ## What's next
 - Record the mean-gap rule on QNX, re-record the older runs on the current build, and repeat the fault-free Pulse runs

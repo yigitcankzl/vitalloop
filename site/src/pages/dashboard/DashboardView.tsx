@@ -202,7 +202,8 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
       {embed && <Strip s={s} lockedOut={lockedOut} />}
       {!embed && <footer className="db-foot">
         {!replay && <Controls s={s} live={live} />}
-        <div className="db-log">{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
+        {/* two columns only once there are lines enough for both; a short log runs the full width */}
+        <div className={'db-log' + (model && upTo(model.events, n) < 8 ? ' db-log1' : '')}>{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
           <div key={a.length - j} className={'db-' + e.k}><span className="db-tm num">{fmt2(e.t)}</span>{e.part}</div>)}</div>
       </footer>}
     </>

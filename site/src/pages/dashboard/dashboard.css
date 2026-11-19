@@ -92,6 +92,7 @@
 /* replay: the live inject and clinician controls would do nothing, so the event log takes the footer */
 .db-replay .db-foot { grid-template-columns:minmax(0, 1fr); }
 .db-replay .db-log { border-left:0; columns:2; column-gap:28px; column-rule:1px solid var(--db-line); } .db-replay .db-log div { break-inside:avoid; }
+.db-replay .db-log.db-log1 { columns:1; }
 .db-handover { position:absolute; top:34px; right:14px; width:380px; max-width:calc(100% - 28px); background:rgba(13,21,29,.95); border:1px solid #6b4c10; border-radius:var(--r-ctl);
                padding:12px 14px; font-size:15px; box-shadow:0 6px 24px rgba(0,0,0,.5); pointer-events:none; }
 .db-handover.db-hbad { border-color:#6b1f28; } .db-handover h3 { margin:0 0 6px; font:600 17px/1.2 var(--head); color:var(--s-warn); }

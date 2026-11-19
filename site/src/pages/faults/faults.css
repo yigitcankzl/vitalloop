@@ -135,3 +135,11 @@
 .fw-tofail { font:inherit; color:inherit; text-align:left; } .fw-tofail b { text-decoration:underline; text-underline-offset:3px; }
 .fw-flash { animation:fw-flash 2.4s ease-out; } @keyframes fw-flash { 0%, 40% { background:rgba(200,30,50,.10); box-shadow:inset 3px 0 0 var(--bad); } 100% { background:transparent; box-shadow:none; } }
 @media (prefers-reduced-motion:reduce) { .fw-flash { animation:none; box-shadow:inset 3px 0 0 var(--bad); } }
+/* a failure class folds to its title line: a button with the class's fault count and its worst verdict */
+.fw-chb { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+.fw-chb .fw-chev { width:9px; height:9px; margin-left:12px; transform:translateY(-6px) rotate(45deg); }
+.fw-chb[aria-expanded="true"] .fw-chev { transform:translateY(-1px) rotate(-135deg); }
+.fw-shut .fw-ch { padding-bottom:14px; border-bottom:1px solid var(--rule); }
+.fw-ch p.fw-chv.fw-fail, .fw-ch p.fw-chv.fw-over { color:var(--bad); font-weight:600; }
+.fw-series { display:inline; } .fw-series summary { display:inline; margin-left:5px; font-size:15px; color:var(--link); }
+.fw-series[open] summary { margin-right:6px; }

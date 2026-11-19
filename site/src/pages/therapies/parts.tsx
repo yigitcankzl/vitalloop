@@ -76,7 +76,7 @@ export function Controls({ r, marks = [], axis }: { r: Replay; marks?: Mark[]; a
   return (
     <div className="th-ctl">
       <Transport tone="paper" t={axis ? axis.t : r.t} from={axis ? axis.from : r.fromTo[0]} to={axis ? axis.to : r.fromTo[1]} playing={r.playing} onToggle={r.toggle}
-        onSeek={axis ? axis.seek : r.seek} rate={r.rate} rates={RATES} onRate={r.setRate} marks={marks} fmt={axis?.fmt} />
+        onSeek={axis ? axis.seek : r.seek} rate={r.rate} rates={RATES} onRate={r.setRate} rateUnit="recorded frames" marks={marks} fmt={axis?.fmt} />
     </div>
   );
 }

@@ -61,7 +61,8 @@
 .th-stats > div.th-wide { grid-column:span 2; }
 .th-stats b { display:block; font-size:22px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-.th-ev { max-height:260px; overflow:auto; border-top:1px solid var(--rule2); border-bottom:1px solid var(--rule); font-size:14.5px; line-height:1.4; position:relative; }
+.th-ev { max-height:260px; overflow:auto; border-top:1px solid var(--rule2); border-bottom:1px solid var(--rule); font-size:14.5px; line-height:1.4; position:relative;
+         padding-bottom:22px; mask-image:linear-gradient(#000 calc(100% - 30px), transparent); }   /* a line cut by the box's edge fades instead; scrolled to the end, the last one sits above the fade */
 .th-ev > div { padding:5px 8px 5px 10px; color:var(--ink3); border-bottom:1px solid var(--rule); border-left:2px solid transparent; overflow-wrap:anywhere; }
 .th-ev > div:last-child { border-bottom:0; }
 .th-ev > div.th-past { color:var(--ink2); }

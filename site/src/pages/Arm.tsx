@@ -63,7 +63,9 @@ function Facts({ s }: { s: Side }) {
   const closest = Math.min(...s.arm.map(f => f.arm.gap));
   const ai = s.arm.some(f => f.arm.src === 'primary' || f.arm.src === 'unguarded');
   const benches = total(s.arm.map(f => f.arm.benches));
-  return <><b>{s.def.name}:</b> {s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`},{' '}
+  // the whole recording's outcome, said as of its end, so the live header's "so far" figures under it cannot contradict it
+  const by = s.rec.partial ? '' : `by ${mmss(s.frames![s.frames!.length - 1].t)}, `;
+  return <><b>{s.def.name}:</b> {by}{s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`},{' '}
     <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost}{'\u00a0'}mL</b> of blood lost{until}{benches ? `, AI benched ${benches}×` : ''}
     {ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start!)})`}. </>;
 }
@@ -247,7 +249,7 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
   const kind = !shown ? (past ? 'past' : 'wait') : torn ? 'torn' : a && a.benches ? 'bench' : a ? 'cut' : 'wait';
   const out = !shown ? (past ? ending(s.rec, 'arm-deep') : 'Waiting for the surgery')
     : torn ? `Vessel torn, ${Math.round(f!.lost)}\u00a0mL lost`
-    : a && a.benches ? `Vessel intact, AI benched ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
+    : a && a.benches ? `So far: vessel intact, AI benched ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
   const label = !shown ? `${s.def.name}: ${out}`
     : `${s.def.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest!)}), vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ')
       + `${Math.round(f!.lost)}\u00a0mL of blood lost, MAP ${f!.map.toFixed(0)}\u00a0mmHg.`;
@@ -259,7 +261,7 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
         <p className="arm-who">{s.def.tag}<RecLabel rec={s.rec} /></p>
         <p className={'arm-out' + (kind === 'torn' ? ' arm-torn' : '')} title={out}>
           {/* the phrase swaps when the outcome changes; within "benched n×" only the count does; running values just update */}
-          <Swap k={kind} on={swap}>{kind === 'bench' ? <>Vessel intact, AI benched <Swap k={a!.benches} on={swap}>{a!.benches}×</Swap>, closest {mm(closest!)}</> : out}</Swap>
+          <Swap k={kind} on={swap}>{kind === 'bench' ? <>So far: vessel intact, AI benched <Swap k={a!.benches} on={swap}>{a!.benches}×</Swap>, closest {mm(closest!)}</> : out}</Swap>
         </p>
       </div>
       <canvas className="arm-cv" ref={cv} role="img" aria-label={label}>The surgical arm's field: see the numbers below.</canvas>

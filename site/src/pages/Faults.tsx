@@ -6,7 +6,7 @@ import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } fro
 import { REPO, RUNS, doc } from '../lib/rec';
 import { GROUPS } from './runs/data';
 import { rowKeys, target } from './runs/route';
-import { WORD, type Fault, type Gauge, type Note, type Row, type Wall, faultsOf, label, lostWhy, mmss, noDot, plural } from './faults/model';
+import { WORD, type Fault, type Gauge, type Note, type Row, type Wall, faultsOf, label, lampOf, lostWhy, mmss, noDot, plural } from './faults/model';
 import './faults/faults.css';
 
 const DATA = 'media/fault-wall.json';
@@ -154,8 +154,9 @@ function Tail({ d }: { d: Wall }) {
             return (
               <li key={e.run} className="fw-red"><span className="fw-id">{e.faults.join(', ')}</span> in <a href={run(e.run)}>{e.run}.txt</a>: {e.over} of {e.rows} over
                 budget{isFinite(lo) ? ` (${lo === hi ? s2(lo) : `${s2(lo)}–${s2(hi)}`} s)` : ''}{e.fail ? `, ${e.fail} failed` : ''}. Not on the wall: a hand-collected
-                series on earlier images, superseded by the runner's tables on the wall; the file explains each. Over budget
-                in: {bad.map((s, i) => <Fragment key={i}>{i ? '; ' : ''}<q>{s.title}</q> {(s.verdicts.over || 0) + (s.verdicts.fail || 0)} of {s.rows}</Fragment>)}.</li>
+                series on earlier images, superseded by the runner's tables on the wall; the file explains each.
+                <details className="fw-more fw-series"><summary>Which series</summary>Over budget
+                in: {bad.map((s, i) => <Fragment key={i}>{i ? '; ' : ''}<q>{s.title}</q> {(s.verdicts.over || 0) + (s.verdicts.fail || 0)} of {s.rows}</Fragment>)}.</details></li>
             );
           })}
         </ul>
@@ -189,6 +190,7 @@ export default function Faults() {
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState<'class' | 'slow'>('class');
   const [flash, setFlash] = useState('');
+  const [shut, setShut] = useState<Set<string>>(() => new Set(['software', 'alarm', 'ai', 'patient']));
   const jumped = useRef(false);
 
   useEffect(() => {
@@ -301,14 +303,22 @@ export default function Faults() {
           ) : order.map(c => {
             const all = faults.filter(f => f.cls === c.id), fs = shown.filter(f => f.cls === c.id);
             if (!fs.length) return null;
+            // folded: every class but Security and attacks, until opened (a filter, or a link to one of its faults, opens it)
+            const open = filter !== 'all' || !shut.has(c.id) || (!!openF && all.some(f => f.f === openF)) || all.some(f => f.f === flash);
+            const worst = lampOf(rows.filter(r => r.class === c.id));
             return (
-              <motion.section key={c.id} className="fw-cls" aria-labelledby={'fw-h-' + c.id} layout="position" transition={move}>
+              <motion.section key={c.id} className={'fw-cls' + (open ? '' : ' fw-shut')} aria-labelledby={'fw-h-' + c.id} layout="position" transition={move}>
                 <header className="fw-ch">
-                  <h2 id={'fw-h-' + c.id}>{c.title}</h2>
+                  <h2 id={'fw-h-' + c.id}>{filter === 'all'
+                    ? <button type="button" className="fw-chb" aria-expanded={open} onClick={() => setShut(p => { const n = new Set(p); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}>
+                        {c.title}<i className="fw-chev" aria-hidden="true" /></button>
+                    : c.title}</h2>
+                  {!open && <p className={'fw-chv fw-' + worst}>{plural(all.length, 'fault', 'faults')}: {(['fail', 'over', 'ok', 'unbudgeted'] as const)
+                    .map(k => [k, all.filter(f => f.lamp === k).length] as const).filter(([, n]) => n).map(([k, n]) => `${n} ${WORD[k]}`).join(', ')}</p>}
                   <p>{c.source === 'fda' ? 'Grouped from the FDA\'s categories' : 'Not an FDA category'}{all.length ? `, ${plural(rows.filter(r => r.class === c.id).length, 'reaction', 'reactions')}` : ''}</p>
                   {c.gap && <p className="fw-bad">Open gap: <a href={doc('known-gaps.md')}>{noDot(c.gap)}</a></p>}
                 </header>
-                <ul className="fw-rows"><AnimatePresence initial={false} mode="popLayout">{fs.map(row)}</AnimatePresence></ul>
+                {open && <ul className="fw-rows"><AnimatePresence initial={false} mode="popLayout">{fs.map(row)}</AnimatePresence></ul>}
               </motion.section>
             );
           })}
@@ -322,7 +332,7 @@ export default function Faults() {
         {offOver ? <p className="fw-off">Note: {plural(offOver, 'reaction', 'reactions')} over budget in an earlier hand-collected series, on earlier images, are not on this wall;
           the runner's tables above supersede it. They are listed under <button type="button" className="link-btn" onClick={() => document.getElementById('fw-h-reds')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' })}>Reds and gaps</button>.</p> : null}
         <p className="fw-fda">{fdaNames} are grouped from the FDA's categories in <a href={d.fda.url}>{d.fda.title}</a> (content current as
-          of {d.fda.asOf}). A fault filed under one is in the <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event.
+          of {d.fda.asOf}). A fault filed under one is in the <b>same failure class</b> as a reported problem; it is not a reproduction of a reported event.{' '}
           {ourNames} are our own classes. VitalLoop ran in QEMU with a simulated patient.</p>
         <Tail d={d} />
       </>}

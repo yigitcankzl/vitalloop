@@ -61,7 +61,7 @@
 .or-who { font-size:13px; color:var(--dim); line-height:1.2; }
 .or-who b { color:var(--txt); font-weight:600; }
 .or-xs { display:none; }
-.or-alarms { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)) auto; gap:4px; padding:4px; min-width:0; }
+.or-alarms { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)) auto; gap:4px; padding:4px; min-width:0; min-height:38px; }   /* one alarm row is always reserved, so the first alarm moves nothing */
 .or-al { display:flex; align-items:center; gap:8px; padding:0 10px; min-width:0; background:#0b1117; color:var(--mute); font:600 15px/1.1 var(--f); }
 .or-al.or-empty { visibility:hidden; }
 .or-al i { font-style:normal; font-weight:600; flex:0 0 auto; letter-spacing:.04em; }

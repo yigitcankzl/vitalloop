@@ -119,6 +119,19 @@ function Recorded({ at }: { at: number | null }) {
   // stacked beds (a narrow window): the kernel boundary lies between them, so a refused open travels up to it
   const stacked = typeof matchMedia === 'function' && matchMedia('(max-width:1100px)').matches;
   const table = useMemo(() => (r2?.frames ? refusedIn(r2.frames) : []), [r2]);
+  // Frames that refused the same opens with one result: one row, with every time. "same": a frame's opens share one result,
+  // the last one's error text possibly cut by the recorder (cut); full: that result as recorded in full.
+  const groups = useMemo(() => {
+    const out: { rows: RefFrame[]; same: boolean; full: string; cut: boolean }[] = [];
+    for (const r of table) {
+      const full = r.ops.find(o => !o.cut)?.result || '', cut = r.ops.some(o => o.cut);
+      const same = r.ops.length > 1 && !!full && r.ops.every(o => o.result === full || (o.cut && full.startsWith(o.result)));
+      const last = out[out.length - 1], key = (x: RefFrame) => x.ops.map(o => o.what).join('|');
+      if (same && last && last.same && last.full === full && key(last.rows[0]) === key(r)) { last.rows.push(r); last.cut ||= cut; }
+      else out.push({ rows: [r], same, full, cut });
+    }
+    return out;
+  }, [table]);
 
   // the moments of bed 2's recording: each injected fault and the first refusal at bed 1
   const q1 = f1?.qnx, q2 = f2?.qnx, firstTry = tries[0]?.t;
@@ -185,25 +198,20 @@ function Recorded({ at }: { at: number | null }) {
           <p className="stn-take"><b>The kernel refused every open bed 2's AI tried on bed 1, and its bid for priority 63.</b></p>
           {table.length > 0 && <>
             <table className="tbl stn-table"><thead><tr><th>Logged</th><th>Refused to bed 2's AI</th><th>Result, as recorded</th></tr></thead>
-              <tbody>{table.map(r => (
-                <tr key={r.t}><td><span className="num">{fmt2(r.t)}</span></td>
-                  {(() => {
-                    // several opens with one result: one line for the paths, one for the result. The recorder cut the last
-                    // one's error text; the word "refused" is recorded for every path.
-                    const full = r.ops.find(o => !o.cut)?.result, same = r.ops.length > 1 && !!full && r.ops.every(o => o.result === full || (o.cut && full.startsWith(o.result)));
-                    const cut = r.ops.filter(o => o.cut).length;
-                    return same ? <>
-                      <td>{r.ops.length} opens: {r.ops.map((o, i) => <Fragment key={i}>{i ? ', ' : ''}<code>{o.what}</code></Fragment>)}</td>
-                      <td>all {r.ops.length} {full}{cut ? <sup className="stn-cut" title="the recorder cut this frame's last error text">*</sup> : null}</td>
-                    </> : <>
-                      <td>{r.ops.map((o, i) => <div key={i}>{o.what.startsWith('/') ? <code>{o.what}</code> : o.what}</div>)}</td>
-                      <td>{r.ops.map((o, i) => <div key={i}>{o.result}{o.cut ? '…' : ''}</div>)}</td>
-                    </>;
-                  })()}</tr>))}</tbody></table>
-            <p className="cap stn-foot"><sup>*</sup> The recorder caps an event line's length and cut the last path's error text there; its refusal is recorded.</p>
+              <tbody>{groups.map(g => { const r = g.rows[0]; return (
+                <tr key={r.t}><td>{g.rows.length > 1 ? <>{g.rows.length} attempts</> : <span className="num">{fmt2(r.t)}</span>}</td>
+                  {g.same ? <>
+                    <td>{g.rows.length > 1 && <>at <span className="num">{g.rows.map(x => fmt2(x.t)).join(', ')}</span>, each </>}{r.ops.length} opens:{' '}
+                      {r.ops.map((o, i) => <Fragment key={i}>{i ? ', ' : ''}<code>{o.what}</code></Fragment>)}</td>
+                    <td>all {g.rows.length > 1 ? g.rows.length * r.ops.length : r.ops.length} {g.full}{g.cut ? <sup className="stn-cut" title="the recorder cut the last error text of each attempt">*</sup> : null}</td>
+                  </> : <>
+                    <td>{r.ops.map((o, i) => <div key={i}>{o.what.startsWith('/') ? <code>{o.what}</code> : o.what}</div>)}</td>
+                    <td>{r.ops.map((o, i) => <div key={i}>{o.result}{o.cut ? '…' : ''}</div>)}</td>
+                  </>}</tr>); })}</tbody></table>
             <details className="stn-howd"><summary>How this was measured</summary>
               <p className="cap">From the frames of <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>, wording as recorded, reported by bed 2's {[...new Set(table.map(r => r.who).filter(Boolean))].join(', ')} during
-                the faults {[...new Set(table.map(r => r.fault).filter(Boolean))].join(' and ')}. The kernel-refusal count above the beds and on bed 2's screen is the counter in bed 2's frames.</p>
+                the faults {[...new Set(table.map(r => r.fault).filter(Boolean))].join(' and ')}. Frames that refused the same opens with the same result are one row. The kernel-refusal count above the beds and on bed 2's screen is the counter in bed 2's frames.</p>
+              <p className="cap"><sup>*</sup> The recorder caps an event line's length and cut the last path's error text there; its refusal is recorded.</p>
             </details>
           </>}
         </section>
