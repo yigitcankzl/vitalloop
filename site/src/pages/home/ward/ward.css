@@ -1,6 +1,6 @@
 /* The 3D hero (class prefix w3-): the stage with its overlays (bay labels, the attack line, callouts, sources and controls). */
 .w3 { margin:0; position:relative; --w3-good:#0a6b41; --w3-teal:#0e6862; }
-.w3-stage { position:relative; height:clamp(380px, calc(100svh - 56px - 250px), 640px); border-radius:var(--r); overflow:hidden; background:#eef1f3;
+.w3-stage { position:relative; height:clamp(380px, calc(100svh - 56px - 260px), 640px); border-radius:var(--r); overflow:hidden; background:#eef1f3 url('./poster.webp') center 62% / cover no-repeat; /* the scene at 14:57, rendered from this site (see home.css .w3-hold) */
   box-shadow:0 0 0 1px rgba(20,32,43,.06); touch-action:pan-y; }
 .w3-cv { position:absolute !important; inset:0; opacity:0; transition:opacity .7s var(--ease); }
 .w3-cv.w3-on { opacity:1; }
@@ -16,6 +16,8 @@
 .w3-t-left > span { right:10px; top:0; transform:translateY(-50%); }
 /* up and to the left of its anchor (the boundary's corner toward the middle) */
 .w3-t-ul > span { right:2px; bottom:4px; }
+.w3-t-down > span { left:0; top:8px; transform:translateX(-50%); }
+.w3-t-right > span { left:10px; top:0; transform:translateY(-50%); }
 .w3-t-nopol > span { font-size:12px; color:var(--ink3); background:rgba(255,255,255,.75); box-shadow:0 0 0 1px rgba(154,171,184,.7); }
 .w3-t-bed { display:none; } .w3-tag > .w3-pill-off { color:var(--bad); background:#fff; box-shadow:0 0 0 1px rgba(194,24,43,.4); }
 .w3-tag > .w3-pill-on { color:var(--w3-good); background:#fff; box-shadow:0 0 0 1px rgba(10,107,65,.4); }
@@ -33,6 +35,13 @@
 /* the refusal popover over the right bay: under the attack line, a green leader down to the top of the boundary */
 .w3-pop { position:absolute; inset:0; pointer-events:none; --w3-poptop:calc(var(--w3-band, 76px) + var(--w3-toph, 40px) + 16px); }
 .w3-pop > .w3-eperm { position:absolute; left:clamp(12px, calc(var(--ax, 50%) - 56px), calc(100% - 300px)); top:var(--w3-poptop); }
+.w3-pop-l > .w3-hit { position:absolute; right:clamp(12px, calc(100% - var(--ax, 50%) - 56px), calc(100% - 300px)); top:var(--w3-poptop); }
+.w3-pop > .w3-hit { display:flex; flex-direction:column; align-items:flex-end; gap:6px; padding:8px 10px 9px; background:#fff; color:var(--bad); border-radius:var(--r-ctl);
+  box-shadow:0 0 0 1px rgba(194,24,43,.35), 0 10px 22px -12px rgba(20,32,43,.4); animation:w3-in .35s var(--ease) both; }
+.w3-hit b { font:600 18px/1 var(--head); letter-spacing:.01em; white-space:nowrap; }
+.w3-pop > .w3-hit.w3-brief { padding:5px 9px; border-radius:var(--r-chip); } .w3-hit.w3-brief b { font-size:15px; }
+.w3-hit .w3-ops { display:flex; flex-direction:column; align-items:flex-end; } .w3-hit .w3-ops i { background:#fdf0f1; color:var(--bad); }
+.w3-pop-l .w3-lead { border-left-color:var(--bad); }
 .w3-lead { position:absolute; left:var(--ax, 50%); top:var(--w3-poptop); height:max(0px, calc(var(--ay, 0px) - var(--w3-poptop))); border-left:1.5px solid var(--w3-good); opacity:.7; }
 
 /* under the label band: what the AI attempts, then what happened, then each run's share of time hypotensive */
@@ -53,7 +62,7 @@
 .w3-map { font:600 24px/1.1 var(--head); color:var(--ink); font-variant-numeric:tabular-nums; display:inline-flex; align-items:baseline; gap:5px; white-space:nowrap; }
 .w3-map.w3-low { color:var(--bad); }
 .w3-k, .w3-u { font:500 13px var(--body); color:var(--ink3); }
-.w3-st { font-size:14.5px; color:var(--ink2); }
+.w3-st { font-size:14.5px; color:var(--ink2); font-variant-numeric:tabular-nums; }
 .w3-st.w3-good { color:var(--w3-good); } .w3-st.w3-bad { color:var(--bad); }
 .w3-hys { display:flex; flex-wrap:wrap; gap:4px 24px; margin-top:10px; font:600 18px/1.3 var(--body); }
 
@@ -70,7 +79,7 @@
 
 @media (min-width:641px) {
   .w3-gl .w3-bays { position:absolute; left:0; right:0; top:0; margin:0; padding:12px; pointer-events:none; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-  .w3-gl .w3-bay { max-width:calc(50% - 6px); padding:8px 12px 9px; border-radius:var(--r); background:rgba(242,244,245,.82);
+  .w3-gl .w3-bay { width:min(470px, calc(50% - 6px)); padding:8px 12px 9px; border-radius:var(--r); background:rgba(242,244,245,.82);
     -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:0 0 0 1px rgba(20,32,43,.05); }
   .w3-gl .w3-r { text-align:right; } .w3-gl .w3-r .w3-who, .w3-gl .w3-r .w3-row { justify-content:flex-end; }
   /* the bottom overlays sit on a strip of the room's colour, not on the beds */
@@ -85,8 +94,8 @@
   .w3-head { font-size:15px; padding:5px 10px; }
 }
 /* short or narrow stages: the refusal popover keeps its title only (the four operations are in the attack line) */
-@media (min-width:641px) and (max-height:830px) { .w3-pop .w3-ops { display:none; } .w3-pop > .w3-eperm { padding:5px 10px; } }
-@media (min-width:641px) and (max-width:1100px) { .w3-pop .w3-ops { display:none; } .w3-top { width:min(760px, 84%); } .w3-gl .w3-cap { max-width:calc(100% - 440px); } }
+@media (min-width:641px) and (max-height:830px) { .w3-eperm .w3-ops { display:none; } .w3-pop > .w3-eperm { padding:5px 10px; } }
+@media (min-width:641px) and (max-width:1100px) { .w3-eperm .w3-ops { display:none; } .w3-top { width:min(760px, 84%); } .w3-gl .w3-cap { max-width:calc(100% - 440px); } }
 @media (min-width:641px) and (max-width:900px) {
   .w3-gl .w3-bays { padding:8px; } .w3-gl .w3-bay { padding:6px 9px 7px; }
   .w3-who { font-size:12.5px; gap:6px; } .w3-pill { font-size:11px; padding:3px 6px; } .w3-map { font-size:19px; } .w3-k, .w3-u { font-size:12px; } .w3-st { font-size:13px; }
@@ -97,13 +106,16 @@
 /* phones: the stage keeps the scene; tags give way to a Policy off / Policy on chip over each bed; the rest under the stage */
 @media (max-width:640px) {
   .w3-stage { height:auto; aspect-ratio:4 / 3; }
-  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tag > .w3-pol { display:none; }
+  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tag > .w3-pol, .w3-pop-l .w3-lead { display:none; }
   .w3-tags .w3-t-bed { display:block; } .w3-t-bed > .w3-pill { font:600 11px/1 var(--body); padding:4px 7px; }
   .w3-tag > span { font-size:11px; padding:3px 6px; }
   .w3-ops, .w3-why, .w3-lead { display:none; } .w3-tag > .w3-eperm, .w3-pop > .w3-eperm { padding:4px 7px; } .w3-eperm b, .w3-brief b { font-size:13px; }
   .w3-pop > .w3-eperm { left:auto; right:8px; top:calc(var(--w3-toph, 30px) + 14px); }
+  .w3-pop-l > .w3-hit { right:auto; left:8px; top:calc(var(--w3-toph, 30px) + 14px); padding:4px 7px; } .w3-hit b { font-size:13px; } .w3-hit:not(.w3-brief) b { display:none; }
+  .w3-hit .w3-ops { display:flex; } .w3-hit .w3-ops i { font-size:11px; padding:3px 5px; }
   .w3-top { top:8px; width:94%; } .w3-head { font-size:12px; padding:4px 8px; } .w3-head:not(.w3-head-atk):not(.w3-head-end) { display:none; } .w3-head-end { font-size:13px; }
-  .w3-bays { gap:12px; } .w3-who { font-size:13px; gap:6px; } .w3-map { font-size:22px; } .w3-st { font-size:13.5px; flex-basis:100%; }
+  .w3-bays { gap:12px; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } .w3-bay { min-width:0; } .w3-who { font-size:13px; gap:6px; } .w3-map { font-size:22px; flex-wrap:wrap; white-space:normal; column-gap:5px; } .w3-k { flex-basis:100%; } .w3-st { font-size:13.5px; flex-basis:100%; }
 }
 .w3-text .w3-bays { margin-top:0; }
 .w3-text .w3-ctl { margin-top:8px; }
+.w3-stage.w3-still { background-image:none; }   /* ?still is for screenshots: never let the 14:57 poster stand in for the asked-for frame */

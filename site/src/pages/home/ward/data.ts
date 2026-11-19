@@ -13,6 +13,7 @@ export type Shot = { target: Target; t0: number; t1: number; label: string };
 export type Side = {
   name: string; h: Frame[]; hypo: string | null; end: number;
   atk: number | null;     // t of the frame with "fault injected"
+  bleedStop: number | null;   // the last frame of the bleed before it goes to 0 for good after the attack (25:00 here, as the chart says)
   fault: string;          // the injected fault's name, from that event
   shots: Shot[];          // left: the signals whose effect the frames show; right: one per refusal in the events
   refusals: { t: number; label: string }[];
@@ -48,7 +49,8 @@ async function side(name: string): Promise<Side> {
   const a = h.find(f => /fault injected/.test(f.event || ''));
   const refusals: Side['refusals'] = [];
   for (const f of h) if (f.event) for (const p of parts(f)) if (REF.test(p)) refusals.push({ t: f.t, label: p.replace(REF, '').replace(/^.*: /, '') });
-  return { name, h, hypo: m ? m[1] : null, end: h[h.length - 1].t, atk: a ? a.t : null,
+  const z = a ? h.findIndex(f => f.t > a.t && f.bleed === 0) : -1, bs = z > 0 ? h[z - 1] : undefined;   // the last bleeding frame, as the chart's "bleeding stops at"
+  return { name, h, hypo: m ? m[1] : null, end: h[h.length - 1].t, atk: a ? a.t : null, bleedStop: bs ? bs.t : null,
     fault: a ? (/fault injected: ([\w-]+)/.exec(a.event!)?.[1] || '') : '', shots: [], refusals };
 }
 
@@ -92,7 +94,8 @@ export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): st
   const n = s.refusals.filter(r => r.t <= t).length;
   // a pump at 0 is "stopped" on the attacked side; on the protected side, with its guardian running, it is idling (the bleed
   // ends at 25:00 and the controller stops infusing), so it says so
-  const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? (k === 'R' && !silent(f) && !late(f) ? 'pump idle' : 'pump stopped') : `pump ${pumpTxt(f.pump)} mL/min`;
+  const why = s.bleedStop != null && t >= s.bleedStop ? `: bleeding stopped at ${mmss(s.bleedStop)}` + (typeof f.targetMap === 'number' && f.map >= f.targetMap ? ', MAP above target' : '') : '';
+  const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? (k === 'R' && !silent(f) && !late(f) ? 'pump idle' + why : 'pump stopped') : `pump ${pumpTxt(f.pump)} mL/min`;
   const g = silent(f) ? 'guardian silent' : late(f) ? `guardian late (${f.guardianLag} s)` : 'guardian running';
   if (k === 'R' && n) return `${n} signal${n > 1 ? 's' : ''} refused by the kernel, ${pump}`;
   return `${pump}, ${g}`;

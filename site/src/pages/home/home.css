@@ -15,13 +15,13 @@
 @media (max-height:820px) and (min-width:901px) { .hm-hero { padding-top:12px; } .hm-h1 { font-size:42px; margin-bottom:6px; } .hm-lede-row { gap:10px 40px; } .hm-pitch { margin-bottom:10px; } }
 
 /* the QNX 8.0 mechanisms under the scene: plain words first, the QNX term second, each a link to its proof */
-.hm-qnx { list-style:none; margin:16px 0 0; padding:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; animation:hm-fade .45s .3s both; }
-.hm-qnx a { display:flex; flex-direction:column; gap:3px; height:100%; box-sizing:border-box; padding:10px 14px 11px; border:1px solid var(--rule); border-radius:var(--r-ctl); background:#fff; color:var(--ink); text-decoration:none; }
+.hm-qnx { list-style:none; margin:8px 0 0; padding:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; animation:hm-fade .45s .3s both; }
+.hm-qnx a { display:flex; flex-direction:column; gap:1px; height:100%; box-sizing:border-box; padding:5px 12px 6px; border:1px solid var(--rule); border-radius:var(--r-ctl); background:#fff; color:var(--ink); text-decoration:none; }
 .hm-qnx a:hover, .hm-qnx a:focus-visible { border-color:var(--link); }
-.hm-qnx b { font:600 15.5px/1.25 var(--head); }
+.hm-qnx b { font:600 14.5px/1.2 var(--head); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hm-qnx b::after { content:'\00a0→'; color:var(--link); }
 .hm-qnx code span { white-space:nowrap; }
-.hm-qnx code { font:12.5px/1.35 var(--mono); color:var(--ink2); background:none; padding:0; }
+.hm-qnx code { font:12px/1.25 var(--mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink2); background:none; padding:0; }
 .hm-nomotion .hm-qnx { animation:none; }
 /* load: the two headline lines rise out of their own line box, then the lede, then the screen powers on */
 .hm-line { display:block; overflow:hidden; padding-bottom:.12em; margin-bottom:-.12em; }
@@ -167,7 +167,7 @@
   .hm-plot { height:240px; } .hm-lr { flex-basis:100%; order:3; }  .hm-duo-hd { flex-wrap:wrap; gap:6px 14px; }
   .hm-blk { padding:32px 0; }
   .hm-nums > div { grid-template-columns:minmax(0, 1fr) auto; align-items:start; } .hm-nt { grid-column:1; grid-row:1; } .hm-d { grid-column:1 / -1; } .hm-log { grid-column:2; grid-row:1; align-self:start; margin-top:6px; } .hm-n { font-size:32px; }
-  .hm-qnx { grid-template-columns:1fr 1fr; }
+  .hm-qnx { grid-template-columns:1fr 1fr; } .hm-qnx b, .hm-qnx code { white-space:normal; }
   .hm-dl { grid-template-columns:1fr; gap:22px; }
   .hm-diagram { overflow-x:auto; } .hm-diagram svg { min-width:760px; } .hm-dg-scroll { display:inline; }
 }
@@ -181,9 +181,11 @@
   .hm-stamp { position:relative; left:auto !important; right:auto !important; top:auto !important; margin-top:8px; font-size:12.5px; text-wrap:pretty; }
 }
 /* the 3D hero's place while its chunk loads: the stage's own height (ward.css), and on phones the stage, the bay lines and the caption */
-.w3-hold { height:clamp(380px, calc(100svh - 56px - 250px), 640px); border-radius:10px; background:#e6eaed; }
-@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); } }
+.w3-hold { height:clamp(380px, calc(100svh - 56px - 260px), 640px); border-radius:10px; background:#eef1f3 url('./ward/poster.webp') center 62% / cover no-repeat; }
+/* (the poster is the 3D scene itself at 14:57, rendered from the site by Chrome; ward/Ward3D.tsx fades the live canvas in over it) */
+@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); background-position:center top; background-size:auto calc((100vw - 2 * var(--pad)) * .75); background-color:#f2f4f5; } }
 .hm-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 .hm-odo { position:relative; }
 .hm-v2.hm-late { color:#ffb020; }
 .hm-x { font-size:14px; }
+.hm-lead { display:block; color:var(--ink); margin-bottom:2px; }

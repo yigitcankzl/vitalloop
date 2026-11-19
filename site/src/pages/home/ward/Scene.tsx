@@ -42,6 +42,9 @@ const world = (k: 'L' | 'R', p: V3): V3 => [BAY[k] + FX[k] * p[0], p[1], p[2]];
 /** where DOM callouts sit (world coordinates) */
 export const ANCHORS: Record<string, V3> = {
   ai: world('L', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
+  aiR: world('R', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
+  pumpR: world('R', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
+  popL: world('L', [PUMP[0], PUMP[1] + 0.17, PUMP[2]]),
   nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
   bedL: world('L', [0, 1.0, 0.35]), bedR: world('R', [0, 1.0, 0.35]),
   pump: world('L', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
@@ -303,7 +306,7 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       <instancedMesh ref={heads} args={[undefined, sigM, Math.max(1, shots.length)]} frustumCulled={false}><sphereGeometry args={[0.022, 14, 10]} /></instancedMesh>
       <group ref={rings}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit}>
         <ringGeometry args={[0.8, 1, 48]} /><meshBasicMaterial color={SIG} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
-      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} scale={0.13} renderOrder={4}>
+      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} scale={0.26} renderOrder={4}>
         <planeGeometry args={[1, 1]} /><meshBasicMaterial map={tickTex()} transparent opacity={0} depthWrite={false} depthTest={false} toneMapped={false} /></mesh>)}</group>
     </group>
   );
@@ -366,7 +369,7 @@ function Rig({ S, clock, pointer, still, anchors, band, top, live }: {
     if (Math.abs(p.y - cur.current.y) < 5e-3) cur.current.y = p.y;
     dir.set(0.06 + cur.current.x * 0.035, (phone ? 0.5 : 0.42) - cur.current.y * 0.03, 1).normalize();
     // the room framing (width and height), then the pushed framing of the KEY objects, blended
-    const halfW = phone ? 2.45 : 3.2;
+    const halfW = phone ? 3.0 : 3.2;
     look.set(0.05, phone ? 1.0 : 1.08, phone ? -0.3 : -0.3);
     let d = Math.max(halfW / (tan * aspect), (phone ? 1.0 : 1.15) / tan) + 0.4;
     if (ze > 0) { const dk = fitKey(KEY_C, dir, tan * aspect, tan); look.lerp(KEY_C, ze); d += (dk - d) * ze; }
@@ -379,22 +382,15 @@ function Rig({ S, clock, pointer, still, anchors, band, top, live }: {
     for (const key in ANCHORS) { const el = els[key]; if (!el) continue;
       v.set(...ANCHORS[key]).project(cam);
       const x = ((v.x + 1) / 2 * size.width).toFixed(1), y = ((1 - v.y) / 2 * size.height).toFixed(1);
-      if (key === 'pop') { el.style.setProperty('--ax', x + 'px'); el.style.setProperty('--ay', y + 'px'); }
+      if (key === 'pop' || key === 'popL') { el.style.setProperty('--ax', x + 'px'); el.style.setProperty('--ay', y + 'px'); }
       else el.style.transform = `translate(${x}px, ${y}px)`; }
   });
   return null;
 }
 
-/** the replay clock runs in the render loop, so the 3D screens and the DOM labels show the same frame */
-function Driver({ step }: { step: RefObject<(dt: number) => void> }) {
-  useFrame((_, dt) => step.current!(dt));
-  return null;
-}
-
-function Scene({ S, clock, fonts, pointer, still, anchors, band, top, live, step, onReady }: {
+function Scene({ S, clock, fonts, pointer, still, anchors, band, top, live, onReady }: {
   S: Story; clock: RefObject<Clock>; fonts: number; pointer: RefObject<{ x: number; y: number }>; still: boolean;
-  anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; top: RefObject<number>; live: RefObject<boolean>;
-  step: RefObject<(dt: number) => void>; onReady: () => void;
+  anchors: RefObject<Record<string, HTMLElement | null>>; band: RefObject<number>; top: RefObject<number>; live: RefObject<boolean>; onReady: () => void;
 }) {
   const { gl, scene, camera, invalidate, size } = useThree();
   // a soft studio environment (three's RoomEnvironment, no extra package): faint on the clay, full on the glass
@@ -413,7 +409,6 @@ function Scene({ S, clock, fonts, pointer, still, anchors, band, top, live, step
     return () => { on = false; }; }, [gl, scene, camera, invalidate, onReady]);
   return (
     <>
-      <Driver step={step} />
       <color attach="background" args={[P.wall]} />
       <hemisphereLight args={['#ffffff', '#d3d9de', 1.1]} />
       <directionalLight position={[-3.2, 7.5, 5.5]} intensity={2.5} castShadow

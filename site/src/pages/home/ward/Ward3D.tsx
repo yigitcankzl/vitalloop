@@ -2,7 +2,8 @@
 // secure-rogue-signal). The scene, the labels and the clock all read the recorded frame at the current patient time;
 // the attack, where each signal lands and the refusals come from the recordings' frames and events.
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, advance } from '@react-three/fiber';
+import { flushSync } from 'react-dom';
 import { useReducedMotion } from 'motion/react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { NeutralToneMapping } from 'three';
@@ -54,7 +55,6 @@ export default function Ward3D() {
   const [gl] = useState(hasWebGL);
   const [glBad, setGlBad] = useState(false);
   const [ready, setReady] = useState(false);
-  const [tagsOn, setTagsOn] = useState(false);
   const fig = useRef<HTMLElement>(null), bays = useRef<HTMLDivElement>(null), topEl = useRef<HTMLDivElement>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const anchors = useRef<Record<string, HTMLElement | null>>({});
@@ -63,8 +63,6 @@ export default function Ward3D() {
   const show = gl && !glBad;
   const set = useCallback((v: number) => { clock.current.pt = v; setTick(Math.floor(v)); inv.current(); }, []);
   const onReady = useCallback(() => setReady(true), []);
-  // the callouts appear once the canvas has faded in
-  useEffect(() => { if (!ready) return; const id = setTimeout(() => setTagsOn(true), 750); return () => clearTimeout(id); }, [ready]);
 
   useEffect(() => { let on = true;
     loadStory().then(s => on && setS(s)).catch(e => { if (on) setErr(String(e.message || e)); console.error(e); });
@@ -94,16 +92,25 @@ export default function Ward3D() {
   }, [S, inView, still, reduced, set]);
   useEffect(() => { (window as any).wardAt = (v: number) => { setPlaying(false); set(+v); }; return () => { delete (window as any).wardAt; }; }, [set]);
 
-  // the clock: patient seconds advance at pace(t) per wall second. It is stepped from the render loop (Scene's Driver), so a
-  // frame's 3D screens and the labels read the same recorded frame; off screen the loop stops, and so does the clock.
+  // the clock: patient seconds advance at pace(t) per wall second. While playing, this loop owns the frame: it steps the clock,
+  // commits the labels (flushSync) and renders the canvas (advance) in the same animation frame, so the 3D screens and the
+  // labels always show the same recorded frame. Off screen it stops, and so does the clock.
   const rate = useMemo(() => pace(S), [S]);
-  const step = useRef<(dt: number) => void>(() => {});
-  step.current = dt => {
-    if (!playing || !inView || !S) return;
-    const pt = Math.min(W1, clock.current.pt + rate(clock.current.pt) * Math.min(0.25, dt));
-    clock.current.pt = pt; setTick(Math.floor(pt));
-    if (pt >= W1) setPlaying(false);
-  };
+  const looping = playing && inView && !!S;
+  useEffect(() => {
+    if (!looping) return;
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.25, (now - last) / 1000); last = now;
+      const pt = Math.min(W1, clock.current.pt + rate(clock.current.pt) * dt);
+      clock.current.pt = pt;
+      flushSync(() => { setTick(Math.floor(pt)); if (pt >= W1) setPlaying(false); });
+      advance(now);
+      if (pt < W1) raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [looping, rate]);
   const done = tick >= W1;
   const toggle = () => { started.current = true; if (playing) setPlaying(false); else { if (done) set(W0); setPlaying(true); } };
 
@@ -112,7 +119,11 @@ export default function Ward3D() {
   const nRef = refused.length;
   const brief = nRef > 0 && tick >= refused[nRef - 1].t + 3;   // the refusal popover folds to a pill about 3 s after the refusal
   const head = S ? headline(S, tick) : {};
-  const ff = S && playing && tick > S.slowTo + 2 ? Math.round(rate(tick)) : 0;   // the replay speed, from pace(), once it speeds up
+  // the replay speed (from pace()) whenever it is not about real time: the opening and everything after the attack
+  const ff = S && playing && (tick < S.slowFrom - 1 || tick > S.slowTo + 2) ? Math.round(rate(clock.current.pt)) : 0;
+  // the left bay's outcome as its frames record it (no refusals there): pump down, then guardian silent; it folds to a pill
+  const offOut = S ? [S.pumpOff != null && tick >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` : '', S.silentAt != null && tick >= S.silentAt ? `guardian silent from ${mmss(S.silentAt)}` : ''].filter(Boolean) : [];
+  const offBrief = !!S && S.silentAt != null && tick >= S.silentAt + 3;
   const label = useMemo(() => summary(S), [S]);
   useEffect(() => { fig.current?.querySelector('canvas')?.setAttribute('aria-label', label); }, [label, ready]);
 
@@ -124,7 +135,7 @@ export default function Ward3D() {
       <div className={'w3-bay w3-' + k.toLowerCase()}>
         <div className="w3-who"><span className={'w3-pill ' + (on ? 'w3-pill-on' : 'w3-pill-off')}>{on ? 'Policy on' : 'Policy off'}</span><span>{TITLE[k]}</span></div>
         <div className="w3-row">
-          <span className={'w3-map' + (f && f.map < HYPO ? ' w3-low' : '')}><span className="w3-k">{on ? 'MAP' : 'MAP (blood pressure)'}</span>{f ? mapTxt(f.map) : '--'}<span className="w3-u">mmHg</span></span>
+          <span className={'w3-map' + (f && f.map < HYPO ? ' w3-low' : '')}><span className="w3-k">MAP (blood pressure)</span>{f ? mapTxt(f.map) : '--'}<span className="w3-u">mmHg</span></span>
           <span className={'w3-st' + (tone(k, f) ? ' w3-' + tone(k, f) : '')}>{s && f ? stateLine(k, s, f, tick) : err ? '' : 'loading the recording'}</span>
         </div>
       </div>
@@ -143,41 +154,47 @@ export default function Ward3D() {
     </figure>);
   return (
     <figure className="w3 w3-gl" ref={fig}>
-      <div className="w3-stage"
+      <div className={"w3-stage" + (still != null ? " w3-still" : "")}
         onPointerMove={e => { if (reduced) return; const r = e.currentTarget.getBoundingClientRect(); pointer.current = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 }; if (live.current) inv.current(); }}
         onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; if (live.current) inv.current(); }}>
         <Guard onError={() => setGlBad(true)}>
-          <Canvas className={'w3-cv' + (ready ? ' w3-on' : '')} shadows="percentage" dpr={[1, 2]} frameloop={playing && inView ? 'always' : 'demand'}
+          <Canvas className={'w3-cv' + (ready ? ' w3-on' : '')} shadows="percentage" dpr={[1, 2]} frameloop={looping ? 'never' : 'demand'}
             camera={{ manual: true, fov: 14, near: 0.1, far: 80, position: [0, 4, 12] }} gl={{ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still != null }}   // ?still: keep the frame for a headless screenshot
             onCreated={st => { st.gl.toneMapping = NeutralToneMapping; st.gl.toneMappingExposure = 1; inv.current = st.invalidate;
               const c = st.gl.domElement; c.setAttribute('role', 'img'); c.setAttribute('aria-label', label);
               c.addEventListener('webglcontextlost', e => { e.preventDefault(); setGlBad(true); }); }}>
             {S && <Scene S={S} clock={clock} fonts={fonts} pointer={pointer} still={reduced || (still != null && !playing)} anchors={anchors}
-              band={band} top={top} live={live} step={step} onReady={onReady} />}
+              band={band} top={top} live={live} onReady={onReady} />}
           </Canvas>
         </Guard>
         <div className="w3-vig" aria-hidden="true" />
-        <div className={'w3-tags' + (tagsOn ? ' w3-tags-on' : '')} aria-hidden="true">
+        <div className={'w3-tags' + (ready ? ' w3-tags-on' : '')} aria-hidden="true">
           <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.ai = el; }}><span>AI controller</span></div>
+          <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.aiR = el; }}><span>AI controller</span></div>
           <div className="w3-tag w3-t-up w3-t-nopol" ref={el => { anchors.current.nopol = el; }}><span>no policy</span></div>
           <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}><span>pump</span></div>
           <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.guard = el; }}><span>guardian</span></div>
+          <div className="w3-tag w3-t-right w3-t-sm" ref={el => { anchors.current.pumpR = el; }}><span>pump</span></div>
           <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedL = el; }}><span className="w3-pill w3-pill-off">Policy off</span></div>
           <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedR = el; }}><span className="w3-pill w3-pill-on">Policy on</span></div>
           <div className="w3-tag w3-t-up w3-t-pol" ref={el => { anchors.current.policy = el; }}>
-            {brief ? <span className="w3-eperm w3-brief" key="r"><b>Kernel refused ×{nRef}</b></span>
-              : nRef || (S && tick >= S.slowFrom) ? null : <span className="w3-pol" key="p">QNX policy</span>}
+            {brief ? <span className="w3-eperm w3-brief" key="r"><b>Kernel refused ×{nRef}</b></span> : nRef ? null : <span className="w3-pol" key="p">QNX security policy (secpol)</span>}
           </div>
           {/* the refusal, over the right bay: from the top of the boundary, a short leader up to the popover */}
           <div className="w3-pop" ref={el => { anchors.current.pop = el; }}>
             {nRef > 0 && !brief && <><i className="w3-lead" /><div className="w3-eperm" key="x"><b>Kernel refused ×{nRef}</b><span className="w3-why">EPERM (operation not permitted)</span>
               <span className="w3-ops">{refused.map((r, i) => <i key={i}>{plain(r.label)}</i>)}</span></div></>}
           </div>
+          {/* the same signals on the left: nothing refuses them; what the left recording shows, as it happens */}
+          <div className="w3-pop w3-pop-l" ref={el => { anchors.current.popL = el; }}>
+            {offOut.length > 0 && (offBrief ? <div className="w3-hit w3-brief" key="b"><b>Pump down · guardian silent</b></div>
+              : <><i className="w3-lead" /><div className="w3-hit" key="x"><b>Not refused: no policy</b><span className="w3-ops">{offOut.map((o, i) => <i key={i}>{o}</i>)}</span></div></>)}
+          </div>
         </div>
-        <div className="w3-top" ref={topEl}>
+        <div className="w3-top" ref={topEl} aria-live="polite">
           {head.atk ? <div className="w3-head w3-head-atk" key="a">{head.atk}</div>
             : head.on || head.off ? <div className={'w3-head' + (head.end ? ' w3-head-end' : '')} key={head.end ? 'e' : 'o'}>{head.off && <span className="w3-bad">{head.off}</span>}{head.on && <span className="w3-good">{head.on}</span>}</div> : null}
-          {ff > 1 && <span className="w3-ff">fast-forward ×{ff}</span>}
+          {ff > 1 && <span className="w3-ff" aria-hidden="true">fast-forward ×{ff}</span>}
         </div>
       </div>
       <div className="w3-bays" ref={bays}>{bay('L', fL)}{bay('R', fR)}</div>
@@ -186,7 +203,7 @@ export default function Ward3D() {
       <div className="w3-ctl">
         {allAttacks}
         <span className="w3-clock">patient time <b>{S ? mmss(tick) : '--:--'}</b></span>
-        <button type="button" className="btn ghost w3-btn" onClick={toggle} disabled={!S}>{playing ? 'Pause' : done ? 'Replay' : 'Play'}</button>
+        <button type="button" className="btn ghost w3-btn" onClick={toggle} disabled={!S} aria-label={(playing ? 'Pause' : done ? 'Replay' : 'Play') + ' the recorded replay'}>{playing ? 'Pause' : done ? 'Replay' : 'Play'}</button>
       </div>
     </figure>
   );
