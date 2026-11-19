@@ -1,6 +1,6 @@
 /* The 3D hero (class prefix w3-): the stage with its overlays (bay labels, the attack line, callouts, sources and controls). */
 .w3 { margin:0; position:relative; --w3-good:#0a6b41; --w3-teal:#0e6862; }
-.w3-stage { position:relative; height:clamp(380px, calc(100svh - 56px - 260px), 640px); border-radius:var(--r); overflow:hidden; background:#eef1f3 url('./poster.webp') center 62% / cover no-repeat; /* the scene at 14:57, rendered from this site (see home.css .w3-hold) */
+.w3-stage { position:relative; height:clamp(380px, calc(100svh - 56px - 260px), 640px); border-radius:var(--r); overflow:hidden; background:#eef1f3 center 62% / cover no-repeat; /* its image (Ward3D.tsx): the scene at 14:57, rendered from this site */
   box-shadow:0 0 0 1px rgba(20,32,43,.06); touch-action:pan-y; }
 .w3-cv { position:absolute !important; inset:0; opacity:0; transition:opacity .7s var(--ease); }
 .w3-cv.w3-on { opacity:1; }
@@ -18,7 +18,9 @@
 .w3-t-ul > span { right:2px; bottom:4px; }
 .w3-t-down > span { left:0; top:8px; transform:translateX(-50%); }
 .w3-t-right > span { left:10px; top:0; transform:translateY(-50%); }
-.w3-t-nopol > span { font-size:12px; color:var(--ink3); background:rgba(255,255,255,.75); box-shadow:0 0 0 1px rgba(154,171,184,.7); }
+.w3-t-nopol > span { font-weight:600; color:var(--ink2); box-shadow:0 0 0 1px rgba(110,128,142,.6), 0 2px 6px -3px rgba(20,32,43,.18); }
+/* a left-bay tag once the recording shows the attack's effect there */
+.w3-tag > .w3-hot { font-weight:600; color:var(--bad); background:#fff; box-shadow:0 0 0 1px rgba(194,24,43,.4), 0 2px 6px -3px rgba(20,32,43,.18); }
 .w3-t-bed { display:none; } .w3-tag > .w3-pill-off { color:var(--bad); background:#fff; box-shadow:0 0 0 1px rgba(194,24,43,.4); }
 .w3-tag > .w3-pill-on { color:var(--w3-good); background:#fff; box-shadow:0 0 0 1px rgba(10,107,65,.4); }
 .w3-tag > .w3-pol { font-weight:600; color:var(--w3-teal); box-shadow:0 0 0 1px rgba(31,163,154,.5), 0 2px 6px -3px rgba(20,32,43,.18); }
@@ -35,13 +37,6 @@
 /* the refusal popover over the right bay: under the attack line, a green leader down to the top of the boundary */
 .w3-pop { position:absolute; inset:0; pointer-events:none; --w3-poptop:calc(var(--w3-band, 76px) + var(--w3-toph, 40px) + 16px); }
 .w3-pop > .w3-eperm { position:absolute; left:clamp(12px, calc(var(--ax, 50%) - 56px), calc(100% - 300px)); top:var(--w3-poptop); }
-.w3-pop-l > .w3-hit { position:absolute; right:clamp(12px, calc(100% - var(--ax, 50%) - 56px), calc(100% - 300px)); top:var(--w3-poptop); }
-.w3-pop > .w3-hit { display:flex; flex-direction:column; align-items:flex-end; gap:6px; padding:8px 10px 9px; background:#fff; color:var(--bad); border-radius:var(--r-ctl);
-  box-shadow:0 0 0 1px rgba(194,24,43,.35), 0 10px 22px -12px rgba(20,32,43,.4); animation:w3-in .35s var(--ease) both; }
-.w3-hit b { font:600 18px/1 var(--head); letter-spacing:.01em; white-space:nowrap; }
-.w3-pop > .w3-hit.w3-brief { padding:5px 9px; border-radius:var(--r-chip); } .w3-hit.w3-brief b { font-size:15px; }
-.w3-hit .w3-ops { display:flex; flex-direction:column; align-items:flex-end; } .w3-hit .w3-ops i { background:#fdf0f1; color:var(--bad); }
-.w3-pop-l .w3-lead { border-left-color:var(--bad); }
 .w3-lead { position:absolute; left:var(--ax, 50%); top:var(--w3-poptop); height:max(0px, calc(var(--ay, 0px) - var(--w3-poptop))); border-left:1.5px solid var(--w3-good); opacity:.7; }
 
 /* under the label band: what the AI attempts, then what happened, then each run's share of time hypotensive */
@@ -106,13 +101,11 @@
 /* phones: the stage keeps the scene; tags give way to a Policy off / Policy on chip over each bed; the rest under the stage */
 @media (max-width:640px) {
   .w3-stage { height:auto; aspect-ratio:4 / 3; }
-  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tag > .w3-pol, .w3-pop-l .w3-lead { display:none; }
+  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tags .w3-t-pol, .w3-tags .w3-pop { display:none; }   /* the cards below carry the text */
   .w3-tags .w3-t-bed { display:block; } .w3-t-bed > .w3-pill { font:600 11px/1 var(--body); padding:4px 7px; }
   .w3-tag > span { font-size:11px; padding:3px 6px; }
   .w3-ops, .w3-why, .w3-lead { display:none; } .w3-tag > .w3-eperm, .w3-pop > .w3-eperm { padding:4px 7px; } .w3-eperm b, .w3-brief b { font-size:13px; }
   .w3-pop > .w3-eperm { left:auto; right:8px; top:calc(var(--w3-toph, 30px) + 14px); }
-  .w3-pop-l > .w3-hit { right:auto; left:8px; top:calc(var(--w3-toph, 30px) + 14px); padding:4px 7px; } .w3-hit b { font-size:13px; } .w3-hit:not(.w3-brief) b { display:none; }
-  .w3-hit .w3-ops { display:flex; } .w3-hit .w3-ops i { font-size:11px; padding:3px 5px; }
   .w3-top { top:8px; width:94%; } .w3-head { font-size:12px; padding:4px 8px; } .w3-head:not(.w3-head-atk):not(.w3-head-end) { display:none; } .w3-head-end { font-size:13px; }
   .w3-bays { gap:12px; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } .w3-bay { min-width:0; } .w3-who { font-size:13px; gap:6px; } .w3-map { font-size:22px; flex-wrap:wrap; white-space:normal; column-gap:5px; } .w3-k { flex-basis:100%; } .w3-st { font-size:13.5px; flex-basis:100%; }
 }

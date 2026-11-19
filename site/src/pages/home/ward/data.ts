@@ -97,7 +97,9 @@ export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): st
   const why = s.bleedStop != null && t >= s.bleedStop ? `: bleeding stopped at ${mmss(s.bleedStop)}` + (typeof f.targetMap === 'number' && f.map >= f.targetMap ? ', MAP above target' : '') : '';
   const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? (k === 'R' && !silent(f) && !late(f) ? 'pump idle' + why : 'pump stopped') : `pump ${pumpTxt(f.pump)} mL/min`;
   const g = silent(f) ? 'guardian silent' : late(f) ? `guardian late (${f.guardianLag} s)` : 'guardian running';
-  if (k === 'R' && n) return `${n} signal${n > 1 ? 's' : ''} refused by the kernel, ${pump}`;
+  // the protected side, once its bleed has stopped (recorded): said beside a running pump too, so a low rate does not read as harm
+  const bled = k === 'R' && !pump.startsWith('pump idle') && s.bleedStop != null && t >= s.bleedStop && f.pump > 0 && !pumpDown(f) ? `, bleeding stopped at ${mmss(s.bleedStop)}` : '';
+  if (k === 'R' && n) return `${n} signal${n > 1 ? 's' : ''} refused${bled || why ? '' : ' by the kernel'}, ${pump}${bled}`;
   return `${pump}, ${g}`;
 }
 
@@ -111,9 +113,12 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   const a = S.slowFrom;
   if (t < a) return {};
   if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.map(plain).join(' · ') : S.R.fault}` };
+  // after the attack line the outcome shows for a few seconds, then the banner gives way to the cards and the callouts; it
+  // comes back briefly when the unprotected patient turns hypotensive, and for the verdict at the end
+  const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt && t < S.hypoAt + 9;
+  if (t < W1 && !showOut) return showHypo ? { off: `Policy off: hypotensive from ${mmss(S.hypoAt!)}` } : {};
   if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off: ${S.L.hypo} of the whole run hypotensive`, on: `Policy on: ${S.R.hypo} of the whole run hypotensive`, end: true };
   const n = S.R.refusals.filter(r => r.t <= t).length;
-  const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.hypoAt != null && t >= S.hypoAt ? `, hypotensive from ${mmss(S.hypoAt)}`
-    : S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
+  const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
 }

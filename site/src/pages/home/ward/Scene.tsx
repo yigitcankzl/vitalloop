@@ -44,7 +44,6 @@ export const ANCHORS: Record<string, V3> = {
   ai: world('L', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
   aiR: world('R', [AI.pos[0], AI.plinth + 0.2, AI.pos[2]]),
   pumpR: world('R', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
-  popL: world('L', [PUMP[0], PUMP[1] + 0.17, PUMP[2]]),
   nopol: world('L', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
   bedL: world('L', [0, 1.0, 0.35]), bedR: world('R', [0, 1.0, 0.35]),
   pump: world('L', [PUMP[0] - 0.14, PUMP[1] + 0.1, PUMP[2]]),
@@ -167,14 +166,13 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
     const spread = (i - (s.shots.length - 1) / 2) * 0.055;
     a.x += spread * 0.6; a.z -= spread;
     const c = a.clone().lerp(b, 0.45).add(new Vector3(spread * 2.5, 0.78, -spread * 2));
-    const curve = new QuadraticBezierCurve3(a, c, b);
-    let end = 1, n = new Vector3(0, 0, 1);
+    let curve = new QuadraticBezierCurve3(a, c, b);
+    const end = 1, n = new Vector3(0, 0, 1);
     if (k === 'R') {
-      const inside = (p: Vector3) => Math.abs(p.x - GLASS.c[0]) <= GLASS.h[0] && Math.abs(p.y - GLASS.c[1]) <= GLASS.h[1] && Math.abs(p.z - GLASS.c[2]) <= GLASS.h[2];
-      for (let u = 0; u <= 1; u += 0.002) if (!inside(curve.getPoint(u))) { end = u; break; }
-      const q = curve.getPoint(end), d = [(q.x - GLASS.c[0]) / GLASS.h[0], (q.y - GLASS.c[1]) / GLASS.h[1], (q.z - GLASS.c[2]) / GLASS.h[2]];
-      const ax = d.map(Math.abs).indexOf(Math.max(...d.map(Math.abs)));
-      n = new Vector3(ax === 0 ? Math.sign(d[0]) : 0, ax === 1 ? Math.sign(d[1]) : 0, ax === 2 ? Math.sign(d[2]) : 0);
+      // on the protected side each signal stops at the boundary's lid, at its own spot in a row across it (one tick per refusal)
+      const e = new Vector3(GLASS.c[0] + (i - (s.shots.length - 1) / 2) * 0.17, GLASS.c[1] + GLASS.h[1], GLASS.c[2] + 0.05);
+      const a2 = new Vector3(AI_TOP[0] + (i - (s.shots.length - 1) / 2) * 0.05, AI_TOP[1], AI_TOP[2]);
+      curve = new QuadraticBezierCurve3(a2, a2.clone().lerp(e, 0.5).add(new Vector3(0, 0.05, 0.12)), e);
     }
     // the arc as ND dashes (55% on), each a thin cylinder along the curve; dash j shows once the signal has passed its end
     const dash: { m: Matrix4; at: number }[] = [], ob = new Object3D(), Y = new Vector3(0, 1, 0);
@@ -306,7 +304,7 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       <instancedMesh ref={heads} args={[undefined, sigM, Math.max(1, shots.length)]} frustumCulled={false}><sphereGeometry args={[0.022, 14, 10]} /></instancedMesh>
       <group ref={rings}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit}>
         <ringGeometry args={[0.8, 1, 48]} /><meshBasicMaterial color={SIG} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} /></mesh>)}</group>
-      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} scale={0.26} renderOrder={4}>
+      <group ref={ticks}>{shots.map((sh, i) => <mesh key={i} visible={false} position={sh.hit} scale={0.15} renderOrder={4}>
         <planeGeometry args={[1, 1]} /><meshBasicMaterial map={tickTex()} transparent opacity={0} depthWrite={false} depthTest={false} toneMapped={false} /></mesh>)}</group>
     </group>
   );
@@ -382,7 +380,7 @@ function Rig({ S, clock, pointer, still, anchors, band, top, live }: {
     for (const key in ANCHORS) { const el = els[key]; if (!el) continue;
       v.set(...ANCHORS[key]).project(cam);
       const x = ((v.x + 1) / 2 * size.width).toFixed(1), y = ((1 - v.y) / 2 * size.height).toFixed(1);
-      if (key === 'pop' || key === 'popL') { el.style.setProperty('--ax', x + 'px'); el.style.setProperty('--ay', y + 'px'); }
+      if (key === 'pop') { el.style.setProperty('--ax', x + 'px'); el.style.setProperty('--ay', y + 'px'); }
       else el.style.transform = `translate(${x}px, ${y}px)`; }
   });
   return null;

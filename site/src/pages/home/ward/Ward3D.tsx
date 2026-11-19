@@ -12,6 +12,7 @@ import { ATTACKS } from '../../attack/data';
 import { HYPO, NAMES, W0, W1, frameAt, headline, loadStory, late, mapTxt, pace, plain, pumpDown, silent, stateLine, type Story } from './data';
 import Scene, { type Clock } from './Scene';
 import './ward.css';
+import poster from './poster.webp';   // the scene at 14:57, rendered from this site: shown until the first WebGL frame
 
 let glOk: boolean | null = null;   // checked once per page; the test context is released at once
 function hasWebGL() {
@@ -122,8 +123,11 @@ export default function Ward3D() {
   // the replay speed (from pace()) whenever it is not about real time: the opening and everything after the attack
   const ff = S && playing && (tick < S.slowFrom - 1 || tick > S.slowTo + 2) ? Math.round(rate(clock.current.pt)) : 0;
   // the left bay's outcome as its frames record it (no refusals there): pump down, then guardian silent; it folds to a pill
-  const offOut = S ? [S.pumpOff != null && tick >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` : '', S.silentAt != null && tick >= S.silentAt ? `guardian silent from ${mmss(S.silentAt)}` : ''].filter(Boolean) : [];
-  const offBrief = !!S && S.silentAt != null && tick >= S.silentAt + 3;
+  // the left bay's tags carry its outcome as the frames record it: the pump down, the guardian late then silent, and the
+  // kernel's refusals there (the frame's own count: 0, there is no policy to refuse anything)
+  const pumpTag = S && S.pumpOff != null && tick >= S.pumpOff ? `pump down (${mmss(S.pumpOff)})` : '';
+  const guardTag = !fL ? '' : silent(fL) ? `guardian silent (since ${mmss(S!.silentAt ?? tick)})` : late(fL) ? `guardian late (${fL.guardianLag} s)` : '';
+  const noPolTag = S && fL && S.L.atk != null && tick >= S.L.atk && typeof fL.qnx?.refusals === 'number' ? `no policy: ${fL.qnx.refusals} refused` : '';
   const label = useMemo(() => summary(S), [S]);
   useEffect(() => { fig.current?.querySelector('canvas')?.setAttribute('aria-label', label); }, [label, ready]);
 
@@ -154,7 +158,7 @@ export default function Ward3D() {
     </figure>);
   return (
     <figure className="w3 w3-gl" ref={fig}>
-      <div className={"w3-stage" + (still != null ? " w3-still" : "")}
+      <div className={"w3-stage" + (still != null ? " w3-still" : "")} style={still != null ? undefined : { backgroundImage: `url(${poster})` }}
         onPointerMove={e => { if (reduced) return; const r = e.currentTarget.getBoundingClientRect(); pointer.current = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 }; if (live.current) inv.current(); }}
         onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; if (live.current) inv.current(); }}>
         <Guard onError={() => setGlBad(true)}>
@@ -171,9 +175,9 @@ export default function Ward3D() {
         <div className={'w3-tags' + (ready ? ' w3-tags-on' : '')} aria-hidden="true">
           <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.ai = el; }}><span>AI controller</span></div>
           <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.aiR = el; }}><span>AI controller</span></div>
-          <div className="w3-tag w3-t-up w3-t-nopol" ref={el => { anchors.current.nopol = el; }}><span>no policy</span></div>
-          <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}><span>pump</span></div>
-          <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.guard = el; }}><span>guardian</span></div>
+          <div className="w3-tag w3-t-up w3-t-nopol" ref={el => { anchors.current.nopol = el; }}><span className={noPolTag ? 'w3-hot' : ''}>{noPolTag || 'no policy'}</span></div>
+          <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}><span className={pumpTag ? 'w3-hot' : ''}>{pumpTag || 'pump'}</span></div>
+          <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.guard = el; }}><span className={guardTag ? 'w3-hot' : ''}>{guardTag || 'guardian'}</span></div>
           <div className="w3-tag w3-t-right w3-t-sm" ref={el => { anchors.current.pumpR = el; }}><span>pump</span></div>
           <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedL = el; }}><span className="w3-pill w3-pill-off">Policy off</span></div>
           <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedR = el; }}><span className="w3-pill w3-pill-on">Policy on</span></div>
@@ -184,11 +188,6 @@ export default function Ward3D() {
           <div className="w3-pop" ref={el => { anchors.current.pop = el; }}>
             {nRef > 0 && !brief && <><i className="w3-lead" /><div className="w3-eperm" key="x"><b>Kernel refused ×{nRef}</b><span className="w3-why">EPERM (operation not permitted)</span>
               <span className="w3-ops">{refused.map((r, i) => <i key={i}>{plain(r.label)}</i>)}</span></div></>}
-          </div>
-          {/* the same signals on the left: nothing refuses them; what the left recording shows, as it happens */}
-          <div className="w3-pop w3-pop-l" ref={el => { anchors.current.popL = el; }}>
-            {offOut.length > 0 && (offBrief ? <div className="w3-hit w3-brief" key="b"><b>Pump down · guardian silent</b></div>
-              : <><i className="w3-lead" /><div className="w3-hit" key="x"><b>Not refused: no policy</b><span className="w3-ops">{offOut.map((o, i) => <i key={i}>{o}</i>)}</span></div></>)}
           </div>
         </div>
         <div className="w3-top" ref={topEl} aria-live="polite">

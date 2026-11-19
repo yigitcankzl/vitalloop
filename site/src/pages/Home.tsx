@@ -48,7 +48,7 @@ export default function Home() {
             <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the 9 attacks</Link><Link to="/attack?tab=1">See the 4 refusals</Link></div>
           </div>
         </div>
-        <Suspense fallback={<div className={'w3-hold' + (still != null ? ' w3-still' : '')} />}><Ward3D /></Suspense>
+        <Suspense fallback={<div className={'w3-hold' + (still != null ? ' w3-still' : '')} style={still != null ? undefined : { backgroundImage: `url(${new URL('./home/ward/poster.webp', import.meta.url).href})` }} />}><Ward3D /></Suspense>
         <ul className="hm-qnx" aria-label="QNX 8.0 mechanisms VitalLoop uses">
           {QNX.map(c => {
             const body = <><b>{c.w}</b><code>{c.q.split(' · ').map((x, i) => <Fragment key={i}>{i ? ' · ' : ''}<span>{x}</span></Fragment>)}</code></>;
