@@ -84,6 +84,7 @@ if [ -s "$RUNS/or-arm-unguarded.json" ]; then
 else echo "render-media: or-arm still skipped (no or-arm-unguarded recording)" >&2; fi
 STILLS=(
   "$OUT/home.png|1920|1080|$BASE#/?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
+  "$OUT/hero-3d.png|1440|900|$BASE#/?still=903.3|open-rogue-signal + secure-rogue-signal, t=903.3 (the refusal frame)"
   "$OUT/attack.png|1920|1080|$BASE#/attack?tab=1&t=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
   "$OUT/monitor-icu.png|1920|1080|$BASE#/bedside?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
   "$OUT/monitor-apnea.png|1920|1080|$BASE#/bedside?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"

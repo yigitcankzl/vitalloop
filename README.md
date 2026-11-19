@@ -1,7 +1,10 @@
 # VitalLoop
 
-**An AI-run bedside and operating room, built as device software on QNX 8.0 and tested on virtual patients.** Six
-AI-driven therapies share one guardian pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
+**Untrusted AI runs the pumps. QNX 8.0 makes sure it can't take over.** VitalLoop is an AI-run bedside and operating
+room, built as device software on QNX 8.0 and tested on virtual patients. Six AI-driven therapies share one guardian
+pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
+
+[![The web app's home page at 15:03 patient time, replaying two recorded QNX 8.0 runs of the same attack on two virtual patients. Left, the security policy removed: the pump is not answering and the guardian is late. Right, the QNX security policy on: the kernel has refused all four operations with EPERM and the pump runs at 130 mL/min.](docs/media/hero-3d.png)](web/app/index.html)
 
 [![Same attack, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the run and ends at MAP 36. Right, QNX 8.0 with the policy: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/app/index.html#/attack?tab=1)
 

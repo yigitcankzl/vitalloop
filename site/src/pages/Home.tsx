@@ -12,12 +12,12 @@ const Ward3D = lazy(() => import('./home/ward/Ward3D'));
 
 const ALL = 'secure-1cpu-all-faults';
 
-// a result: the recorded number and what it measures, the detail (x: a second line of it), and a link to the log it comes from;
-// the number rolls or fades in once, row after row
-function Row({ n, href, t, d, x }: { n: string; href: string; t: string; d: string; x?: string }) {
+// a result: the recorded number and what it measures, the detail (lead: a line before it, x: a line after it), and a link to the
+// log it comes from; the number rolls or fades in once, row after row
+function Row({ n, href, t, d, lead, x }: { n: string; href: string; t: string; d: string; lead?: string; x?: string }) {
   return (
     <div><span className="hm-nt"><span className="hm-n"><Roll value={n} /></span><span className="hm-t">{t}</span></span>
-      <span className="hm-d">{d}{x && <span className="hm-x">{x}</span>}</span>
+      <span className="hm-d">{lead && <span className="hm-lead">{lead}</span>}{d}{x && <span className="hm-x">{x}</span>}</span>
       <a className="hm-log" href={href} aria-label={`log for ${n}: ${t}`}>log</a></div>
   );
 }
@@ -44,7 +44,7 @@ export default function Home() {
             <span className="hm-line"><span>QNX&nbsp;8.0 makes sure it can't take over.</span></span></h1>
           <div className="hm-lede-row">
             <p className="lede hm-lede">VitalLoop runs AI dosing controllers as untrusted QNX processes: a guardian bounds every command and the kernel refuses everything else.</p>
-            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the nine attacks</Link><Link to="/trace">Read the kernel trace</Link></div>
+            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the nine attacks</Link><Link to="/attack?tab=1">See the 4 refusals</Link></div>
           </div>
         </div>
         <Suspense fallback={<div className="w3-hold" />}><Ward3D /></Suspense>
@@ -71,11 +71,13 @@ export default function Home() {
           <Nums>
             <Row n="14" href={runLog(ALL)} t="faults and attacks injected into one secured run" d="survives, 0% hypotension, every reaction within budget"
               x="crash, hang, nan, guardian-crash, rogue, pump-hang, rogue-signal, guardian-hang, flood, escalate, stuck-high, anesthesia, pressor-runaway, cpu-hog" />
-            <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway AI with the priority plan: 1.2 s wall, by the watchdog" d="flat priorities: 62% hypotensive, ends at MAP 38" />
-            <Row n="5,782" href={runLog('secure-http-flood')} t="requests served during a network flood" d="none failed (1,365 refused by design), no missed deadline"
-              x="the 1,365 were turned away (HTTP 503) by the cap of 4 concurrent /history replies" />
+            <Row n="6" href={runLog('twin-cpu-hog')} t="frames to kill a runaway AI with the priority plan, by the watchdog (1.2 s wall)" d="flat priorities: 62% hypotensive, ends at MAP 38" />
+            <Row n="5,782" href={runLog('secure-http-flood')} t="requests served during a network flood" lead="0 failed; 1,365 turned away by design (HTTP 503, cap of 4 concurrent /history replies)"
+              d="none failed (1,365 refused by design), no missed deadline" />
           </Nums>
           <p className="cap hm-src">Hypotension is the share of time with MAP &lt; 65 mmHg; patient times are simulated; reaction times are host wall seconds (one frame is 0.2 s wall). Source: the results tables in README.md.</p>
+          <p className="cap hm-src">The same 62% hypotensive and MAP nadir 33.1 appear for two separate runs, <a href={runLog('open-rogue-signal')}>open-rogue-signal</a> (the
+            chart above) and <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a> (flat priorities): in both, the pump stops for good after the fault at 15:01, at 15:02 and at 15:12.</p>
         </div>
       </section>
 
