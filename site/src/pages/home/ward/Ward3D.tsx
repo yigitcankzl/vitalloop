@@ -148,7 +148,7 @@ export default function Ward3D() {
         onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; if (live.current) inv.current(); }}>
         <Guard onError={() => setGlBad(true)}>
           <Canvas className={'w3-cv' + (ready ? ' w3-on' : '')} shadows="percentage" dpr={[1, 2]} frameloop={playing && inView ? 'always' : 'demand'}
-            camera={{ manual: true, fov: 14, near: 0.1, far: 80, position: [0, 4, 12] }} gl={{ antialias: true, powerPreference: 'high-performance' }}
+            camera={{ manual: true, fov: 14, near: 0.1, far: 80, position: [0, 4, 12] }} gl={{ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still != null }}   // ?still: keep the frame for a headless screenshot
             onCreated={st => { st.gl.toneMapping = NeutralToneMapping; st.gl.toneMappingExposure = 1; inv.current = st.invalidate;
               const c = st.gl.domElement; c.setAttribute('role', 'img'); c.setAttribute('aria-label', label);
               c.addEventListener('webglcontextlost', e => { e.preventDefault(); setGlBad(true); }); }}>

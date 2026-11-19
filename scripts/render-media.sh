@@ -31,14 +31,19 @@ BASE=http://127.0.0.1:$PORT/web/app/index.html
 for _ in $(seq 50); do python3 -c "import urllib.request as u; u.urlopen('$BASE')" 2>/dev/null && break; sleep .1; done
 
 # shot <out.png> <width> <height> <url> [virtual-time budget, ms]; a headless run that hangs is killed and retried
+# The 3D home hero (#/?still=<t> without solo) needs WebGL (software, SwiftShader) and must not get reduced motion: under
+# virtual time the two together leave its canvas blank. It is paused at <t> anyway. Everything else renders as before.
 shot() {
-  local prof try
+  local prof try opts=(--force-prefers-reduced-motion)
+  case "$4" in *'#/?still='*solo=1*) ;; *'#/?still='*) opts=(--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist) ;; esac
   rm -f "$1"
-  for try in 1 2 3; do
+  for try in 1 2 3 4 5 6; do
     prof=$(mktemp -d "$TMP/prof.XXXX")
-    timeout -k 5 60 "$CHROME" --headless --no-sandbox --hide-scrollbars --mute-audio --force-prefers-reduced-motion --user-data-dir="$prof" --window-size="$2,$3" \
+    timeout -k 5 60 "$CHROME" --headless --no-sandbox "${opts[@]}" --hide-scrollbars --mute-audio --user-data-dir="$prof" --window-size="$2,$3" \
       --virtual-time-budget="${5:-6000}" --screenshot="$1" "$4" >/dev/null 2>&1 || true
     rm -rf "$prof"
+    # the 3D canvas sometimes comes out empty in headless Chrome: take it again while the stage area is one flat colour
+    if [ -s "$1" ] && [ "${opts[0]}" != --force-prefers-reduced-motion ] && ! python3 -I -c "import sys; from PIL import Image, ImageStat; im = Image.open(sys.argv[1]).convert('L'); w, h = im.size; sys.exit(ImageStat.Stat(im.crop((w // 4, h * 2 // 3, w * 3 // 4, h * 5 // 6))).stddev[0] < 2)" "$1"; then rm -f "$1"; fi
     [ -s "$1" ] && return 0
   done
   echo "render-media: no screenshot of $4" >&2; return 1
@@ -52,8 +57,8 @@ echo "render-media: serving $ROOT on port $PORT, $JOBS parallel renders"
 # 1. The README hero: the two-patients panel of the home page (open-rogue-signal vs secure-rogue-signal, the same pair as
 #    #/attack?tab=1), one frame per step of the page's own playback (1 s of patient time per frame until FAST_AFTER, 8 s
 #    after it), played at the page's 20 frames/s, so the GIF runs at the speed its caption states.
-HOME=$ROOT/site/src/pages/home/Duo.tsx
-START=$(grep -oP 'START = \K[0-9]+' "$HOME"); FAST=$(grep -oP 'FAST_AFTER = \K[0-9]+' "$HOME"); T1=$(grep -oP 'T1 = \K[0-9]+' "$HOME")
+DUO=$ROOT/site/src/pages/home/Duo.tsx   # not HOME: that would change the environment Chrome starts in
+START=$(grep -oP 'START = \K[0-9]+' "$DUO"); FAST=$(grep -oP 'FAST_AFTER = \K[0-9]+' "$DUO"); T1=$(grep -oP 'T1 = \K[0-9]+' "$DUO")
 mkdir -p "$TMP/gif"
 n=0; t=$START
 while :; do
@@ -94,7 +99,7 @@ for p in "anes:or-anesthesia" "ins:ap-overdose ap-overdose-unguarded" "knee:exo-
   STILLS+=("$OUT/devices-$id.png|1920|1080|$BASE#/therapies?panel=$id&t=2400&solo=1|${have[*]}, t=2400")
 done
 for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
-  | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 8000'
+  | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 15000'   # 15 s: the 3D home hero loads three.js and compiles its shaders first
 
 echo "render-media: done (image, size, source recordings in docs/qnx-runs/)"
 note "$OUT/two-patients.gif" "open-rogue-signal + secure-rogue-signal, t=$START..$T1 ($n frames + 3 s hold)"
