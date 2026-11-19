@@ -155,7 +155,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
           const plain = /\b(ok|info)\b/.test(c.cls), dot = plain && !firstPlain; if (plain) firstPlain = false;
           return <span key={c.key} className={`db-chip db-${c.cls}${dot ? ' db-dot' : ''} db-c-${c.key}`}>{c.text}</span>;
         })}
-        <span className="db-clock">sim <b className="num">{s ? fmt2(s.t) : '00:00'}</b>{speedNote && <span className="db-speed"> {speedNote}</span>}</span>
+        <span className="db-clock">patient time <b className="num">{s ? fmt2(s.t) : '00:00'}</b>{speedNote && <span className="db-speed"> {speedNote}</span>}</span>
         {toggle && !embed && <span className="db-play"><button type="button" onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
           {restart && <button type="button" onClick={restart}>Restart</button>}</span>}
       </header>}

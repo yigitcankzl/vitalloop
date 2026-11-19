@@ -255,7 +255,7 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
           <dd className={'num tw-g' + (gs[1] ? ' tw-' + gs[1] : '')}>
             <Swap k={gName} on={swap}>{gName}</Swap>
           <small>{starved && ranAt != null ? `silent for ${fmt2(f!.t - ranAt)}` : inCtl ? `in control: ${inCtl}` : ''}</small></dd></div>
-        <div><dt>Sim</dt><dd className="num">{f ? fmt2(f.t) : '--'}<small /></dd></div>
+        <div><dt>Patient time</dt><dd className="num">{f ? fmt2(f.t) : '--'}<small /></dd></div>
       </dl>
       <p className="tw-stamp" aria-live="polite">
         <AnimatePresence mode="popLayout" initial={false}>

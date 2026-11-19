@@ -72,8 +72,8 @@ CLAIMS = [
     ("README.md", "artifact rejected, drift caught by the cuff after 13 frames, 0%", R + "secure-sensor-faults.txt", r"(?s)  601s  fault injected: sensor-drift\n.*  614s  a-line shifted by \d+ mmHg and stayed: distrusted until the cuff confirms.* 1302s  a-line artifact rejected.*hypotension \(MAP<65\)=0%"),
     ("README.md", "dies at 24:00", R + "plain-no-treatment.txt", r" 1440s  patient died"),
     # README lede: three one-line proofs
-    ("README.md", "the patient is hypotensive 62% of the run; with it every call gets `EPERM`, 0%", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% "),
-    ("README.md", "the patient is hypotensive 62% of the run; with it every call gets `EPERM`, 0%", R + "secure-rogue-signal.txt", r"(?s)SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\).*hypotension \(MAP<65\)=0%"),
+    ("README.md", "the patient is hypotensive 62% of the time after the bleed began (1:00); with it every call gets `EPERM`, 0%", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% "),
+    ("README.md", "the patient is hypotensive 62% of the time after the bleed began (1:00); with it every call gets `EPERM`, 0%", R + "secure-rogue-signal.txt", r"(?s)SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\).*hypotension \(MAP<65\)=0%"),
     ("README.md", "62% hypotension with flat priorities, 1% with the plan", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*\nR: hypotension 1%,"),
     ("README.md", "rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it", R + "secure-model-update.txt", r"(?s)model v2-tampered refused: signature invalid.*  673s  model v3: signature verified, running in shadow[^\n]*\n  678s  model v3 rejected.*clinician: model v2 confirmed: now live"),
     # devpost
@@ -85,7 +85,7 @@ CLAIMS = [
     ("docs/submission/devpost.md", "refused, a signed but broken v3", R + "secure-model-update.txt", r"model v2-tampered refused: signature invalid"),
     ("docs/submission/devpost.md", "The next shock patient: 5% hypotension against v1's 7%, never benched.", R + "secure-shock-v2.txt", r"(?s)\A(?!.*fallback engaged).*hypotension \(MAP<65\)=5%"),
     ("docs/submission/devpost.md", "The next shock patient: 5% hypotension against v1's 7%, never benched.", R + "secure-shock-v1.txt", r"hypotension \(MAP<65\)=7%"),
-    ("docs/submission/devpost.md", "without the policy MAP falls to 33.1, hypotensive 62% of the run", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
+    ("docs/submission/devpost.md", "without the policy MAP falls to 33.1, hypotensive 62% of the time after the bleed began (1:00)", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
     ("docs/submission/devpost.md", "refused, 0%.", R + "secure-rogue-signal.txt", r"(?s)SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\).*hypotension \(MAP<65\)=0%"),
     ("docs/submission/devpost.md", "62% hypotension ending at MAP 38.3, against 1% ending", R + "twin-cpu-hog.txt", TWIN),
     ("docs/submission/devpost.md", "the same bug ends at MAP 38.3 with flat priorities and 78.6 with the plan", R + "twin-cpu-hog.txt", TWIN),

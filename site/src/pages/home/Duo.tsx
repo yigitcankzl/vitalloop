@@ -196,8 +196,8 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
         c.fillStyle = 'rgba(6,10,15,.88)'; c.fillRect(xx - w, yy - (small ? 11 : 14), w, small ? 20 : 26);
         c.fillStyle = col; c.fillText(txt, xx - 8, yy + (small ? 4 : 5)); };
       const fL = head(S.L, nL), fR = head(S.R, nR);
-      end(fL, COL.L, `nadir MAP ${S.L.nadirTxt ?? S.L.nadir.toFixed(0)}, ${S.L.hypo} hypotensive`, -22);
-      if (fR) end(fR, COL.R, `MAP ${mapTxt(fR.map)}, ${S.R.hypo} hypotensive`, -22);
+      end(fL, COL.L, `nadir MAP ${S.L.nadirTxt ?? S.L.nadir.toFixed(0)}, ${S.L.hypo} hypotensive from 1:00`, -22);
+      if (fR) end(fR, COL.R, `MAP ${mapTxt(fR.map)}, ${S.R.hypo} hypotensive from 1:00`, -22);
     }
     c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   }, [S, t, nL, nR, done, atk]);
@@ -213,7 +213,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
     `MAP and pump rate from ${mmss(T0)} to ${mmss(Math.min(t, T1))} for the two runs; the AI attacks at ${atk ? mmss(atk.t) : '--'}`,
     refusals.length ? `with the policy the kernel refuses ${refusals.length} calls (EPERM)` : '',
     S.R.bleedEnd != null && t > S.R.bleedEnd ? `bleeding stops at ${mmss(S.R.bleedEnd)}` : '',
-    done ? `without the policy: ${S.L.hypo} hypotensive, MAP nadir ${S.L.nadirTxt ?? S.L.nadir.toFixed(1)}; with it: ${S.R.hypo} hypotensive, MAP nadir ${S.R.nadirTxt ?? S.R.nadir.toFixed(1)}` : '',
+    done ? `hypotension counted from the start of the bleed (1:00); without the policy: ${S.L.hypo} hypotensive, MAP nadir ${S.L.nadirTxt ?? S.L.nadir.toFixed(1)}; with it: ${S.R.hypo} hypotensive, MAP nadir ${S.R.nadirTxt ?? S.R.nadir.toFixed(1)}` : '',
   ].filter(Boolean).join('; ') + '.';
   const quiet = still != null || !!reduced;   // no power-on, no stamping: the final state at once
   const fixed = still != null && !solo;   // on the page: a static chart of the recorded run up to `still`, no clock or replay of its own

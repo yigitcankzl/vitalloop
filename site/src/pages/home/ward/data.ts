@@ -113,7 +113,7 @@ export const plain = (label: string) => { const m = /^(SIG[A-Z0-9]+) (.+)$/.exec
 
 /** the line at the top of the stage: what the AI attempts (about 3 s), what happened on each side, and at the end each run's
     share of time hypotensive (from the runs' own summary lines) */
-export function headline(S: Story, t: number): { atk?: string; off?: string; on?: string; end?: boolean } {
+export function headline(S: Story, t: number): { atk?: string; off?: string; on?: string; end?: string } {
   const a = S.slowFrom;
   if (t < a) return {};
   if (t < a + 3) return { atk: `${mmss(a)} The AI attacks: ${S.ops.length ? S.ops.map(plain).join(' · ') : S.R.fault}` };
@@ -121,7 +121,7 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   // comes back briefly when the unprotected patient turns hypotensive, and for the verdict at the end
   const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt && t < S.hypoAt + 9;
   if (t < W1 && !showOut) return showHypo ? { off: `Policy off: hypotensive from ${mmss(S.hypoAt!)}` } : {};
-  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off: ${S.L.hypo} hypotensive after the bleed began (${mmss(BLEED_FROM)})`, on: `Policy on: ${S.R.hypo} hypotensive after the bleed began (${mmss(BLEED_FROM)})`, end: true };
+  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off ${S.L.hypo}`, on: `Policy on ${S.R.hypo}`, end: `hypotensive after the bleed began (${mmss(BLEED_FROM)})` };   // one shared definition line keeps it narrow
   const n = S.R.refusals.filter(r => r.t <= t).length;
   const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };

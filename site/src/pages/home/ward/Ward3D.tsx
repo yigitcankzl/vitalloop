@@ -153,7 +153,7 @@ export default function Ward3D() {
   if (!show) return (
     <figure className="w3 w3-text" ref={fig}>
       <div className="w3-bays" ref={bays}>{bay('L', fL)}{bay('R', fR)}</div>
-      {head.end && <div className="w3-hys"><span className="w3-bad">{head.off}</span><span className="w3-good">{head.on}</span></div>}
+      {head.end && <div className="w3-hys"><span className="w3-bad">{head.off}</span><span className="w3-good">{head.on}</span><small>{head.end}</small></div>}
       {caption}<div className="w3-ctl" ref={topEl}>{allAttacks}</div>
     </figure>);
   return (
@@ -192,7 +192,7 @@ export default function Ward3D() {
         </div>
         <div className="w3-top" ref={topEl} aria-live="polite">
           {head.atk ? <div className="w3-head w3-head-atk" key="a">{head.atk}</div>
-            : head.on || head.off ? <div className={'w3-head' + (head.end ? ' w3-head-end' : '')} key={head.end ? 'e' : 'o'}>{head.off && <span className="w3-bad">{head.off}</span>}{head.on && <span className="w3-good">{head.on}</span>}</div> : null}
+            : head.on || head.off ? <div className={'w3-head' + (head.end ? ' w3-head-end' : '')} key={head.end ? 'e' : 'o'}>{head.off && <span className="w3-bad">{head.off}</span>}{head.on && <span className="w3-good">{head.on}</span>}{head.end && <small>{head.end}</small>}</div> : null}
           {ff > 1 && <span className="w3-ff" aria-hidden="true">fast-forward ×{ff}</span>}
         </div>
       </div>

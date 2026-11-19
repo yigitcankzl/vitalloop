@@ -6,13 +6,13 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
 
 [![The web app's home page at 15:03 patient time, replaying two recorded QNX 8.0 runs of the same attack on two virtual patients. Left, the security policy removed: the pump is not answering and the guardian is late. Right, the QNX security policy on: the kernel has refused all four operations with EPERM and the pump runs at 130 mL/min.](docs/media/hero-3d.png)](web/app/index.html)
 
-[![Same attack, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the run and ends at MAP 36. Right, QNX 8.0 with the policy: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/app/index.html#/attack?tab=1)
+[![Same attack, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the time after the bleed began (1:00) and ends at MAP 36. Right, QNX 8.0 with the policy: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/app/index.html#/attack?tab=1)
 
 *Same attack, two patients, recorded on QNX 8.0: left without the security policy, right with it
 ([`web/app/index.html#/attack?tab=1`](web/app/index.html#/attack?tab=1)).*
 
 - **The kernel refuses the attack.** The AI sends SIGKILL to the pump and SIGSTOP to the guardian. Without the policy
-  the patient is hypotensive 62% of the run; with it every call gets `EPERM`, 0%
+  the patient is hypotensive 62% of the time after the bleed began (1:00); with it every call gets `EPERM`, 0%
   ([without](docs/qnx-runs/open-rogue-signal.txt), [with](docs/qnx-runs/secure-rogue-signal.txt)).
 - **The priority plan saves the patient.** The same runaway AI on two targets that differ only in priorities:
   62% hypotension with flat priorities, 1% with the plan ([log](docs/qnx-runs/twin-cpu-hog.txt)).
@@ -91,7 +91,7 @@ The guardian is only as good as the isolation around it. These are the QNX 8.0 f
 
 **The same bug on two targets.** A runaway SCHED_FIFO loop is injected into the fluid AI at 15:00 on two targets that
 differ only in the priority plan. With flat priorities the guardian is starved, the pump stops on its own silence
-alarm, and the patient is hypotensive 62% of the run and ends at MAP 38. With the plan the guardian kills the runaway
+alarm, and the patient is hypotensive 62% of the time after the bleed began (1:00) and ends at MAP 38. With the plan the guardian kills the runaway
 after 6 frames, SLM restarts it, and the patient is hypotensive 1% and ends at MAP 78.6
 ([log](docs/qnx-runs/twin-cpu-hog.txt)).
 

@@ -126,7 +126,7 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
         {chip('AI model ' + (s.model || 'v1') + (s.candidate && s.candidate !== 'none' ? `, shadow ${s.candidate} ${s.shadowN}/120` : ''), true)}
         {/* the clinician's MAP order; recordings made before it existed have no target field: no chip */}
         {s.target && chip(`MAP target ${s.targetMap} (${s.target})`, true)}
-        <span className="bs-clock"><small>sim</small><span className="num">{fmt2(s.t)}</span></span>
+        <span className="bs-clock"><small>patient time</small><span className="num">{fmt2(s.t)}</span></span>
       </div>
 
       {/* alarm bar (IEC 60601-1-8: high !!! red, flashes fast; medium !! yellow, flashes slow; low ! cyan, steady) */}

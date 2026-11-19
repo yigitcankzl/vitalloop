@@ -58,7 +58,7 @@ its own rules. QNX keeps each AI in its own security type and uid, below the gua
 path to an actuator, another therapy or the guardian.
 - **Try to break it.** Nine attacks, each recorded with and without the protection
   ([attack page](https://yigitcankzl.github.io/vitalloop/web/app/index.html#/attack)). The AI sends SIGKILL to the pump and
-  SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the run; with it every signal is
+  SIGSTOP to the guardian: without the policy MAP falls to 33.1, hypotensive 62% of the time after the bleed began (1:00); with it every call is
   refused, 0%.
 - **The new therapies on QNX**, each fault recorded without and with the guard
   ([devices: on QNX](https://github.com/yigitcankzl/vitalloop/blob/main/docs/devices.md#on-qnx)): a 9 mm
