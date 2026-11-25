@@ -1,9 +1,10 @@
-// The 3D ward: two ICU bays, the same attack. Clay geometry, colour only for state; every state it shows (monitor, pump
+// The 3D ward: two ICU bays, the same attack. Plain hospital materials (vinyl floor, two-tone wall, headwall outlets, ICU
+// beds, a privacy curtain), saturated colour only for state; every state it shows (monitor, pump
 // running or dark, guardian light, alarm lamp, the signals and where they land) is read from the recorded frame at clock.pt.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
-  CapsuleGeometry, CatmullRomCurve3, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
+  CapsuleGeometry, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, Object3D, PerspectiveCamera, PMREMGenerator, Quaternion, QuadraticBezierCurve3, TubeGeometry, Vector3,
   type BufferGeometry, type Group, type Texture,
 } from 'three';
@@ -17,8 +18,9 @@ export type Clock = { pt: number };
 
 // clay: everything near-white; colour is kept for state (screens, flow, signals, lights, the teal boundary)
 const P = {
-  wall: '#eef1f3', floor: '#e6e9ec', panel: '#e8ecef', white: '#f6f7f8', frame: '#eef1f3', grey: '#d8dde1', steel: '#c6cdd3', caster: '#9aa4ac',
-  dark: '#1b2631', bezel: '#1f2a34', mattress: '#eceff2', blanket: '#c9d5df', skin: '#dcccbf', pillow: '#f8f9fa', amber: '#ffb020', violet: '#a57af0', teal: '#1fa39a',
+  wall: '#f2f2ef', wallLow: '#dfe6e2', bumper: '#c9d3cf', floor: '#d3d6d4', panel: '#e9ebea', white: '#f4f5f4', frame: '#7d8790', grey: '#cfd5d9', steel: '#b9c1c7', caster: '#3b4148',
+  dark: '#2a2f35', bezel: '#1f2a34', mattress: '#4f6f92', sheet: '#f3f4f2', blanket: '#a9c1d3', gown: '#bcd0dc', skin: '#d8b9a0', hair: '#4a3a30', pillow: '#f7f7f5',
+  rail: '#e4e8ea', curtain: '#c4d6d3', cart: '#e7eaec', amber: '#ffb020', violet: '#a57af0', teal: '#1fa39a',
 };
 const SIG = '#e5484d';   // the attack's signals: thin red dashed arcs
 const SIGC = new Color(SIG), TEAL = new Color(P.teal), LED_OFF = new Color('#2b3640'), LAMP_OFF = new Color('#e3e7ea'), RED = new Color(C.map);
@@ -53,7 +55,20 @@ export const ANCHORS: Record<string, V3> = {
   pop: world('R', [GLASS.c[0], GLASS.c[1] + GLASS.h[1], GLASS.c[2]]),
 };
 
-let soft: Texture | null = null, tick: Texture | null = null;
+let soft: Texture | null = null, tick: Texture | null = null, vinyl: Texture | null = null;
+/** sheet vinyl: a fine speckle with faint welded seams every 2 m (one 512 px tile per metre, repeated) */
+const vinylTex = () => {
+  if (vinyl) return vinyl;
+  const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d')!;
+  c.fillStyle = P.floor; c.fillRect(0, 0, n, n);
+  let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);   // seeded: the same floor every load
+  for (let i = 0; i < 9000; i++) { const v = rnd(); c.fillStyle = v < 0.5 ? 'rgba(120,112,100,.16)' : v < 0.85 ? 'rgba(255,255,255,.22)' : 'rgba(90,100,105,.18)';
+    c.fillRect(rnd() * n, rnd() * n, 1 + rnd() * 2, 1 + rnd() * 2); }
+  c.fillStyle = 'rgba(110,105,95,.18)'; c.fillRect(0, 0, n, 2);
+  const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(20, 15);
+  t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 8;
+  return (vinyl = t);
+};
 const softTex = () => (soft ??= radial(128, 'rgba(0,0,0,1)', 'rgba(0,0,0,0)'));
 const tickTex = () => { if (!tick) { const t = texCanvas(128, 128); drawTick(t.ctx); t.tex.needsUpdate = true; tick = t.tex; } return tick; };
 
@@ -77,41 +92,73 @@ function Blob({ p, s, o = 0.22 }: { p: [number, number]; s: [number, number]; o?
 
 function Bed() {
   const body = useGeo(() => new CapsuleGeometry(0.17, 1.0, 6, 20), []);
-  const arm = useGeo(() => new CapsuleGeometry(0.042, 0.36, 4, 12), []);
-  const legs = [[-0.31, -0.68], [0.31, -0.68], [-0.31, 0.68], [0.31, 0.68]];
+  const arm = useGeo(() => new CapsuleGeometry(0.042, 0.34, 4, 12), []);
+  const legs = [[-0.36, -0.82], [0.36, -0.82], [-0.36, 0.82], [0.36, 0.82]];
   return (
     <group>
       <Blob p={[0, 0]} s={[1.5, 2.7]} o={0.75} />
-      <RBox s={[0.7, 0.08, 1.56]} p={[0, 0.27, 0]} c={P.grey} r={0.02} />
-      <RBox s={[0.2, 0.22, 0.46]} p={[0, 0.13, 0]} c={P.steel} r={0.02} />
-      {legs.map(([x, z], i) => <mesh key={i} position={[x, 0.045, z]} castShadow><sphereGeometry args={[0.045, 16, 12]} /><meshStandardMaterial color={P.caster} roughness={0.5} /></mesh>)}
-      {legs.map(([x, z], i) => <Cyl key={i} r={0.014} h={0.2} p={[x, 0.16, z]} c={P.steel} metal={0.3} />)}
-      <RBox s={[0.94, 0.08, 2.0]} p={[0, 0.46, 0]} c={P.frame} r={0.03} />
-      <RBox s={[0.86, 0.14, 1.92]} p={[0, 0.565, 0]} c={P.mattress} r={0.06} rough={0.85} />
-      <RBox s={[0.96, 0.56, 0.05]} p={[0, 0.66, -1.03]} c={P.white} r={0.025} />
-      <RBox s={[0.96, 0.34, 0.05]} p={[0, 0.58, 1.03]} c={P.white} r={0.025} />
-      <RBox s={[0.03, 0.1, 0.72]} p={[-0.47, 0.74, -0.45]} c={P.grey} r={0.014} />
-      <RBox s={[0.03, 0.1, 0.72]} p={[0.47, 0.74, -0.45]} c={P.grey} r={0.014} />
-      <RBox s={[0.52, 0.1, 0.32]} p={[0, 0.69, -0.76]} c={P.pillow} r={0.05} rough={0.9} />
-      <mesh position={[0, 0.81, -0.72]} castShadow receiveShadow><sphereGeometry args={[0.11, 32, 24]} /><meshStandardMaterial color={P.skin} roughness={0.8} /></mesh>
-      <mesh geometry={body} position={[0, 0.69, 0.14]} rotation={[Math.PI / 2, 0, 0]} scale={[1.28, 1, 0.62]} castShadow receiveShadow><meshStandardMaterial color={P.blanket} roughness={0.9} /></mesh>
-      <RBox s={[0.6, 0.05, 0.11]} p={[0, 0.775, -0.36]} c={P.pillow} r={0.024} rough={0.9} />
-      <mesh geometry={arm} position={[0.25, 0.745, -0.22]} rotation={[Math.PI / 2, 0, 0.08]} castShadow receiveShadow><meshStandardMaterial color={P.skin} roughness={0.8} /></mesh>
+      {/* the base: a dark steel chassis on four braked castors, a lift column */}
+      <RBox s={[0.74, 0.07, 1.72]} p={[0, 0.17, 0]} c={P.frame} r={0.02} rough={0.45} metal={0.3} />
+      <RBox s={[0.22, 0.24, 0.5]} p={[0, 0.3, 0]} c={P.steel} r={0.02} rough={0.4} metal={0.4} />
+      {legs.map(([x, z], i) => <group key={i}>
+        <mesh position={[x, 0.055, z]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[0.05, 0.05, 0.035, 20]} /><meshStandardMaterial color={P.caster} roughness={0.6} /></mesh>
+        <RBox s={[0.05, 0.08, 0.05]} p={[x, 0.12, z]} c={P.steel} r={0.01} metal={0.4} rough={0.4} /></group>)}
+      {/* the deck, a blue vinyl ICU mattress, a white sheet */}
+      <RBox s={[0.9, 0.06, 1.96]} p={[0, 0.45, 0]} c={P.grey} r={0.02} rough={0.5} />
+      <RBox s={[0.86, 0.13, 1.9]} p={[0, 0.545, 0]} c={P.mattress} r={0.05} rough={0.55} />
+      <RBox s={[0.88, 0.02, 1.88]} p={[0, 0.615, 0.01]} c={P.sheet} r={0.01} rough={0.95} />
+      {/* head- and footboards: moulded plastic, the foot one with its control panel */}
+      <RBox s={[0.94, 0.5, 0.06]} p={[0, 0.7, -1.03]} c={P.rail} r={0.04} rough={0.5} />
+      <RBox s={[0.94, 0.36, 0.06]} p={[0, 0.6, 1.03]} c={P.rail} r={0.04} rough={0.5} />
+      <RBox s={[0.42, 0.12, 0.012]} p={[0, 0.66, 1.064]} c={P.dark} r={0.01} rough={0.3} />
+      {/* split side rails, head section raised */}
+      {[-0.47, 0.47].map(x => <group key={x}>
+        <RBox s={[0.035, 0.2, 0.7]} p={[x, 0.74, -0.5]} c={P.rail} r={0.03} rough={0.5} />
+        <RBox s={[0.04, 0.05, 0.56]} p={[x, 0.81, -0.5]} c={P.grey} r={0.02} rough={0.5} />
+        <RBox s={[0.035, 0.16, 0.6]} p={[x, 0.69, 0.42]} c={P.rail} r={0.03} rough={0.5} /></group>)}
+      {/* the patient: pillow, head and hair, gown at the neck, a pale blue blanket, arms on top */}
+      <RBox s={[0.54, 0.11, 0.34]} p={[0, 0.68, -0.76]} c={P.pillow} r={0.05} rough={0.95} />
+      <mesh position={[0, 0.8, -0.73]} scale={[0.9, 1, 1.12]} castShadow receiveShadow><sphereGeometry args={[0.11, 32, 24]} /><meshStandardMaterial color={P.skin} roughness={0.7} /></mesh>
+      <mesh position={[0, 0.83, -0.79]} scale={[0.95, 0.85, 1.1]} rotation={[-0.5, 0, 0]} castShadow><sphereGeometry args={[0.108, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color={P.hair} roughness={0.9} /></mesh>
+      <mesh geometry={body} position={[0, 0.69, 0.12]} rotation={[Math.PI / 2, 0, 0]} scale={[1.3, 1, 0.6]} castShadow receiveShadow><meshStandardMaterial color={P.blanket} roughness={0.95} /></mesh>
+      <RBox s={[0.36, 0.05, 0.12]} p={[0, 0.725, -0.6]} c={P.gown} r={0.024} rough={0.95} />
+      <RBox s={[0.62, 0.05, 0.13]} p={[0, 0.775, -0.36]} c={P.sheet} r={0.024} rough={0.95} />
+      {[0.25, -0.25].map(x => <mesh key={x} geometry={arm} position={[x, 0.75, -0.22]} rotation={[Math.PI / 2, 0, x > 0 ? 0.08 : -0.08]} castShadow receiveShadow><meshStandardMaterial color={P.skin} roughness={0.7} /></mesh>)}
     </group>
   );
 }
 
 function Room() {
+  const floor = vinylTex();
+  // medical gas outlets on the headwall, in their usual colours: oxygen, air, vacuum
+  const gas = ['#2e9e4f', '#f2c230', '#f4f4f4'];
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[40, 30]} /><meshStandardMaterial color={P.floor} roughness={0.95} /></mesh>
-      <mesh position={[0, 4, WALL_Z]} receiveShadow><planeGeometry args={[40, 8]} /><meshStandardMaterial color={P.wall} roughness={0.95} /></mesh>
-      <RBox s={[40, 0.1, 0.02]} p={[0, 0.05, WALL_Z + 0.01]} c="#dce1e5" r={0.005} cast={false} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[40, 30]} /><meshStandardMaterial map={floor} roughness={0.55} /></mesh>
+      {/* two-tone wall: washable paint below a bumper rail, warm white above */}
+      <mesh position={[0, 4, WALL_Z]} receiveShadow><planeGeometry args={[40, 8]} /><meshStandardMaterial color={P.wall} roughness={0.92} /></mesh>
+      <mesh position={[0, 0.5, WALL_Z + 0.004]} receiveShadow><planeGeometry args={[40, 1.0]} /><meshStandardMaterial color={P.wallLow} roughness={0.8} /></mesh>
+      <RBox s={[40, 0.14, 0.04]} p={[0, 0.95, WALL_Z + 0.02]} c={P.bumper} r={0.015} rough={0.5} cast={false} />
+      <RBox s={[40, 0.1, 0.02]} p={[0, 0.05, WALL_Z + 0.01]} c="#8f9a98" r={0.005} cast={false} rough={0.6} />
       {([BAY.L, BAY.R]).map(x => (
-        <group key={x} position={[x, 0, 0]}>
-          <RBox s={[2.5, 0.24, 0.05]} p={[0.05, 1.2, WALL_Z + 0.025]} c={P.panel} r={0.02} />
-          {[-0.28, -0.12, 0.38, 0.54].map(dx => <mesh key={dx} position={[dx, 1.2, WALL_Z + 0.054]}><circleGeometry args={[0.028, 24]} /><meshStandardMaterial color="#cfd6db" roughness={0.6} /></mesh>)}
+        <group key={x} position={[x, 0, 0]} scale={[x < 0 ? 1 : -1, 1, 1]}>   {/* mirrored like the bays */}
+          {/* the headwall unit: a long powder-coated trunk with gas outlets and sockets */}
+          <RBox s={[2.5, 0.26, 0.07]} p={[0.05, 1.3, WALL_Z + 0.035]} c={P.panel} r={0.02} rough={0.45} />
+          <RBox s={[2.5, 0.02, 0.072]} p={[0.05, 1.215, WALL_Z + 0.036]} c="#b9c4c8" r={0.006} cast={false} />
+          {[-0.36, -0.22, -0.08].map((dx, i) => <group key={dx} position={[dx, 1.31, WALL_Z + 0.072]}>
+            <mesh><circleGeometry args={[0.042, 28]} /><meshStandardMaterial color="#d9dddf" roughness={0.4} metalness={0.3} /></mesh>
+            <mesh position={[0, 0, 0.002]}><circleGeometry args={[0.026, 28]} /><meshStandardMaterial color={gas[i]} roughness={0.5} /></mesh></group>)}
+          {[0.38, 0.52, 0.66].map(dx => <RBox key={dx} s={[0.09, 0.09, 0.012]} p={[dx, 1.31, WALL_Z + 0.075]} c="#f7f7f5" r={0.01} cast={false} />)}
+          {/* a sharps bin */}
+          <RBox s={[0.18, 0.22, 0.12]} p={[0.95, 1.0 + 0.11 + 0.02, WALL_Z + 0.06]} c="#f2c230" r={0.015} rough={0.5} />
+          <RBox s={[0.18, 0.04, 0.125]} p={[0.95, 1.255, WALL_Z + 0.062]} c="#d43d32" r={0.01} rough={0.5} />
         </group>))}
+      {/* the privacy curtain between the bays, drawn back to the wall on its ceiling track */}
+      <group position={[0, 0, WALL_Z + 0.2]}>
+        {/* ponytail: folds as cylinders on a wave, no cloth mesh */}
+        {Array.from({ length: 14 }, (_, i) => <mesh key={i} position={[(i - 6.5) * 0.04, 1.5, Math.sin(i * 1.7) * 0.03]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.026, 0.034, 2.0, 12]} /><meshStandardMaterial color={P.curtain} roughness={0.95} /></mesh>)}
+      </group>
     </group>
   );
 }
@@ -280,10 +327,18 @@ function Bay({ k, S, clock, fonts, env }: { k: 'L' | 'R'; S: Story; clock: RefOb
       {/* the line to the patient: violet and flowing while the recorded rate is above zero */}
       <mesh geometry={tubeG} castShadow><meshStandardMaterial ref={tubeM} color="#d8c8f6" roughness={0.3} transparent opacity={0.95} /></mesh>
       <group ref={beads}>{Array.from({ length: 7 }, (_, i) => <mesh key={i}><sphereGeometry args={[0.0125, 12, 10]} /><meshBasicMaterial color={P.violet} toneMapped={false} /></mesh>)}</group>
-      {/* the AI controller: a dark box on a plinth */}
-      <Blob p={[AI.pos[0], AI.pos[2]]} s={[0.95, 0.95]} o={0.7} />
-      <RBox s={[AI.base, AI.plinth, AI.base]} p={[AI.pos[0], AI.plinth / 2, AI.pos[2]]} c={P.white} r={0.03} rough={0.55} />
-      <RBox s={AI.chip} p={[AI.pos[0], AI.plinth + AI.chip[1] / 2, AI.pos[2]]} c={P.dark} r={0.03} rough={0.35} />
+      {/* the AI controller: a compact computer on a mobile medical cart */}
+      <Blob p={[AI.pos[0], AI.pos[2]]} s={[0.95, 0.95]} o={0.6} />
+      <group position={[AI.pos[0], 0, AI.pos[2]]}>
+        {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b], i) => <group key={i}>
+          <Cyl r={0.012} h={AI.plinth - 0.09} p={[a * 0.2, 0.09 + (AI.plinth - 0.09) / 2, b * 0.2]} c={P.steel} metal={0.5} rough={0.35} />
+          <mesh position={[a * 0.2, 0.035, b * 0.2]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[0.032, 0.032, 0.025, 16]} /><meshStandardMaterial color={P.caster} roughness={0.6} /></mesh></group>)}
+        <RBox s={[AI.base, 0.025, AI.base]} p={[0, 0.12, 0]} c={P.cart} r={0.01} rough={0.5} />
+        <RBox s={[AI.base, 0.03, AI.base]} p={[0, AI.plinth - 0.015, 0]} c={P.cart} r={0.012} rough={0.45} />
+        <RBox s={[0.3, 0.12, 0.26]} p={[0, 0.192, 0]} c="#cfd5da" r={0.01} rough={0.6} />
+      </group>
+      <RBox s={AI.chip} p={[AI.pos[0], AI.plinth + AI.chip[1] / 2, AI.pos[2]]} c={P.dark} r={0.018} rough={0.4} metal={0.5} />
+      {[-0.04, 0, 0.04].map(dy => <RBox key={dy} s={[0.28, 0.008, 0.004]} p={[AI.pos[0], AI.plinth + AI.chip[1] / 2 + 0.02 + dy * 0.5, AI.pos[2] + AI.chip[2] / 2]} c="#15191d" r={0.002} cast={false} />)}
       <mesh position={[AI.pos[0], AI.plinth + AI.chip[1] + 0.002, AI.pos[2]]} rotation={[-Math.PI / 2, 0, 0]} scale={[fx, 1, 1]}><planeGeometry args={[0.26, 0.26]} /><meshBasicMaterial map={lid.tex} toneMapped={false} /></mesh>
       <mesh position={[AI.pos[0], AI.plinth + 0.04, AI.pos[2] + AI.chip[2] / 2 + 0.002]}><planeGeometry args={[0.26, 0.016]} /><meshStandardMaterial ref={aiStrip} color="#000" emissive={LED_OFF} toneMapped={false} /></mesh>
       {k === 'R' ? (
@@ -394,7 +449,7 @@ function Scene({ S, clock, fonts, pointer, still, anchors, band, top, live, onRe
   // a soft studio environment (three's RoomEnvironment, no extra package): faint on the clay, full on the glass
   const env = useMemo(() => { const pm = new PMREMGenerator(gl), t = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); return t; }, [gl]);
   useEffect(() => {
-    scene.environment = env; scene.environmentIntensity = 0.12; invalidate();
+    scene.environment = env; scene.environmentIntensity = 0.45; invalidate();
     return () => { scene.environment = null; env.dispose(); };
   }, [env, scene, invalidate]);
   // nothing that casts a shadow moves: render the shadow map once, again after a resize
@@ -408,11 +463,11 @@ function Scene({ S, clock, fonts, pointer, still, anchors, band, top, live, onRe
   return (
     <>
       <color attach="background" args={[P.wall]} />
-      <hemisphereLight args={['#ffffff', '#d3d9de', 1.1]} />
-      <directionalLight position={[-3.2, 7.5, 5.5]} intensity={2.5} castShadow
+      <hemisphereLight args={['#fffaf2', '#c9c4ba', 0.75]} />
+      <directionalLight position={[-3.2, 7.5, 5.5]} intensity={2.6} color="#fff4e6" castShadow
         shadow-mapSize={[2048, 2048]} shadow-radius={3} shadow-bias={-0.0004} shadow-normalBias={0.02}
         shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={5} shadow-camera-bottom={-4} shadow-camera-near={1} shadow-camera-far={20} />
-      <directionalLight position={[5, 3, 6]} intensity={0.4} />
+      <directionalLight position={[5, 3, 6]} intensity={0.35} color="#e6f0ff" />
       <Room />
       <Bay k="L" S={S} clock={clock} fonts={fonts} env={env} />
       <Bay k="R" S={S} clock={clock} fonts={fonts} env={env} />
