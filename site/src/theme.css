@@ -144,8 +144,8 @@ button { font:inherit; }
 .foot .row.docs a { color:#a6a8a2; } .foot .row.docs a:hover { color:var(--brand); }
 .foot p { margin:0; max-width:60em; line-height:1.5; }
 .foot :focus-visible { outline-color:var(--brand); }
-main:not(.flush) > :last-child:not(.closing) { padding-bottom:120px; }
-@media (max-width:900px) { body { font-size:16.5px; } main:not(.flush) > :last-child:not(.closing) { padding-bottom:80px; } }
+main:not(.flush) > :last-child:not(.closing):not(:has(> .closing:last-child)) { padding-bottom:120px; }
+@media (max-width:900px) { body { font-size:16.5px; } main:not(.flush) > :last-child:not(.closing):not(:has(> .closing:last-child)) { padding-bottom:80px; } }
 
 @keyframes page-in { from { opacity:.6; } }
 .page-in { animation:page-in .18s ease-out; }
