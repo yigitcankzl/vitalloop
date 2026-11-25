@@ -10,6 +10,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | Every AI command judged, then bounded | [`vitalloop.hpp#L284`](../core/vitalloop.hpp#L284), [`#L356`](../core/vitalloop.hpp#L356) | [`secure-1cpu-all-faults.txt`](qnx-runs/secure-1cpu-all-faults.txt): 14 faults, all in budget |
 | 1 kHz arm guard at priority 44 | [`vl_guardian.cpp#L1096`](../qnx/vl_guardian.cpp#L1096) | [`arm_checks.cpp#L52`](../tests/arm_checks.cpp#L52); [`or-arm-guarded.txt`](qnx-runs/or-arm-guarded.txt): not torn, 5.0 mm from the vessel wall, against [`or-arm-unguarded.txt`](qnx-runs/or-arm-unguarded.txt): torn, 1980 mL lost |
 | Each reaction timed against a budget; claims checked in CI | [`qnx_fault_run.py#L219`](../tests/qnx_fault_run.py#L219) | [`claims_check.py#L36`](../tests/claims_check.py#L36) |
+| A hostile random AI never gets an output past any therapy's envelope | [`simplex_fuzz.cpp#L1`](../tests/simplex_fuzz.cpp#L1) | `ctest -R simplex_fuzz`: 6,000,000 ticks (1,000,000 per therapy), seed 20261125 |
 
 ## 2. Design
 

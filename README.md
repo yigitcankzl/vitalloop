@@ -20,7 +20,7 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**150/150 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
+**153/153 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
 run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
 [verify in 2 minutes](#verify-in-2-minutes).
 
@@ -161,6 +161,10 @@ host checks are [above](#six-therapies-one-guardian-pattern).
 Beyond QNX: a C++ port of the FDA's virtual cohort for fluid controllers, a held-out evaluation, a falsification
 search in CI and a Pulse cohort ([`docs/features.md`](docs/features.md#beyond-the-qnx-runs)). What the tests found in
 our own code is in [`docs/findings.md`](docs/findings.md).
+
+**Hostile-AI fuzz:** a random AI that sends NaN, infinities, huge, negative, stuck or no commands drives all six
+guards on `vl::Simplex` for 6,000,000 ticks (1,000,000 per therapy, seed 20261125): every output stays inside its
+therapy's envelope ([`tests/simplex_fuzz.cpp`](tests/simplex_fuzz.cpp), `ctest -R simplex_fuzz`).
 
 ## QNX technologies used
 Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture.svg`](docs/architecture.svg). Full

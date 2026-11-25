@@ -171,6 +171,10 @@ CLAIMS = [
     ("site/src/pages/Twin.tsx", "the patient ends at MAP 38, 62% hypotensive", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*MAP at the end 38\."),
     ("site/src/pages/Twin.tsx", "the runaway is killed at 15:07 and hypotension stays at 1%", R + "twin-cpu-hog.txt", r"907s  watchdog: hung primary killed[\s\S]*\nR: hypotension 1%,"),
     # host-clock reactions over COM2: the ranges in README/devpost span both series (ends pinned where they come from)
+    # host check, not a recording: the fuzz's tick count and seed as ctest runs it in CI
+    ("README.md", "for 6,000,000 ticks (1,000,000 per therapy, seed 20261125)", "CMakeLists.txt", r"add_test\(NAME simplex_fuzz COMMAND simplex_fuzz 1000000 20261125\)"),
+    ("README.md", "for 6,000,000 ticks (1,000,000 per therapy, seed 20261125)", "tests/simplex_fuzz.cpp", r"6 therapies, %ld ticks in all"),
+    ("docs/for-judges.md", "6,000,000 ticks (1,000,000 per therapy), seed 20261125", "CMakeLists.txt", r"add_test\(NAME simplex_fuzz COMMAND simplex_fuzz 1000000 20261125\)"),
 ]
 
 bad = 0

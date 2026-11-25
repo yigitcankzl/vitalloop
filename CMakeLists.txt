@@ -26,6 +26,9 @@ add_test(NAME exo_checks COMMAND exo_checks)
 add_test(NAME insulin_checks COMMAND insulin_checks)
 add_test(NAME anesthesia_checks COMMAND anesthesia_checks)
 add_test(NAME arm_checks COMMAND arm_checks)
+# A hostile random AI against the six therapies' guards on vl::Simplex: every output inside its envelope (about 8 s)
+add_executable(simplex_fuzz tests/simplex_fuzz.cpp)
+add_test(NAME simplex_fuzz COMMAND simplex_fuzz 1000000 20261125)
 # Learned policies for the arm, anesthesia, insulin and knee AIs (core/policy_mlp.hpp): the training data generator
 # (tests/train_policies.py runs it) and their closed-loop checks against the teachers and under the guards
 add_executable(gen_policy_data tests/gen_policy_data.cpp)

@@ -87,7 +87,7 @@ falsification search for harm that gets past the guardian.
   confirmation, dose confirmation, handover and more
   ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
 - **Numbers tied to recordings.** CI checks the headline numbers on the README, the landing page, the device and
-  judges' docs and this text against the QNX recordings they cite: 150/150 headline claims backed
+  judges' docs and this text against the QNX recordings they cite: 153/153 headline claims backed
   (`tests/claims_check.py`). Every run replays in a browser, and a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) boots, breaks and updates it.
 
