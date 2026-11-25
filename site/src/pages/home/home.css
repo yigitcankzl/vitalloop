@@ -75,3 +75,5 @@
 .hm-or-live iframe { position:absolute; left:0; top:0; border:0; transform-origin:0 0; }
 .hm-or-still { display:none; }
 @media (max-width:700px) { .hm-or-live { display:none; } .hm-or-still { display:block; } }
+/* the plain-words key under the operating room, before its buttons */
+.cap.c.hm-look { margin:18px auto 28px; }

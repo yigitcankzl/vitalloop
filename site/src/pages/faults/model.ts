@@ -48,7 +48,7 @@ export function gauge(name: string, rs: Row[]): Gauge | null {
   const why = (rs.find(r => r.verdict === 'unbudgeted')?.budget || '-').replace(/^none: | ok$/g, '');
   return { name, kind: 'bar', text: `${range} ${unit === 's' ? 's' : lo === hi && hi === 1 ? 'cycle' : 'cycles'}${b ? ` / ≤ ${b.v}` : ''}`, over: !!b && hi > b.v,
     lo: lo / scale * 100, hi: hi / scale * 100, tick: b ? b.v / scale * 100 : null, ratio: b ? hi / b.v : -1,
-    unb: b ? '' : (why === '-' ? 'no budget set' : why), skip: nSkip ? `${plural(nSkip, 'run', 'runs')}: not exercised, fallback already in charge` : '' };
+    unb: b ? '' : (why === '-' ? 'no budget set' : why), skip: nSkip ? `${plural(nSkip, 'run', 'runs')}: not exercised, backup controller already in charge` : '' };
 }
 
 export type Fault = { f: string; rows: Row[]; lamp: string; cls: string; therapies: string; gauges: Gauge[]; cmp: string[]; runs: number; worst: number };

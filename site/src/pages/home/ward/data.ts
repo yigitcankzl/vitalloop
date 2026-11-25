@@ -100,7 +100,7 @@ export function stateLine(k: 'L' | 'R', s: Side, f: Frame | null, t: number): st
   const n = s.refusals.filter(r => r.t <= t).length;
   // a pump at 0 is "stopped" on the attacked side; on the protected side, with its guardian running, it is idling (the bleed
   // ends at 25:00 and the controller stops infusing), so it says so
-  const why = s.bleedStop != null && t >= s.bleedStop ? `: bleeding stopped at ${mmss(s.bleedStop)}` + (typeof f.targetMap === 'number' && f.map >= f.targetMap ? ', MAP above target' : '') : '';
+  const why = s.bleedStop != null && t >= s.bleedStop ? `: bleeding stopped at ${mmss(s.bleedStop)}` + (typeof f.targetMap === 'number' && f.map >= f.targetMap ? ', blood pressure above target' : '') : '';
   const pump = pumpDown(f) ? 'pump not answering' : f.pump === 0 ? (k === 'R' && !silent(f) && !late(f) ? 'pump idle' + why : 'pump stopped') : `pump ${pumpTxt(f.pump)} mL/min`;
   const g = silent(f) ? 'guardian silent' : late(f) ? `guardian late (${f.guardianLag} s)` : 'guardian running';
   // the protected side, once its bleed has stopped (recorded): said beside a running pump too, so a low rate does not read as harm
@@ -122,8 +122,8 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   // after the attack line the outcome shows for a few seconds, then the banner gives way to the cards and the callouts; it
   // comes back when the unprotected patient turns hypotensive (until the end), then gives way to the verdict
   const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt;   // and it stays up until the verdict
-  if (t < W1 && !showOut) return showHypo ? { off: `Unsecured: hypotensive from ${mmss(S.hypoAt!)}` } : {};
-  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Unsecured ${S.L.hypo}`, on: `Secured ${S.R.hypo}`, end: `hypotensive after the bleed began (${mmss(BLEED_FROM)})` };   // one shared definition line keeps it narrow
+  if (t < W1 && !showOut) return showHypo ? { off: `Unsecured: blood pressure too low from ${mmss(S.hypoAt!)}` } : {};
+  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Unsecured ${S.L.hypo}`, on: `Secured ${S.R.hypo}`, end: `blood pressure too low after the bleed began (${mmss(BLEED_FROM)})` };   // one shared definition line keeps it narrow
   const n = S.R.refusals.filter(r => r.t <= t).length;
   const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Unsecured: ' + off, on: n ? `Secured: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
@@ -133,8 +133,8 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
     whether the pump stopped; the protected run's refusals and its lowest MAP after the attack (open- and secure-rogue-signal) */
 export function outcome(S: Story) {
   const low = (s: Side) => Math.min(...s.h.filter(f => s.atk == null || f.t >= s.atk).map(f => f.map));
-  return { off: `${S.pumpOff != null ? 'pump stopped, ' : ''}MAP fell to ${low(S.L).toFixed(0)}`,
-    on: `${S.R.refusals.length} of ${S.ops.length} attack calls refused, MAP never below ${low(S.R).toFixed(1)}` };
+  return { off: `${S.pumpOff != null ? 'pump stopped, ' : ''}blood pressure fell to ${low(S.L).toFixed(0)}`,
+    on: `${S.R.refusals.length} of ${S.ops.length} attack calls refused, blood pressure never below ${low(S.R).toFixed(1)}` };
 }
 
 /** the scenes of the replay, for the scrubber under the stage, each from the recordings: the attack, the unprotected pump going
@@ -147,7 +147,7 @@ export function moments(S: Story | null): { t: number; label: string; long: stri
     { t: W0, label: 'Attack', long: `the attack at ${mmss(S.slowFrom)}` },
     { t: S.pumpOff, label: 'Pump down', long: `unsecured: the pump goes down at ${S.pumpOff != null ? mmss(S.pumpOff) : ''}` },
     { t: r, label: 'Refused', long: `policy on: the kernel refuses the attack at ${r != null ? mmss(r) : ''}` },
-    { t: S.hypoAt, label: 'Hypotensive', long: `unsecured: the patient is hypotensive from ${S.hypoAt != null ? mmss(S.hypoAt) : ''}` },
+    { t: S.hypoAt, label: 'BP too low', long: `unsecured: the patient's blood pressure is too low from ${S.hypoAt != null ? mmss(S.hypoAt) : ''}` },
     { t: bs, label: 'Bleeding stopped', long: `the bleed stops at ${bs != null ? mmss(bs) : ''}` },
     { t: W1, label: 'Outcome', long: 'the outcome at the end of both runs' },
   ];

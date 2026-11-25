@@ -13,14 +13,14 @@ import './or/or.css';
 
 // the operating-room recordings and what each one is (the Runs page's words)
 const OR_RUNS: [string, string][] = [
-  ['or-full', 'Four AIs on one patient: arm-deep (3 benches, locked out), rogue from the arm, anesthesia, ventilator and fluid AIs (refused), anes-nan, crash, arm-hog, guardian crash (restarted); hypotension 0%, not torn.'],
-  ['or-arm-guarded', 'The arm’s guard on, a 9 mm registration error at 400 s: benched 3 times and locked out, not torn, closest 5.0 mm, blood lost 0 mL.'],
+  ['or-full', 'Four AIs on one patient: arm-deep (taken off 3 times, locked out), rogue from the arm, anesthesia, ventilator and fluid AIs (refused), anes-nan, crash, arm-hog, guardian crash (restarted); low blood pressure 0%, vessel not torn.'],
+  ['or-arm-guarded', 'The arm’s guard on, its map off by 9 mm at 400 s: taken off 3 times and locked out, vessel not torn, closest 5.0 mm, blood lost 0 mL.'],
   ['or-arm-unguarded', 'The same schedule with the arm’s guard off: vessel torn at 409 s, closest -1.0 mm, blood lost 1980 mL.'],
-  ['or-arm-faults', 'arm-rogue at 340 s (refused in 2 cycles), arm-nan at 400 s (benched in 2 cycles, rejoined at 409 s); not torn.'],
-  ['or-arm-hang', 'arm-hang at 340 s: benched in 2 cycles, killed in 3, rejoined at 360 s.'],
-  ['or-arm-hog', 'arm-hog at 340 s: benched and killed in 2 cycles, rejoined at 350 s.'],
+  ['or-arm-faults', 'arm-rogue at 340 s (refused in 2 cycles), arm-nan at 400 s (taken off in 2 cycles, rejoined at 409 s); vessel not torn.'],
+  ['or-arm-hang', 'arm-hang at 340 s: taken off in 2 cycles, killed in 3, rejoined at 360 s.'],
+  ['or-arm-hog', 'arm-hog at 340 s: taken off and killed in 2 cycles, rejoined at 350 s.'],
   ['flightrec-arm-hang', 'The kernel flight recorder in ring mode, arm-hang at 320 s: the guardian kills the hung arm AI and stops the trace (docs/qnx-design.md).'],
-  ['or-anesthesia', 'Anesthesia AI: anes-deep, anes-nan, anes-rogue, anes-hang, each within budget; BIS 41.2–57.8, 100% in 40–60.'],
+  ['or-anesthesia', 'Anesthesia AI: anes-deep, anes-nan, anes-rogue, anes-hang, each within budget; depth of anesthesia (BIS) 41.2–57.8, 100% in 40–60.'],
 ];
 const MARK: Record<number, string> = { 3: '!!!', 2: '!!', 1: '!' };
 const NEVER = 'Never recorded in any run, so not shown: ECG, pleth, capnogram and airway-pressure waveforms, rhythm and ST, temperature, SpO2 pulse rate, ventilator mode, Ppeak and I:E, FiCO2, BIS SQI / EMG / SR, propofol plasma and effect-site concentration and TCI target, fluid type, patient identity, staff, checklist, time of day.';
@@ -40,7 +40,7 @@ function Driver({ id, s }: { id: string; s: string | null }) {
   if (side < 0) return <span className="or-chip" data-s={s}>{CHIP[s]}</span>;
   const words = [s === 'ung' ? CHIP.ung : CHIP.ai, side === 1 ? CHIP[s] : CHIP.fb];
   return (
-    <span className="or-drv" data-s={s} role="img" aria-label={side === 0 ? (s === 'ung' ? 'AI drives, unguarded' : 'AI drives') : s === 'fb' ? 'Fallback drives' : `${CHIP[s]}, fallback drives`}>
+    <span className="or-drv" data-s={s} role="img" aria-label={side === 0 ? (s === 'ung' ? 'AI drives, unguarded' : 'AI drives') : s === 'fb' ? 'Backup drives' : `${CHIP[s]}, backup drives`}>
       {words.map((w, k) => (
         <span key={k} className={'or-drv-s' + (k === side ? ' or-on' : '')}>
           {k === side && <motion.span className="or-drv-u" layoutId={'or-drv-' + id} transition={still ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 34 }} />}
@@ -113,9 +113,9 @@ function Intro({ show, close }: { show: boolean; close: () => void }) {
       {show && (
         <motion.div className="or-intro" role="note" exit={{ height: 0, opacity: 0 }} transition={{ duration: still ? 0 : .18, ease: [.4, 0, 1, 1] }}>
           <div className="or-intro-in">
-            <span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs (fluid and pressor, ventilator, anesthesia, the surgical arm) treat one simulated
-              patient while faults and attacks are injected; the timeline at the bottom marks each one. The guardian benches an AI that misbehaves; the kernel
-              refuses its attacks. Use <b>Next fault</b> to step through. <Link to="/">Overview</Link></span>
+            <span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs (fluid and a blood-pressure drug, the breathing machine, anesthesia, the surgical arm) treat one simulated
+              patient while faults and attacks are injected; the timeline at the bottom marks each one. The safety checker (guardian) takes an AI that misbehaves off and hands its device
+              to a backup controller; the kernel refuses its attacks. Watch ART, the blood pressure in red: below 65 mmHg is dangerously low. Use <b>Next fault</b> to step through. <Link to="/">Overview</Link></span>
             <button type="button" className="btn ghost" onClick={close}>OK</button>
           </div>
         </motion.div>
@@ -123,7 +123,7 @@ function Intro({ show, close }: { show: boolean; close: () => void }) {
     </AnimatePresence>
   );
 }
-const INTRO = 'Operating room wall display. A recorded QNX 8.0 run: four AIs (fluid and pressor, ventilator, anesthesia, the surgical arm) treat one simulated patient while faults and attacks are injected; the timeline marks each one. The guardian benches an AI that misbehaves; the kernel refuses its attacks. Use Next fault to step through.';
+const INTRO = 'Operating room wall display. A recorded QNX 8.0 run: four AIs (fluid and a blood-pressure drug, the breathing machine, anesthesia, the surgical arm) treat one simulated patient while faults and attacks are injected; the timeline marks each one. The safety checker (guardian) takes an AI that misbehaves off and hands its device to a backup controller; the kernel refuses its attacks. ART, in red, is the blood pressure: below 65 mmHg is dangerously low. Use Next fault to step through.';
 
 export default function OperatingRoom() {
   const [qs] = useSearchParams();
@@ -324,7 +324,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
           <section className="or-zone or-z2" style={{ '--i': 1 } as any} aria-label="Anesthesia workstation">
             <div {...hitOf('vent')} className={'or-ws or-ws-vent' + hitOf('vent').className}
               aria-label={`Ventilator: exhaled tidal volume ${fx(f.vte)} mL, rate ${fx(f.rr)} per min, plateau ${fx(f.plateau, 1)} cmH2O; set tidal ${fx(f.tv)} mL, PEEP ${fx(f.peep)}, FiO2 ${fin(f.fio2) ? Math.round(f.fio2 * 100) : '-'} percent`}>
-              <h2 className="or-wsh">Ventilator <Driver id="vent" s={q ? drvOf('vent', f) : null} /></h2>
+              <h2 className="or-wsh">Breathing machine <Driver id="vent" s={q ? drvOf('vent', f) : null} /></h2>
               <div className="or-meas">
                 <M_ k="VTe exhaled"><U v={f.vte} d={0} unit="mL" /></M_>
                 <M_ k="RR"><U v={f.rr} d={0} unit="/min" /></M_>
@@ -341,7 +341,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
             </div>
             <div {...hitOf('tiva')} className={'or-ws or-ws-tiva' + hitOf('tiva').className}
               aria-label={an ? `Propofol ${fx(an.propofol, 2)} mg per minute, about ${fin(pbw) ? (an.propofol * 1000 / pbw).toFixed(0) : '-'} micrograms per kg per minute per predicted body weight (calculated); ${fx(M!.propCum[i!])} mg given so far (calculated)` : 'TIVA: not induced yet'}>
-              <h2 className="or-wsh">TIVA <Driver id="anes" s={q && an ? drvOf('anes', f) : null} /><span className="or-note">closed-loop target BIS 50 <Calc>configuration</Calc>, no volatile agent</span></h2>
+              <h2 className="or-wsh">Anesthesia <Driver id="anes" s={q && an ? drvOf('anes', f) : null} /><span className="or-note">closed-loop target BIS 50 <Calc>configuration</Calc>, no volatile agent</span></h2>
               <div className="or-meas">
                 <M_ k="Propofol">{an ? <U v={an.propofol} d={2} unit="mg/min" /> : i == null ? '-' : <small>not induced</small>}</M_>
                 <M_ s k={<>per PBW <Calc /></>}>{an && fin(an.propofol) && fin(pbw) ? <U v={an.propofol * 1000 / pbw} d={0} unit="µg/kg/min" /> : '-'}</M_>
@@ -350,7 +350,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
             </div>
             <div {...hitOf('hd')} className={'or-ws or-ws-hd' + hitOf('hd').className}
               aria-label={`Norepinephrine ${fin(f.pressor) ? f.pressor.toFixed(1) + ' micrograms per minute' : '-'}; fluid pump ${fx(f.pump)} mL per minute, ${fx(f.infused)} mL given; estimated blood loss ${fx(f.lost)} mL` + (f.bleed > 0 ? `, bleeding ${f.bleed.toFixed(0)} mL per minute` : '')}>
-              <h2 className="or-wsh">Hemodynamic drugs and fluid <Driver id="fluid" s={q ? drvOf('fluid', f) : null} /><span className="or-note">{fb ? pretty(fb) : ''}</span></h2>
+              <h2 className="or-wsh">Blood-pressure drugs and fluid <Driver id="fluid" s={q ? drvOf('fluid', f) : null} /><span className="or-note">{fb ? pretty(fb) : ''}</span></h2>
               <div className="or-grid">
                 <M_ pump k="Norepinephrine">{fin(f.pressor) ? (f.pressor > 0 ? <U v={f.pressor} d={1} unit="µg/min" /> : 'off') : '-'}</M_>
                 <M_ s pump k={<>per PBW <Calc /></>}>{fin(f.pressor) && fin(pbw) && f.pressor > 0 ? <U v={f.pressor / pbw} d={3} unit="µg/kg/min" /> : '-'}</M_>
@@ -430,8 +430,8 @@ function Display({ run, start }: { run: string; start: number | null }) {
           {flags.length > 0 && <div className="or-flags">{flags.map((x, k) => <a key={k} className="or-flagl" href={runLog(run)} title={x.title}><i aria-hidden="true">◆</i>{x.label} <u>{run}.txt</u></a>)}</div>}
           {/* first visit on the wall: one line in the caption's place until dismissed */}
           {ready && intro.show && !intro.flow
-            ? <span className="or-hello" role="note" title={INTRO}><span><b>Operating room wall display.</b> A recorded QNX 8.0 run: four AIs treat one simulated patient while faults and attacks
-                are injected, each marked on the timeline. Use <b>Next fault</b> to step through.</span><button type="button" onClick={intro.close}>OK</button></span>
+            ? <span className="or-hello" role="note" title={INTRO}><span><b>Operating room wall display.</b> Four AIs treat one simulated patient as faults and attacks are injected.
+                ART (red) is blood pressure; <i>AI / Backup</i>: who drives each device. <b>Next fault</b> steps through.</span><button type="button" onClick={intro.close}>OK</button></span>
             : <><span className="or-legend" title={NEVER}>Fields never recorded are omitted (<NR />: not recorded). Trends are the recorded 1 Hz values, not waveforms. calc = derived from recorded values.</span>
               <span className="or-keys">Arrows 1 s (shift 10 s), space plays, [ ] faults</span></>}
           <span className="or-src">{M ? <>Replaying <a href={RUNS + M.file}>{M.file}</a>{M.rec.partial && <> <em className="or-partial">partial: frames to {mmss(M.rec.end!)} of {mmss(END)}</em></>}

@@ -23,7 +23,7 @@ const QNX_MEDICAL = 'https://blackberry.qnx.com/en/industries/medical-devices';
 // the QNX 8.0 features VitalLoop uses (#/qnx has each with its recorded line and source line): plain words, then the recorded result
 const FEATURES: [id: string, title: string, line: string][] = [
   ['secpol', "The AI can't touch the pump", 'Each AI has its own uid and security type. The kernel refused all 4 of the attack calls.'],
-  ['resmgr', 'No side door to a device', 'Only the guardian opens the actuators. The arm AI tried to open 3 devices directly; the policy refused all 3.'],
+  ['resmgr', 'No side door to a device', 'Only the guardian may open the pumps and the arm. The arm AI tried to open 3 devices directly; the policy refused all 3.'],
   ['p39', 'No priority grabs', 'An AI asked for priority 63. Refused, and capped at 38, below the guardian.'],
   ['plan', 'A runaway AI is stopped', 'The guardian outranks every AI, so its watchdog killed a CPU hog in 1.2 s.'],
   ['slm', 'A crashed guardian comes back', 'SLM restarts it and it restores its state from shared memory, within its 2 s budget.'],
@@ -76,7 +76,7 @@ export default function Home() {
       <section className="wrap hm-hero">
         <p className="hm-kicker">VitalLoop, an AI-run bedside on QNX 8.0.</p>
         <h1>Untrusted AI runs the pumps. QNX&nbsp;8.0 makes sure it can't take over.</h1>
-        <p className="hm-sub">Each AI that doses a patient runs as an untrusted QNX process. A guardian checks every command, and the kernel refuses everything else.</p>
+        <p className="hm-sub">Each AI that doses a patient runs as an untrusted QNX process. A safety checker (the guardian) checks every command, and the kernel refuses everything else.</p>
         <div className="hm-cta">
           <button type="button" className="pill fill" onClick={toStage}>Watch the attack</button>
           <Link className="pill line" to="/verify" {...pre('/verify')}>See the evidence</Link>
@@ -89,19 +89,19 @@ export default function Home() {
       </section>
 
       <section className="hm-say">
-        <div className="wrap"><Say text="In the operating room four AIs treat one patient. None of them is trusted. Every command passes a guardian, and the QNX kernel makes sure no AI can reach around it." /></div>
+        <div className="wrap"><Say text="In the operating room four AIs treat one patient. None of them is trusted. Every command passes a safety checker, the guardian, and the QNX kernel makes sure no AI can reach around it." /></div>
       </section>
 
       <section className="sec hm-res" aria-labelledby="hm-res-h">
         <div className="wrap">
           <h2 id="hm-res-h">Same AI, same code. Only&nbsp;QNX's setup differs.</h2>
-          <p className="lede c">Each pair is two QNX 8.0 targets running the same attack on the same virtual patient. The number is how much of the time the patient was hypotensive.</p>
+          <p className="lede c">Each pair is two QNX 8.0 targets running the same attack on the same virtual patient. The number is how much of the time the patient's blood pressure was dangerously low.</p>
           <div className="hm-nums">
             <div><h3>Without it</h3><b>62%</b><span>no security policy, every process root: the AI signals the pump</span><b>62%</b><span>flat priorities, a runaway AI hogs the CPU</span></div>
             <div className="us"><h3>With QNX 8.0</h3><b>0%</b><span>security policy and a uid per AI: every call refused</span><b>1%</b><span>priority plan: the runaway is killed</span></div>
           </div>
-          <p className="cap c">Hypotensive: MAP below 65 mmHg, counted after the bleed began (1:00). Security policy: <a href={runLog('open-rogue-signal')}>without</a>,{' '}
-            <a href={runLog('secure-rogue-signal')}>with</a>. Priorities: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a>. Both failures read 62%, nadir 33.1: the simulated patient is deterministic, and in both runs the guardian goes silent at the attack and the fluid stops for good.{' '}
+          <p className="cap c">Dangerously low: mean blood pressure (MAP) below 65 mmHg, counted after the bleed began (1:00). Security policy: <a href={runLog('open-rogue-signal')}>without</a>,{' '}
+            <a href={runLog('secure-rogue-signal')}>with</a>. Priorities: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a>. Both failures read 62%, lowest blood pressure 33.1: the simulated patient is deterministic, and in both runs the guardian goes silent at the attack and the fluid stops for good.{' '}
             Replay <Link to={`/attack?tab=${SIG}`}>the signal attack</Link> or <Link to={`/attack?tab=${HOG}`}>the runaway</Link>.</p>
         </div>
       </section>
@@ -110,9 +110,9 @@ export default function Home() {
         <div className="wrap">
           <h2 id="hm-how-h">How a command reaches the patient</h2>
           <ol className="hm-steps">
-            <li><h3>The AI proposes</h3><p>An AI controller reads the vitals and asks for a dose, a breath or a cut. It runs as its own QNX process, and nothing it says is trusted.</p>
+            <li><h3>The AI proposes</h3><p>An AI controller reads the patient's vital signs and asks for a dose, a breath or a cut. It runs as its own QNX process, and nothing it says is trusted.</p>
               <span className="where">Untrusted AI</span></li>
-            <li><h3>The guardian checks every command</h3><p>Each command is held to the therapy's limits before it reaches the device. On any fault a simple fallback controller takes over.</p>
+            <li><h3>The guardian checks every command</h3><p>Each command is held to the therapy's limits before it reaches the device. On any fault a simple backup controller (the fallback) takes over.</p>
               <span className="where">Our code, one pattern for six therapies</span></li>
             <li><h3>QNX enforces it</h3><p>The security policy and a uid per AI shut every other path, the priority plan keeps the guardian ahead of every AI, and SLM restarts it if it crashes.</p>
               <span className="where k">QNX 8.0: procnto and SLM</span></li>
@@ -124,11 +124,13 @@ export default function Home() {
       <section className="sec" aria-labelledby="hm-or-h">
         <div className="wrap">
           <h2 id="hm-or-h">One display, four AIs, one patient</h2>
-          <p className="lede c">The operating room: fluid and pressor, ventilator, anesthesia and a surgical arm share one ventilated patient. The kernel's refusals and the guardian's restart show up as alarms.</p>
+          <p className="lede c">The operating room: four AIs (fluid and a blood-pressure drug, the breathing machine, anesthesia and a surgical arm) treat one patient. The kernel's refusals and the guardian's restart show up as alarms.</p>
           <OrLive />
           <Link className="hm-win hm-or-still" to="/product/or" {...pre('/product/or')}>
             <img src={orWall} width={960} height={463} alt="The operating-room wall display replaying the recorded QNX run or-full at 8:50: vitals, the ventilator, anesthesia, fluid and the surgical arm, the QNX processes and the kernel's refusals of the arm AI" />
           </Link>
+          <p className="cap c hm-look"><b>What you're looking at:</b> top left, the patient's vital signs; the one to watch is ART, the blood pressure in red (below 65 mmHg is dangerously low).
+            Alarms run along the top. The switch beside each device's name shows who drives it: it moves off <i>AI</i> when the guardian hands that device to its backup controller. The timeline marks every injected fault.</p>
           <div className="hm-cta"><Link className="pill fill" to="/product/or" {...pre('/product/or')}>Open the operating room</Link><Link className="pill line" to="/product" {...pre('/product')}>See all six therapies</Link></div>
         </div>
       </section>
@@ -141,13 +143,13 @@ export default function Home() {
           <div className="hm-two">
             <div>
               <h3>Model updates are governed</h3>
-              <ol className="hm-path" aria-label="An update's path"><li>signed</li><li>shadow run</li><li>clinician confirms</li><li>probation</li><li>rollback</li></ol>
-              <p>A tampered update is refused. A signed but broken one is rejected in its shadow run after 5 frames. The fix goes live only when a clinician confirms it, and a promoted model that fails in use is rolled back in the same frame.</p>
+              <ol className="hm-path" aria-label="An update's path"><li>signed</li><li>test run, not dosing</li><li>clinician confirms</li><li>watched in use</li><li>rollback</li></ol>
+              <p>A tampered update is refused. A signed but broken one runs beside the live model without dosing (in shadow) and is rejected after 5 frames. The fix goes live only when a clinician confirms it, and a promoted model that fails in use is rolled back in the same frame.</p>
               <p className="hm-more"><Link to="/product/bedside?run=secure-model-update&from=640">Replay the update</Link> · logs: <a href={runLog('secure-model-update')}>update</a>, <a href={runLog('secure-rollback')}>rollback</a></p>
             </div>
             <div>
               <h3>Six therapies, one guardian</h3>
-              <p>Fluid and pressor, ventilator, anesthesia, surgical arm, insulin pump and knee exoskeleton. Every AI command passes the same guardian pattern, and a simple fallback takes over on any fault.</p>
+              <p>Fluid and a blood-pressure drug, breathing machine, anesthesia, surgical arm, insulin pump and knee exoskeleton. Every AI command passes the same guardian pattern, and a simple backup controller takes over on any fault.</p>
               <p className="hm-sub2">Patients: the Pulse Physiology Engine and the UVA/Padova type 1 diabetes model.</p>
               <p className="hm-more"><Link to="/product" {...pre('/product')}>See the six therapies</Link></p>
             </div>

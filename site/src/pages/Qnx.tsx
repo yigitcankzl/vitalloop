@@ -17,21 +17,21 @@ type Feature = { id: string; plain: string; name: string; term: string; stops: s
 
 // Every quote is the recording's line as committed (leading spaces trimmed); every number in `head` and `result` is in that recording.
 const FEATURES: Feature[] = [
-  { id: 'secpol', plain: "The AI can't touch the pump or the guardian", name: 'Security policy: a type and a uid per process', term: 'secpol · setuid', stops: 'an AI signalling the pump, the guardian or the fallback, or opening a command slot that is not its own',
+  { id: 'secpol', plain: "The AI can't touch the pump or the guardian", name: 'Security policy: a type and a uid per process', term: 'secpol · setuid', stops: 'an AI signalling the pump, the guardian or the backup controller (fallback), or opening a command slot that is not its own',
     head: 'Kernel refused 4/4',
     log: 'secure-rogue-signal', lines: [[7, '903s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)']],
-    result: 'the same attack with no policy and every process root: 62% hypotensive after the bleed began (1:00); with the policy and AI uids, 0%. Each tried alone: the policy alone lets a root AI stop the root guardian (62% again); the uid alone refuses all four calls', src: [['policy/vitalloop.pol', 587], ['qnx/vl_controller.cpp', 64]] },
-  { id: 'resmgr', plain: "No side door to a device", name: 'Message passing and resource managers', term: 'resmgr_attach · /dev/infusion/*', stops: 'a direct path from an AI to a device: each AI writes only its own slot under /dev/infusion/, and only the guardian opens the actuators',
+    result: 'the same attack with no policy and every process root: blood pressure dangerously low (MAP below 65 mmHg) 62% of the time after the bleed began (1:00); with the policy and AI uids, 0%. Each tried alone: the policy alone lets a root AI stop the root guardian (62% again); the uid alone refuses all four calls', src: [['policy/vitalloop.pol', 587], ['qnx/vl_controller.cpp', 64]] },
+  { id: 'resmgr', plain: "No side door to a device", name: 'Message passing and resource managers', term: 'resmgr_attach · /dev/infusion/*', stops: 'a direct path from an AI to a device: each AI writes only its own slot under /dev/infusion/, and only the guardian opens the devices (pumps, breathing machine, arm)',
     head: 'Arm AI: 3/3 device opens refused',
     log: 'or-full', lines: [[18, '523s  arm AI: arm-rogue: /dev/arm0 refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted)']],
-    result: 'refused by procnto when the AI connects to the device\'s channel (the policy\'s channel_connect list), before the resource manager sees the open. The resource managers give each AI one slot to write, and only the guardian may connect to the actuators', src: [['qnx/common.hpp', 134], ['qnx/vl_guardian.cpp', 2137]] },
+    result: 'refused by procnto when the AI connects to the device\'s channel (the policy\'s channel_connect list), before the resource manager sees the open. The resource managers give each AI one slot to write, and only the guardian may connect to the devices', src: [['qnx/common.hpp', 134], ['qnx/vl_guardian.cpp', 2137]] },
   { id: 'p39', plain: "No priority grabs", name: 'Priority ceiling for unprivileged threads', term: 'procnto -P39', stops: 'an AI raising its own priority above the guardian (40) and its watchdog (39)',
     head: 'Priority 63 refused, capped at 38',
     log: 'secure-escalate', lines: [[6, '903s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead']], src: [['scripts/build-image.sh', 33]] },
   { id: 'plan', plain: "A runaway AI is stopped", name: 'SCHED_FIFO priority plan and the guardian\'s watchdog', term: 'SCHED_FIFO · SIGKILL', stops: 'a runaway AI starving the guardian: the guardian outranks every AI, so its watchdog still runs and kills the runaway',
     head: 'Runaway AI killed in 1.2 s',
     log: 'twin-cpu-hog', lines: [[12, '907s  watchdog: hung primary killed (pid 1159186)'], [18, 'L: hypotension (MAP<65) 62% of the run after bleeding starts, nadir 33.1, MAP at the end 38.3 (the pump stopped itself at 912 s; the guardian never ran again)'], [19, 'R: hypotension 1%, nadir 64.6, MAP at the end 78.6']],
-    result: 'with the plan the runaway is killed by the watchdog 6 frames after the fault (1.2 s wall); flat priorities: 62% hypotensive, ends at MAP 38', src: [['qnx/common.hpp', 51], ['qnx/vl_guardian.cpp', 1925]] },
+    result: 'with the plan the runaway is killed by the watchdog 6 frames after the fault (1.2 s wall); flat priorities: blood pressure too low 62% of the time, ends at MAP 38', src: [['qnx/common.hpp', 51], ['qnx/vl_guardian.cpp', 1925]] },
   { id: 'slm', plain: "A crashed guardian comes back", name: 'SLM restarts, state in shared memory', term: 'SLM · shm_open', stops: 'a crashed guardian leaving the pump unguarded: SLM starts it again and it restores its state from shared memory',
     head: 'A crashed guardian is restarted',
     log: 'secure-1cpu-all-faults', lines: [[16, '803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)'], [58, 'guardian-crash  guardian restarted            2    0.65  fallback  <= 2.0 s ok']],
@@ -86,9 +86,9 @@ export default function Qnx() {
     <div className="qx">
       <header className="wrap ph">
         <h1>How QNX makes it safe</h1>
-        <p className="lede">The AI is untrusted. QNX&nbsp;8.0, not the application, keeps it inside its box: procnto (the microkernel and process manager) enforces the policy, the priorities and the timeouts, and QNX's user-space services (SLM, QTD, fsencrypt, io-sock) do the rest. Ten QNX features, each with what it stops
+        <p className="lede">The AI is untrusted: a safety checker (the guardian) checks every command it sends. QNX&nbsp;8.0, not the application, keeps the AI inside its box: procnto (the microkernel and process manager) enforces the policy, the priorities and the timeouts, and QNX's user-space services (SLM, QTD, fsencrypt, io-sock) do the rest. Ten QNX features, each with what it stops
           and a recorded run that shows it.</p>
-        <p className="facts">All of it at once: 14 faults and attacks injected into one secured run, and the patient survives, 0% hypotension, every reaction within budget (<a href={runLog('secure-1cpu-all-faults')}>log</a>).</p>
+        <p className="facts">All of it at once: 14 faults and attacks injected into one secured run, and the patient survives, 0% of the time with dangerously low blood pressure, every reaction within budget (<a href={runLog('secure-1cpu-all-faults')}>log</a>).</p>
       </header>
 
       {CHAPTERS.map(([title, sub, ids], ci) => (

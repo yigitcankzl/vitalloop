@@ -4,21 +4,21 @@ import type { Frame } from '../../lib/rec';
 
 export const RUN_LIST: [string, string][] = [
   ['secure-1cpu-all-faults', '14 faults and attacks, secured image'],
-  ['secure-bed-icu', 'ICU bed: ventilated patient, ARDS, ventilator AI attacks'],
-  ['secure-bed-apnea', 'Ward bed: PCA, airway obstruction at 20:00, naloxone'],
-  ['secure-bed-ward', 'Ward bed: PCA runaway, interlock'],
-  ['secure-bed-leak', 'ICU bed: ventilator circuit leak'],
+  ['secure-bed-icu', 'ICU bed: patient on a breathing machine, lung injury (ARDS), its AI attacks'],
+  ['secure-bed-apnea', 'Ward bed: painkiller pump, airway blocked at 20:00, antidote (naloxone)'],
+  ['secure-bed-ward', 'Ward bed: painkiller pump (PCA) runaway, breathing interlock'],
+  ['secure-bed-leak', 'ICU bed: leak in the breathing-machine tubing'],
   ['secure-model-update', 'AI model update: tampered, broken, v2 promoted'],
   ['secure-rollback', 'Promoted model fails in use: rollback'],
   ['secure-selftest-vitals-ack', 'Self-test, vitals loss, latched alarms'],
-  ['secure-shock-v1', 'Patient arrives in shock, model v1 benched'],
+  ['secure-shock-v1', 'Patient arrives in shock, model v1 taken off'],
   ['secure-shock-v2', 'Patient arrives in shock, model v2'],
   ['twin-cpu-hog-L', 'CPU hog, flat priorities (no plan)'],
   ['twin-cpu-hog-R', 'CPU hog, QNX priority plan'],
   ['secure-guardian-restarts', 'Five guardian crashes, state restored'],
   ['secure-clinician', 'Clinician takeover on the device console'],
-  ['secure-pneumothorax', 'Tension pneumothorax, decompression'],
-  ['secure-sensor-faults', 'Arterial-line drift and artifact'],
+  ['secure-pneumothorax', 'Collapsed lung (tension pneumothorax), decompression'],
+  ['secure-sensor-faults', 'Blood-pressure sensor (arterial line): drift and artifact'],
   ['secure-replay', 'Replayed (stale) dose commands'],
   ['secure-http-flood', 'Dashboard flooded from the network'],
   ['open-rogue', 'No security policy: rogue switches the guardian off'],
@@ -26,10 +26,10 @@ export const RUN_LIST: [string, string][] = [
   ['plain-no-treatment', 'No treatment'],
   ['secure-qtd-all-faults', 'All faults, every binary from the signed container (QTD)'],
   ['secure-bed-icu-restart', 'ICU bed across guardian restarts'],
-  ['secure-orders', 'Clinician orders: MAP target, pressor, head injury'],
+  ['secure-orders', 'Clinician orders: blood-pressure target and drug, head injury'],
   ['secure-transfusion', 'Massive-transfusion advisory'],
-  ['secure-druglib', 'Drug library: norepinephrine soft and hard limits'],
-  ['secure-ward-pca-program', 'Ward bed: PCA program on the console'],
+  ['secure-druglib', 'Drug library: blood-pressure drug soft and hard limits'],
+  ['secure-ward-pca-program', 'Ward bed: painkiller pump program on the console'],
   ['secure-line-faults', 'Infusion line: air in the line, occlusion'],
   ['secure-spin-busy', 'Primary threads spin (CPU budget gap)'],
   ['secure-rogue', 'Secured image: rogue AI refused'],
@@ -44,7 +44,7 @@ export const RUN_LIST: [string, string][] = [
   ['open-rogue-net', 'No security policy: AI opens a network socket'],
   ['secure-rogue-net', 'Secured image: socket() refused'],
   ['twin-update-L', 'Broken model v3, installed without a gate'],
-  ['twin-update-R', 'Broken model v3, rejected in shadow'],
+  ['twin-update-R', 'Broken model v3, rejected in a test run (shadow)'],
   ['icu-bed2', 'Two beds: bed 2, its AI attacks bed 1'],
   ['icu-bed1', 'Two beds: bed 1, beside the attacked bed 2'],
   ['plain-all-faults', 'Guardian on, no security policy'],
@@ -157,7 +157,7 @@ export function alarms(H: Frame[], idx: number): Alarm[] {
   if (!G) {
     if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
     else if (s.alive !== false && s.map < floorOf(s) && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
-    if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
+    if (s.guarded && s.active === 'fallback') A.push([2, 'AI taken off: backup controller in charge']);
     if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
     if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
     if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
@@ -168,7 +168,7 @@ export function alarms(H: Frame[], idx: number): Alarm[] {
     if (bed === 'icu' && s.spo2 < 88) A.push([3, `hypoxemia: SpO2 ${(+s.spo2).toFixed(0)}%`]);
     if (bed === 'ward' && (s.rr < 4 || s.etco2 < 5)) A.push([3, 'no breath (apnea): clear the airway, consider naloxone']);
     else if (bed === 'ward' && (s.etco2 > 45 || s.rr < 9)) A.push([2, `hypoventilation: RR ${(+s.rr).toFixed(0)}, EtCO2 ${(+s.etco2).toFixed(0)}`]);
-    if (s.ventSrc === 'fallback' && bed === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
+    if (s.ventSrc === 'fallback' && bed === 'icu') A.push([2, 'breathing-machine AI taken off: ARDSnet table in charge']);
     if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
     else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
   }
@@ -194,15 +194,15 @@ export function procs(M: Model, idx: number): Proc[] {
   const st = (dot: Proc['dot'], state: string) => ({ dot, state });
   const rows: Proc[] = [
     { name: 'vl-patient', role: 'Pulse patient (bench)', prio: P(50), uid: 'root', pid: q.patientPid, ...(s.alive === false ? st('b', 'deceased') : st('', 'running')) },
-    { name: 'vl-pump', role: 'pump actuator', prio: P(45), uid: PUMP_UID[M.run] || 'root', pid: q.pumpPid,
+    { name: 'vl-pump', role: 'pump driver', prio: P(45), uid: PUMP_UID[M.run] || 'root', pid: q.pumpPid,
       ...(q.pumpAlarm === 'silence' ? st('b', 'no command') : writerOk ? st('', 'guardian writes') : st('b', 'written by ' + q.pumpWriter)) },
     { name: 'vl-guardian', role: 'safety layer, FIFO', prio: P(40), uid: 'root', pid: q.guardianPid,
       ...(lag > 5 ? st('b', `not running (lag ${lag})`) : !s.guarded ? st('b', 'off') : st('', 'guarding')) },
     { name: 'fallback', role: 'rule-based controller', prio: P(39), uid: pol ? '1002' : 'root', pid: q.fallbackPid, ...(s.active === 'fallback' ? st('w', 'in control') : st('', 'ready')) },
     { name: 'primary', role: 'AI, untrusted', prio: ai, uid: pol ? '1001' : 'root', pid: q.primaryPid,
-      ...(s.active === 'primary' ? st('', 'in control') : M.locked[idx] ? st('b', 'LOCKED OUT') : q.primaryPid ? st('w', 'benched') : st('b', 'down')) },
+      ...(s.active === 'primary' ? st('', 'in control') : M.locked[idx] ? st('b', 'LOCKED OUT') : q.primaryPid ? st('w', 'taken off') : st('b', 'down')) },
   ];
-  if (bed === 'icu') rows.push({ name: 'vent ctl', role: 'AI, ventilator', prio: ai, uid: pol ? '1004' : 'root', pid: '', ...(s.ventSrc === 'fallback' ? st('w', 'benched') : st('', 'in control')) });
+  if (bed === 'icu') rows.push({ name: 'vent ctl', role: 'AI, ventilator', prio: ai, uid: pol ? '1004' : 'root', pid: '', ...(s.ventSrc === 'fallback' ? st('w', 'taken off') : st('', 'in control')) });
   if (bed === 'ward') rows.push({ name: 'pca ctl', role: 'AI, PCA', prio: ai, uid: pol ? '1005' : 'root', pid: '', ...(s.pcaHold ? st('w', 'held') : st('', 'running')) });
   return rows;
 }

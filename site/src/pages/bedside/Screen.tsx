@@ -120,7 +120,7 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
       <div className="bs-ptbar">
         <span className="bs-bed">{bed === 'icu' ? 'ICU bed' : bed === 'ward' ? 'Ward bed' : 'Fluid resuscitation'}</span>{/* the fluid pump's bed (no ICU or ward devices): the runs name no bay */}
         {/* the run's name, the scenario under it: two lines, so neither is cut short */}
-        <span className="bs-scn"><b>{desc}</b> <span>{bed === 'icu' ? 'Intubated trauma patient.' : bed === 'ward' ? 'Patient on opioid PCA.' : 'Severe hemorrhage, closed-loop transfusion.'} Pulse physiology on {s.platform || 'QNX 8.0'}</span></span>
+        <span className="bs-scn"><b>{desc}</b> <span>{bed === 'icu' ? 'Trauma patient on a breathing machine.' : bed === 'ward' ? 'Patient on a painkiller pump (PCA).' : 'Severe bleeding, closed-loop transfusion.'} Pulse physiology on {s.platform || 'QNX 8.0'}</span></span>
         {s.qnx && chip(q.policyEnforced ? 'Security policy' : 'NO SECURITY POLICY', !!q.policyEnforced)}
         {s.qnx && chip(q.priorityPlan ? 'Priority plan' : 'FLAT PRIORITIES', !!q.priorityPlan)}
         {chip(!s.guarded ? 'GUARDIAN OFF' : silent ? 'GUARDIAN SILENT' : 'Guardian on', !!s.guarded && !silent)}
@@ -200,12 +200,12 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
         <div className="bs-right">
           <div className="bs-sec"><div className="bs-h"><span>Fluid pump, whole blood</span>
             {!s.treat ? who('idle', 'Treatment off') : !s.guarded ? who('off', 'UNGUARDED') : s.active === 'clinician' ? who('clinician', 'Clinician, manual')
-              : s.active === 'fallback' ? who('fallback', M.locked[idx] ? 'Fallback, AI locked out' : 'Fallback, rule-based') : who('primary', 'AI primary ' + (s.model || 'v1'))}</div>
+              : s.active === 'fallback' ? who('fallback', M.locked[idx] ? 'Backup, AI locked out' : 'Backup, rule-based') : who('primary', 'AI primary ' + (s.model || 'v1'))}</div>
             <div className="bs-pumpv"><span className="bs-big num">{fin(s.pump) ? s.pump.toFixed(0) : '--'}</span><span className="bs-u">mL/min</span>
-              <div className="bs-side">vasopressor<br /><b className="num">{s.pressor > 0 ? `${s.pressor.toFixed(1)} µg/min` : 'off'}</b></div></div>
+              <div className="bs-side">BP drug<br /><b className="num">{s.pressor > 0 ? `${s.pressor.toFixed(1)} µg/min` : 'off'}</b></div></div>
             <div className="bs-cap"><i style={{ width: Math.min(100, (s.infused || 0) / 40) + '%' }} /></div>
             <div className="bs-capl"><span>infused {s.infused || 0} mL{s.selftest && s.selftest !== 'passed' ? `, self-test ${s.selftest}` : ''}</span><span>guardian volume cap 4 L</span></div></div>
-          {bed === 'icu' && <div className="bs-sec"><div className="bs-h"><span>Ventilator, volume control</span>{s.ventSrc === 'fallback' ? who('fallback', 'Fallback, ARDSnet') : who('primary', 'AI controller')}</div>
+          {bed === 'icu' && <div className="bs-sec"><div className="bs-h"><span>Breathing machine, volume control</span>{s.ventSrc === 'fallback' ? who('fallback', 'Backup, ARDSnet') : who('primary', 'AI controller')}</div>
             <div className="bs-grid">
               <div><span className="bs-k">FiO2</span><span className="bs-n num">{(+s.fio2).toFixed(2)}</span></div>
               <div><span className="bs-k">PEEP</span><span className="bs-n num"><N v={s.peep} u="cmH2O" /></span></div>
@@ -215,7 +215,7 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
               <div><span className="bs-k">Sedation</span><span className="bs-n num"><N v={s.midazolam} u={'µg/min' + (s.midazolamOrder > 0 && !s.midazolam ? ' HELD' : '')} /></span></div>
             </div>
             <div className="bs-note">Guardian envelope: Vt 4-8 mL/kg, plateau 30 cmH2O, driving pressure 15.</div></div>}
-          {bed === 'ward' && <div className="bs-sec"><div className="bs-h"><span>PCA, fentanyl</span>{s.pcaHold ? who('off', 'HELD BY INTERLOCK') : who('primary', 'Running')}</div>
+          {bed === 'ward' && <div className="bs-sec"><div className="bs-h"><span>Painkiller pump (PCA), fentanyl</span>{s.pcaHold ? who('off', 'HELD BY INTERLOCK') : who('primary', 'Running')}</div>
             <div className="bs-grid">
               <div><span className="bs-k">Basal</span><span className="bs-n num"><N v={(+s.fentanyl).toFixed(2)} u="µg/min" /></span></div>
               <div><span className="bs-k">Boluses</span><span className="bs-n num">{s.pcaBoluses}</span></div>

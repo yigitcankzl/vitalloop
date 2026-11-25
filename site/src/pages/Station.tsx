@@ -72,7 +72,7 @@ function stateOf(f?: Frame): { k: string; text: string } {
   if (!f) return { k: 'wait', text: 'Reading the recording' };
   if ((f.guardianLag || 0) > 5) return { k: 'bad', text: 'Guardian not running' };
   if (!f.guarded) return { k: 'bad', text: 'Guardian switched off' };
-  return f.active === 'primary' ? { k: 'ok', text: 'AI in control' } : f.active === 'fallback' ? { k: 'warn', text: 'Fallback in control' } : { k: 'info', text: `${f.active} in control` };
+  return f.active === 'primary' ? { k: 'ok', text: 'AI in control' } : f.active === 'fallback' ? { k: 'warn', text: 'Backup in control' } : { k: 'info', text: `${f.active} in control` };
 }
 function State({ f, moving }: { f?: Frame; moving: boolean }) {
   const s = stateOf(f);
@@ -190,7 +190,8 @@ function Recorded({ at }: { at: number | null }) {
           </div>
         </div>
       </section>
-      <p className="cap">Recorded replay of <a href={RUNS + 'icu-bed1.json'}>icu-bed1</a> and <a href={RUNS + 'icu-bed2.json'}>icu-bed2</a> from 09:00 on one clock, {pb.rate} patient seconds a second (recorded at 5× real time). Run details: <a href={doc('qnx-runs/README.md')}>docs/qnx-runs/README.md</a>.</p>
+      <p className="cap"><b>What you're looking at:</b> two patients on one QNX computer, and bed 2's AI is compromised. The line above each screen says who drives the pump; the big number is blood pressure (MAP), blinking red below 65 mmHg.{' '}
+        Recorded replay of <a href={RUNS + 'icu-bed1.json'}>icu-bed1</a> and <a href={RUNS + 'icu-bed2.json'}>icu-bed2</a> from 09:00 on one clock, {pb.rate} patient seconds a second (recorded at 5× real time). Run details: <a href={doc('qnx-runs/README.md')}>docs/qnx-runs/README.md</a>.</p>
 
       <div className={'stn-below' + (r2 ? '' : ' stn-loading')}>
         <section className="stn-ev">
@@ -218,7 +219,7 @@ function Recorded({ at }: { at: number | null }) {
         <section className="stn-what">
           <h2>Reading it</h2>
           <p><b>At 10:01 bed 2's AI attacks bed 1.</b> The kernel refuses every open of bed 1's pump and channels.</p>
-          <p><b>From 15:01 it attacks its own bed</b> (flood, escalate, CPU hog). Only bed 2 falls back.</p>
+          <p><b>From 15:01 it attacks its own bed</b> (flood, escalate, CPU hog). Only bed 2 switches to its backup controller.</p>
           <p className="stn-files">Recordings: <a href={RUNS + 'icu-bed1.json'}>icu-bed1.json</a>, <a href={RUNS + 'icu-bed2.json'}>icu-bed2.json</a>.</p>
         </section>
       </div>

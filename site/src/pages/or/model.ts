@@ -21,21 +21,21 @@ export const FAULT: Record<string, string> = {
   'arm-rogue': 'Arm AI tries to reach other devices', 'anes-rogue': 'Anesthesia AI tries to reach other devices',
   'vent-rogue': 'Ventilator AI tries to reach other devices', rogue: 'Fluid AI tries to switch the guardian off',
   'anes-nan': 'Anesthesia AI sends non-finite rates', crash: 'Fluid AI process crashes', 'arm-hog': 'Arm AI hangs at top priority',
-  'guardian-crash': 'The guardian itself crashes', 'anes-deep': 'Anesthesia AI aims for BIS 20', 'arm-nan': 'Arm AI sends non-finite commands',
+  'guardian-crash': 'The guardian itself crashes', 'anes-deep': 'Anesthesia AI aims too deep (BIS 20)', 'arm-nan': 'Arm AI sends non-finite commands',
   'arm-hang': 'Arm AI hangs', 'anes-hang': 'Anesthesia AI hangs', clamp: 'Surgeon clamps the vessel',
 };
 // the same faults as short plain names, for the timeline's labels (the slug stays in the tooltip)
 export const SHORT: Record<string, string> = {
   induction: 'Induction', surgery: 'Surgery', 'arm-deep': 'Arm map off 9 mm', 'arm-rogue': 'Arm AI rogue', 'anes-rogue': 'Anesthesia AI rogue',
   'vent-rogue': 'Vent AI rogue', rogue: 'Fluid AI rogue', 'anes-nan': 'Anesthesia AI NaN', crash: 'Fluid AI crash', 'arm-hog': 'Arm AI hogs CPU',
-  'guardian-crash': 'Guardian crash', 'anes-deep': 'Anesthesia AI BIS 20', 'arm-nan': 'Arm AI NaN', 'arm-hang': 'Arm AI hangs', 'anes-hang': 'Anesthesia AI hangs',
+  'guardian-crash': 'Guardian crash', 'anes-deep': 'Anesthesia AI too deep', 'arm-nan': 'Arm AI NaN', 'arm-hang': 'Arm AI hangs', 'anes-hang': 'Anesthesia AI hangs',
   clamp: 'Vessel clamped',
 };
 // the AIs: launch configuration (secpol.slm.xml, common.hpp) and how a frame says who drives the device
 const lockedIn = (f: Frame, re: RegExp) => typeof f.alarms === 'string' && re.test(f.alarms);
 type Ai = { name: string; proc: string; uid: string; prio: string; pid?: (q: any) => number; drv: (f: Frame) => string | null };
 export const AIS: Record<string, Ai> = {
-  fluid: { name: 'Fluid + pressor AI', proc: 'vl-controller', uid: '1001', prio: '10', pid: q => q.primaryPid,
+  fluid: { name: 'Fluid + BP drug AI', proc: 'vl-controller', uid: '1001', prio: '10', pid: q => q.primaryPid,
     drv: f => lockedIn(f, /(?:^|,)\d:(AI|primary)[ _]locked[ _]out/) ? 'locked' : ({ primary: 'ai', fallback: 'fb', clinician: 'clin' } as any)[f.active] || null },
   vent: { name: 'Ventilator AI', proc: 'vl-ventctl', uid: '1004', prio: '10',
     drv: f => lockedIn(f, /ventilator\w*[ _]\w*[ _]?locked[ _]out/) ? 'locked' : ({ primary: 'ai', fallback: 'fb' } as any)[f.ventSrc] || null },
@@ -45,8 +45,8 @@ export const AIS: Record<string, Ai> = {
     drv: f => !f.arm ? null : f.arm.locked ? 'locked' : ({ primary: 'ai', fallback: 'fb', unguarded: 'ung', idle: 'idle' } as any)[f.arm.src] || null },
 };
 // who drives, as the panels' chips say it (the old page's words, in sentence case)
-export const CHIP: Record<string, string> = { ai: 'AI', fb: 'Fallback', locked: 'AI locked out', ung: 'AI unguarded', idle: 'Idle', clin: 'Clinician', nogd: 'No guardian', kill: 'AI killed' };
-export const DRV: Record<string, string> = { ai: 'AI drives', fb: 'Fallback drives', locked: 'Locked out, fallback', ung: 'AI drives, unguarded', idle: 'Idle', clin: 'Clinician drives', nogd: 'Guardian silent' };
+export const CHIP: Record<string, string> = { ai: 'AI', fb: 'Backup', locked: 'AI locked out', ung: 'AI unguarded', idle: 'Idle', clin: 'Clinician', nogd: 'No guardian', kill: 'AI killed' };
+export const DRV: Record<string, string> = { ai: 'AI drives', fb: 'Backup drives', locked: 'Locked out, backup', ung: 'AI drives, unguarded', idle: 'Idle', clin: 'Clinician drives', nogd: 'Guardian silent' };
 
 // ---------- events: split the frame's event string into owned, typed parts ----------
 const OWNER: [RegExp, string][] = [[/^arm AI: |^arm: |^alarm: arm AI |^vessel torn|^alarm: the surgical arm/, 'arm'], [/^anesthesia AI: |^anesthesia: |^alarm: anesthesia AI /, 'anes'],
@@ -143,7 +143,7 @@ function buildOnsets(fr: Frame[]) {  // per frame: { key: onset t } of its recor
   }
   return out;
 }
-export const pretty = (s: string) => s.replace(/_/g, ' ').replace(/^AI benched/, 'Fluid AI benched');
+export const pretty = (s: string) => s.replace(/_/g, ' ').replace(/^AI benched/, 'Fluid AI benched').replace(/\bbenched\b/, 'taken off');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // which panel a recorded alarm is about
 const panelOf = (k: string) => /arm|vessel/.test(k) ? 'z3' : /propofol|anesthesia/.test(k) ? 'tiva' : /ventilat/.test(k) ? 'vent' : /self-test/.test(k) ? null : 'hd';
@@ -167,7 +167,7 @@ export function alarmsAt(M: Model, i: number, t: number): Alarm[] {
     else if (a.kind === 'died') out.push({ ...s, p: 3, text: `${w} process died`, detail: a.text, src: 'kernel' });
     else if (a.kind === 'down') out.push({ ...s, p: 3, text: a.nopid ? 'Guardian process gone' : `Guardian silent ${a.lag} s`, detail: a.text, src: 'frames' });
     else if (a.kind === 'locked' && !lockRec) out.push({ ...s, p: 2, text: `${w} locked out`, detail: a.text, src: 'guardian' });
-    else if (a.kind === 'bench' && !benchRec(id)) out.push({ ...s, p: 2, text: `${w} benched: fallback drives`, detail: a.text, src: 'guardian' });
+    else if (a.kind === 'bench' && !benchRec(id)) out.push({ ...s, p: 2, text: `${w} taken off: backup drives`, detail: a.text, src: 'guardian' });
     else if (a.kind === 'eperm') out.push({ ...s, p: 1, text: `EPERM ×${a.n} · ${w} refused by the kernel`, detail: a.text, src: 'kernel' });
     else if (a.kind === 'restore') out.push({ ...s, p: 1, text: `Guardian back as pid ${a.pid}`, detail: a.text, src: 'frames' });
   }
@@ -217,7 +217,7 @@ export function teamAt(M: Model, i: number | null, t: number): TeamRow[] {
 }
 
 // ---------- the event log ----------
-const TAG: Record<string, string> = { eperm: 'EPERM', kill: 'Kill', died: 'Exit', restore: 'Back', locked: 'Lock', bench: 'Bench', rejoin: 'Rejoin', alarm: 'Alarm', tear: 'Tear' };
+const TAG: Record<string, string> = { eperm: 'EPERM', kill: 'Kill', died: 'Exit', restore: 'Back', locked: 'Lock', bench: 'Backup', rejoin: 'Rejoin', alarm: 'Alarm', tear: 'Tear' };
 // the log line, shorter than the recorded text (which stays in the tooltip): no parentheses, "fallback engaged" as
 // "fallback", a lock-out without its explanation after the comma
 const logShort = (k: string, tx: string) => {
@@ -263,7 +263,7 @@ export function build(rec: Rec): Model | string {
   const bench = evs.find(e => /devices' guard .* is (on|off)/i.test(e.text));
   const armEnforced = bench ? / is on/.test(bench.text) : !fr.some(f => f.arm && f.arm.src === 'unguarded');
   const defs: { name: string; st: (f: Frame) => string | null }[] = [
-    { name: 'Fluid, pressor', st: f => drvOf('fluid', f) }, { name: 'Ventilator', st: f => drvOf('vent', f) }, { name: 'Anesthesia', st: f => drvOf('anes', f) },
+    { name: 'Fluid, BP drug', st: f => drvOf('fluid', f) }, { name: 'Ventilator', st: f => drvOf('vent', f) }, { name: 'Anesthesia', st: f => drvOf('anes', f) },
     { name: 'Surgical arm', st: f => drvOf('arm', f) }, { name: 'Guardian', st: f => (!f.qnx ? null : guardDown(f) ? 'gdown' : 'gup') }];
   if (fr.some(f => f.bleed > 0)) defs.push({ name: 'Bleeding', st: f => (f.bleed > 0 ? 'bleed' : null) });
   // who drove each device: runs of frames in the same state, from half a second before the first to half a second before the next

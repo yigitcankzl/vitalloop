@@ -144,7 +144,7 @@ export function drawArm(cv: HTMLCanvasElement, M: Model | null, i: number | null
   const sy = H - 10; c.strokeStyle = P.dim; c.lineWidth = 2; c.beginPath(); c.moveTo(L + 10, sy); c.lineTo(L + 10 + k * 0.01, sy); c.stroke();
   c.fillStyle = P.dim; c.textAlign = 'left'; c.fillText('1 cm, to scale', L + 16 + k * 0.01, sy);
   let lx = L + 110 + k * 0.01;
-  for (const [src, nm] of [['primary', 'AI'], ['fallback', 'fallback'], ['unguarded', 'AI unguarded']]) {
+  for (const [src, nm] of [['primary', 'AI'], ['fallback', 'backup'], ['unguarded', 'AI unguarded']]) {
     c.fillStyle = TRAIL[src]; c.fillRect(lx, sy - 1, 14, 2); c.fillStyle = P.dim; c.fillText(nm, lx + 18, sy); lx += 30 + c.measureText(nm).width;
   }
   // loud only when it matters: a torn vessel

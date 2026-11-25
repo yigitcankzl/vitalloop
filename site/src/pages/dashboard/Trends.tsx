@@ -58,7 +58,7 @@ function draw(c: HTMLCanvasElement, m: Model, n: number, embed: boolean) {
       g.setLineDash([2, 5]); g.strokeStyle = C.dim;
       if (n) step(targetOf); else { g.beginPath(); g.moveTo(L, y(TARGET)); g.lineTo(W - R, y(TARGET)); } g.stroke(); g.setLineDash([]);
       g.textAlign = 'right';
-      g.fillStyle = '#ff8f9b'; g.fillText(floorOf(s) + ' hypotension', W - R - 4, y(floorOf(s)) + 12);
+      g.fillStyle = '#ff8f9b'; g.fillText(floorOf(s) + ' too low', W - R - 4, y(floorOf(s)) + 12);
       if (n && fr[0].aline !== undefined) {  // what the arterial line told the controllers
         g.setLineDash([5, 4]); g.strokeStyle = 'rgba(232,238,244,.55)'; g.lineWidth = 1.4; g.beginPath();
         for (let i = 0; i < n; i++) i ? g.lineTo(x(fr[i].t), y(fr[i].aline)) : g.moveTo(x(fr[i].t), y(fr[i].aline));

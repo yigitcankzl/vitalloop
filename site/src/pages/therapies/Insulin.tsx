@@ -92,7 +92,7 @@ const head = (s: ReturnType<typeof sumOf>, r: Day, label: string, tone: 'ok' | '
 const bgc = (v: number) => v < 54 ? 'bad' : v < 70 ? 'warn' : v > 180 ? 'warn' : 'ok';
 
 // constant, so the handover marker is measured only when the driver changes
-const SEAT_AI = <>AI<em>vl-insctl, uid 1010</em></>, SEAT_FB = <>fallback<em>the scheduled basal</em></>;
+const SEAT_AI = <>AI<em>vl-insctl, uid 1010</em></>, SEAT_FB = <>backup<em>the scheduled basal</em></>;
 function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const r = useReplay({ t0: m.t0, t1: m.t1, at: m.at, qt, auto, ref });
@@ -108,8 +108,8 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
       <div className="th-body">
         <div className="th-chart">
           <Plot spec={m.spec} cursor={min} tip={m.tip} onSeek={x => r.jump(m.xToT(x))} summary={m.summary} />
-          <Legend items={[['line', C.g, 'BG, with the guard'], ['dash', C.u, 'BG, guardian off'], ['box', 'rgba(11,122,75,.3)', '70–180 mg/dL'], ['dot', C.warn, '70'], ['dot', C.low, '54'],
-            ['line', C.prop, 'insulin rate, with the guard (U/h; boluses in U)'], ['box', 'rgba(184,110,0,.45)', 'suspended'], ['vm', C.fb, 'AI benched']]} />
+          <Legend items={[['line', C.g, 'blood sugar, with the guard'], ['dash', C.u, 'blood sugar, guardian off'], ['box', 'rgba(11,122,75,.3)', '70–180 mg/dL'], ['dot', C.warn, '70'], ['dot', C.low, '54'],
+            ['line', C.prop, 'insulin rate, with the guard (U/h; boluses in U)'], ['box', 'rgba(184,110,0,.45)', 'suspended'], ['vm', C.fb, 'AI taken off']]} />
         </div>
         <div className="th-side">
           <div className="screen th-dev">
@@ -117,7 +117,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
               ai={SEAT_AI} fb={SEAT_FB} />
             <Readouts rows={[
               ['Time of day', hhmm(min)], ['Insulin rate (guard)', gI ? (gI.rate * 60).toFixed(2) + ' U/h' : '-', gI && gI.susp ? 'warn' : 'pump'],
-              ['BG, with the guard', gI ? gI.bg.toFixed(0) + ' mg/dL' : none(RG), gI ? bgc(gI.bg) : ''], ['BG, guardian off', uI ? uI.bg.toFixed(0) + ' mg/dL' : none(RU), uI ? bgc(uI.bg) : ''],
+              ['Blood sugar, with the guard', gI ? gI.bg.toFixed(0) + ' mg/dL' : none(RG), gI ? bgc(gI.bg) : ''], ['Blood sugar, guardian off', uI ? uI.bg.toFixed(0) + ' mg/dL' : none(RU), uI ? bgc(uI.bg) : ''],
               ['Insulin on board (guard)', gI ? gI.iob.toFixed(2) + ' U' : '-', '', true],
             ]} />
           </div>

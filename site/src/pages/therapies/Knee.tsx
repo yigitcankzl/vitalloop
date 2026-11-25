@@ -151,7 +151,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
           <Plot spec={m.spec} cursor={r.t} tip={m.tip} onSeek={r.jump} summary={m.summary} />
           <p className="th-pnote">{m.pnote}</p>
           <Legend items={[['line', C.g, 'knee angle, priority plan'], ['dash', C.u, 'knee angle, flat priorities'], ['box', 'rgba(11,122,75,.3)', 'safe range 5–115°'], ['dot', C.low, 'anatomical range -5 to 135°'],
-            ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback holds'], ['vm', C.fb, 'AI taken off, watchdog'], ['vm', C.end, "a run's frames end"]]} />
+            ['box', C.ai, 'AI drives'], ['box', C.fb, 'backup holds'], ['vm', C.fb, 'AI taken off, watchdog'], ['vm', C.end, "a run's frames end"]]} />
         </div>
         <div className="th-side">
           <Legs sides={m.sides} t={r.t} hogAt={m.hogAt} />

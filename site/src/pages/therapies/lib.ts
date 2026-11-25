@@ -8,7 +8,7 @@ export const DEG = 180 / Math.PI;
 // who drives: the AI green (--ok), the fallback amber (--warn); blue is the site's link colour and means nothing else (BIS is ink)
 export const C = { ai: '#0f766e', fb: '#a15c00', ung: '#b8321f', g: '#0f766e', u: '#b8321f', bis: '#0e1a1b', prop: '#6a4c9c', map: '#b8321f',
   grid: '#dde6e4', axis: '#5f6d6c', txt: '#5f6d6c', band: 'rgba(74,122,12,.10)', low: '#b8321f', warn: '#a15c00', mark: '#50605f', end: '#a15c00', none: '#b9c1c8' };
-export const SRC_NAME: Record<string, string> = { primary: 'AI', fallback: 'fallback', unguarded: 'AI, unguarded' };
+export const SRC_NAME: Record<string, string> = { primary: 'AI', fallback: 'backup', unguarded: 'AI, unguarded' };
 export const SRC_COL: Record<string, string> = { primary: C.ai, fallback: C.fb, unguarded: C.ung };
 export const srcName = (s: string) => SRC_NAME[s] || s;
 
@@ -33,7 +33,7 @@ export function events(fr: Frame[] | null | undefined, re: RegExp): Ev[] {
 export function short(e: string): string {
   const m = e.match(/fault injected: (\S+)/); if (m) return m[1];
   if (/locked out/.test(e)) return 'lockout';
-  if (/fallback engaged/.test(e)) return 'benched';
+  if (/fallback engaged/.test(e)) return 'AI taken off';
   if (/rejoined/.test(e)) return 'rejoined';
   if (/refused/.test(e)) return 'refused';
   if (/watchdog/.test(e)) return 'watchdog';

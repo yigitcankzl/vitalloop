@@ -132,10 +132,10 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
             <h2>{desc || run}</h2>
             <p className="lede">A recorded QNX 8.0 run, replayed as the monitor at the bed would show it. Every number is a recorded frame, and each strip
               is the recorded 1 Hz series over the last ten minutes. ECG, pleth, arterial and capnogram waveforms were not recorded, so none is drawn.</p>
-            <p className="cap bs-legend">The band under the scrub rail shows who drove the pump: <i className="bs-sq ai" />the AI, <i className="bs-sq fb" />the fallback controller, <i className="bs-sq cl" />the clinician,
-              {' '}<i className="bs-sq off" />nobody guarding. The red line is MAP over the whole run and the yellow marks on the rail are injected faults.</p>
-            <p className="cap bs-legend">On the MAP strip the bold line is the pressure the guardian doses on, the thin line is the arterial line and the dashed white line is the cuff.
-              The dotted line is the alarm floor and the dashed blue line is the clinician's MAP target, when the recording has one. EtCO2 (bold) and respiratory rate (dashed) share one scale.</p>
+            <p className="cap bs-legend">The band under the scrub rail shows who drove the pump: <i className="bs-sq ai" />the AI, <i className="bs-sq fb" />the backup controller (fallback), <i className="bs-sq cl" />the clinician,
+              {' '}<i className="bs-sq off" />nobody guarding. The red line is blood pressure (MAP) over the whole run and the yellow marks on the rail are injected faults.</p>
+            <p className="cap bs-legend">On the blood-pressure (MAP) strip the bold line is the reading the guardian doses on, the thin line is the sensor in the artery (arterial line) and the dashed white line is the arm cuff.
+              The dotted line is the alarm floor and the dashed blue line is the clinician's MAP target, when the recording has one. Exhaled CO2 (EtCO2, bold) and breaths per minute (dashed) share one scale.</p>
             <p className="cap bs-legend">Alarm priorities follow IEC 60601-1-8: !!! high, !! medium, ! low. An outlined alarm is latched: its condition ended and it stays until a clinician acknowledges it.</p>
             <p className="cap bs-legend">Space plays or pauses, the arrow keys move 5 seconds (60 seconds with shift, or with Page Up and Page Down), Home and End go to the ends of the run, and 1, 2, 3 set the speed. <Link to="/verify/runs">All recorded runs</Link></p>
           </div>
@@ -180,7 +180,8 @@ export default function Bedside(props: Props) {
     <div className="wrap wide bs-page">
       <header className="ph bs-top">
         <div className="bs-head"><h1>Bedside monitor</h1>
-          <p className="bs-lede">A recorded QNX 8.0 run replayed as the monitor at the bed would show it, from its recorded frames.</p></div>
+          <p className="bs-lede">A recorded QNX 8.0 run replayed as the monitor at the bed would show it, from its recorded frames. <b>What you're looking at:</b> the patient's vital signs; MAP is blood pressure,
+            dangerously low below 65 mmHg. Alarms (!!! most urgent) say what went wrong, and each device panel says who drives it: the AI, the backup controller or a clinician.</p></div>
         {/* outside the keyed player, so the picker keeps the focus when the run changes */}
         <label className="bs-pick"><span>Recorded run</span>
           <select value={unknown ? '' : run} onChange={e => setSp({ run: e.target.value, x: String(x) })}>

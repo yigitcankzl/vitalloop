@@ -184,7 +184,9 @@ export default function Attack() {
             </div>
           </div>
         </section>
-        <p className="cap">One clock for both sides, {pb.rate} patient seconds a second (the runs were recorded at 5× real time). Left and right are two separate recordings of the same software; the left one has the named layer removed.</p>
+        <p className="cap"><b>What you're looking at:</b> the same simulated bleeding patient under the same attack, left with one protection removed, right with it. The big number on each screen is
+          blood pressure (MAP): it blinks red below 65 mmHg, dangerously low, and the outcome % is the share of time it spent there. Kernel refusals (EPERM) are the attack being blocked.{' '}
+          One clock for both sides, {pb.rate} patient seconds a second (the runs were recorded at 5× real time); left and right are two separate recordings of the same software.</p>
 
         <div className={'atk-below' + (view ? '' : ' atk-loading')}>
           <section className="atk-ev" id="refused">

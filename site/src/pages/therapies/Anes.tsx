@@ -31,7 +31,7 @@ function model(rec: Rec) {
       { h: 200, gap: 30, lo: 0, hi: 100, ticks: [20, 40, 50, 60, 80], title: 'BIS (depth of anesthesia)', bands: [{ lo: 40, hi: 60, fill: C.band }], hatch: gap,
         lines: [{ v: 50, color: C.axis, label: 'target 50' }], series: [{ pts: an.map(f => [f.t, f.anes.bis]), color: C.bis }] },
       { h: 80, gap: 30, lo: 0, hi: maxP, ticks: [0, maxP / 2, maxP], title: 'propofol (mg/min)', hatch: gap, series: [{ pts: an.map(f => [f.t, f.anes.propofol]), color: C.prop }] },
-      { h: 90, gap: 16, lo: 40, hi: 120, ticks: [40, 65, 100], title: 'MAP (mmHg)', hatch: gap, lines: [{ v: 65, color: C.axis, label: 'floor 65', below: true }],
+      { h: 90, gap: 16, lo: 40, hi: 120, ticks: [40, 65, 100], title: 'blood pressure, MAP (mmHg)', hatch: gap, lines: [{ v: 65, color: C.axis, label: 'floor 65', below: true }],
         series: [{ pts: fr.filter(f => f.t >= t0).map(f => [f.t, f.map]), color: C.map }] },
       { h: 14, lo: 0, hi: 1, side: 'driver', hatch: gap, strip: runsOf(an, f => f.t, f => f.anes.src).map(r => ({ a: r.a, b: r.b, color: SRC_COL[r.k] || C.none })) },
     ] };
@@ -47,7 +47,7 @@ function model(rec: Rec) {
 }
 
 // constant, so the handover marker is measured only when the driver changes
-const SEAT_AI = <>AI<em>vl-anesctl, uid 1009</em></>, SEAT_FB = <>fallback<em>the model's maintenance rate</em></>;
+const SEAT_AI = <>AI<em>vl-anesctl, uid 1009</em></>, SEAT_FB = <>backup<em>the model's maintenance rate</em></>;
 function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | null; auto: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const r = useReplay({ t0: m.t0, t1: m.t1, at: m.at, qt, auto, ref });
@@ -58,14 +58,14 @@ function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | nul
         m.bis.length ? { n: `${Math.min(...m.bis).toFixed(1)}–${Math.max(...m.bis).toFixed(1)}`, text: `BIS from 10 min after the induction${m.till}, ${m.inBand}% of the time in 40–60` }
           : { text: <>BIS from 10 min after the induction{m.till}: <b className="th-pend">not reached in this recording</b></> },
         { n: `${m.benches}×`, text: `AI taken off${m.locked ? ', then locked out' : ''}${m.till}` },
-        { n: `${m.mapMin.toFixed(1)} mmHg`, text: `lowest MAP after the induction${m.till}, floor 65` },
+        { n: `${m.mapMin.toFixed(1)} mmHg`, text: `lowest blood pressure (MAP) after the induction${m.till}, floor 65` },
       ] }]} />
       <Controls r={r} marks={m.ticks} />
       <div className="th-body">
         <div className="th-chart">
           <Plot spec={m.spec} cursor={r.t} tip={m.tip} onSeek={r.jump} summary={m.summary} />
           <Legend items={[['line', C.bis, 'BIS'], ['box', 'rgba(11,122,75,.3)', '40–60 band'], ['dash', C.axis, 'target 50 / MAP floor 65'], ['line', C.prop, 'propofol (mg/min)'],
-            ['line', C.map, 'MAP'], ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback drives'], ['vm', C.fb, 'AI taken off'], ['vm', C.ai, 'AI rejoined']]} />
+            ['line', C.map, 'MAP'], ['box', C.ai, 'AI drives'], ['box', C.fb, 'backup drives'], ['vm', C.fb, 'AI taken off'], ['vm', C.ai, 'AI rejoined']]} />
         </div>
         <div className="th-side">
           <div className="screen th-dev">

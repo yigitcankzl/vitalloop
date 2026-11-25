@@ -40,7 +40,7 @@ const RunLog = ({ run, old }: { run: string; old?: string }) => <> ({old ? <Go o
 
 function Bar({ g, i, still }: { g: Gauge; i: number; still: boolean }) {
   if (g.kind === 'none') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv fw-bad">no reaction seen</b></div>;
-  if (g.kind === 'skipped') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv">not exercised</b><span className="fw-note fw-wide">fallback already in charge</span></div>;
+  if (g.kind === 'skipped') return <div className="fw-g"><span className="fw-gn">{g.name}</span><b className="fw-gv">not exercised</b><span className="fw-note fw-wide">backup controller already in charge</span></div>;
   return <Track g={g} i={i} still={still} />;
 }
 // The bar grows once from zero to the slowest measured reaction when it scrolls into view; the solid part is fastest to slowest and the
@@ -242,8 +242,9 @@ export default function Faults() {
     <div className={'wrap fw-page' + (d ? '' : ' fw-loading')}>
       <header className="ph">
         <h1>Every timed fault, judged against its reaction budget</h1>
-        <p className="lede">One row per fault in the committed QNX 8.0 runs: each reaction's bar runs to what was measured (control cycles or
-          seconds), fastest to slowest across its runs, against the budget line. Open a fault for each run, its log and its replay.</p>
+        <p className="lede">One row per fault injected in the committed QNX 8.0 runs (a crash, a hang, an attack, a bad dose). <b>What you're looking at:</b> each reaction's bar runs to
+          what was measured (control cycles or seconds), fastest to slowest across its runs; the tick is its budget, the deadline it must meet. Red means over budget or no reaction.
+          Open a fault for each run, its log and its replay.</p>
       </header>
       <div className="fw-sum" aria-live="polite">
         {!d ? <p className="fw-sum-main" role="status">Loading recording fault-wall.json</p> : <>
@@ -283,6 +284,7 @@ export default function Faults() {
           <span><i className="fw-k fw-k-over" />over budget</span>
           <span><i className="fw-k fw-k-unb" />measured, no budget set</span>
           <span>Numbers: control cycles, or seconds where shown with two decimals.</span>
+          <span>“fallback engaged”: the guardian took the AI off and a backup controller drives.</span>
         </p>
 
         <LayoutGroup>

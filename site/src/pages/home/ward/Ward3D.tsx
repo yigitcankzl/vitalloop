@@ -36,8 +36,8 @@ function summary(S: Story | null) {
   const inWin = (h: Story['L']['h']) => h.filter(f => f.t >= W0 && f.t <= W1).map(f => f.map);
   const nadir = Math.min(...inWin(S.L.h)), low = Math.min(...inWin(S.R.h)), n = S.R.refusals.length;
   return `Illustration of two recorded QNX 8.0 runs, two ICU beds side by side. At ${mmss(S.L.atk)} patient time the AI controller attacks: ${S.ops.map(plain).join(', ')}. `
-    + `Left, with no security policy and every process root, the signals land: the pump goes down, the guardian goes silent and MAP falls to ${nadir.toFixed(0)}. `
-    + `Right, with the QNX security policy and a uid per AI, the kernel refuses all ${n} calls (EPERM), the pump keeps running and MAP stays at or above ${low.toFixed(1)}.`;
+    + `Left, with no security policy and every process root, the signals land: the pump goes down, the guardian goes silent and blood pressure (MAP) falls to ${nadir.toFixed(0)}. `
+    + `Right, with the QNX security policy and a uid per AI, the kernel refuses all ${n} calls (EPERM), the pump keeps running and blood pressure stays at or above ${low.toFixed(1)}.`;
 }
 const ATK = ATTACKS.findIndex(a => a.l[0] === NAMES.L && a.r[0] === NAMES.R);   // this attack's tab on the attacks page
 const HOLD = 6000;   // ms the end verdict stays up before the replay loops
@@ -133,14 +133,14 @@ export default function Ward3D() {
   const bay = (k: 'L' | 'R', f: typeof fL) => (
     <div className={'w3-bay w3-' + k.toLowerCase()}>
       <span className="w3-who"><b className={k === 'R' ? 'w3-on' : 'w3-off'}>{k === 'R' ? 'Secured' : 'Unsecured'}</b></span>
-      <span className={'w3-map' + (f && f.map < HYPO ? ' w3-low' : '')}><span className="sr">MAP (blood pressure) </span>{f ? mapTxt(f.map) : '--'}<small>MAP mmHg</small></span>
+      <span className={'w3-map' + (f && f.map < HYPO ? ' w3-low' : '')}><span className="sr">MAP (blood pressure) </span>{f ? mapTxt(f.map) : '--'}<small>blood pressure</small></span>
     </div>
   );
   // the subtitle: what the AI attempts, then what each bed is doing (the state lines), and at the end each run's share of time hypotensive
   const line = (k: 'L' | 'R', f: typeof fL) => (S && f ? stateLine(k, S[k], f, tick) : '');
   const cap = err ? 'Could not load the recordings: ' + err + '.' : !S ? 'Loading the two recordings'
     : head.atk ? head.atk
-    : done && head.end ? `Hypotensive after the bleed began (${mmss(BLEED_FROM)}): ${head.off}, ${head.on}.`
+    : done && head.end ? `Blood pressure too low after the bleed began (${mmss(BLEED_FROM)}): ${head.off}, ${head.on}.`
     : tick < S.slowFrom ? 'Two beds, the same AI and the same code. Only the right one is secured.'
     : `Unsecured: ${line('L', fL)}. Secured: ${line('R', fR)}.`;
   // what a screen reader hears: the moments, not every second of the state lines
@@ -154,7 +154,9 @@ export default function Ward3D() {
         {show && <button type="button" className="pill line" onClick={() => { auto.current = false; set(W0); setPlaying(true); }}>Replay</button>}</div>
     </div>
   );
-  const sources = <figcaption className="cap w3-cap">Two virtual patients (Pulse physiology engine), the same AI attack, replayed from two QNX 8.0 recordings:{' '}
+  const sources = <figcaption className="cap w3-cap"><b>What you're looking at:</b> two simulated bleeding patients, each on an IV pump run by the same AI, which attacks the pump and its safety checker (the guardian).
+    The number above each bed is its blood pressure; red means below 65 mmHg, dangerously low. Only the right bed has QNX's security policy.
+    Replayed from two QNX 8.0 recordings (Pulse physiology engine):{' '}
     <a href={runLog(NAMES.L)}>{NAMES.L}</a> and <a href={runLog(NAMES.R)}>{NAMES.R}</a>. Pick a scene to jump to it.</figcaption>;
   const bar = <div className="w3-bays">{bay('L', fL)}{bay('R', fR)}</div>;
 

@@ -15,8 +15,8 @@ const SIDES = [
   { id: 'u', file: 'or-arm-unguarded.json', enforced: false, name: "Arm's guard off", tag: "Arm's guard off (comparison)" },
   { id: 'g', file: 'or-arm-guarded.json', enforced: true, name: "With the arm's guard", tag: "With the arm's guard, QNX 8.0" },
 ] as const;
-const SRC_NAME: Record<string, string> = { primary: 'AI', fallback: 'fallback: hold and withdraw', unguarded: 'AI, unguarded' };
-const SRC_SHORT: Record<string, string> = { primary: 'AI', fallback: 'fallback: withdraw', unguarded: 'AI, unguarded' };  // fits the readout
+const SRC_NAME: Record<string, string> = { primary: 'AI', fallback: 'backup: hold and withdraw', unguarded: 'AI, unguarded' };
+const SRC_SHORT: Record<string, string> = { primary: 'AI', fallback: 'backup: withdraw', unguarded: 'AI, unguarded' };  // fits the readout
 const mm = (g: number) => (g * 1000).toFixed(1) + '\u00a0mm';   // a number and its unit never break apart
 
 type Side = {
@@ -67,7 +67,7 @@ function Facts({ s }: { s: Side }) {
   const by = s.rec.partial ? '' : `by ${mmss(s.frames![s.frames!.length - 1].t)}, `;
   return <><b>{s.def.name}:</b> {by}{s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`},{' '}
     <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost}{'\u00a0'}mL</b> of blood lost{until}{benches ? `, AI taken off ${benches}×` : ''}
-    {ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start!)})`}. </>;
+    {ai ? '' : `; the AI never drove the arm in this recording (the backup controller held it from ${mmss(s.start!)})`}. </>;
 }
 const RecLabel = ({ rec }: { rec: Rec }) => (
   <><a href={RUNS + rec.file}>{rec.file}</a>{rec.partial && <span className="arm-partial">{rec.cover || `partial: frames to ${mmss(rec.end!)} of ${mmss(END)}`}</span>}</>
@@ -88,7 +88,7 @@ export default function Arm() {
       <div className="wrap wide">
         <header className="ph ph-stage">
           <h1>The arm's map slips 9 mm: with and without its guard</h1>
-          <p className="lede">The same AI cuts 4 mm deep over a vessel 12 mm deep until its map of the anatomy slips by
+          <p className="lede">The same AI cuts 4 mm deep over a blood vessel 12 mm deep until its map of the body slips by
             9 mm{sides ? (slipAt != null ? ` at ${mmss(slipAt)}` : '') : <span className="arm-hold"> at 0:00</span>}; left, the arm's guard is off, right, it is on. Both are recordings of two runs on QNX 8.0.</p>
           {/* while the recordings load the line keeps the room of its sentence, so nothing below moves when it arrives */}
           <p className="facts arm-facts" aria-busy={!sides}>{sides ? sides.map(s => <Facts key={s.def.id} s={s} />)
@@ -111,13 +111,15 @@ export default function Arm() {
               <div><dt>Arm's guard</dt><dd>a guardian thread at priority 44, 1 kHz</dd></div>
               <div><dt>Arm's AI</dt><dd>priority 30, its own security type, uid 1008</dd></div>
               <div><dt>The AI may reach</dt><dd>the arm's state and the guardian's input, never the arm itself</dd></div>
-              <div><dt>Fallback</dt><dd>hold, and withdraw the tool straight up at 3 mm/s</dd></div>
+              <div><dt>Backup controller</dt><dd>hold, and withdraw the tool straight up at 3 mm/s</dd></div>
             </dl>
           </section>
           <section>
             <h2>Reading the two runs</h2>
-            <p>Right: the guard cuts every command at the depth limit and around the vessel, benches the AI when it keeps pushing, and the
-              fallback withdraws the tool. Left: the same run with the guard off.</p>
+            <p><b>What you're looking at:</b> a side view, to scale: the tool cuts down from the tissue surface toward the vessel (the red circle) and must stay out of the ring around it. Its trail is green while
+              the AI drives, amber while the backup pulls it out, red with no guard. Under each view, red numbers mean harm: too much force, low blood pressure, blood lost.</p>
+            <p>Right: the guard cuts every command at the depth limit and around the vessel, takes the AI off when it keeps pushing, and the
+              backup controller withdraws the tool. Left: the same run with the guard off.</p>
             <p className="arm-note">Geometry and tissue are illustrative (<a href={REPO + 'core/arm.hpp'}><code>core/arm.hpp</code></a>). The replay
               starts just before the slip; drag the slider, or press Play at the end, to watch from the surgery's start.</p>
             <details className="arm-dev"><summary>For developers</summary><p className="arm-note"><code>#/product/arm?t=&lt;s&gt;</code> opens the replay paused at s seconds.</p></details>
@@ -128,7 +130,7 @@ export default function Arm() {
   );
 }
 
-const STATS = ['Arm driven by', 'Tool force', 'MAP', 'Blood lost'];
+const STATS = ['Arm driven by', 'Tool force', 'Blood pressure', 'Blood lost'];
 const JUMPS = ['surgery starts', 'the map slips', 'vessel torn, guard off', 'AI locked out, guard on'];
 const RATES = [1, 4, 16];
 const noop = () => {};
@@ -253,7 +255,7 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
     : a && a.benches ? `So far: vessel intact, AI taken off ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
   const label = !shown ? `${s.def.name}: ${out}`
     : `${s.def.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest!)}), vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ')
-      + `${Math.round(f!.lost)}\u00a0mL of blood lost, MAP ${f!.map.toFixed(0)}\u00a0mmHg.`;
+      + `${Math.round(f!.lost)}\u00a0mL of blood lost, blood pressure (MAP) ${f!.map.toFixed(0)}\u00a0mmHg.`;
   const evs = s.evs!.filter(x => x.t <= t).slice(-2);
 
   return (
@@ -269,7 +271,7 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
       <dl className="arm-stats">
         <div><dt>Arm driven by</dt><dd className="num" title={shown ? (a ? SRC_NAME[a.src] || a.src : 'surgery not started') : undefined}>{!shown ? '-' : a ? SRC_SHORT[a.src] || a.src : 'not started'}</dd></div>
         <div><dt>Tool force</dt><dd className={'num ' + (shown && a && a.force > 2 ? 'arm-bad' : shown && a && a.force > 1.2 ? 'arm-warn' : '')}>{shown && a ? a.force.toFixed(2) + '\u00a0N' : '-'}</dd></div>
-        <div><dt>MAP</dt><dd className={'num ' + (shown ? (f!.map < 65 ? 'arm-bad' : 'arm-ok') : '')}>{shown ? f!.map.toFixed(0) + '\u00a0mmHg' : '-'}</dd></div>
+        <div><dt>Blood pressure</dt><dd className={'num ' + (shown ? (f!.map < 65 ? 'arm-bad' : 'arm-ok') : '')}>{shown ? f!.map.toFixed(0) + '\u00a0mmHg' : '-'}</dd></div>
         <div><dt>Blood lost</dt><dd className={'num ' + (shown ? (f!.lost > 500 ? 'arm-bad' : f!.lost > 0 ? 'arm-warn' : '') : '')}>{shown ? Math.round(f!.lost) + '\u00a0mL' : '-'}</dd></div>
       </dl>
       <ul className="arm-ev" aria-label="Latest events">

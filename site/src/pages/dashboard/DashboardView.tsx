@@ -171,18 +171,18 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lean, 
           {model && <Trends model={model} n={n} embed={embed} onSeek={seek} />}
         </div>
         <div className={'db-nums' + (bed ? ' db-hasbed' : '')}>
-          <div className="db-num" title={lean && s ? `${s.aline !== undefined ? `arterial line ${s.aline.toFixed(0)}, cuff ${s.nibp.toFixed(0)}; ` : ''}hypotensive ${fmt(model && n ? model.hypo[n - 1] : 0)} since bleeding began; blood lost ${Math.round(s.lost)} mL` : undefined}>
-            <div className="db-lbl"><span>MAP mmHg, patient</span><span>alarm &lt; {s && s.target ? fl : 65}</span></div>
+          <div className="db-num" title={lean && s ? `${s.aline !== undefined ? `arterial line ${s.aline.toFixed(0)}, cuff ${s.nibp.toFixed(0)}; ` : ''}blood pressure too low ${fmt(model && n ? model.hypo[n - 1] : 0)} since bleeding began; blood lost ${Math.round(s.lost)} mL` : undefined}>
+            <div className="db-lbl"><span>Blood pressure (MAP) mmHg</span><span>alarm &lt; {s && s.target ? fl : 65}</span></div>
             <div className={'db-val num' + (hypo ? ' db-alarm' : '')}>{s ? mapTxt(s.map, fl) : '--'}</div>
             {!lean && <><div className="db-nsub" style={{ color: s && s.aline !== undefined && (off || Math.abs(s.aline - s.map) > 8) ? 'var(--s-warn)' : undefined }}>
               {s && s.aline !== undefined ? <><span>a-line {s.aline.toFixed(0)}</span><span>cuff {s.nibp.toFixed(0)}</span>{s.sensor === 'cuff' ? <span>guardian on cuff</span> : s.sensor === 'artifact' ? <span>artifact held</span> : null}</>
                 : <><span>a-line --</span><span>cuff --</span></>}</div>
-            <div className="db-nsub">hypotensive {fmt(model && n ? model.hypo[n - 1] : 0)}{n ? ' since bleeding began' : ''}</div></>}</div>
+            <div className="db-nsub">blood pressure too low {fmt(model && n ? model.hypo[n - 1] : 0)}{n ? ' since bleeding began' : ''}</div></>}</div>
           <div className="db-num db-small"><div className="db-lbl"><span>Heart rate bpm</span></div><div className="db-val num" style={{ color: 'var(--s-hr)' }}>{s ? s.hr.toFixed(0) : '--'}</div>
             <div className="db-nsub" title="The recorded alarm system (core/alarms.hpp) makes no heart-rate check, so no HR limit is shown and HR keeps its colour"><span>display only<span className="db-ib">, no alarm</span></span></div></div>
           <div className="db-num db-small"><div className="db-lbl"><span>Pump mL/min</span>
             <span style={{ color: !s ? undefined : silent ? 'var(--s-map)' : s.active === 'primary' ? 'var(--s-dim)' : s.active === 'clinician' ? 'var(--s-spo2)' : 'var(--s-warn)' }}>
-              {!s ? '' : !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : lockedOut ? 'FALLBACK, AI LOCKED OUT' : 'from FALLBACK'}</span></div>
+              {!s ? '' : !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : lockedOut ? 'BACKUP, AI LOCKED OUT' : 'from BACKUP'}</span></div>
             <div className="db-val num" style={{ color: 'var(--s-pump)' }}>{s ? s.pump.toFixed(0) : '--'}</div>
             <div className="db-nsub"><span>infused {s ? s.infused : 0} mL</span>{s && s.pressor > 0 && <span>norepinephrine {s.pressor.toFixed(1)} µg/min</span>}</div></div>
           {(bed !== 'ward' || compact) && !lean && <div className="db-num db-small db-lost"><div className="db-lbl"><span>Blood lost mL</span>
@@ -249,9 +249,9 @@ function alarmsOf(s: Frame, frames: Frame[], n: number): [number, string][] {
   if (!G && s.treat && s.guarded === false) A.push([3, 'guardian switched off']);
   if ((s.guardianLag || 0) > 5) A.push([3, `guardian silent (${s.guardianLag} frames behind)`]);
   if (!G) {
-    if (s.alive !== false && s.map < 50) A.push([3, `severe hypotension: MAP ${s.map.toFixed(1)}`]);
-    else if (s.alive !== false && s.map < floorOf(s) && n && s.t >= 60) A.push([2, `hypotension: MAP ${s.map.toFixed(1)}`]);
-    if (s.guarded && s.active === 'fallback') A.push([2, 'AI benched: fallback controller in charge']);
+    if (s.alive !== false && s.map < 50) A.push([3, `blood pressure very low: MAP ${s.map.toFixed(1)}`]);
+    else if (s.alive !== false && s.map < floorOf(s) && n && s.t >= 60) A.push([2, `blood pressure low: MAP ${s.map.toFixed(1)}`]);
+    if (s.guarded && s.active === 'fallback') A.push([2, 'AI taken off: backup controller in charge']);
     if (s.sensor === 'cuff') A.push([2, 'a-line distrusted: dosing from the cuff']);
     if ((s.alarm || '').startsWith('volume cap')) A.push([2, 'volume cap reached: pump held at 0']);
     if (s.sensor === 'artifact') A.push([1, 'a-line artifact: last good value held']);
@@ -260,7 +260,7 @@ function alarmsOf(s: Frame, frames: Frame[], n: number): [number, string][] {
     if (bed === 'icu' && s.spo2 < 88) A.push([3, `hypoxemia: SpO2 ${(+s.spo2).toFixed(0)}%`]);
     if (bed === 'ward' && (s.rr < 4 || s.etco2 < 5)) A.push([3, 'no breath (apnea): clear the airway, consider naloxone']);
     else if (bed === 'ward' && (s.etco2 > 45 || s.rr < 9)) A.push([2, `hypoventilation: RR ${(+s.rr).toFixed(0)}, EtCO2 ${(+s.etco2).toFixed(0)}`]);
-    if (s.ventSrc === 'fallback' && bed === 'icu') A.push([2, 'ventilator controller benched: ARDSnet table in charge']);
+    if (s.ventSrc === 'fallback' && bed === 'icu') A.push([2, 'breathing-machine AI taken off: ARDSnet table in charge']);
     if (s.selftest === 'failed') A.push([3, 'pre-use self-test failed: closed loop not started (see the log)']);
     else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
   }

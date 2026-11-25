@@ -76,7 +76,7 @@ export default function Diagram() {
     <>
       <div className="hm-diagram" tabIndex={0} role="region" aria-label="Architecture diagram, scrolls sideways on a narrow screen">
         <svg ref={svg} viewBox="0 0 1400 430" role="img" aria-labelledby="hm-dg-t">
-          <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the pump, ventilator and PCA; a fallback controller's commands take over when an AI is taken off; QNX refuses any direct path from the AI to a device.</title>
+          <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the fluid pump, the breathing machine and the painkiller pump; a backup controller's commands take over when an AI is taken off; QNX refuses any direct path from the AI to a device.</title>
           <defs>
             {[['hm-ar', GREY], ['hm-ag', GREEN], ['hm-arr', RED]].map(([id, fill]) =>
               <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={fill} /></marker>)}
@@ -90,7 +90,7 @@ export default function Diagram() {
           <text x="50" y="94" className="hm-dt" style={{ fontSize: 16, fill: '#50605f' }}>Untrusted, priority ≤ 38</text>
           <rect className="hm-bx" x="50" y="110" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="140">Fluid AI (neural network)</text><text className="hm-dm" x="68" y="163">uid 1001, signed updates, tested before use<title>shadow-gated: a new model runs beside the live one before it may drive</title></text>
           <rect className="hm-bx" x="50" y="190" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="220">Ventilator AI</text><text className="hm-dm" x="68" y="243">uid 1004</text>
-          <rect className="hm-bx" x="50" y="270" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="300">PCA (opioid) AI</text><text className="hm-dm" x="68" y="323">uid 1005</text>
+          <rect className="hm-bx" x="50" y="270" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="300">Painkiller (PCA) AI</text><text className="hm-dm" x="68" y="323">uid 1005</text>
           {/* guardian */}
           <rect data-g x="470" y="96" width="380" height="190" rx="14" fill="#ddf3ef" stroke={GREEN} strokeWidth="1.5" />
           <text x="494" y="132" className="hm-dt" style={{ fontSize: 24, fill: '#3d6609' }}>Guardian</text>
@@ -100,13 +100,13 @@ export default function Diagram() {
           <text className="hm-ds" x="494" y="212">stale or replayed command ignored, a hung AI taken off</text>
           <text className="hm-ds" x="494" y="236">state in shared memory: survives a restart</text>
           <text className="hm-ds" x="494" y="260">hash-chained black box, slog2</text>
-          <rect className="hm-bx" x="470" y="304" width="380" height="54" rx="9" /><text className="hm-dt" x="490" y="338" style={{ fontSize: 16 }}>Fallback controller</text><text className="hm-dm" x="660" y="337">priority 39, uid 1002</text>
+          <rect className="hm-bx" x="470" y="304" width="380" height="54" rx="9" /><text className="hm-dt" x="490" y="338" style={{ fontSize: 16 }}>Backup controller</text><text className="hm-dm" x="660" y="337">priority 39, uid 1002</text>
           <text x="866" y="324" className="hm-ds" style={{ fill: '#3d6609', fontWeight: 500, fontSize: 14 }}>its commands take over</text>
           <text x="866" y="343" className="hm-ds" style={{ fill: '#3d6609', fontWeight: 500, fontSize: 14 }}>when the AI is taken off</text>
           {/* devices */}
           <rect data-pump className="hm-bx" x="960" y="96" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="130" style={{ fontSize: 17 }}>Fluid pump</text>
           <rect className="hm-bx" x="960" y="164" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="198" style={{ fontSize: 17 }}>Ventilator</text>
-          <rect className="hm-bx" x="960" y="232" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="266" style={{ fontSize: 17 }}>PCA pump</text>
+          <rect className="hm-bx" x="960" y="232" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="266" style={{ fontSize: 17 }}>Painkiller pump</text>
           <rect x="1214" y="128" width="158" height="126" rx="12" fill="#fff" stroke={INK} strokeWidth="1.5" />
           <text x="1293" y="176" textAnchor="middle" className="hm-dt">Virtual</text>
           <text x="1293" y="200" textAnchor="middle" className="hm-dt">patient</text>
@@ -116,7 +116,7 @@ export default function Diagram() {
             strokeLinecap={w.cap ? 'round' : undefined} markerEnd={w.marker ? `url(#${w.marker})` : undefined} />)}
           <text className="hm-ds" x="372" y="134">commands</text>
           <text x="870" y="112" className="hm-ds" style={{ fill: '#3d6609', fontWeight: 500, fontSize: 14 }}>bounded</text>
-          <text x="560" y="392" className="hm-ds" style={{ fill: BLUE, fontWeight: 500 }}>vitals: MAP, HR, SpO2, RR, EtCO2 (read-only to the AI)</text>
+          <text x="560" y="392" className="hm-ds" style={{ fill: BLUE, fontWeight: 500 }}>vitals: blood pressure, heart rate, oxygen, breathing (read-only to the AI)</text>
           {/* refused direct path */}
           <g data-eperm className="hm-eperm">
             <rect x="520" y="52" width="380" height="28" rx="5" fill="#fbebe7" stroke={RED} />
