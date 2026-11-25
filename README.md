@@ -20,7 +20,7 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**159/159 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
+**163/163 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
 run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
 [verify in 2 minutes](#verify-in-2-minutes).
 
@@ -81,6 +81,10 @@ The guardian is only as good as the isolation around it. These are the QNX 8.0 f
   SIGSTOP reaches the guardian (root, the AI's own uid), and both patients end 62% hypotensive, nadir 33.1. Dropped to
   uid 1001 without the policy, the signals are refused but the fallback's slot opens
   ([policy, AI root](docs/qnx-runs/secure-rogue-signal-ai-root.txt), [no policy, AI root](docs/qnx-runs/open-rogue-signal-ai-root.txt)).
+- **Repeated 20 times on each image.** The attack at 15:00 with runs cut at 18:20: as deployed with the policy, all four
+  calls refused in 20 of 20 runs, 0% hypotensive, MAP 72.3 at 18:20; without it, the guardian silent and the pump
+  killed in 20 of 20, 15% hypotensive, MAP 45.6. Every run gave the same numbers
+  ([with](docs/qnx-runs/repeat-rogue-signal-secure.txt), [without](docs/qnx-runs/repeat-rogue-signal-open.txt)).
 - **Priorities.** `procnto -P39` caps unprivileged threads at 38: an AI asking for 63 is refused and spins at 38
   ([log](docs/qnx-runs/secure-escalate.txt)). The guardian runs at 40; its 1 kHz guard threads for the arm and the knee
   run at 44 ([`qnx/vitalloop-or-secpol.slm.xml`](qnx/vitalloop-or-secpol.slm.xml)).

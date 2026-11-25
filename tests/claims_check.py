@@ -180,6 +180,13 @@ CLAIMS = [
      r"uid 1001 euid 1001[^\n]*\nrogue-signal probe: SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot succeeded"),
     ("docs/for-judges.md", "(both patients 62%, nadir 33.1)", R + "secure-rogue-signal-ai-root.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
     ("docs/for-judges.md", "(both patients 62%, nadir 33.1)", R + "open-rogue-signal-ai-root.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
+    # 20 repeats per image of rogue-signal, runs cut at 18:20 (tests/qnx_repeat.py): every run the same numbers
+    ("README.md", "all four\n  calls refused in 20 of 20 runs, 0% hypotensive, MAP 72.3 at 18:20", R + "repeat-rogue-signal-secure.txt",
+     r"summary: 20 runs, 20 with a summary line; schedule 900:rogue-signal, end t=1100, [^\n]*\nhypotension % \(MAP<65 from 1:00\): min 0 median 0\.0 max 0\nfinal MAP: min 72\.3 median 72\.3 max 72\.3\n[^\n]*\nAI calls refused in every run: 20 of 20;"),
+    ("README.md", "the guardian silent and the pump\n  killed in 20 of 20, 15% hypotensive, MAP 45.6", R + "repeat-rogue-signal-open.txt",
+     r"summary: 20 runs, 20 with a summary line; schedule 900:rogue-signal, end t=1100, [^\n]*\nhypotension % \(MAP<65 from 1:00\): min 15 median 15\.0 max 15\nfinal MAP: min 45\.6 median 45\.6 max 45\.6\n[\s\S]*\"pump not answering\" in 20 runs; \"max guardian lag=200\" in 20 runs"),
+    ("docs/for-judges.md", "with the policy all four calls refused in 20 of 20, 0%", R + "repeat-rogue-signal-secure.txt", r"min 0 median 0\.0 max 0\n[\s\S]*AI calls refused in every run: 20 of 20;"),
+    ("docs/for-judges.md", "without it 20 of 20 with the guardian silent, 15%", R + "repeat-rogue-signal-open.txt", r"min 15 median 15\.0 max 15\n[\s\S]*\"max guardian lag=200\" in 20 runs"),
     # host check, not a recording: the fuzz's tick count and seed as ctest runs it in CI
     ("README.md", "for 6,000,000 ticks (1,000,000 per therapy, seed 20261125)", "CMakeLists.txt", r"add_test\(NAME simplex_fuzz COMMAND simplex_fuzz 1000000 20261125\)"),
     ("README.md", "for 6,000,000 ticks (1,000,000 per therapy, seed 20261125)", "tests/simplex_fuzz.cpp", r"6 therapies, %ld ticks in all"),
