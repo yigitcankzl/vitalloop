@@ -3174,6 +3174,15 @@
    "why": "no reaction rows"
   },
   {
+   "run": "pump-priority-check",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
    "run": "qnx-os-evidence",
    "rows": 0,
    "over": 0,
@@ -3321,6 +3330,7 @@
   "plain-no-treatment",
   "plms-guardian-secure",
   "plms-guardian",
+  "pump-priority-check",
   "qnx-os-evidence",
   "qtd-signed-binaries",
   "repeat-rogue-signal-open",
