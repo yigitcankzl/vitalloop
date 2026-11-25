@@ -31,7 +31,7 @@ const FEATURES: Feature[] = [
   { id: 'plan', plain: "A runaway AI is stopped", name: 'SCHED_FIFO priority plan and the guardian\'s watchdog', term: 'SCHED_FIFO · SIGKILL', stops: 'a runaway AI starving the guardian: the guardian outranks every AI, so its watchdog still runs and kills the runaway',
     head: 'Runaway AI killed in 1.2 s',
     log: 'twin-cpu-hog', lines: [[12, '907s  watchdog: hung primary killed (pid 1159186)'], [18, 'L: hypotension (MAP<65) 62% of the run after bleeding starts, nadir 33.1, MAP at the end 38.3 (the pump stopped itself at 912 s; the guardian never ran again)'], [19, 'R: hypotension 1%, nadir 64.6, MAP at the end 78.6']],
-    result: 'with the plan the runaway is killed by the watchdog 6 frames after the fault (1.2 s wall); flat priorities: 62% hypotensive, ends at MAP 38', src: [['qnx/common.hpp', 50], ['qnx/vl_guardian.cpp', 1925]] },
+    result: 'with the plan the runaway is killed by the watchdog 6 frames after the fault (1.2 s wall); flat priorities: 62% hypotensive, ends at MAP 38', src: [['qnx/common.hpp', 51], ['qnx/vl_guardian.cpp', 1925]] },
   { id: 'slm', plain: "A crashed guardian comes back", name: 'SLM restarts, state in shared memory', term: 'SLM · shm_open', stops: 'a crashed guardian leaving the pump unguarded: SLM starts it again and it restores its state from shared memory',
     head: 'A crashed guardian is restarted',
     log: 'secure-1cpu-all-faults', lines: [[16, '803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)'], [58, 'guardian-crash  guardian restarted            2    0.65  fallback  <= 2.0 s ok']],
