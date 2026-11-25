@@ -1,153 +1,72 @@
-/* Home (class prefix hm-). The claim, then the recording that backs it, as wide as the page. */
-.hm code { color:var(--ink); }
-/* the headline is a step above the inner pages' 44 px; the text block stays compact (about 250 px at 1440x900) so the 3D stage below it fits */
-.hm-hero { padding-top:18px; padding-bottom:40px; }
-.hm-pitch { margin-bottom:14px; }
-.hm-h1 { margin:0 0 10px; font-size:clamp(40px, 3.35vw, 56px); line-height:1.04; }
-/* headline, then the sentence, then the two actions under it, left aligned, then the scene */
-/* the sentence and the two actions share a row where they fit (one column under 1100 px) */
-.hm-lede-row { display:flex; align-items:flex-end; justify-content:space-between; gap:14px 40px; }
-.hm-lede { max-width:74ch; margin:0; }
-.hm-act { display:flex; align-items:center; gap:22px; white-space:nowrap; animation:hm-fade .45s .22s both; }
-.hm-act a:not(.btn) { font-weight:500; }
-@media (min-width:1700px) { .hm-h1 { line-height:1; margin-bottom:16px; } .hm-hero { padding-top:44px; } .hm-pitch { margin-bottom:26px; } }
-/* short laptop screens (1366x768): a smaller headline and less air, so the headline, the actions and most of the stage fit */
-@media (max-height:820px) and (min-width:901px) { .hm-hero { padding-top:12px; } .hm-h1 { font-size:42px; margin-bottom:6px; } .hm-lede-row { gap:10px 40px; } .hm-pitch { margin-bottom:10px; } }
+/* Home (class prefix hm-): hero, the 3D stage, one sentence, the A/B numbers, the three steps, the OR window, the features, verify. */
+.hm-hero { text-align:center; padding-block:96px 56px; }
+.hm-kicker { font-size:21px; color:var(--ink2); font-weight:500; margin:0 0 18px; }
+.hm-hero h1 { font-size:clamp(44px, 6.6vw, 92px); line-height:.98; letter-spacing:-.05em; max-width:13em; margin:0 auto; }
+.hm-sub { font-size:clamp(19px, 2vw, 23px); color:var(--ink2); max-width:30em; margin:26px auto 34px; }
+.hm-cta { display:flex; justify-content:center; flex-wrap:wrap; gap:14px; }
+.hm-meta { font-size:15px; color:var(--ink2); margin:18px 0 0; }
+.hm-stage { padding-bottom:96px; scroll-margin-top:calc(var(--bar) + 16px); }
+/* the 3D hero's place while its chunk loads: the window's height (ward.css), with the poster */
+.w3-hold { height:calc(clamp(400px, min(calc(100svh - 300px), 52vw), 600px) + 140px); border-radius:14px; background:#eef1f3 center 55% / cover no-repeat; box-shadow:var(--shadow); }
+.w3-hold.w3-still { background-image:none; }
+@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + 220px); background-size:100% auto; } }
 
-/* the QNX 8.0 mechanisms under the scene: plain words first, the QNX term second, each a link to its proof */
-.hm-qnx { list-style:none; margin:8px 0 0; padding:0; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; animation:hm-fade .45s .3s both; }
-.hm-qnx a { display:flex; flex-direction:column; gap:1px; height:100%; box-sizing:border-box; padding:5px 12px 6px; border:1px solid var(--rule); border-radius:var(--r-ctl); background:#fff; color:var(--ink); text-decoration:none; }
-.hm-qnx a:hover, .hm-qnx a:focus-visible { border-color:var(--link); }
-.hm-qnx b { font:600 14.5px/1.2 var(--head); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hm-qnx b::after { content:'\00a0→'; color:var(--link); }
-.hm-qnx code span { white-space:nowrap; }
-.hm-qnx code { font:12px/1.25 var(--mono); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink2); background:none; padding:0; }
-.hm-nomotion .hm-qnx { animation:none; }
-/* load: the two headline lines rise out of their own line box, then the lede, then the screen powers on */
-.hm-line { display:block; overflow:hidden; padding-bottom:.12em; margin-bottom:-.12em; }
-.hm-line > span { display:block; animation:hm-rise .5s var(--ease) both; }
-.hm-line + .hm-line > span { animation-delay:.09s; }
-.hm-lede { animation:hm-fade .45s .22s both; }
-@keyframes hm-rise { from { transform:translateY(108%); } }
-@keyframes hm-fade { from { opacity:0; } }
-.hm-nomotion .hm-line > span, .hm-nomotion .hm-lede, .hm-nomotion .hm-act { animation:none; }
+/* one sentence, light grey to ink as it scrolls */
+.hm-say { padding-block:120px; }
+.hm-say-p { font-size:clamp(30px, 4.2vw, 52px); line-height:1.16; letter-spacing:-.035em; font-weight:600; max-width:21em; margin:0; }
+.hm-say-p span { color:#cfcfca; transition:color .25s; } .hm-say-p span.on { color:var(--ink); }
 
-/* the recording: a screen, so it is dark like the monitors it replays */
-.hm-duo { position:relative; margin:0; padding:14px 22px 12px; min-width:0; overflow:hidden; }
-.hm-duo-in { display:flex; flex-direction:column; gap:10px; min-width:0; height:100%; animation:hm-fade .3s .56s both; }
-.hm-on { position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; background:#e8eef4; pointer-events:none; z-index:3; animation:hm-on .62s .2s cubic-bezier(.4,0,.2,1) both; }
-@keyframes hm-on { 0% { transform:scaleX(0); opacity:1; } 50% { transform:scaleX(1); opacity:1; } 62% { transform:scaleX(1) scaleY(1); opacity:.9; } 100% { transform:scaleX(1) scaleY(260); opacity:0; } }
-.hm-quiet .hm-on { display:none; } .hm-quiet .hm-duo-in { animation:none; }
-.hm-duo-hd { display:flex; align-items:center; gap:14px; }
-.hm-duo-hd b { font:600 17px var(--head); color:#c9d5df; letter-spacing:.01em; }
-.hm-lr { color:var(--s-dim); font-size:14.5px; line-height:1.3; min-width:0; }
-.hm-clock { color:var(--s-dim); font:500 16px var(--head); font-variant-numeric:tabular-nums; margin-left:auto; white-space:nowrap; }
-.hm-duo-hd button { background:none; color:var(--s-txt); border:1px solid #3a4a59; border-radius:var(--r-ctl); padding:5px 14px; font:500 14px var(--body); cursor:pointer; }
-.hm-duo-hd button:hover { border-color:var(--s-txt); }
-.hm-pts { display:grid; grid-template-columns:1fr 1fr; gap:0; border-top:1px solid var(--s-line); border-bottom:1px solid var(--s-line); }
-.hm-pt { position:relative; padding:9px 18px 7px 0; overflow:hidden; min-width:0; }
-.hm-pt + .hm-pt { padding-left:22px; border-left:1px solid var(--s-line); }
-.hm-bad { --c:var(--s-map); } .hm-ok { --c:var(--s-ok); }
-.hm-flash { position:absolute; inset:0; box-shadow:inset 0 0 0 2px var(--s-bad); opacity:0; pointer-events:none; z-index:1; }
-.hm-who { position:relative; font:600 15px var(--head); letter-spacing:.01em; color:var(--c); }
-.hm-vals { position:relative; display:flex; gap:32px; align-items:flex-end; margin-top:2px; }
-.hm-vals > div { display:flex; flex-direction:column; }
-.hm-flip { position:relative; }
-.hm-k { font:500 13px var(--head); letter-spacing:.02em; color:var(--s-dim); white-space:nowrap; }
-.hm-v { font:600 clamp(44px, min(5vw, 7.4vh), 80px)/.95 var(--head); color:var(--c); font-variant-numeric:tabular-nums; }
-.hm-v.hm-low { color:var(--s-map); }
-.hm-v.hm-low.hm-playing { animation:hm-blink 1s steps(2) infinite; }   /* the monitor's alarm, only while the recording plays */
-@keyframes hm-blink { 50% { opacity:.45; } }
-.hm-solo .hm-v.hm-low { animation:none; }
-.hm-odo { display:inline-flex; }
-.hm-odo-d { display:inline-block; height:.95em; overflow:hidden; }
-.hm-odo-d > span { display:flex; flex-direction:column; transition:transform .22s var(--ease); will-change:transform; }
-.hm-odo-d > span > span { height:.95em; line-height:.95em; text-align:center; }
-.hm-quiet .hm-odo-d > span, .hm-snap .hm-odo-d > span { transition:none; }
-.hm-v2 { display:block; font:600 clamp(20px, 1.9vw, 30px)/1.1 var(--head); color:#d7e2ec; font-variant-numeric:tabular-nums; white-space:nowrap; transform-origin:50% 50%; }
-.hm-v2.hm-alarm { color:var(--s-map); }
-/* the latest event: up to two lines, room for both kept so the panels do not jump */
-.hm-ev { position:relative; margin-top:6px; font:400 13.5px/1.4 var(--body); color:#b3c1ce; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; line-clamp:2; -webkit-box-orient:vertical; min-height:2.8em; margin-top:4px; }
-.hm-tm { color:var(--s-dim); margin-right:6px; }
-/* chart annotation at the attack line: what the kernel refused on the secured target (placed by draw()) */
-.hm-stamp { position:absolute; left:60px; right:14px; top:30px; z-index:2; padding:0 0 0 16px; font:13px/1.5 var(--body); color:#b3c1ce; pointer-events:none; text-wrap:balance; }
-.hm-stamp::before { content:''; position:absolute; left:0; top:.72em; width:11px; border-top:1px solid var(--s-ok); }
-.hm-stamp > span { background:rgba(5,8,11,.86); box-decoration-break:clone; -webkit-box-decoration-break:clone; padding:1px 4px; }
-.hm-stamp b { color:var(--s-ok); font-weight:600; }
-/* each refusal stamps in, one after another */
-.hm-ref { display:inline-block; animation:hm-stamp .3s cubic-bezier(.2,1.4,.4,1) both; transform-origin:0 60%; }
-@keyframes hm-stamp { 0% { opacity:0; transform:scale(1.5); color:var(--s-ok); } 60% { opacity:1; color:var(--s-ok); } 100% { opacity:1; transform:none; } }
-.hm-quiet .hm-ref { animation:none; }
-/* the plot; the refusal annotation is positioned over it (.hm-plot-w) and, on a phone, set under it */
-.hm-plot-w { position:relative; }
-.hm-plot { position:relative; height:clamp(280px, 44vh, 440px); }
-.hm-plot canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
-.hm-duo .hm-cap { color:var(--s-dim); font-size:13.5px; line-height:1.4; margin:0; max-width:none; }
-/* ?solo=1: the panel alone, over the whole window */
-.hm-duo.hm-solo { position:fixed; inset:0; z-index:50; height:100vh; border-radius:0; }
-.hm-solo .hm-plot-w { flex:1; min-height:0; display:flex; flex-direction:column; }
-.hm-solo .hm-plot { flex:1; height:auto; min-height:0; }
+/* the A/B numbers: two cards, QNX's with the lime border */
+.hm-res { text-align:center; }
+.hm-nums { display:grid; grid-template-columns:1fr 1fr; gap:24px; max-width:820px; margin:64px auto 0; }
+.hm-nums > div { background:#fff; border:1px solid var(--rule); border-radius:20px; padding:32px 24px 12px; }
+.hm-nums .us { border:2px solid var(--brand); box-shadow:0 0 0 6px rgba(187,244,83,.25); }
+.hm-nums h3 { font-size:17px; color:var(--ink2); font-weight:600; letter-spacing:0; margin-bottom:18px; }
+.hm-nums b { display:block; font-size:clamp(44px, 5.4vw, 64px); letter-spacing:-.04em; line-height:1; font-variant-numeric:tabular-nums; }
+.hm-nums div:not(.us) b { color:var(--bad); }
+.hm-nums span { display:block; color:var(--ink2); margin:6px 0 22px; }
 
-/* sections: one paper page, set apart by space and their headings */
-.hm-blk { padding:44px 0; }
-.hm-hero + .hm-blk { padding-top:24px; } .hm-blk:last-child { padding-bottom:8px; }
-.hm-h2 { margin:0 0 14px; max-width:36ch; }
+/* numbered steps, each with where it happens */
+.hm-steps { list-style:none; padding:0; margin:64px 0 0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:44px; counter-reset:s; }
+.hm-steps li { counter-increment:s; min-width:0; }
+.hm-steps li::before { content:counter(s); display:grid; place-items:center; width:40px; height:40px; border-radius:50%; background:#fff; border:1px solid var(--rule); font-weight:700; margin-bottom:18px; }
+.hm-steps h3 { font-size:22px; margin-bottom:8px; }
+.hm-steps p { color:var(--ink2); margin:0; }
+.where { display:inline-block; font-size:13.5px; font-weight:600; padding:3px 12px; border-radius:999px; margin-top:14px; color:var(--ink2); background:#fff; border:1px solid var(--rule); }
+.where.k { color:#2f4f08; background:var(--ok-bg); border-color:transparent; }
 
-/* why QNX (the recorded A/Bs, three columns) and the product's two cards (two columns): each ending in its replays and logs */
-.hm-ab, .hm-proofs { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px 48px; border-top:1px solid var(--ink); }
-.hm-proofs { grid-template-columns:1fr 1fr; margin-top:28px; }
-.hm-ab > li, .hm-proofs > li { display:flex; flex-direction:column; padding-top:18px; min-width:0; }
-.hm-ab h3, .hm-proofs h3 { margin:0 0 8px; }
-.hm-ab p, .hm-proofs p { margin:0 0 10px; color:var(--ink2); font-size:16px; line-height:1.5; }
-.hm-ab p b, .hm-proofs p b { color:var(--ink); font-variant-numeric:tabular-nums; }
-.hm-ab .hm-big { display:flex; align-items:baseline; gap:14px; margin:0 0 10px; font:600 52px/1 var(--head); font-variant-numeric:tabular-nums; }
-.hm-big i { font-style:normal; font-size:30px; color:var(--ink3); }
-.hm-big > span { display:inline-flex; flex-direction:column; gap:4px; } .hm-big small { font:500 13px/1.2 var(--body); color:var(--ink3); }
-.hm-kick { display:block; font:500 13px/1.3 var(--body); color:var(--ink3); margin-top:2px; }
-.hm-was { color:var(--bad); } .hm-now { color:var(--ok); }
-.hm-mkt { margin:22px 0 0; color:var(--ink2); font-size:15px; }
-.hm-logs { display:flex; flex-wrap:wrap; gap:6px 20px; margin-top:auto !important; padding-top:6px; font-weight:500; }
-.hm-logs span { font-weight:400; font-size:14.5px; color:var(--ink3); }
-.hm-steps { list-style:none; margin:0 0 10px; padding:0; display:flex; flex-wrap:wrap; gap:6px 20px; font:500 13.5px/1 var(--mono); }
-.hm-steps li { position:relative; padding:5px 8px; border:1px solid var(--rule2); border-radius:var(--r-ctl); background:#fff; color:var(--ink); }
-.hm-steps li + li::before { content:'→'; position:absolute; left:-16px; top:5px; color:var(--ink3); }
+/* the operating-room display, in a window */
+.hm-win { display:block; max-width:1120px; margin:56px auto 32px; border-radius:14px; overflow:hidden; background:#20211e; box-shadow:var(--shadow); }
+.hm-win img { display:block; width:100%; height:auto; transition:opacity var(--t-hover); } .hm-win:hover img { opacity:.92; }
 
-/* the product: the operating-room display, a still of the page it opens */
-.hm-dev { display:grid; grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr); gap:0; border:1px solid var(--rule); border-radius:var(--r); overflow:hidden; background:#fff; color:var(--ink2); text-decoration:none; }
-.hm-dev:hover, .hm-dev:focus-visible { border-color:var(--link); }
-.hm-dev img { display:block; width:100%; height:auto; background:#05080b; }
-.hm-dev > span { display:flex; flex-direction:column; gap:12px; padding:24px 28px; font-size:16px; line-height:1.5; }
-.hm-dev b { font:600 24px/1.25 var(--head); color:var(--ink); }
-.hm-dev em { font-style:normal; font-weight:500; color:var(--link); margin-top:auto; } .hm-dev em::after { content:'\00a0→'; }
+/* the features: short title and one line, each opening its row on #/qnx */
+.hm-grid { list-style:none; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:40px 48px; margin:64px 0 0; }
+.hm-grid a { display:block; color:inherit; text-decoration:none; }
+.hm-grid h3 { font-size:20px; margin-bottom:6px; }
+.hm-grid h3::after { content:'\00a0→'; color:var(--brand-deep); opacity:0; transition:opacity var(--t-hover); }
+.hm-grid a:hover h3::after, .hm-grid a:focus-visible h3::after { opacity:1; }
+.hm-grid p { margin:0; color:var(--ink2); }
+.hm-two { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin:80px auto 0; }
+.hm-two > div { border:1px solid var(--rule); border-radius:20px; padding:28px; background:#fff; display:flex; flex-direction:column; }
+.hm-two h3 { font-size:22px; margin-bottom:12px; }
+.hm-two p { margin:0 0 12px; color:var(--ink2); }
+.hm-sub2 { font-size:15px; }
+.hm-more { margin:auto 0 0 !important; padding-top:6px; font-weight:500; color:var(--ink2); }
+.hm-path { list-style:none; display:flex; flex-wrap:wrap; gap:8px 22px; padding:0; margin:0 0 16px; }
+.hm-path li { position:relative; padding:5px 12px; border-radius:999px; background:var(--paper-2); font-size:14.5px; font-weight:500; }
+.hm-path li + li::before { content:'→'; position:absolute; left:-17px; color:var(--ink2); }
 
-@media (max-width:1100px) {
-  .hm-lede-row { flex-direction:column; align-items:flex-start; }
-  .hm-ab, .hm-proofs { grid-template-columns:1fr; } .hm-ab > li + li, .hm-proofs > li + li { border-top:1px solid var(--rule); }
-  .hm-dev { grid-template-columns:1fr; } .hm-dev > span { padding:18px 20px; } .hm-dev b { font-size:21px; }
-}
+.hm-get { padding-bottom:96px; }
+.hm-get .hm-steps { text-align:left; }
+.hm-get .hm-steps li::before { background:#262824; border-color:#33352f; color:#f3f4f1; }
+.hm-get .hm-steps h3 { font-size:19px; }
+.hm-get code { display:inline-block; margin-top:4px; font-size:14px; background:#262824; color:#e6e7e3; border:1px solid #33352f; padding:4px 8px; border-radius:8px; overflow-wrap:anywhere; }
+.hm-get .hm-cta { margin-top:56px; }
+
 @media (max-width:900px) {
-  .hm-hero { padding-top:24px; padding-bottom:36px; } .hm-pitch { margin-bottom:20px; } .hm-h1 { font-size:34px; } .hm-lede { font-size:16.5px; }
-  .hm-plot { height:240px; } .hm-lr { flex-basis:100%; order:3; }  .hm-duo-hd { flex-wrap:wrap; gap:6px 14px; }
-  .hm-blk { padding:32px 0; }
-  .hm-qnx { grid-template-columns:1fr 1fr; } .hm-qnx b, .hm-qnx code { white-space:normal; }
+  .hm-hero { padding-block:56px 40px; }
+  .hm-steps, .hm-grid, .hm-two, .hm-nums { grid-template-columns:1fr; }
+  .hm-stage { padding-bottom:64px; } .hm-say { padding-block:80px; }
 }
-@media (max-width:560px) {
-  .hm-act { flex-wrap:wrap; white-space:normal; }
-  .hm-ab .hm-big { font-size:44px; }
-  .hm-duo-hd b { font-size:15px; flex-basis:100%; } .hm-clock { margin-left:0; font-size:14px; } .hm-duo-hd button { margin-left:auto; } .hm-lr { font-size:13px; }
-  .hm-duo { padding:12px 12px 10px; } .hm-pt { padding:8px 8px 6px 0; } .hm-pt + .hm-pt { padding-left:10px; } .hm-vals { gap:6px 12px; flex-wrap:wrap; }
-  .hm-who { font-size:12.5px; } .hm-k { font-size:12px; } .hm-ev { font-size:12px; -webkit-line-clamp:4; line-clamp:4; } .hm-v2 { font-size:17px; }
-  .hm-plot { height:240px; }
-  /* the refusals go under the plot, in full, instead of over a narrow chart */
-  .hm-stamp { position:relative; left:auto !important; right:auto !important; top:auto !important; margin-top:8px; font-size:12.5px; text-wrap:pretty; }
-}
-/* the 3D hero's place while its chunk loads: the stage's own height (ward.css), and on phones the stage, the bay lines and the caption */
-.w3-hold { height:clamp(380px, calc(100svh - 56px - 260px), 640px); margin-bottom:35px; border-radius:10px; background:#eef1f3 center 62% / cover no-repeat; }
-/* (its background image, set in Home.tsx, is the poster: the 3D scene itself at the replay's first frame (W0), rendered from the site by Chrome; ward/Ward3D.tsx fades the live canvas in over it) */
-.w3-hold.w3-still { background-image:none; }   /* ?still asks for another frame: no poster while the chunk loads */
-@media (max-width:640px) { .w3-hold { height:calc((100vw - 2 * var(--pad)) * .75 + var(--w3-below, 226px)); background-position:center calc((100vw - 2 * var(--pad)) * .157); background-size:100% auto; background-color:#f2f4f5; } }   /* the poster contained in the 4:3 stage, as ward.css does */
-.hm-sr { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
-.hm-odo { position:relative; }
-.hm-v2.hm-late { color:#ffb020; }
-/* "See the 4 refusals": its tap area is at least 32 px tall, without moving the hero's line */
-.hm-refusals { position:relative; } .hm-refusals::before { content:''; position:absolute; inset:-6px -4px; }
+@media (max-width:440px) { .hm-kicker { font-size:18px; } .hm-hero h1 { font-size:40px; } }
+.hm-still .hm-say-p span { transition:none; }

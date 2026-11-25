@@ -1,129 +1,93 @@
-/* The 3D hero (class prefix w3-): the stage with its overlays (bay labels, the attack line, callouts, sources and controls). */
-.w3 { margin:0; position:relative; --w3-good:#0a6b41; --w3-teal:#0e6862; }
-.w3-stage { position:relative; height:clamp(380px, calc(100svh - 56px - 260px), 640px); border-radius:var(--r); overflow:hidden; background:#eef1f3 center 62% / cover no-repeat; /* its image (Ward3D.tsx): the scene at the replay's first frame, rendered from this site */
-  box-shadow:0 0 0 1px rgba(20,32,43,.06); touch-action:pan-y; }
-.w3-cv { position:absolute !important; inset:0; opacity:0; transition:opacity .7s var(--ease); }
-.w3-cv.w3-on { opacity:1; }
-.w3-vig { position:absolute; inset:0; pointer-events:none; background:radial-gradient(120% 95% at 50% 46%, transparent 62%, rgba(20,32,43,.07) 100%); }
-.w3-tags { opacity:0; transition:opacity .4s var(--ease); } .w3-tags.w3-tags-on { opacity:1; }
-.w3-bad { color:var(--bad); } .w3-good { color:var(--w3-good); }
+/* The 3D hero (class prefix w3-): a dark window holding the stage. Its bar names the two beds with their MAP; under the stage the deck
+   (play, the subtitle line with the patient clock, the scene scrubber); at the end, the outcome card over the stage. */
+.w3 { margin:0; position:relative; --w3-good:#4a7a0c; }
+.w3-win { position:relative; border-radius:14px; background:#20211e; box-shadow:var(--shadow); overflow:hidden; }
+.w3-bad { color:#ff8a78; } .w3-good { color:var(--brand); }
 
-/* callouts: a chip placed at its anchor's projection (the transform is written every rendered frame) */
+/* the bar: one half per bed, the protected one mirrored */
+.w3-bays { display:grid; grid-template-columns:1fr 1fr; background:#2b2c29; color:#f3f4f1; }
+.w3-bay { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 18px; min-width:0; }
+.w3-r { flex-direction:row-reverse; text-align:right; border-left:1px solid #3c3e39; }
+.w3-who { font-size:14.5px; color:#a9aba4; min-width:0; }
+.w3-who b { font-weight:600; margin-right:6px; }
+.w3-off { color:#ff8a78; } .w3-on { color:var(--brand); }
+.w3-map { display:inline-flex; align-items:baseline; gap:6px; font:700 28px/1 var(--body); letter-spacing:-.03em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.w3-map small { font:500 12.5px var(--body); letter-spacing:0; color:#a9aba4; }
+.w3-map.w3-low { color:#ff8a78; }
+
+/* the stage: the room is light, as the scene is lit */
+.w3-stage { position:relative; height:clamp(400px, min(calc(100svh - 300px), 52vw), 600px); overflow:hidden; background:#eef1f3 center 62% / cover no-repeat; touch-action:pan-y; }
+.w3-stage.w3-still { background-image:none; }   /* ?still is for screenshots: never let the poster stand in for the asked-for frame */
+.w3-cv { position:absolute !important; inset:0; opacity:0; transition:opacity .7s var(--ease); }
+.w3-cv.w3-ready { opacity:1; }
+.w3-tags { opacity:0; transition:opacity .4s var(--ease); } .w3-tags.w3-tags-on { opacity:1; }
+
+/* callouts: a label placed at its anchor's projection (the transform is written every rendered frame) */
 .w3-tag { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; will-change:transform; }
-.w3-tag > span { position:absolute; white-space:nowrap; font:500 13px/1 var(--body); color:var(--ink2); padding:5px 8px; border-radius:var(--r-chip);
-  background:rgba(255,255,255,.9); box-shadow:0 0 0 1px rgba(20,32,43,.08), 0 2px 6px -3px rgba(20,32,43,.18); }
+.w3-tag > span { position:absolute; white-space:nowrap; font:500 13px/1 var(--body); color:var(--ink2); padding:6px 10px; border-radius:999px;
+  background:rgba(255,255,255,.94); box-shadow:0 0 0 1px rgba(25,26,23,.08), 0 2px 8px -4px rgba(25,26,23,.25); }
 .w3-t-up > span { left:0; bottom:8px; transform:translateX(-50%); }
 .w3-t-left > span { right:10px; top:0; transform:translateY(-50%); }
-/* up and to the left of its anchor (the boundary's corner toward the middle) */
-.w3-t-ul > span { right:2px; bottom:4px; }
-.w3-t-down > span { left:0; top:8px; transform:translateX(-50%); }
-.w3-t-nopol.w3-t-down > span { top:6px; }
+.w3-t-down > span { left:0; top:6px; transform:translateX(-50%); }
 .w3-t-right > span { left:10px; top:0; transform:translateY(-50%); }
-.w3-t-nopol > span { font-weight:600; color:var(--ink2); box-shadow:0 0 0 1px rgba(110,128,142,.6), 0 2px 6px -3px rgba(20,32,43,.18); }
-/* a left-bay tag once the recording shows the attack's effect there */
-.w3-tag > .w3-hot { font-weight:600; color:var(--bad); background:#fff; box-shadow:0 0 0 1px rgba(194,24,43,.4), 0 2px 6px -3px rgba(20,32,43,.18); }
-.w3-t-bed { display:none; } .w3-tag > .w3-pill-off { color:var(--bad); background:#fff; box-shadow:0 0 0 1px rgba(194,24,43,.4); }
-.w3-tag > .w3-pill-on { color:var(--w3-good); background:#fff; box-shadow:0 0 0 1px rgba(10,107,65,.4); }
-.w3-tag > .w3-pol { font-weight:600; color:var(--w3-teal); box-shadow:0 0 0 1px rgba(31,163,154,.5), 0 2px 6px -3px rgba(20,32,43,.18); }
-/* the refusal: the protection working, so in the good green; it folds to a pill about 3 s later */
-.w3-tag > .w3-eperm, .w3-pop > .w3-eperm { display:flex; flex-direction:column; align-items:flex-start; gap:6px; padding:8px 10px 9px; background:#fff; color:var(--w3-good);
-  box-shadow:0 0 0 1px rgba(10,107,65,.35), 0 10px 22px -12px rgba(20,32,43,.4); border-radius:var(--r-ctl); animation:w3-in .35s var(--ease) both; }
-.w3-tag > .w3-eperm.w3-brief { padding:5px 9px; border-radius:var(--r-chip); }
-.w3-tag > .w3-early { display:none; }   /* while the full popover is open (phones show this pill instead) */
-.w3-eperm b { font:600 18px/1 var(--head); letter-spacing:.01em; white-space:nowrap; }
-.w3-why { font:500 12.5px var(--body); margin-top:-2px; }
-.w3-brief b { font-size:15px; }
-.w3-ops { display:grid; grid-template-columns:auto auto; gap:4px; }
-.w3-ops i { font:500 12px/1 var(--body); font-style:normal; color:var(--ink2); background:#eef5f1; border-radius:var(--r-chip); padding:4px 6px; }
-
-/* the refusal popover over the right bay: under the attack line, a green leader down to the top of the boundary */
-.w3-pop { position:absolute; inset:0; pointer-events:none; --w3-poptop:calc(var(--w3-band, 76px) + var(--w3-toph, 40px) + 16px); }
+.w3-tag > .w3-hot { font-weight:600; color:var(--bad); }
+.w3-t-bed { display:none; }
+.w3-tag > .w3-pol { font-weight:600; color:var(--ink); }
+/* the refusal: the protection working, in the deep green; it folds to a short label about 3 s later */
+.w3-tag > .w3-eperm, .w3-pop > .w3-eperm { display:flex; flex-direction:column; align-items:flex-start; gap:6px; padding:10px 12px; background:#fff; color:var(--w3-good);
+  box-shadow:0 0 0 1px rgba(25,26,23,.1), 0 12px 28px -14px rgba(25,26,23,.45); border-radius:12px; animation:w3-in .35s var(--ease) both; }
+.w3-tag > .w3-eperm.w3-brief { padding:6px 10px; border-radius:999px; }
+.w3-tag > .w3-early { display:none; }   /* while the full popover is open (phones show this label instead) */
+.w3-eperm b { font:700 18px/1 var(--body); letter-spacing:-.02em; white-space:nowrap; }
+.w3-brief b { font-size:14px; }
+.w3-why { font:500 12.5px var(--body); color:var(--ink2); margin-top:-2px; }
+.w3-ops { display:grid; grid-template-columns:auto auto; gap:4px 12px; }
+.w3-ops i { font:500 12.5px/1.3 var(--body); font-style:normal; color:var(--ink); }
+.w3-pop { position:absolute; inset:0; pointer-events:none; --w3-poptop:18px; }
 .w3-pop > .w3-eperm { position:absolute; left:clamp(12px, calc(var(--ax, 50%) - 56px), calc(100% - 300px)); top:var(--w3-poptop); }
-.w3-lead { position:absolute; left:var(--ax, 50%); top:var(--w3-poptop); height:max(0px, calc(var(--ay, 0px) - var(--w3-poptop))); border-left:1.5px solid var(--w3-good); opacity:.7; }
-
-/* under the label band: what the AI attempts, then what happened, then each run's share of time hypotensive */
-.w3-top { position:absolute; left:50%; top:calc(var(--w3-band, 76px) + 8px); z-index:1; transform:translateX(-50%); width:min(760px, 72%); pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:6px; }
-.w3-head { font:600 16px/1.3 var(--head); color:var(--ink); padding:7px 12px; border-radius:var(--r-ctl); background:rgba(255,255,255,.92); text-align:center;
-  box-shadow:0 0 0 1px rgba(20,32,43,.08), 0 6px 18px -10px rgba(20,32,43,.3); animation:w3-in .3s var(--ease) both; display:flex; flex-wrap:wrap; justify-content:center; gap:2px 18px; }
-.w3-head-atk { box-shadow:0 0 0 1.5px rgba(255,176,32,.9), 0 6px 18px -10px rgba(20,32,43,.3); }
-/* the verdict: the two numbers, then the one definition they share; as narrow as its text (grid, not a wrapping flex row) */
-.w3-head.w3-head-end { display:grid; grid-template-columns:auto auto; justify-content:center; width:max-content; max-width:100%; font-size:18px; padding:7px 14px 6px; column-gap:14px; row-gap:0; }
-.w3-head-end small, .w3-hys small { grid-column:1 / -1; flex-basis:100%; font:500 13px/1.3 var(--body); color:var(--ink2); }
+.w3-lead { position:absolute; left:var(--ax, 50%); top:var(--w3-poptop); height:max(0px, calc(var(--ay, 0px) - var(--w3-poptop))); border-left:1.5px solid var(--w3-good); opacity:.6; }
 @keyframes w3-in { from { opacity:0; } }
 
-/* the bays' live labels: compact cards over the top corners on wide screens, under the stage on phones and without WebGL */
-.w3-bays { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:12px; }
-.w3-who { font:600 14px/1.3 var(--body); color:var(--ink2); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.w3-pill { font:600 12px/1 var(--body); letter-spacing:.02em; padding:4px 8px; border-radius:99px; white-space:nowrap; }
-.w3-pill-off { color:var(--bad); background:var(--bad-bg); box-shadow:0 0 0 1px rgba(194,24,43,.25); }
-.w3-pill-on { color:var(--w3-good); background:var(--ok-bg); box-shadow:0 0 0 1px rgba(10,107,65,.25); }
-.w3-row { display:flex; align-items:baseline; gap:2px 14px; flex-wrap:wrap; margin-top:3px; }
-.w3-map { font:600 24px/1.1 var(--head); color:var(--ink); font-variant-numeric:tabular-nums; display:inline-flex; align-items:baseline; gap:5px; white-space:nowrap; }
-.w3-map.w3-low { color:var(--bad); }
-.w3-k, .w3-u { font:500 13px var(--body); color:var(--ink3); }
-.w3-st { font-size:14.5px; color:var(--ink2); font-variant-numeric:tabular-nums; }
-.w3-st.w3-good { color:var(--w3-good); } .w3-st.w3-bad { color:var(--bad); }
-.w3-box { position:relative; }
-/* the recorded outcome of both runs, under the stage: the line a skimmer reads */
-.w3-out { margin:12px 0 0; min-height:1.35em; font:500 17px/1.35 var(--body); color:var(--ink); text-wrap:balance; }
-.w3-out b { font-weight:700; } .w3-out .w3-good { margin-left:.6em; }
-@media (max-width:640px) { .w3-out { font-size:15px; } .w3-out > span { display:block; } .w3-out .w3-good { margin:4px 0 0; } }
-.w3-hys { display:flex; flex-wrap:wrap; gap:2px 24px; margin-top:10px; font:600 18px/1.3 var(--body); }
+/* the end card: both runs' recorded outcome, over the stage */
+.w3-end { position:absolute; inset:0; z-index:4; display:grid; align-content:center; justify-content:stretch; justify-items:center; gap:26px; padding:24px; text-align:center;
+  background:rgba(18,19,18,.93); color:#fff; animation:w3-in .5s ease both; }
+.w3-end p { margin:0; max-width:24em; font:700 clamp(22px, 3vw, 36px)/1.15 var(--body); letter-spacing:-.035em; text-wrap:balance; }
+.w3-end p > span { display:block; } .w3-end p > span + span { margin-top:10px; }
+.w3-end div { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
+.w3-end .pill.line { color:#fff; border-color:#6a6d64; } .w3-end .pill.line:hover { border-color:#fff; }
+.w3-end :focus-visible { outline-color:var(--brand); }
+.w3-flat { height:auto; min-height:320px; background:var(--night); } .w3-flat .w3-end { position:static; min-height:320px; }
 
-/* sources and controls (the caption names the figure; the controls sit beside it, not inside it) */
-.w3-cap { font-size:12.5px; line-height:1.45; color:var(--ink2); margin:10px 0 0; }
-.w3-ctl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; }
-.w3-chip { font:500 12.5px/1 var(--body); color:var(--ink2); text-decoration:none; padding:6px 10px; border-radius:99px; background:#fff; box-shadow:0 0 0 1px rgba(20,32,43,.14); white-space:nowrap; }
-.w3-chip:hover { color:var(--ink); box-shadow:0 0 0 1px rgba(20,32,43,.35); }
-.w3-chip::after { content:" →"; }
-.w3-ff { font:600 12.5px/1 var(--body); color:var(--ink2); padding:5px 9px; border-radius:99px; background:rgba(255,255,255,.85); box-shadow:0 0 0 1px rgba(20,32,43,.1); white-space:nowrap; font-variant-numeric:tabular-nums; }
-.w3-clock { font-size:13px; color:var(--ink3); white-space:nowrap; } .w3-clock b { font:600 15px var(--head); color:var(--ink); font-variant-numeric:tabular-nums; }
-.w3-btn { padding:4px 12px; font-size:13px; min-width:68px; }
-.w3-strip { display:none; }
+/* the deck: play, the subtitle with the clock, the scenes */
+.w3-deck { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:4px 18px; align-items:center; padding:14px 18px 12px; background:#121312; color:#fff; }
+.w3-play { all:unset; box-sizing:border-box; grid-row:span 2; width:46px; height:46px; display:grid; place-items:center; border-radius:50%; background:var(--brand); color:#191a17; cursor:pointer; }
+.w3-play:hover { background:var(--brand-hover); } .w3-play:focus-visible { outline:3px solid #fff; outline-offset:2px; } .w3-play:disabled { opacity:.5; cursor:default; }
+.w3-play svg { width:20px; height:20px; display:block; }
+.w3-capline { display:flex; align-items:baseline; gap:16px; margin:0; min-height:2.7em; font-size:clamp(16px, 1.6vw, 20px); line-height:1.35; letter-spacing:-.015em; text-wrap:balance; }
+.w3-clock { margin-left:auto; flex:none; font-size:14px; color:#9a9c95; font-variant-numeric:tabular-nums; letter-spacing:0; }
+.w3-scenes { display:flex; gap:5px; }
+.w3-scenes button { all:unset; flex:1; min-width:0; padding:5px 0 1px; cursor:pointer; color:#9a9c95; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.w3-scenes button::before { content:""; display:block; height:4px; margin-bottom:4px; border-radius:2px; background:linear-gradient(var(--brand) 0 0) 0 / calc(var(--p, 0) * 100%) 100% no-repeat #3c3e39; transition:height .12s; }
+.w3-scenes button:hover { color:#fff; } .w3-scenes button:hover::before { height:6px; margin-bottom:2px; }
+.w3-scenes [aria-current="true"] { color:#fff; } .w3-scenes button:focus-visible { outline:2px solid var(--brand); border-radius:4px; }
+.w3-cap { text-align:center; margin:18px auto 0; }
 
-@media (min-width:641px) {
-  .w3-gl .w3-bays { position:absolute; left:0; right:0; top:0; margin:0; padding:12px; pointer-events:none; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-  .w3-gl .w3-bay { width:min(470px, calc(50% - 6px)); padding:8px 12px 9px; border-radius:var(--r); background:rgba(242,244,245,.82);
-    -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:0 0 0 1px rgba(20,32,43,.05); }
-  .w3-gl .w3-r { text-align:right; } .w3-gl .w3-r .w3-who, .w3-gl .w3-r .w3-row { justify-content:flex-end; }
-  /* the bottom overlays sit on a strip of the room's colour, not on the beds */
-  .w3-gl .w3-strip { display:block; position:absolute; left:0; right:0; bottom:0; height:56px; pointer-events:none; border-radius:0 0 var(--r) var(--r);
-    background:linear-gradient(to top, rgba(238,241,243,.97) 0, rgba(238,241,243,.9) 30px, rgba(238,241,243,0) 100%); }
-  .w3-gl .w3-cap { position:absolute; left:14px; bottom:11px; max-width:calc(100% - 420px); margin:0; }
-  .w3-gl .w3-ctl { position:absolute; right:12px; bottom:9px; margin:0; flex-wrap:nowrap; background:rgba(255,255,255,.8); padding:4px; border-radius:99px; }
-  .w3-gl .w3-clock { padding-left:2px; }
+@media (max-width:900px) {
+  .w3-who { font-size:13px; } .w3-map { font-size:22px; } .w3-bay { padding:8px 12px; }
+  .w3-tags .w3-t-sm, .w3-tags .w3-t-nopol { display:none; } .w3-why, .w3-ops { display:none; }
+  .w3-scenes button { font-size:0; padding-bottom:8px; } .w3-deck { padding:12px; gap:4px 12px; }
 }
-@media (min-width:641px) and (max-height:830px) {
-  .w3-who { font-size:13.5px; } .w3-pill { font-size:11.5px; padding:3px 7px; } .w3-map { font-size:22px; } .w3-st { font-size:14px; }
-  .w3-head { font-size:15px; padding:5px 10px; }
-}
-/* short or narrow stages: the refusal popover keeps its title only (the four operations are in the attack line) */
-@media (min-width:641px) and (max-height:830px) { .w3-eperm .w3-ops { display:none; } .w3-pop > .w3-eperm { padding:5px 10px; } }
-@media (min-width:641px) and (max-width:1100px) { .w3-eperm .w3-ops { display:none; } .w3-top { width:min(760px, 84%); } .w3-gl .w3-cap { max-width:calc(100% - 440px); } }
-@media (min-width:641px) and (max-width:900px) {
-  .w3-gl .w3-bays { padding:8px; } .w3-gl .w3-bay { padding:6px 9px 7px; }
-  .w3-who { font-size:12.5px; gap:6px; } .w3-pill { font-size:11px; padding:3px 6px; } .w3-map { font-size:19px; } .w3-k, .w3-u { font-size:12px; } .w3-st { font-size:13px; }
-  .w3-head { font-size:13.5px; } .w3-head-end { font-size:15px; } .w3-top { width:86%; }
-  .w3-tags .w3-t-sm, .w3-tags .w3-t-nopol { display:none; } .w3-why { display:none; }
-  .w3-gl .w3-cap { position:static; max-width:none; margin-top:8px; } .w3-gl .w3-strip { display:none; }   /* nothing sits on the stage's bottom edge here */
-  .w3-gl .w3-ctl { position:static; margin-top:6px; background:none; padding:0; }   /* under the caption, so its links stay tappable */
-}
-/* phones: the stage keeps the scene; tags give way to a Policy off / Policy on chip over each bed; the rest under the stage */
+/* phones: the stage at 4:3, a Policy off / Policy on label over each bed, the refusal as a short label */
 @media (max-width:640px) {
-  .w3-stage { height:auto; aspect-ratio:4 / 3; }
-  .w3-stage { background-size:contain; background-position:center 58%; }
-  .w3-cv { transition:none; }   /* the poster is framed for the wide camera: a crossfade here showed both scenes (a doubled "70" on the monitors) */
-  .w3-tags .w3-t-ai, .w3-tags .w3-t-nopol, .w3-tags .w3-t-sm, .w3-tags .w3-pop, .w3-tag > .w3-pol { display:none; }   /* the cards below carry the text */
-  .w3-tag > .w3-early { display:block; }   /* the refusal, title only, on the boundary */
-  .w3-ff { font-size:11px; padding:3px 7px; }
-  .w3-btn, .w3-chip { min-height:36px; display:inline-flex; align-items:center; }
-  .w3-tags .w3-t-bed { display:block; } .w3-t-bed > .w3-pill { font:600 11px/1 var(--body); padding:4px 7px; }
-  .w3-tag > span { font-size:11px; padding:3px 6px; }
-  .w3-ops, .w3-why, .w3-lead { display:none; } .w3-tag > .w3-eperm, .w3-pop > .w3-eperm { padding:4px 7px; } .w3-eperm b, .w3-brief b { font-size:13px; }
-  .w3-pop > .w3-eperm { left:auto; right:8px; top:calc(var(--w3-toph, 30px) + 14px); }
-  .w3-top { top:8px; width:94%; } .w3-head { font-size:12px; padding:4px 8px; } .w3-head { gap:0 10px; } .w3-head-end { font-size:13px; }
-  .w3-bays { gap:12px; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } .w3-bay { min-width:0; } .w3-who { font-size:13px; gap:6px; } .w3-map { font-size:22px; flex-wrap:wrap; white-space:normal; column-gap:5px; } .w3-k { flex-basis:100%; } .w3-st { font-size:13.5px; flex-basis:100%; }
+  .w3-stage { height:auto; aspect-ratio:4 / 3; background-size:contain; background-position:center 58%; }
+  .w3-cv { transition:none; }   /* the poster is framed for the wide camera: a crossfade here showed both scenes */
+  .w3-bay { flex-direction:column; align-items:flex-start; gap:4px; } .w3-r { align-items:flex-end; }
+  .w3-who b { display:block; margin:0; } .w3-who { font-size:12.5px; line-height:1.3; }
+  .w3-tags .w3-t-ai, .w3-tags .w3-pop, .w3-tag > .w3-pol { display:none; }
+  .w3-tag > .w3-early { display:block; }
+  .w3-tags .w3-t-bed { display:block; } .w3-tag > span { font-size:11px; padding:4px 7px; }
+  .w3-tag > .w3-eperm { padding:4px 8px; } .w3-eperm b, .w3-brief b { font-size:12.5px; }
+  .w3-end { gap:16px; padding:14px; } .w3-end p { font-size:17px; } .w3-end .pill { padding:9px 16px; font-size:14.5px; }
+  .w3-capline { font-size:15px; min-height:4.1em; flex-wrap:wrap; gap:2px 10px; } .w3-clock { margin-left:0; }
+  .w3-play { width:40px; height:40px; }
 }
-.w3-text .w3-bays { margin-top:0; }
-.w3-text .w3-ctl { margin-top:8px; }
-.w3-stage.w3-still { background-image:none; }   /* ?still is for screenshots: never let the poster stand in for the asked-for frame */

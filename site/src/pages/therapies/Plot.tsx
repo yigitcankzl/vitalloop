@@ -93,13 +93,13 @@ function makePlot(cv: HTMLCanvasElement, spec: any, reveal: boolean) {
       }
       g.globalAlpha = 1;
       g.restore();
-      g.strokeStyle = '#d7dce0'; g.strokeRect(pad.l + .5, tr.top + .5, pw - 1, tr.h - 1);
+      g.strokeStyle = '#e4e5e1'; g.strokeRect(pad.l + .5, tr.top + .5, pw - 1, tr.h - 1);
       g.fillStyle = C.axis; g.textAlign = 'right';
       for (const v of tr.ticks || []) g.fillText(tr.fmt ? tr.fmt(v) : v, pad.l - 6, Y(v) + 4);
       if (tr.title) {
         g.font = LAB; const w = g.measureText(tr.title).width;
         g.fillStyle = 'rgba(255,255,255,.88)'; g.fillRect(pad.l + 4, tr.top + 3, w + 10, 16);
-        g.fillStyle = tr.titleColor || '#44525f'; g.textAlign = 'left'; g.fillText(tr.title, pad.l + 9, tr.top + 15);
+        g.fillStyle = tr.titleColor || '#5a5b59'; g.textAlign = 'left'; g.fillText(tr.title, pad.l + 9, tr.top + 15);
         g.font = NUM;
       }
       if (tr.side) { g.save(); g.fillStyle = C.txt; g.textAlign = 'right'; g.font = '600 10.5px Barlow, system-ui, sans-serif'; g.fillText(tr.side, pad.l - 6, tr.top + tr.h - 1); g.restore(); }
@@ -124,7 +124,7 @@ function makePlot(cv: HTMLCanvasElement, spec: any, reveal: boolean) {
     } else ctx.drawImage(full, 0, 0);
     if (!on) return;
     ctx.scale(dpr, dpr);
-    ctx.strokeStyle = 'rgba(20,32,43,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, pad.t - 4); ctx.lineTo(px, H - pad.b + 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(25,26,23,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, pad.t - 4); ctx.lineTo(px, H - pad.b + 2); ctx.stroke();
   } };
 }
 

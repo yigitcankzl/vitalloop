@@ -84,7 +84,7 @@ if [ -s "$RUNS/or-arm-unguarded.json" ]; then
 else echo "render-media: or-arm still skipped (no or-arm-unguarded recording)" >&2; fi
 STILLS=(
   "$OUT/home.png|1920|1080|$BASE#/?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
-  "$OUT/hero-3d.png|1920|1080|$BASE#/?still=903.3|open-rogue-signal + secure-rogue-signal, t=903.3 (the refusal frame)"
+  "$OUT/hero-3d.png|1920|1600|$BASE#/?still=903.3|open-rogue-signal + secure-rogue-signal, t=903.3 (the refusal frame)"
   "$OUT/attack.png|1920|1080|$BASE#/attack?tab=1&t=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
   "$OUT/monitor-icu.png|1920|1080|$BASE#/product/bedside?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
   "$OUT/monitor-apnea.png|1920|1080|$BASE#/product/bedside?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
@@ -101,15 +101,16 @@ done
 for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
   | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 15000'   # 15 s: the 3D home hero loads three.js and compiles its shaders first
 
-# hero-3d.png is the README's first image: keep the stage only (GitHub shows it ~880 px wide; the nav, headline and side
-# margins would shrink the labels). The box fits the 1920x1080 layout of the home page; look at the image after a layout change.
-[ -s "$OUT/hero-3d.png" ] && python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).crop((330, 300, 1590, 955)).save(sys.argv[1])" "$OUT/hero-3d.png"
+# hero-3d.png is the README's first image: keep the 3D window only (its bar, the stage and the deck; GitHub shows it ~880 px wide).
+# The window sits under the headline, so this one is taken 1600 px tall; the box is the window's place in that layout (.w3-win at
+# 1920x1600: x 400..1520, y 786..1552). Look at the image after a layout change.
+[ -s "$OUT/hero-3d.png" ] && python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).crop((400, 786, 1520, 1552)).save(sys.argv[1])" "$OUT/hero-3d.png"
 
-# the home page's product card: the operating-room wall display (or-full at 8:50), without the site's bars; the site imports it,
+# the home page's operating-room window: the wall display (or-full at 8:50), without the site's bar and page row (60 + 68 px); the site imports it,
 # so rebuild the site (cd site && npm run build) after it changes
 OR_WALL=$ROOT/site/src/pages/home/or-wall.webp
 if shot "$TMP/or-wall.png" 1600 900 "$BASE#/product/or?t=530" 15000; then
-  python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').crop((0, 91, 1600, 900)).resize((960, 485), Image.LANCZOS).save(sys.argv[2], quality=82, method=6)" "$TMP/or-wall.png" "$OR_WALL"
+  python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').crop((0, 128, 1600, 900)).resize((960, 463), Image.LANCZOS).save(sys.argv[2], quality=82, method=6)" "$TMP/or-wall.png" "$OR_WALL"
 fi
 
 echo "render-media: done (image, size, source recordings in docs/qnx-runs/)"

@@ -1,15 +1,11 @@
 /* Runs: ruled rows on paper, one per recording. Prefix rn-. */
 .rn-page { padding-bottom:96px; min-height:100vh; }
 
-/* the shared .tabs; the selected tab's underline is the sliding .rn-ul instead of the static one */
-/* the search field sits on the h1's row, right-aligned (as the run picker on the bedside page); the tabs have the full width */
-.rn-top { display:flex; align-items:flex-end; justify-content:space-between; gap:14px 40px; flex-wrap:wrap; }
+/* the search field under the lede, centred; the devices a segmented row */
 .rn-devs.rn-more { mask-image:linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
-.rn-devs > button > span { color:var(--ink3); font-variant-numeric:tabular-nums; margin-left:3px; }
-.rn-devs > .on::after { content:none; }
-.rn-ul { position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--ink); }
-.rn-find { display:flex; align-items:center; gap:12px; padding-bottom:4px; font-size:15px; color:var(--ink2); white-space:nowrap; flex:0 1 340px; min-width:0; }
-.rn-find input { flex:1; min-width:0; height:32px; font:15px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:var(--r-ctl); padding:0 10px; }
+.rn-devs > button > span { opacity:.65; font-variant-numeric:tabular-nums; margin-left:3px; }
+.rn-find { display:flex; align-items:center; justify-content:center; gap:12px; max-width:420px; margin:28px auto 0; font-size:15px; color:var(--ink2); white-space:nowrap; }
+.rn-find input { flex:1; min-width:0; height:44px; font:16px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:999px; padding:0 18px; }
 .rn-find input:hover { border-color:var(--ink); }
 .rn-n { font-variant-numeric:tabular-nums; max-width:110ch; }
 
@@ -20,7 +16,7 @@
 /* every row is two text lines tall at least, so the list keeps one rhythm; a longer description adds a line */
 .rn-row { display:grid; grid-template-columns:250px minmax(0, 1fr) max-content; gap:4px 28px; min-height:70px; padding:12px 0; border-bottom:1px solid var(--rule); align-items:start;
   background:var(--paper); transition:background-color var(--t-hover) var(--ease); }
-.rn-row:hover { background:linear-gradient(rgba(20,32,43,.03), rgba(20,32,43,.03)) var(--paper); }
+.rn-row:hover { background:linear-gradient(rgba(25,26,23,.03), rgba(25,26,23,.03)) var(--paper); }
 .rn-name { font:500 14px/22px var(--mono); color:var(--ink); text-decoration:underline; text-decoration-color:var(--rule2); text-decoration-thickness:1px; text-underline-offset:3px; overflow-wrap:anywhere; }
 .rn-name:hover { color:var(--link); text-decoration-color:currentColor; }
 .rn-desc { margin:0; color:var(--ink2); font-size:15.5px; line-height:22px; }
@@ -47,3 +43,4 @@
 }
 .rn-dev { margin-top:12px; } .rn-dev summary { cursor:pointer; font-size:14.5px; color:var(--ink3); }
 .rn-dev .rn-foot { margin-top:6px; padding-top:0; border-top:0; }
+.rn-ctl { display:flex; justify-content:center; margin-top:8px; }

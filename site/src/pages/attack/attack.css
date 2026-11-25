@@ -6,17 +6,13 @@
 .atk-st-on { opacity:1; visibility:visible; transition:opacity var(--t-state) var(--ease); }
 .atk-swap { display:grid; } .atk-swap-in { grid-area:1 / 1; min-width:0; }
 
-/* the selected attack in one line above the stage: what it tries, what stops it */
-.atk-plot { margin:-6px 0 16px; max-width:96ch; font-size:16px; line-height:1.45; color:var(--ink2); }
+/* the attacks: a segmented row above the stage; under it what the selected one tries and what stops it */
+.atk-ctl { display:flex; justify-content:center; margin:0 0 20px; }
+.atk-n { margin-right:7px; opacity:.6; }
+.atk-plot { margin:0 auto 28px; max-width:46em; text-align:center; font-size:16px; line-height:1.45; color:var(--ink2); }
 .atk-plot p { margin:0; } .atk-plot b { font-weight:600; color:var(--ink); }
 .atk-stage { overflow:hidden; }
 .atk-stage .tp-row { min-height:48px; } .atk-stage .tp-jumps { padding:4px 16px; }
-.atk-tabs { display:flex; gap:0 26px; padding:0 16px; overflow-x:auto; scrollbar-width:none; border-bottom:1px solid var(--s-line); }
-.atk-tabs::-webkit-scrollbar { display:none; }
-.atk-tab { position:relative; flex:none; background:none; border:0; padding:13px 0 12px; font:500 15.5px/1.25 var(--body); color:var(--s-dim); white-space:nowrap; cursor:pointer; }
-.atk-tab:hover, .atk-tab.on { color:var(--s-txt); }
-.atk-n { margin-right:7px; color:var(--s-faint); } .atk-tab.on .atk-n { color:var(--s-bad); }
-.atk-ul { position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--s-txt); }
 
 /* two columns, two rows (panel, screen): the columns share the rows, so both screens start on one line whatever wraps above them */
 .atk-cols { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:auto auto; }
@@ -57,7 +53,7 @@
 .atk-off { opacity:.45; }
 .atk-sides { display:none; }
 @media (max-width:900px) {
-  .atk-tabs { gap:0 20px; padding:0 12px; }
+
   .atk-tag { padding:12px 12px 8px; }
   .atk-below { grid-template-columns:minmax(0, 1fr); gap:28px; margin-top:32px; } .atk-loading { min-height:1000px; }
 }

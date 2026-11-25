@@ -23,7 +23,7 @@ export default function Twin() {
   const live = !sp.get('replay') && !!(sp.get('left') || sp.get('right') || sp.get('live'));
   return (
     <section className="tw-page" id="twin" aria-labelledby="twin-h">
-      <div className="wrap">
+      <div className="wrap wide">
         <header className="ph ph-stage">
           <h2 id="twin-h">A runaway AI: flat priorities vs the priority plan</h2>
           <p className="lede">Two QNX targets, same patient, controller and fault, injected into both at once; only the priority plan

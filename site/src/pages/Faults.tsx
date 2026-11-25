@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from 'motion/react';
 import { REPO, RUNS, doc } from '../lib/rec';
+import { VERIFY } from '../lib/verify';
 import { GROUPS } from './runs/data';
 import { rowKeys, target } from './runs/route';
 import { WORD, type Fault, type Gauge, type Note, type Row, type Wall, faultsOf, label, lostWhy, mmss, noDot, plural } from './faults/model';
@@ -235,7 +236,6 @@ export default function Faults() {
   const rank = (f: Fault) => (f.cls === 'security' ? 0 : 1);
   const first = (f: Fault) => f.cls === 'security' || f.lamp === 'fail' || f.lamp === 'over' || f.f === openF;
   const shown = faults.filter(pass), fold = !more && filter === 'all' && sort === 'class' && shown.some(f => !first(f));
-  const spring = still ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 34 };
   const row = (f: Fault, i: number) => <FaultRow key={f.f} f={f} d={d!} i={i} open={openF === f.f} toggle={() => toggle(f.f)} still={still} />;
 
   return (
@@ -262,17 +262,17 @@ export default function Faults() {
 
       {d && <>
         <div className="fw-ctl">
-          <div className="tabs fw-tabs" role="group" aria-label="Show" onKeyDown={rowKeys}>
+          <div className="seg fw-tabs" role="group" aria-label="Show" onKeyDown={rowKeys}>
             {FILTERS.map(([k, name, fn]) => (
-              <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-                {name} <span>· {plural(faults.filter(fn).length, 'fault', 'faults')}</span>{filter === k && <motion.i className="fw-ul" layoutId="fw-ul" transition={spring} />}
+              <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                {name} <span>· {plural(faults.filter(fn).length, 'fault', 'faults')}</span>
               </button>
             ))}
           </div>
-          <div className="tabs fw-tabs" role="group" aria-label="Order" onKeyDown={rowKeys}>
+          <div className="seg fw-tabs" role="group" aria-label="Order" onKeyDown={rowKeys}>
             {([['class', 'Security first'], ['slow', 'Slowest against its budget first']] as const).map(([k, name]) => (
-              <button key={k} type="button" className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>
-                {name}{sort === k && <motion.i className="fw-ul" layoutId="fw-ul2" transition={spring} />}
+              <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)}>
+                {name}
               </button>
             ))}
           </div>
@@ -290,7 +290,7 @@ export default function Faults() {
             <ul className="fw-rows">
               <AnimatePresence initial={false} mode="popLayout">{[...shown].filter(f => !fold || first(f)).sort(sort === 'slow' ? (a, b) => b.worst - a.worst : (a, b) => rank(a) - rank(b)).map(row)}</AnimatePresence>
             </ul>
-            {fold && <button type="button" className="btn ghost fw-moreb" onClick={() => setMore(true)}>Show the other {plural(shown.length - shown.filter(first).length, 'fault', 'faults')}</button>}
+            {fold && <button type="button" className="pill line fw-moreb" onClick={() => setMore(true)}>Show the other {plural(shown.length - shown.filter(first).length, 'fault', 'faults')}</button>}
             {!shown.length && <p className="fw-empty">No fault on the wall is in this group.</p>}
           </motion.section>
         </LayoutGroup>
@@ -304,17 +304,11 @@ export default function Faults() {
   );
 }
 
-// README.md's "Verify in 2 minutes": the three commands, from the repository root
-const CMDS: [string, string][] = [
-  ['scripts/demo.sh', 'replay the recorded QNX runs in a browser, no QNX needed'],
-  ['cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build', 'host checks for every therapy, about 1 min'],
-  ['python3 tests/claims_check.py', 'the headline numbers against the recordings they cite'],
-];
 function Verify() {
   return (
     <section className="fw-verify" aria-labelledby="fw-verify-h">
       <h2 id="fw-verify-h">Verify in 2 minutes</h2>
-      <ol>{CMDS.map(([c, what]) => <li key={c}><code>{c}</code><span>{what}</span></li>)}</ol>
+      <ol>{VERIFY.map(([c, what]) => <li key={c}><code>{c}</code><span>{what}</span></li>)}</ol>
       <p className="cap"><a href={REPO + 'tests/claims_check.py'}><code>tests/claims_check.py</code></a> matches every headline number in the README, the
         submission docs and this site against the line of the recording it cites, and fails if one no longer matches; CI runs it.{' '}
         <code>scripts/demo.sh qnx</code> boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. Each judging criterion, mapped to

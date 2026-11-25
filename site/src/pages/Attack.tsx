@@ -113,23 +113,22 @@ export default function Attack() {
 
   return (
     <div className="atk">
-      <div className="wrap">
+      <div className="wrap wide">
         <header className="ph ph-stage">
           <h1>Try to break it</h1>
           <p className="lede">Nine attacks, each recorded twice on QNX 8.0: once with one protection layer removed, once with it.</p>
         </header>
+        <div className="atk-ctl"><div className="seg atk-tabs" role="tablist" aria-label="Attacks" onKeyDown={keys} ref={tabs}>
+          {ATTACKS.map((x, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} title={x.name} onClick={() => pick(i)}>
+              <span className="atk-n">{i + 1}</span>{x.tab}
+            </button>
+          ))}
+        </div></div>
         {/* what the selected attack tries and what stops it: one line per tab, the tallest one's box */}
         <Stack on={tab} className="atk-plot" render={x => <p><b>Attack:</b> {x.tries}. <b>Stopped by:</b> {x.stop}.</p>} />
 
         <section className="screen atk-stage" aria-label="The two recorded runs of the selected attack">
-          <div className="atk-tabs" role="tablist" aria-label="Attacks" onKeyDown={keys} ref={tabs}>
-            {ATTACKS.map((x, i) => (
-              <button key={i} type="button" role="tab" aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} title={x.name} className={'atk-tab' + (i === tab ? ' on' : '')} onClick={() => pick(i)}>
-                <span className="atk-n num">{i + 1}</span>{x.tab}
-                {i === tab && <motion.span className="atk-ul" layoutId="atk-ul" transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 34 }} />}
-              </button>
-            ))}
-          </div>
           <div className={view ? undefined : 'atk-off'} inert={!view}><Transport t={pb.t} from={start} to={DUR} playing={pb.playing} onToggle={toggle} onSeek={pb.seek} fmt={fmt2}
             rate={pb.rate} rates={RATES} onRate={pb.setRate} marks={marks} jumps={[{ t: start, label: 'replay starts' }, ...marks]} label="Replay time of both runs" /></div>
           {/* a phone shows one run at a time, full width; the clock is one for both */}

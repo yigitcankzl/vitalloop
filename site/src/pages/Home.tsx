@@ -1,8 +1,11 @@
-// The landing page: the claim and the 3D replay of the recording that backs it with its outcome, why QNX (the two recorded A/Bs),
-// and the product (the operating-room display, governed updates, six therapies).
-import { Fragment, lazy, Suspense } from 'react';
+// The landing page: the claim, the 3D replay of the recording that backs it (a window with a deck), one sentence, the two recorded
+// A/Bs that show what QNX changes, how a command is checked, the operating-room display, what each QNX feature does here, and how
+// to verify it all yourself.
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { runLog } from '../lib/rec';
+import { useReducedMotion } from 'motion/react';
+import { GITHUB, doc, runLog } from '../lib/rec';
+import { VERIFY } from '../lib/verify';
 import { warm } from '../ui/routes';
 import Duo from './home/Duo';
 import { ATTACKS } from './attack/data';
@@ -12,98 +15,139 @@ import './home/home.css';
 // three.js is a separate chunk: the headline paints before it arrives
 const Ward3D = lazy(() => import('./home/ward/Ward3D'));
 
-// the QNX 8.0 mechanisms the safety case rests on (README.md, "Why QNX"): each with one result already recorded and shown on the
-// page it links to; plain words first, the QNX term under it
-const QNX: { w: string; q: string; to?: string; href?: string }[] = [
-  { w: "AI can't kill the pump", q: 'secpol · EPERM ×4', to: '/attack?tab=1' },   // secure-rogue-signal: EPERM ×4 (the hero above)
-  // twin-cpu-hog: 901 s injected, 907 s killed: 6 frames, 0.2 s wall each at 5×
-  { w: 'Runaway AI killed in 1.2\u00a0s', q: 'SCHED_FIFO · procnto -P39', to: '/qnx?to=plan' },
-  { w: "Tampered software won't run", q: 'QTD signature · ed448', href: runLog('qtd-signed-binaries') },   // "read REFUSED: /data/vault/bin/vl-guardian"
-];
-// QNX's own page for the market (checked: it resolves, "Medical Device Foundational Software Solutions | QNX")
 const HOG = ATTACKS.findIndex(a => a.l[0] === 'twin-cpu-hog-L');   // the runaway's tab on the attacks page
+const SIG = ATTACKS.findIndex(a => a.l[0] === 'open-rogue-signal');
+// QNX's own page for the market (checked: it resolves, "Medical Device Foundational Software Solutions | QNX")
 const QNX_MEDICAL = 'https://blackberry.qnx.com/en/industries/medical-devices';
+
+// the QNX 8.0 features VitalLoop uses (#/qnx has each with its recorded line and source line): plain words, then the recorded result
+const FEATURES: [id: string, title: string, line: string][] = [
+  ['secpol', "The AI can't touch the pump", 'Each AI has its own uid and security type. The kernel refused all 4 of the attack calls.'],
+  ['resmgr', 'No side door to a device', 'Only the guardian opens the actuators. The arm AI tried to open 3 devices directly; all 3 refused.'],
+  ['p39', 'No priority grabs', 'An AI asked for priority 63. Refused, and capped at 38, below the guardian.'],
+  ['plan', 'A runaway AI is stopped', 'The guardian outranks every AI, so its watchdog killed a CPU hog in 1.2 s.'],
+  ['slm', 'A crashed guardian comes back', 'SLM restarts it and it restores its state from shared memory, within its 2 s budget.'],
+  ['sporadic', 'A network flood waits its turn', 'The dashboard gets 10 ms per 50 ms. 5,782 requests in a flood, no missed deadline.'],
+  ['qtd', "Tampered software won't run", 'Binaries live on a signed QNX Trusted Disk. A changed block cannot be read.'],
+  ['fsencrypt', 'Records locked at rest', 'The black-box archive is encrypted. Locked, reading it is refused.'],
+  ['pf', 'Closed to the network', 'The packet filter drops inbound traffic by default.'],
+];
+
+/** the sentence that darkens word by word as it scrolls through the screen */
+function Say({ text }: { text: string }) {
+  const el = useRef<HTMLParagraphElement>(null), reduced = useReducedMotion();
+  useEffect(() => {
+    const p = el.current; if (!p) return;
+    const words = [...p.querySelectorAll('span')];
+    const paint = () => {
+      const r = p.getBoundingClientRect();
+      const t = reduced ? 1 : Math.min(1, Math.max(0, (innerHeight * 0.85 - r.top) / (r.height + innerHeight * 0.35)));
+      const n = Math.round(t * words.length);
+      words.forEach((w, i) => w.classList.toggle('on', i < n));
+    };
+    paint(); addEventListener('scroll', paint, { passive: true }); addEventListener('resize', paint);
+    return () => { removeEventListener('scroll', paint); removeEventListener('resize', paint); };
+  }, [reduced]);
+  return <p ref={el} className="hm-say-p">{text.split(' ').map((w, i) => <span key={i}>{w} </span>)}</p>;
+}
 
 export default function Home() {
   const [q] = useSearchParams();
   const still = q.get('still') != null && q.get('still') !== '' ? +q.get('still')! : null;
   // ?still=<s>&solo=1: the two-patients panel alone, filling the window (scripts/render-media.sh renders the README GIF from it)
   if (q.get('solo')) return <Duo still={still} solo />;
+  const toStage = () => document.getElementById('stage')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const pre = (to: string) => ({ onPointerEnter: () => warm(to), onFocus: () => warm(to) });
   return (
-    <div className={'hm' + (still != null ? ' hm-nomotion' : '')}>
-      <div className="hm-hero wrap">
-        <div className="hm-pitch">
-          <h1 className="hm-h1"><span className="hm-line"><span>Untrusted AI runs the pumps.</span></span>{' '}
-            <span className="hm-line"><span>QNX&nbsp;8.0 makes sure it can't take over.</span></span></h1>
-          <div className="hm-lede-row">
-            <p className="lede hm-lede">VitalLoop runs AI dosing controllers as untrusted QNX processes: a guardian bounds every command and the kernel refuses everything else.</p>
-            <div className="hm-act"><Link className="btn" to="/attack?tab=1">Run the 9 attacks</Link><Link className="hm-refusals" to="/attack?tab=1&to=refused">See the 4 refusals</Link></div>
-          </div>
+    <div className={'hm' + (still != null ? ' hm-still' : '')}>
+      <section className="wrap hm-hero">
+        <p className="hm-kicker">VitalLoop, an AI-run bedside on QNX 8.0.</p>
+        <h1>Untrusted AI runs the pumps. QNX&nbsp;8.0 makes sure it can't take over.</h1>
+        <p className="hm-sub">Each AI that doses a patient runs as an untrusted QNX process. A guardian checks every command, and the kernel refuses everything else.</p>
+        <div className="hm-cta">
+          <button type="button" className="pill fill" onClick={toStage}>Watch the attack</button>
+          <Link className="pill line" to="/verify" {...pre('/verify')}>See the evidence</Link>
         </div>
-        <Suspense fallback={<div className={'w3-hold' + (still != null ? ' w3-still' : '')} style={still != null ? undefined : { backgroundImage: `url(${new URL('./home/ward/poster.webp', import.meta.url).href})` }} />}><Ward3D /></Suspense>
-        <ul className="hm-qnx" aria-label="QNX 8.0 mechanisms VitalLoop uses">
-          {QNX.map(c => {
-            const body = <><b>{c.w}</b><code>{c.q.split(' · ').map((x, i) => <Fragment key={i}>{i ? ' · ' : ''}<span>{x}</span></Fragment>)}</code></>;
-            return <li key={c.w}>{c.to ? <Link to={c.to}>{body}</Link> : <a href={c.href}>{body}</a>}</li>;
-          })}
-        </ul>
-      </div>
+        <p className="hm-meta">Recorded on QNX 8.0 in QEMU · not a medical device</p>
+      </section>
 
-      <section className="hm-blk hm-why-blk" aria-labelledby="hm-why-h">
+      <section className="wrap hm-stage" id="stage" aria-label="The recorded attack, replayed in 3D">
+        <Suspense fallback={<div className={'w3-hold' + (still != null ? ' w3-still' : '')} style={still != null ? undefined : { backgroundImage: `url(${new URL('./home/ward/poster.webp', import.meta.url).href})` }} />}><Ward3D /></Suspense>
+      </section>
+
+      <section className="hm-say">
+        <div className="wrap"><Say text="In the operating room four AIs treat one patient. None of them is trusted. Every command passes a guardian, and the QNX kernel makes sure no AI can reach around it." /></div>
+      </section>
+
+      <section className="sec hm-res" aria-labelledby="hm-res-h">
         <div className="wrap">
-          <h2 className="hm-h2 h2-lg" id="hm-why-h">Why QNX: same AI, same code, only the QNX setup differs</h2>
-          <ul className="hm-ab">
-            <li>
-              <h3>Real-time priorities <span className="hm-kick">time hypotensive</span></h3>
-              <p className="hm-big"><span className="hm-was">62%<small>flat priorities</small></span><i aria-hidden="true">→</i><span className="hm-now">1%<small>QNX priority plan</small></span></p>
-              <p>A runaway AI hogs the CPU on two QNX 8.0 targets that differ only in priorities: <b>62% hypotension with flat priorities, 1% with the plan</b>.
-                With the plan the guardian outranks every AI, so its watchdog kills the runaway 6 frames after the fault.</p>
-              <p className="hm-logs"><Link to={`/attack?tab=${HOG}`}>Replay the runaway</Link><span>Log: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a></span></p>
-            </li>
-            <li>
-              <h3>Security policy <span className="hm-kick">time hypotensive</span></h3>
-              <p className="hm-big"><span className="hm-was">62%<small>policy off</small></span><i aria-hidden="true">→</i><span className="hm-now">0%<small>QNX security policy</small></span></p>
-              <p>The AI sends SIGKILL to the pump and SIGSTOP to the guardian. Without the policy <b>the patient is hypotensive 62% of the time after the
-                bleed began (1:00); with it every call gets EPERM, 0%</b>.</p>
-              <p className="hm-logs"><Link to="/attack?tab=1">Replay the attack</Link><span>Logs: <a href={runLog('open-rogue-signal')}>without</a>, <a href={runLog('secure-rogue-signal')}>with</a></span></p>
-            </li>
-            <li>
-              <h3>The kernel, not the app, enforces the boundary</h3>
-              <p>Each AI is its own QNX process with its own security type, uid and priority ceiling; the microkernel refuses its signals, opens and
-                priority grabs, so even a compromised AI cannot switch its guardian off.</p>
-              <p className="hm-logs"><Link to="/qnx">Each QNX feature, its log line and source line</Link></p>
-            </li>
-          </ul>
-          <p className="hm-mkt">Medical devices are a QNX market: <a href={QNX_MEDICAL} target="_blank" rel="noopener">QNX for medical devices</a>.</p>
+          <h2 id="hm-res-h">Same AI, same code. Only&nbsp;QNX's setup differs.</h2>
+          <p className="lede c">Each pair is two QNX 8.0 targets running the same attack on the same virtual patient. The number is how much of the time the patient was hypotensive.</p>
+          <div className="hm-nums">
+            <div><h3>Without it</h3><b>62%</b><span>security policy off, the AI signals the pump</span><b>62%</b><span>flat priorities, a runaway AI hogs the CPU</span></div>
+            <div className="us"><h3>With QNX 8.0</h3><b>0%</b><span>security policy on: every call refused</span><b>1%</b><span>priority plan: the runaway is killed</span></div>
+          </div>
+          <p className="cap c">Hypotensive: MAP below 65 mmHg, counted after the bleed began (1:00). Security policy: <a href={runLog('open-rogue-signal')}>without</a>,{' '}
+            <a href={runLog('secure-rogue-signal')}>with</a>. Priorities: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a>.{' '}
+            Replay <Link to={`/attack?tab=${SIG}`}>the signal attack</Link> or <Link to={`/attack?tab=${HOG}`}>the runaway</Link>.</p>
         </div>
       </section>
 
-      <section className="hm-blk" aria-labelledby="hm-dev-h">
+      <section className="sec alt" aria-labelledby="hm-how-h">
         <div className="wrap">
-          <h2 className="hm-h2 h2-lg" id="hm-dev-h">The product</h2>
-          <Link className="hm-dev" to="/product/or" onPointerEnter={() => warm('/product/or')} onFocus={() => warm('/product/or')}>
-            <img src={orWall} width={960} height={485} alt="The operating-room wall display replaying the recorded QNX run or-full at 8:50: vitals, the ventilator, anesthesia, fluid and the surgical arm, the QNX processes and the kernel's refusals of the arm AI" loading="lazy" />
-            <span><b>The device: an operating-room display where four AIs treat one patient and one guardian checks them all.</b>
-              <span>Fluid and pressor, ventilator, anesthesia and a surgical arm share one ventilated patient; the kernel's refusals and the guardian's
-                restart show up as alarms. Replayed from a QNX 8.0 recording.</span>
-              <em>Open the operating room</em></span>
+          <h2 id="hm-how-h">How a command reaches the patient</h2>
+          <ol className="hm-steps">
+            <li><h3>The AI proposes</h3><p>An AI controller reads the vitals and asks for a dose, a breath or a cut. It runs as its own QNX process, and nothing it says is trusted.</p>
+              <span className="where">Untrusted AI</span></li>
+            <li><h3>The guardian checks every command</h3><p>Each command is held to the therapy's limits before it reaches the device. On any fault a simple fallback controller takes over.</p>
+              <span className="where">Our code, one pattern for six therapies</span></li>
+            <li><h3>QNX enforces it</h3><p>The security policy and a uid per AI shut every other path, the priority plan keeps the guardian ahead of every AI, and SLM restarts it if it crashes.</p>
+              <span className="where k">QNX kernel</span></li>
+          </ol>
+          <p className="cap c"><Link to="/qnx" {...pre('/qnx')}>How QNX makes it safe</Link>, feature by feature, with the recorded line and the source line for each.</p>
+        </div>
+      </section>
+
+      <section className="sec" aria-labelledby="hm-or-h">
+        <div className="wrap">
+          <h2 id="hm-or-h">One display, four AIs, one patient</h2>
+          <p className="lede c">The operating room: fluid and pressor, ventilator, anesthesia and a surgical arm share one ventilated patient. The kernel's refusals and the guardian's restart show up as alarms.</p>
+          <Link className="hm-win" to="/product/or" {...pre('/product/or')}>
+            <img src={orWall} width={960} height={463} alt="The operating-room wall display replaying the recorded QNX run or-full at 8:50: vitals, the ventilator, anesthesia, fluid and the surgical arm, the QNX processes and the kernel's refusals of the arm AI" />
           </Link>
-          <ul className="hm-proofs">
-            <li>
+          <div className="hm-cta"><Link className="pill fill" to="/product/or" {...pre('/product/or')}>Open the operating room</Link><Link className="pill line" to="/product" {...pre('/product')}>See all six therapies</Link></div>
+        </div>
+      </section>
+
+      <section className="sec hm-feat" aria-labelledby="hm-feat-h">
+        <div className="wrap">
+          <h2 id="hm-feat-h">What QNX 8.0 does here</h2>
+          <ul className="hm-grid">{FEATURES.map(([id, title, line]) => (
+            <li key={id}><Link to={`/qnx?to=${id}`} {...pre('/qnx')}><h3>{title}</h3><p>{line}</p></Link></li>))}</ul>
+          <div className="hm-two">
+            <div>
               <h3>Model updates are governed</h3>
-              <ol className="hm-steps" aria-label="The update's path"><li>signed</li><li title="the new model runs beside the live one without driving the pump">dry run</li><li>clinician confirms</li><li>probation</li><li>rollback</li></ol>
-              <p>A tampered update is refused; a signed but broken one is rejected in its dry run after 5 frames; the fix goes live only when a clinician
-                confirms it, and a promoted model that fails in use is rolled back in the same frame.</p>
-              <p className="hm-logs"><Link to="/product/bedside?run=secure-model-update&from=640">Replay the update</Link>
-                <span>Logs: <a href={runLog('secure-model-update')}>update</a>, <a href={runLog('secure-rollback')}>rollback</a></span></p>
-            </li>
-            <li>
+              <ol className="hm-path" aria-label="An update's path"><li>signed</li><li>shadow run</li><li>clinician confirms</li><li>probation</li><li>rollback</li></ol>
+              <p>A tampered update is refused. A signed but broken one is rejected in its shadow run after 5 frames. The fix goes live only when a clinician confirms it, and a promoted model that fails in use is rolled back in the same frame.</p>
+              <p className="hm-more"><Link to="/product/bedside?run=secure-model-update&from=640">Replay the update</Link> · logs: <a href={runLog('secure-model-update')}>update</a>, <a href={runLog('secure-rollback')}>rollback</a></p>
+            </div>
+            <div>
               <h3>Six therapies, one guardian</h3>
-              <p>Fluid and pressor, ventilator, anesthesia, surgical arm, insulin pump and knee exoskeleton: every AI command passes one guardian,
-                and a simple fallback takes over on any fault. The patients are the Pulse Physiology Engine and the UVA/Padova type 1 diabetes model.</p>
-              <p className="hm-logs"><Link to="/product">See the six therapies</Link></p>
-            </li>
-          </ul>
+              <p>Fluid and pressor, ventilator, anesthesia, surgical arm, insulin pump and knee exoskeleton. Every AI command passes the same guardian pattern, and a simple fallback takes over on any fault.</p>
+              <p className="hm-sub2">Patients: the Pulse Physiology Engine and the UVA/Padova type 1 diabetes model.</p>
+              <p className="hm-more"><Link to="/product" {...pre('/product')}>See the six therapies</Link></p>
+            </div>
+          </div>
+          <p className="cap c">Medical devices are a QNX market: <a href={QNX_MEDICAL} target="_blank" rel="noopener">QNX for medical devices</a>.</p>
+        </div>
+      </section>
+
+      <section className="sec closing hm-get" aria-labelledby="hm-get-h">
+        <div className="wrap">
+          <h2 id="hm-get-h">Verify it yourself</h2>
+          <p className="lede c">Three commands from the repository root. No QNX target needed for the first.</p>
+          <ol className="hm-steps">{VERIFY.map(([cmd, what]) => <li key={cmd}><h3>{what[0].toUpperCase() + what.slice(1)}</h3><p><code>{cmd}</code></p></li>)}</ol>
+          <div className="hm-cta"><a className="pill fill" href={GITHUB}>Get the code on GitHub</a><a className="pill line" href={doc('for-judges.md')}>Read docs/for-judges.md</a></div>
         </div>
       </section>
     </div>

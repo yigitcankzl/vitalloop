@@ -21,7 +21,7 @@ export default function Station() {
   const h = location.hostname || 'localhost';
   const tq = q.get('t');
   return (
-    <div className="stn"><div className="wrap">
+    <div className="stn"><div className="wrap wide">
       {live ? <LiveBeds b1={(q.get('bed1') || `http://${h}:8080`).replace(/\/$/, '')} b2={(q.get('bed2') || `http://${h}:8082`).replace(/\/$/, '')} />
         : <Recorded at={tq !== null && tq !== '' && isFinite(+tq) ? Math.max(FROM, Math.min(DUR, +tq)) : null} />}
     </div></div>

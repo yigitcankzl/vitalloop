@@ -1,10 +1,11 @@
 /* Bedside monitor. The page chrome is light; the monitor is a dark device display laid out at a fixed size and scaled. */
 .bs-page { padding-bottom:72px; }
 /* a slim header: with the transport inside the screen, the whole monitor is on view at 1366 x 900 */
-.bs-top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px 40px; flex-wrap:wrap; padding:16px 0 12px; }
+.bs-top { display:flex; flex-direction:column; align-items:center; gap:24px; padding-bottom:32px; }
+.bs-lede { color:var(--ink2); font-size:20px; max-width:34em; margin:18px auto 0; }
 .bs-pick { display:flex; align-items:center; gap:12px; color:var(--ink2); font-size:15px; min-width:0; max-width:100%; }
 .bs-pick span { white-space:nowrap; }
-.bs-pick select { font:500 15px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:var(--r-ctl); height:32px; padding:0 10px; min-width:0; max-width:min(100%, 520px); cursor:pointer; }
+.bs-pick select { font:500 15px var(--body); color:var(--ink); background:var(--card); border:1px solid var(--rule2); border-radius:999px; height:44px; padding:0 16px; min-width:0; max-width:min(100%, 520px); cursor:pointer; }
 .bs-pick select:hover { border-color:var(--ink); }
 
 /* ---------- the device ---------- */
@@ -169,9 +170,9 @@
 
 @media (max-width:900px) {
   .bs-about { grid-template-columns:minmax(0, 1fr); margin-top:28px; }
-  .bs-pick { flex:1 1 100%; } .bs-pick select { flex:1; }
+  .bs-pick { align-self:stretch; } .bs-pick select { flex:1; }
   .bs-facts th { width:104px; } .bs-faults { columns:1; }
 }
 /* a phone: the transport stays in reach at the top of the long column */
 @media (max-width:700px) { .bs-tp { position:sticky; top:calc(var(--bar) + var(--sub, 0px)); z-index:4; background:var(--s-bg); border-radius:var(--r) var(--r) 0 0; } }
-.bs-head { min-width:0; } .bs-lede { margin:6px 0 0; color:var(--ink2); font-size:16px; max-width:70ch; }
+.bs-head { min-width:0; }

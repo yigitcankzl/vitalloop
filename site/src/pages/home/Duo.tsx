@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
 import { load, runLog, mmss, type Frame } from '../../lib/rec';
 import { pumpTxt, silent as isSilent, late as isLate } from './ward/data';   // the hero's pump format (0.8 stays 0.8) and guardian states
+import './duo.css';
 
 export const T1 = 2400;   // the recordings' last frame
 const T0 = 840, START = 890, FAST_AFTER = 1200, HYPO = 65;

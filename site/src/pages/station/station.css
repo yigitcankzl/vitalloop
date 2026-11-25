@@ -1,6 +1,6 @@
 /* Two beds, one QNX target: one page edge (.wrap), one dark screen holding the transport, the kernel boundary and both beds. Every class is stn-. */
 .stn { padding-bottom:72px; }
-.stn-same { margin:10px 0 0; max-width:96ch; font-size:16px; line-height:1.45; color:var(--ink2); }
+.stn-same { margin:14px auto 0; max-width:46em; font-size:16px; line-height:1.45; color:var(--ink2); }
 .stn-stage { overflow:hidden; }
 /* the jump row keeps its box while the recording (its fault marks) loads */
 .stn-stage .tp-jumps { min-height:40px; align-content:start; }

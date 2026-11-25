@@ -177,7 +177,7 @@ export default function Bedside(props: Props) {
     sync={hosted || embed ? null : sync} qFrom={hosted ? null : q('from')} qX={hosted ? null : q('x')} />;
   if (embed) return player;
   return (
-    <div className="wrap bs-page">
+    <div className="wrap wide bs-page">
       <header className="ph bs-top">
         <div className="bs-head"><h1>Bedside monitor</h1>
           <p className="bs-lede">A recorded QNX 8.0 run replayed as the monitor at the bed would show it, from its recorded frames.</p></div>

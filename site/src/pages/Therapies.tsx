@@ -112,7 +112,7 @@ export default function Therapies() {
     );
   }
   return (
-    <div className="wrap th-page">
+    <div className="wrap wide th-page">
       <header className="ph">
         <h1>Every therapy gets a guardian and a fallback</h1>
         <p className="lede">Six AI-driven therapies run on QNX 8.0 with one guardian pattern: the AI proposes, its guard checks every command, and a simple

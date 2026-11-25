@@ -1,8 +1,10 @@
-.tp { --tp-line:var(--s-line); --tp-rail:#2a3a49; --tp-fill:var(--s-txt); --tp-dim:var(--s-dim); --tp-txt:var(--s-txt); }
+.tp { --tp-line:var(--s-line); --tp-rail:#3c3e39; --tp-fill:var(--brand); --tp-dim:var(--s-dim); --tp-txt:var(--s-txt); }
 .tp-paper { --tp-line:var(--rule); --tp-rail:var(--rule2); --tp-fill:var(--ink); --tp-dim:var(--ink3); --tp-txt:var(--ink); }
 .tp-row { display:flex; align-items:center; gap:12px; min-height:56px; padding:0 16px; border-bottom:1px solid var(--tp-line); }
 .tp-paper .tp-row { padding:0; }
-.tp .btn { height:32px; padding:0 14px; border-radius:var(--r-ctl); line-height:30px; } .tp-play { min-width:72px; }
+.tp .btn { height:34px; padding:0 16px; border-radius:999px; line-height:31px; } .tp-play { min-width:76px; }
+.tp .tp-play { background:var(--brand); border-color:var(--brand); color:#191a18; } .tp .tp-play:hover { background:var(--brand-hover); }
+.tp-paper .tp-play { background:var(--ink); border-color:var(--ink); color:#fff; } .tp-paper .tp-play:hover { background:#33352f; }
 .tp-rate { min-width:52px; font-variant-numeric:tabular-nums; }
 .tp-track { position:relative; flex:1; min-width:80px; height:32px; cursor:pointer; touch-action:none; }
 .tp-rail { position:absolute; left:0; right:0; top:var(--tp-y, 50%); height:4px; margin-top:-2px; border-radius:2px; background:var(--tp-rail); overflow:hidden; transition:height var(--t-hover) var(--ease), margin var(--t-hover) var(--ease); }
@@ -16,7 +18,7 @@
 .tp-knob::after { content:''; position:absolute; inset:0; border-radius:50%; background:inherit; transition:transform var(--t-hover) var(--ease); }
 .tp-track:hover .tp-knob::after { transform:scale(1.15); } .tp-track.held .tp-knob::after, .tp-track:active .tp-knob::after { transform:scale(1.35); }
 .tp-track.held, .tp-track.held .tp-range { cursor:grabbing; }
-.tp-range:focus-visible ~ .tp-knob { outline:2px solid var(--link); outline-offset:2px; }
+.tp-range:focus-visible ~ .tp-knob { outline:2px solid var(--brand); outline-offset:2px; }
 .tp-time { font-size:17px; color:var(--tp-txt); min-width:104px; text-align:right; white-space:nowrap; }
 .tp-jumps { display:flex; flex-wrap:wrap; gap:4px 20px; padding:8px 16px; border-bottom:1px solid var(--tp-line); } .tp-paper .tp-jumps { padding:8px 0; }
 .tp-jump { background:none; border:0; border-bottom:1px solid var(--s-line2); padding:2px 0; font:14.5px var(--body); color:var(--tp-dim); cursor:pointer; }

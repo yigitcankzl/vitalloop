@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 // dev: the Vite server maps /docs to the repository; built: web/app/index.html sits two levels below the repository root
 export const REPO = import.meta.env.DEV ? '/' : '../../';
+export const GITHUB = 'https://github.com/yigitcankzl/vitalloop';
 export const RUNS = REPO + 'docs/qnx-runs/';
 export const doc = (p: string) => REPO + 'docs/' + p;          // doc('risk.md'), doc('media/apnea.gif')
 export const runLog = (name: string) => RUNS + name + '.txt';  // the run's log

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { animate, useInView, useReducedMotion } from 'motion/react';
 
-const GREY = '#6b7884', GREEN = '#0b7a4b', RED = '#c2182b', BLUE = '#1d4fd7', INK = '#14202b';
+const GREY = '#676864', GREEN = '#4a7a0c', RED = '#b8321f', BLUE = '#5a5b59', INK = '#191a17';
 // the wires, in the order the story is told
 const WIRES: { id: string; d: string; stroke: string; w: number; dash?: string; marker?: string; cap?: boolean }[] = [
   { id: 'c1', d: 'M340 144 H468', stroke: GREY, w: 2, marker: 'hm-ar' },
@@ -61,9 +61,9 @@ export default function Diagram() {
     // the refusal: the EPERM label stamps and the pump's outline goes red for a moment
     const h = (now - HIT[0]) / (HIT[1] - HIT[0]), hit = h > 0 && h < 1;
     (el.querySelector('[data-eperm]') as SVGGElement).style.transform = hit ? `scale(${1 + .16 * (1 - out(h))})` : '';
-    el.querySelector('[data-eperm] rect')!.setAttribute('fill', hit && h < .45 ? '#f9c9cf' : '#fdecee');
+    el.querySelector('[data-eperm] rect')!.setAttribute('fill', hit && h < .45 ? '#f5cbc2' : '#fbebe7');
     const pump = el.querySelector('[data-pump]')!;
-    pump.setAttribute('stroke', hit ? RED : '#aeb7bf'); pump.setAttribute('stroke-width', hit ? '2.5' : '1.5');
+    pump.setAttribute('stroke', hit ? RED : '#c9c9c4'); pump.setAttribute('stroke-width', hit ? '2.5' : '1.5');
   }, []);
   const play = useCallback(() => {
     run.current?.stop(); setIdle(false);
@@ -82,18 +82,18 @@ export default function Diagram() {
               <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={fill} /></marker>)}
           </defs>
           {/* QNX frame */}
-          <rect x="8" y="8" width="1384" height="414" rx="16" fill="#f6f8f9" stroke="#aeb7bf" strokeWidth="1" />
+          <rect x="8" y="8" width="1384" height="414" rx="16" fill="#fbfbfa" stroke="#c9c9c4" strokeWidth="1" />
           <text x="30" y="40" className="hm-dt" style={{ fontSize: 19 }}>QNX 8.0 microkernel</text>
           <text x="222" y="40" className="hm-dm">secpol type and uid per process, procnto -P39, SCHED_FIFO priority plan, SLM restarts, TimerTimeout, signed images (QTD)</text>
           {/* untrusted AI */}
-          <rect x="30" y="66" width="330" height="290" rx="12" fill="none" stroke="#6a45a8" strokeDasharray="5 5" />
-          <text x="50" y="94" className="hm-dt" style={{ fontSize: 16, fill: '#6a45a8' }}>Untrusted, priority ≤ 38</text>
+          <rect x="30" y="66" width="330" height="290" rx="12" fill="none" stroke="#5a5b59" strokeDasharray="5 5" />
+          <text x="50" y="94" className="hm-dt" style={{ fontSize: 16, fill: '#5a5b59' }}>Untrusted, priority ≤ 38</text>
           <rect className="hm-bx" x="50" y="110" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="140">Fluid AI (neural network)</text><text className="hm-dm" x="68" y="163">uid 1001, signed updates, tested before use<title>shadow-gated: a new model runs beside the live one before it may drive</title></text>
           <rect className="hm-bx" x="50" y="190" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="220">Ventilator AI</text><text className="hm-dm" x="68" y="243">uid 1004</text>
           <rect className="hm-bx" x="50" y="270" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="300">PCA (opioid) AI</text><text className="hm-dm" x="68" y="323">uid 1005</text>
           {/* guardian */}
-          <rect data-g x="470" y="96" width="380" height="190" rx="14" fill="#eaf5ef" stroke={GREEN} strokeWidth="1.5" />
-          <text x="494" y="132" className="hm-dt" style={{ fontSize: 24, fill: '#0a6b42' }}>Guardian</text>
+          <rect data-g x="470" y="96" width="380" height="190" rx="14" fill="#eef7dc" stroke={GREEN} strokeWidth="1.5" />
+          <text x="494" y="132" className="hm-dt" style={{ fontSize: 24, fill: '#3d6609' }}>Guardian</text>
           <text className="hm-dm" x="600" y="132">vl-guardian, priority 40, FIFO</text>
           <text className="hm-ds" x="494" y="164">checks every command, every frame</text>
           <text className="hm-ds" x="494" y="188">limits: volume cap, Vt 4-8 mL/kg, PCA basal ≤ order</text>
@@ -101,8 +101,8 @@ export default function Diagram() {
           <text className="hm-ds" x="494" y="236">state in shared memory: survives a restart</text>
           <text className="hm-ds" x="494" y="260">hash-chained black box, slog2</text>
           <rect className="hm-bx" x="470" y="304" width="380" height="54" rx="9" /><text className="hm-dt" x="490" y="338" style={{ fontSize: 16 }}>Fallback controller</text><text className="hm-dm" x="660" y="337">priority 39, uid 1002</text>
-          <text x="866" y="324" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>its commands take over</text>
-          <text x="866" y="343" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>when the AI is taken off</text>
+          <text x="866" y="324" className="hm-ds" style={{ fill: '#3d6609', fontWeight: 500, fontSize: 14 }}>its commands take over</text>
+          <text x="866" y="343" className="hm-ds" style={{ fill: '#3d6609', fontWeight: 500, fontSize: 14 }}>when the AI is taken off</text>
           {/* devices */}
           <rect data-pump className="hm-bx" x="960" y="96" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="130" style={{ fontSize: 17 }}>Fluid pump</text>
           <rect className="hm-bx" x="960" y="164" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="198" style={{ fontSize: 17 }}>Ventilator</text>
@@ -115,11 +115,11 @@ export default function Diagram() {
           {WIRES.map(w => <path key={w.id} data-w={w.id} d={w.d} stroke={w.stroke} strokeWidth={w.w} fill="none" strokeDasharray={w.dash}
             strokeLinecap={w.cap ? 'round' : undefined} markerEnd={w.marker ? `url(#${w.marker})` : undefined} />)}
           <text className="hm-ds" x="372" y="134">commands</text>
-          <text x="870" y="112" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>bounded</text>
+          <text x="870" y="112" className="hm-ds" style={{ fill: '#3d6609', fontWeight: 500, fontSize: 14 }}>bounded</text>
           <text x="560" y="392" className="hm-ds" style={{ fill: BLUE, fontWeight: 500 }}>vitals: MAP, HR, SpO2, RR, EtCO2 (read-only to the AI)</text>
           {/* refused direct path */}
           <g data-eperm className="hm-eperm">
-            <rect x="520" y="52" width="380" height="28" rx="5" fill="#fdecee" stroke={RED} />
+            <rect x="520" y="52" width="380" height="28" rx="5" fill="#fbebe7" stroke={RED} />
             <text x="710" y="71" textAnchor="middle" className="hm-dcode">open /dev/pump0, signals, prio 63: EPERM</text>
           </g>
           {/* packets (hidden until the diagram plays) */}

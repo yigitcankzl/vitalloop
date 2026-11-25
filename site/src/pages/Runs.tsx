@@ -30,7 +30,6 @@ export default function Runs() {
   const n = shown.reduce((a, s) => a + s.runs.length, 0);
   const filtered = words.length > 0 || dev >= 0;
   // filter motion: what leaves fades in .12 s, what arrives fades in after it, rows that stay slide to their new place
-  const spring = still ? { duration: 0 } : { type: 'spring' as const, stiffness: 520, damping: 34 };
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1, transition: { duration: still ? 0 : .18, delay: still ? 0 : .1 } }, exit: { opacity: 0, transition: { duration: still ? 0 : .12 } } };
   // the device tabs scroll sideways when they do not fit: their right edge fades while there is more to the right
   const devs = useRef<HTMLDivElement>(null), [more, setMore] = useState(false);
@@ -44,24 +43,22 @@ export default function Runs() {
   return (
     <div className="wrap rn-page">
       <header className="ph">
-        <div className="rn-top">
-          <h1>Every recorded QNX run</h1>
-          <label className="rn-find">
-            <span>Find a run</span>
-            <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="rogue, apnea, hog, 1500 s" spellCheck={false} />
-          </label>
-        </div>
+        <h1>Every recorded QNX run</h1>
         <p className="lede">{TOTAL} runs recorded on QNX 8.0 in QEMU. Each has its log and its frames; most replay in the browser.</p>
+        <label className="rn-find">
+          <span>Find a run</span>
+          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="rogue, apnea, hog, 1500 s" spellCheck={false} />
+        </label>
       </header>
 
       <div className="rn-ctl">
-        <div className={'tabs rn-devs' + (more ? ' rn-more' : '')} ref={devs} role="group" aria-label="Device" onKeyDown={rowKeys}>
-          <button type="button" className={dev < 0 ? 'on' : ''} aria-pressed={dev < 0} onClick={() => setDev(-1)}>
-            All <span>{TOTAL}</span>{dev < 0 && <motion.i className="rn-ul" layoutId="rn-ul" transition={spring} />}
+        <div className={'seg rn-devs' + (more ? ' rn-more' : '')} ref={devs} role="group" aria-label="Device" onKeyDown={rowKeys}>
+          <button type="button" aria-pressed={dev < 0} onClick={() => setDev(-1)}>
+            All <span>{TOTAL}</span>
           </button>
           {GROUPS.map((g, i) => (
-            <button key={g.h} type="button" className={dev === i ? 'on' : ''} aria-pressed={dev === i} onClick={() => setDev(i)}>
-              {g.h} <span>{g.runs.length}</span>{dev === i && <motion.i className="rn-ul" layoutId="rn-ul" transition={spring} />}
+            <button key={g.h} type="button" aria-pressed={dev === i} onClick={() => setDev(i)}>
+              {g.h} <span>{g.runs.length}</span>
             </button>
           ))}
         </div>

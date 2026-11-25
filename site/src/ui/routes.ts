@@ -1,4 +1,4 @@
-// The site map: one lazy chunk per view, the five pages (a page's views are its tabs, in the row under the bar), the old
+// The site map: one lazy chunk per view, the five pages (a page's views are its tabs, a segmented row under the bar), the old
 // routes that moved, and the document title of every route.
 import { createElement, lazy, useState, type ComponentType } from 'react';
 
@@ -31,13 +31,13 @@ export function warmAll() {
   if (ric) ric(run, { timeout: 4000 }); else setTimeout(run, 1200);
 }
 
-export type Group = { label: string; short: string; pages: [path: string, label: string][] };   // short: the bar's label on a phone
+export type Group = { label: string; nav: string; short: string; pages: [path: string, label: string][] };   // nav: the bar's label; short: on a phone
 export const GROUPS: Group[] = [
-  { label: 'Overview', short: 'Home', pages: [['/', 'Overview']] },
-  { label: 'How QNX makes it safe', short: 'QNX', pages: [['/qnx', 'How QNX makes it safe']] },
-  { label: 'Attacks', short: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/attack/beds', 'Two beds']] },
-  { label: 'The product', short: 'Product', pages: [['/product', 'Six therapies'], ['/product/or', 'Operating room'], ['/product/arm', 'Surgical arm'], ['/product/bedside', 'Bedside monitor']] },
-  { label: 'Verify', short: 'Verify', pages: [['/verify', 'Fault wall'], ['/verify/runs', 'All runs']] },
+  { label: 'Overview', nav: 'Overview', short: 'Home', pages: [['/', 'Overview']] },
+  { label: 'How QNX makes it safe', nav: 'How QNX helps', short: 'QNX', pages: [['/qnx', 'How QNX makes it safe']] },
+  { label: 'Attacks', nav: 'Attacks', short: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/attack/beds', 'Two beds']] },
+  { label: 'The product', nav: 'Product', short: 'Product', pages: [['/product', 'Six therapies'], ['/product/or', 'Operating room'], ['/product/arm', 'Surgical arm'], ['/product/bedside', 'Bedside monitor']] },
+  { label: 'Verify', nav: 'Verify', short: 'Verify', pages: [['/verify', 'Fault wall'], ['/verify/runs', 'All runs']] },
 ];
 /** the twelve-page site's routes and the cut engineering view (README, docs and media link to them): each opens its new place, its query kept */
 export const MOVED: Record<string, string> = {

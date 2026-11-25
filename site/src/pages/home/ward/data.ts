@@ -136,3 +136,20 @@ export function outcome(S: Story) {
   return { off: `${S.pumpOff != null ? 'pump stopped, ' : ''}MAP fell to ${low(S.L).toFixed(0)}`,
     on: `${S.R.refusals.length} of ${S.ops.length} attack calls refused, MAP never below ${low(S.R).toFixed(1)}` };
 }
+
+/** the scenes of the replay, for the scrubber under the stage, each from the recordings: the attack, the unprotected pump going
+    down, the kernel's refusal, the unprotected patient turning hypotensive, the bleed stopping, and the outcome at the last frame.
+    A moment the recordings do not show is left out. */
+export function moments(S: Story | null): { t: number; label: string; long: string }[] {
+  if (!S) return [];
+  const r = S.R.refusals.length ? S.R.refusals[0].t : null, bs = S.R.bleedStop ?? S.L.bleedStop;
+  const m: { t: number | null; label: string; long: string }[] = [
+    { t: W0, label: 'Attack', long: `the attack at ${mmss(S.slowFrom)}` },
+    { t: S.pumpOff, label: 'Pump down', long: `policy off: the pump goes down at ${S.pumpOff != null ? mmss(S.pumpOff) : ''}` },
+    { t: r, label: 'Refused', long: `policy on: the kernel refuses the attack at ${r != null ? mmss(r) : ''}` },
+    { t: S.hypoAt, label: 'Hypotensive', long: `policy off: the patient is hypotensive from ${S.hypoAt != null ? mmss(S.hypoAt) : ''}` },
+    { t: bs, label: 'Bleeding stopped', long: `the bleed stops at ${bs != null ? mmss(bs) : ''}` },
+    { t: W1, label: 'Outcome', long: 'the outcome at the end of both runs' },
+  ];
+  return m.filter((x): x is { t: number; label: string; long: string } => x.t != null && x.t >= W0 && x.t <= W1).sort((a, b) => a.t - b.t);
+}

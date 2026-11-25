@@ -1,6 +1,6 @@
 /* Kernel trace: a chart with ink axes, drawn on the paper under an ink rule. Prefix tr-. Thread colours are muted for paper (no neon). */
 .tr-page {
-  --tr-run:var(--bad); --tr-pat:#12915c; --tr-grd:var(--ink); --tr-pmp:#6a4c93; --tr-fb:var(--warn); --tr-mon:#7c8894; --tr-oth:#a3adb6; --tr-idle:#dfe4e8; --tr-idle-key:#b9c1c8; }
+  --tr-run:var(--bad); --tr-pat:#4a7a0c; --tr-grd:var(--ink); --tr-pmp:#6a4c93; --tr-fb:var(--warn); --tr-mon:#7d7f79; --tr-oth:#a6a8a2; --tr-idle:#e4e5e1; --tr-idle-key:#c9c9c4; }
 /* while the trace loads the page keeps a screen's height, so the footer is not shown under the loading box and then pushed away */
 .tr-loading { min-height:100vh; }
 .tr-lede .num { color:var(--ink); font-size:1.08em; line-height:1; }
