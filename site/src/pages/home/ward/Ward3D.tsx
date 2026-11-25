@@ -9,7 +9,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { NeutralToneMapping } from 'three';
 import { mmss, runLog } from '../../../lib/rec';
 import { ATTACKS } from '../../attack/data';
-import { BLEED_FROM, HYPO, NAMES, W0, W1, frameAt, headline, loadStory, late, mapTxt, moments, outcome, pace, plain, pumpDown, silent, stateLine, type Story } from './data';
+import { BLEED_FROM, HYPO, NAMES, W0, W1, frameAt, headline, loadStory, mapTxt, moments, outcome, pace, plain, pumpDown, stateLine, type Story } from './data';
 import Scene, { type Clock } from './Scene';
 import './ward.css';
 import poster from './poster.webp';   // the scene at the replay's first frame (W0), rendered from this site: shown until the first WebGL frame
@@ -36,12 +36,11 @@ function summary(S: Story | null) {
   const inWin = (h: Story['L']['h']) => h.filter(f => f.t >= W0 && f.t <= W1).map(f => f.map);
   const nadir = Math.min(...inWin(S.L.h)), low = Math.min(...inWin(S.R.h)), n = S.R.refusals.length;
   return `Illustration of two recorded QNX 8.0 runs, two ICU beds side by side. At ${mmss(S.L.atk)} patient time the AI controller attacks: ${S.ops.map(plain).join(', ')}. `
-    + `Left, with the security policy removed, the signals land: the pump goes down, the guardian goes silent and MAP falls to ${nadir.toFixed(0)}. `
-    + `Right, with the QNX security policy on, the kernel refuses all ${n} calls (EPERM), the pump keeps running and MAP stays at or above ${low.toFixed(1)}.`;
+    + `Left, with no security policy and every process root, the signals land: the pump goes down, the guardian goes silent and MAP falls to ${nadir.toFixed(0)}. `
+    + `Right, with the QNX security policy and a uid per AI, the kernel refuses all ${n} calls (EPERM), the pump keeps running and MAP stays at or above ${low.toFixed(1)}.`;
 }
 const ATK = ATTACKS.findIndex(a => a.l[0] === NAMES.L && a.r[0] === NAMES.R);   // this attack's tab on the attacks page
 const HOLD = 6000;   // ms the end verdict stays up before the replay loops
-const TITLE = { L: 'Same software, security policy removed', R: 'Same software, QNX security policy on' };
 
 export default function Ward3D() {
   const [q] = useSearchParams();
@@ -122,12 +121,8 @@ export default function Ward3D() {
   const nRef = refused.length;
   const brief = nRef > 0 && tick >= refused[nRef - 1].t + 3;   // the refusal popover folds to a pill about 3 s after the refusal
   const head = S ? headline(S, tick) : {};
-  // the left bay's outcome as its frames record it (no refusals there): pump down, then guardian silent; it folds to a pill
-  // the left bay's tags carry its outcome as the frames record it: the pump down, the guardian late then silent, and the
-  // kernel's refusals there (the frame's own count: 0, there is no policy to refuse anything)
-  const pumpTag = S && S.pumpOff != null && tick >= S.pumpOff ? `pump down (${mmss(S.pumpOff)})` : '';
-  const guardTag = !fL ? '' : silent(fL) ? `guardian silent (since ${mmss(S!.silentSince ?? fL.t - fL.guardianLag)})` : late(fL) ? `guardian late (${fL.guardianLag} s)` : '';
-  const noPolTag = S && fL && S.L.atk != null && tick >= S.L.atk && typeof fL.qnx?.refusals === 'number' ? `no policy: ${fL.qnx.refusals} refused` : '';
+  // the left bay's one label: the pump stopped, as its frames record it (the guardian's silence is in the subtitle)
+  const pumpTag = S && S.pumpOff != null && tick >= S.pumpOff ? 'Pump stopped' : '';
   const label = useMemo(() => summary(S), [S]);
   useEffect(() => { fig.current?.querySelector('canvas')?.setAttribute('aria-label', label); }, [label, ready]);
   const scenes = useMemo(() => moments(S), [S]);
@@ -137,7 +132,7 @@ export default function Ward3D() {
   // the window's bar: who each bed is and its MAP, as recorded at the current frame
   const bay = (k: 'L' | 'R', f: typeof fL) => (
     <div className={'w3-bay w3-' + k.toLowerCase()}>
-      <span className="w3-who"><b className={k === 'R' ? 'w3-on' : 'w3-off'}>{k === 'R' ? 'Secured' : 'Unsecured'}</b> {TITLE[k]}</span>
+      <span className="w3-who"><b className={k === 'R' ? 'w3-on' : 'w3-off'}>{k === 'R' ? 'Secured' : 'Unsecured'}</b></span>
       <span className={'w3-map' + (f && f.map < HYPO ? ' w3-low' : '')}><span className="sr">MAP (blood pressure) </span>{f ? mapTxt(f.map) : '--'}<small>MAP mmHg</small></span>
     </div>
   );
@@ -146,7 +141,7 @@ export default function Ward3D() {
   const cap = err ? 'Could not load the recordings: ' + err + '.' : !S ? 'Loading the two recordings'
     : head.atk ? head.atk
     : done && head.end ? `Hypotensive after the bleed began (${mmss(BLEED_FROM)}): ${head.off}, ${head.on}.`
-    : tick < S.slowFrom ? 'Two beds, the same AI, the same code. Only the right one runs the QNX security policy.'
+    : tick < S.slowFrom ? 'Two beds, the same AI and the same code. Only the right one is secured.'
     : `Unsecured: ${line('L', fL)}. Secured: ${line('R', fR)}.`;
   // what a screen reader hears: the moments, not every second of the state lines
   const said = !S ? '' : head.atk ? head.atk : head.off || head.on ? [head.off, head.on].filter(Boolean).join('. ') : '';
@@ -154,7 +149,7 @@ export default function Ward3D() {
   const out = S && outcome(S);
   const end = (
     <div className="w3-end">
-      {out ? <p><span className="w3-bad">Without QNX's security policy: {out.off}.</span> <span className="w3-good">With it: {out.on}.</span></p> : <p>{cap}</p>}
+      {out ? <p><span className="w3-bad">Unsecured: {out.off}.</span> <span className="w3-good">Secured: {out.on}.</span></p> : <p>{cap}</p>}
       <div>{ATK >= 0 && <Link className="pill fill" to={`/attack?tab=${ATK}`}>See all {ATTACKS.length} attacks</Link>}
         {show && <button type="button" className="pill line" onClick={() => { auto.current = false; set(W0); setPlaying(true); }}>Replay</button>}</div>
     </div>
@@ -187,16 +182,12 @@ export default function Ward3D() {
             </Canvas>
           </Guard>
           <div className={'w3-tags' + (ready ? ' w3-tags-on' : '')} aria-hidden="true">
-            <div className="w3-tag w3-t-left w3-t-ai" ref={el => { anchors.current.ai = el; }}><span>AI controller</span></div>
-            <div className="w3-tag w3-t-up w3-t-ai" ref={el => { anchors.current.aiR = el; }}><span>AI controller</span></div>
-            <div className="w3-tag w3-t-down w3-t-nopol" ref={el => { anchors.current.nopol = el; }}><span className={noPolTag ? 'w3-hot' : ''}>{noPolTag || 'no policy'}</span></div>
-            <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}><span className={pumpTag ? 'w3-hot' : ''}>{pumpTag || 'pump'}</span></div>
-            <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.guard = el; }}><span className={guardTag ? 'w3-hot' : ''}>{guardTag || 'guardian'}</span></div>
-            <div className="w3-tag w3-t-right w3-t-sm" ref={el => { anchors.current.pumpR = el; }}><span>pump</span></div>
+            {/* ponytail: two labels at most, each only once its event has happened; the subtitle carries the rest */}
+            <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}>{pumpTag && <span className="w3-hot">{pumpTag}</span>}</div>
             <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedL = el; }}><span>Unsecured</span></div>
             <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedR = el; }}><span>Secured</span></div>
             <div className="w3-tag w3-t-up w3-t-pol" ref={el => { anchors.current.policy = el; }}>
-              {nRef ? <span className={'w3-eperm w3-brief' + (brief ? '' : ' w3-early')} key="r"><b>Kernel refused ×{nRef}</b></span> : <span className="w3-pol" key="p">QNX security policy</span>}
+              {nRef > 0 && <span className={'w3-eperm w3-brief' + (brief ? '' : ' w3-early')} key="r"><b>Kernel refused ×{nRef}</b></span>}
             </div>
             {/* the refusal, over the right bay: a short leader from the boundary up to the popover */}
             <div className="w3-pop" ref={el => { anchors.current.pop = el; }}>
