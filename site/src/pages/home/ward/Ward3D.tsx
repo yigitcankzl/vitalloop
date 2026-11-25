@@ -169,8 +169,7 @@ export default function Ward3D() {
       <div className="w3-win">
         {bar}
         <div className={'w3-stage' + (still != null ? ' w3-still' : '')} style={still != null ? undefined : { backgroundImage: `url(${poster})` }}
-          onPointerMove={e => { if (reduced) return; const r = e.currentTarget.getBoundingClientRect(); pointer.current = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 }; if (live.current) inv.current(); }}
-          onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; if (live.current) inv.current(); }}>
+>   {/* no pointer parallax: the camera stays put under the mouse */}
           <Guard onError={() => setGlBad(true)}>
             <Canvas className={'w3-cv' + (ready ? ' w3-ready' : '')} shadows="percentage" dpr={[1, 2]} frameloop={looping ? 'never' : 'demand'}
               camera={{ manual: true, fov: 14, near: 0.1, far: 80, position: [0, 4, 12] }} gl={{ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still != null }}   // ?still: keep the frame for a headless screenshot
