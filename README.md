@@ -20,7 +20,7 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**166/166 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
+**165/165 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
 run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
 [verify in 2 minutes](#verify-in-2-minutes).
 

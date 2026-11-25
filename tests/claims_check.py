@@ -164,10 +164,9 @@ CLAIMS = [
     ("docs/submission/story-v2.md", "with the plan the AI is benched and killed in 2 cycles and rejoins at 410 s, the knee not injured.", R + "exo-plan.txt", EXO_PLAN),
     ("docs/submission/video-script.md", "\"Guard off: vessel torn, 1980 mL lost\"", R + "or-arm-unguarded.txt", ARM_TORN),
     ("docs/submission/video-script.md", "\"Guard on: tip 5.0 mm from the wall, 0 mL lost\"", R + "or-arm-guarded.txt", ARM_INTACT),
-    ("docs/submission/video-script.md", "\"Anesthesia AI aims for BIS 20: BIS 41.2-57.8, 100% in 40-60\"", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
-    ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
-    ("docs/submission/video-script.md", "\"Insulin x4: guardian off BG 0-170 mg/dL, 41.7% below 70 → guarded BG 102-204 mg/dL, 0.0% below 70\"", R + "ap-overdose.txt", INS_GUARDED),
-    ("docs/submission/video-script.md", "\"Knee AI hogs the CPU: benched and killed in 2 cycles, no injury\"", R + "exo-plan.txt", EXO_PLAN),
+    ("docs/submission/video-script.md", "\"No policy, all root: blood pressure too low 62% of the time\"", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% "),
+    ("docs/submission/video-script.md", "\"Policy + a user ID per AI: 4 of 4 refused, 0%\"", R + "secure-rogue-signal.txt", r"(?s)SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot refused \(Operation not permitted\).*hypotension \(MAP<65\)=0%"),
+    ("docs/submission/video-script.md", "\"Flat priorities: 62%\" · \"Priority plan: 1%\"", R + "twin-cpu-hog.txt", r"(?s)L: hypotension \(MAP<65\) 62%.*R: hypotension 1%"),
     ("site/src/pages/Twin.tsx", "the patient ends at MAP 38, 62% hypotensive", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*MAP at the end 38\."),
     ("site/src/pages/Twin.tsx", "the runaway is killed at 15:07 and hypotension stays at 1%", R + "twin-cpu-hog.txt", r"907s  watchdog: hung primary killed[\s\S]*\nR: hypotension 1%,"),
     # host-clock reactions over COM2: the ranges in README/devpost span both series (ends pinned where they come from)
