@@ -17,7 +17,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 
 | Claim | Code | Evidence |
 |---|---|---|
-| Clinician console that no AI or network process can open | [`vl_guardian.cpp#L439`](../qnx/vl_guardian.cpp#L439) | [`secure-clinician.txt`](qnx-runs/secure-clinician.txt) |
+| Clinician console that no AI or network process can open | [`vitalloop.pol#L32`](../policy/vitalloop.pol#L32), [`vl_guardian.cpp#L2193`](../qnx/vl_guardian.cpp#L2193) | [`secure-clinician.txt`](qnx-runs/secure-clinician.txt) |
 | Alarms carry IEC 60601-1-8 priorities and latch | [`alarms.hpp#L1`](../core/alarms.hpp#L1) | [`alarm_checks.cpp`](../tests/alarm_checks.cpp#L1), [`secure-selftest-vitals-ack.txt`](qnx-runs/secure-selftest-vitals-ack.txt) |
 | The pump stops by itself when its commander goes silent | [`vl_pump.cpp#L6`](../qnx/vl_pump.cpp#L6) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt) (flat image) |
 | A whole bed: ventilator and PCA guards | [`bedside.hpp#L85`](../core/bedside.hpp#L85), [`#L252`](../core/bedside.hpp#L252) | [`secure-bed-icu.txt`](qnx-runs/secure-bed-icu.txt), [`secure-bed-ward.txt`](qnx-runs/secure-bed-ward.txt) |
@@ -47,7 +47,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 
 | QNX feature | Code | Evidence |
 |---|---|---|
-| Resource managers, pulses | [`vl_guardian.cpp#L2103`](../qnx/vl_guardian.cpp#L2103) | every run |
+| Resource managers, pulses | [`common.hpp#L134`](../qnx/common.hpp#L134), [`vl_guardian.cpp#L2103`](../qnx/vl_guardian.cpp#L2103) | every run |
 | `secpol` types and uids | [`vl_controller.cpp#L64`](../qnx/vl_controller.cpp#L64) | [`secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt), [`secpolmonitor.txt`](qnx-runs/secpolmonitor.txt) |
 | `procnto -P39`, priority inheritance | [`build-image.sh#L33`](../scripts/build-image.sh#L33) | [`secure-escalate.txt`](qnx-runs/secure-escalate.txt), [`secure-flood.txt`](qnx-runs/secure-flood.txt) |
 | SCHED_SPORADIC | [`vl_monitor.cpp#L199`](../qnx/vl_monitor.cpp#L199) | [`secure-http-flood.txt`](qnx-runs/secure-http-flood.txt) |

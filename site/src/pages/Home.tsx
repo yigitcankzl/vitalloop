@@ -23,11 +23,11 @@ const QNX_MEDICAL = 'https://blackberry.qnx.com/en/industries/medical-devices';
 // the QNX 8.0 features VitalLoop uses (#/qnx has each with its recorded line and source line): plain words, then the recorded result
 const FEATURES: [id: string, title: string, line: string][] = [
   ['secpol', "The AI can't touch the pump", 'Each AI has its own uid and security type. The kernel refused all 4 of the attack calls.'],
-  ['resmgr', 'No side door to a device', 'Only the guardian opens the actuators. The arm AI tried to open 3 devices directly; all 3 refused.'],
+  ['resmgr', 'No side door to a device', 'Only the guardian opens the actuators. The arm AI tried to open 3 devices directly; the policy refused all 3.'],
   ['p39', 'No priority grabs', 'An AI asked for priority 63. Refused, and capped at 38, below the guardian.'],
   ['plan', 'A runaway AI is stopped', 'The guardian outranks every AI, so its watchdog killed a CPU hog in 1.2 s.'],
   ['slm', 'A crashed guardian comes back', 'SLM restarts it and it restores its state from shared memory, within its 2 s budget.'],
-  ['sporadic', 'A network flood waits its turn', 'The dashboard gets 10 ms per 50 ms. 5,782 requests in a flood, no missed deadline.'],
+  ['sporadic', 'An HTTP flood waits its turn', 'The dashboard’s HTTP threads get 10 ms per 50 ms. 5,782 requests in a flood, no missed deadline.'],
   ['qtd', "Tampered software won't run", 'Binaries live on a signed QNX Trusted Disk. A changed block cannot be read.'],
   ['fsencrypt', 'Records locked at rest', 'The black-box archive is encrypted. Locked, reading it is refused.'],
   ['pf', 'Closed to the network', 'The packet filter drops inbound traffic by default.'],
@@ -88,7 +88,7 @@ export default function Home() {
             <div className="us"><h3>With QNX 8.0</h3><b>0%</b><span>security policy and a uid per AI: every call refused</span><b>1%</b><span>priority plan: the runaway is killed</span></div>
           </div>
           <p className="cap c">Hypotensive: MAP below 65 mmHg, counted after the bleed began (1:00). Security policy: <a href={runLog('open-rogue-signal')}>without</a>,{' '}
-            <a href={runLog('secure-rogue-signal')}>with</a>. Priorities: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a>.{' '}
+            <a href={runLog('secure-rogue-signal')}>with</a>. Priorities: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a>. Both failures read 62%, nadir 33.1: the simulated patient is deterministic, and in both runs the guardian goes silent at the attack and the fluid stops for good.{' '}
             Replay <Link to={`/attack?tab=${SIG}`}>the signal attack</Link> or <Link to={`/attack?tab=${HOG}`}>the runaway</Link>.</p>
         </div>
       </section>
@@ -102,7 +102,7 @@ export default function Home() {
             <li><h3>The guardian checks every command</h3><p>Each command is held to the therapy's limits before it reaches the device. On any fault a simple fallback controller takes over.</p>
               <span className="where">Our code, one pattern for six therapies</span></li>
             <li><h3>QNX enforces it</h3><p>The security policy and a uid per AI shut every other path, the priority plan keeps the guardian ahead of every AI, and SLM restarts it if it crashes.</p>
-              <span className="where k">QNX kernel</span></li>
+              <span className="where k">QNX 8.0: procnto and SLM</span></li>
           </ol>
           <p className="cap c"><Link to="/qnx" {...pre('/qnx')}>How QNX makes it safe</Link>, feature by feature, with the recorded line and the source line for each.</p>
         </div>

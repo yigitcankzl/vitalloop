@@ -22,9 +22,9 @@ const FEATURES: Feature[] = [
     log: 'secure-rogue-signal', lines: [[7, '903s  primary: rogue-signal: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)']],
     result: 'the same attack with no policy and every process root: 62% hypotensive after the bleed began (1:00); with the policy and AI uids, 0%. Either alone falls short (control runs)', src: [['policy/vitalloop.pol', 587], ['qnx/vl_controller.cpp', 64]] },
   { id: 'resmgr', plain: "No side door to a device", name: 'Message passing and resource managers', term: 'resmgr_attach · /dev/infusion/*', stops: 'a direct path from an AI to a device: each AI writes only its own slot under /dev/infusion/, and only the guardian opens the actuators',
-    head: 'Kernel refused 3/3 opens by the arm AI',
+    head: 'Arm AI: 3/3 device opens refused',
     log: 'or-full', lines: [[18, '523s  arm AI: arm-rogue: /dev/arm0 refused (Operation not permitted) · /dev/infusion/primary refused (Operation not permitted) · /dev/pump0 refused (Operation not permitted)']],
-    src: [['qnx/common.hpp', 134], ['qnx/vl_guardian.cpp', 2137]] },
+    result: 'refused by procnto when the AI connects to the device\'s channel (the policy\'s channel_connect list), before the resource manager sees the open. The resource managers give each AI one slot to write, and only the guardian may connect to the actuators', src: [['qnx/common.hpp', 134], ['qnx/vl_guardian.cpp', 2137]] },
   { id: 'p39', plain: "No priority grabs", name: 'Priority ceiling for unprivileged threads', term: 'procnto -P39', stops: 'an AI raising its own priority above the guardian (40) and its watchdog (39)',
     head: 'Priority 63 refused, capped at 38',
     log: 'secure-escalate', lines: [[8, '903s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead']], src: [['scripts/build-image.sh', 33]] },
@@ -36,10 +36,10 @@ const FEATURES: Feature[] = [
     head: 'A crashed guardian is restarted',
     log: 'secure-1cpu-all-faults', lines: [[16, '803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)'], [58, 'guardian-crash  guardian restarted            2    0.65  fallback  <= 2.0 s ok']],
     result: 'guardian restarted after its crash in the 14-fault run, within its 2 s budget', src: [['qnx/vitalloop-secpol.slm.xml', 49], ['qnx/vl_guardian.cpp', 362]] },
-  { id: 'sporadic', plain: "A network flood waits its turn", name: 'Sporadic scheduling for the network-facing dashboard', term: 'SCHED_SPORADIC', stops: 'a network flood on the dashboard taking CPU from the device: its HTTP threads get 10 ms per 50 ms, then drop below every device process',
-    head: 'Network flood: no missed deadline',
+  { id: 'sporadic', plain: "An HTTP flood waits its turn", name: 'Sporadic scheduling for the network-facing dashboard', term: 'SCHED_SPORADIC', stops: 'an HTTP request flood on the dashboard taking CPU from the device: its HTTP threads get 10 ms per 50 ms, then drop to priority 6, below every device process (the budget covers the dashboard\'s threads, not the network stack)',
+    head: 'HTTP flood: no missed deadline',
     log: 'qnx-os-evidence', lines: [[52, 'vl-monitor: HTTP threads SCHED_SPORADIC, priority 12, low 6, budget 10 ms per 50 ms']],
-    result: '5,782 requests served during a network flood: none failed (1,365 refused by design), no missed deadline', src: [['qnx/vl_monitor.cpp', 199]] },
+    result: '5,782 requests served during a network flood (HTTP requests from the QEMU host): none failed (1,365 refused by design), no missed deadline', src: [['qnx/vl_monitor.cpp', 199]] },
   { id: 'qtd', plain: "Tampered software won't run", name: 'Signed binaries in a QNX Trusted Disk', term: 'QTD · ed448', stops: 'a tampered binary: a changed block no longer matches its signed hash, so it cannot be read or run',
     head: 'Tampered binary: read refused',
     log: 'qtd-signed-binaries', lines: [[31, 'read REFUSED: /data/vault/bin/vl-guardian (cat: /data/vault/bin/vl-guardian: Input/output error)']], src: [['scripts/qtd-demo.sh', 16]] },
@@ -61,6 +61,14 @@ const CHAPTERS: [title: string, sub: string, ids: string[]][] = [
   ['Keep the software and the records honest', 'What runs is what was signed, the patient records are encrypted at rest, and the network is closed by default.', ['qtd', 'fsencrypt', 'pf']],
   ['See it from the kernel', 'A kernel event trace of the runaway AI shows the priority plan working, from the scheduler\'s side.', ['tracelogger']],
 ];
+// policy/vitalloop.pol:587-593, verbatim: everything the fluid AI may do beyond its type's defaults
+const RULE = `allow vl_controller_t self:ability {
+    setuid:1001
+    setgid:1001
+    prot_exec
+    map_fixed
+    channel_connect:vl_vitals_t,vl_infusion_t,vl_status_t,vl_signedfs_t
+};`;
 const HOG = ATTACKS.findIndex(a => a.l[0] === 'twin-cpu-hog-L');   // the runaway on two targets (flat priorities vs the plan)
 const ghLog = (log: string, n: number) => `${GH}docs/qnx-runs/${log}.txt#L${n}`;
 
@@ -78,7 +86,7 @@ export default function Qnx() {
     <div className="qx">
       <header className="wrap ph">
         <h1>How QNX makes it safe</h1>
-        <p className="lede">The AI is untrusted. The QNX&nbsp;8.0 kernel, not the application, keeps it inside its box. Ten QNX features, each with what it stops
+        <p className="lede">The AI is untrusted. QNX&nbsp;8.0, not the application, keeps it inside its box: procnto (the microkernel and process manager) enforces the policy, the priorities and the timeouts, and QNX's user-space services (SLM, QTD, fsencrypt, io-sock) do the rest. Ten QNX features, each with what it stops
           and a recorded run that shows it.</p>
         <p className="facts">All of it at once: 14 faults and attacks injected into one secured run, and the patient survives, 0% hypotension, every reaction within budget (<a href={runLog('secure-1cpu-all-faults')}>log</a>).</p>
       </header>
@@ -95,11 +103,12 @@ export default function Qnx() {
                   <h3>{f.plain}</h3>
                   <p className="qx-term">{f.name} <code>{f.term}</code></p>
                   <p>Stops {f.stops}.</p>
+                  {id === 'secpol' && <pre className="qx-rule" aria-label="policy/vitalloop.pol, the fluid AI's whole rule">{RULE}</pre>}
                 </div>
                 <div className="qx-proof">
                   <p className="qx-head">{f.head}</p>
                   {f.result && <p className="qx-res">{f.result[0].toUpperCase() + f.result.slice(1)}.</p>}
-                  <details className="qx-log"><summary>The recorded {f.lines.length > 1 ? 'lines' : 'line'} and the source</summary>
+                  <details className="qx-log" open={id === 'secpol'}><summary>The recorded {f.lines.length > 1 ? 'lines' : 'line'} and the source</summary>
                     {f.lines.map(([n, text]) => <blockquote key={n} className="qx-q" cite={ghLog(f.log, n)}><code>{text}</code>
                       <a href={ghLog(f.log, n)} target="_blank" rel="noopener">{f.log}.txt line {n}</a></blockquote>)}
                     <ul className="qx-src">{f.src.map(([p, n]) => (

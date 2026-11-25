@@ -83,8 +83,8 @@ export default function Diagram() {
           </defs>
           {/* QNX frame */}
           <rect x="8" y="8" width="1384" height="414" rx="16" fill="#f6f9f8" stroke="#c2cfcd" strokeWidth="1" />
-          <text x="30" y="40" className="hm-dt" style={{ fontSize: 19 }}>QNX 8.0 microkernel</text>
-          <text x="222" y="40" className="hm-dm">secpol type and uid per process, procnto -P39, SCHED_FIFO priority plan, SLM restarts, TimerTimeout, signed images (QTD)</text>
+          <text x="30" y="40" className="hm-dt" style={{ fontSize: 19 }}>QNX 8.0</text>
+          <text x="112" y="40" className="hm-dm">procnto enforces: secpol type and uid per process, -P39, SCHED_FIFO priority plan, TimerTimeout. User-space services: SLM restarts, signed images (QTD)</text>
           {/* untrusted AI */}
           <rect x="30" y="66" width="330" height="290" rx="12" fill="none" stroke="#50605f" strokeDasharray="5 5" />
           <text x="50" y="94" className="hm-dt" style={{ fontSize: 16, fill: '#50605f' }}>Untrusted, priority ≤ 38</text>

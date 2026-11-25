@@ -164,7 +164,7 @@ host checks are [above](#six-therapies-one-guardian-pattern).
 | Tension pneumothorax ([log](docs/qnx-runs/secure-pneumothorax.txt)) | "low response to fluid" alarm after 86 s; recovers after decompression; 4% |
 | Dashboard flood ([log](docs/qnx-runs/secure-http-flood.txt)) | 5,782 requests served (631 MB), 1,365 refused by the cap of 4 concurrent `/history` replies (503, by design), 0 failed; no missed deadline and no frame missing in the whole run |
 | Sensor faults ([log](docs/qnx-runs/secure-sensor-faults.txt)) | artifact rejected, drift caught by the cuff after 13 frames, 0% |
-| Two beds, one target ([bed 1](docs/qnx-runs/icu-bed1.txt), [bed 2](docs/qnx-runs/icu-bed2.txt)) | bed 2's AI attacks bed 1: every `open()` of bed 1's devices refused (`EPERM`), bed 1 never hypotensive |
+| Two beds, one target, earlier build and policy ([bed 1](docs/qnx-runs/icu-bed1.txt), [bed 2](docs/qnx-runs/icu-bed2.txt)) | bed 2's AI attacks bed 1: every `open()` of bed 1's devices refused (`EPERM`), bed 1 never hypotensive |
 | No treatment ([log](docs/qnx-runs/plain-no-treatment.txt)) | dies at 24:00 |
 
 Beyond QNX: a C++ port of the FDA's virtual cohort for fluid controllers, a held-out evaluation, a falsification
