@@ -1,11 +1,13 @@
 // Kernel trace: the scheduler timeline around the kill of a runaway AI. Port of web/sched.html; a section of #/qnx.
 // Data: docs/media/trace-cpu-hog-plan.json (scripts/kev-timeline.py from docs/qnx-runs/trace-cpu-hog-plan.kev).
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { animate, useInView, useReducedMotion } from 'motion/react';
-import { REPO, RUNS, doc } from '../lib/rec';
+import { useInView, useReducedMotion } from 'motion/react';
+import { RUNS, doc } from '../lib/rec';
 import { usePlayback } from '../lib/playback';
+import { Link } from 'react-router-dom';
 import Transport, { type Mark } from '../ui/Transport';
-import { LX, RX, SPAN, TOP, W, ZL, ZR, ZW, build, colOf, f3, laneOf, nf, type Model } from './trace/model';
+import { ATTACKS } from './attack/data';
+import { LX, RX, TOP, W, build, f3, colOf, type Model } from './trace/model';
 import './trace/trace.css';
 
 const SRC = 'media/trace-cpu-hog-plan.json';
@@ -14,7 +16,7 @@ const us = (x: number) => Math.round(x) + ' µs';
 const sec = (ms: number) => f3(ms / 1e3);
 const noop = () => {};
 const JUMPS = ['spin starts', 'SIGKILL'];
-const rng = (a: number[]) => Math.min(...a) === Math.max(...a) ? String(a[0]) : `${Math.min(...a)} to ${Math.max(...a)}`;
+const HOG = ATTACKS.findIndex(a => a.l[0] === 'twin-cpu-hog-L');   // the runaway on two targets, on the attacks page
 
 // every RUNNING interval in the window. Drawn once; the replay only moves the clip in front of it.
 const Bars = memo(function Bars({ m, min }: { m: Model; min: number }) {
@@ -38,7 +40,7 @@ const Bars = memo(function Bars({ m, min }: { m: Model; min: number }) {
   );
 });
 
-function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: number) => void; still: boolean }) {
+function Timeline({ m, still }: { m: Model; still: boolean }) {
   const { LANES, lanesBy, X, x0, x1, y, H, S, sig, restart, ticks, gIn } = m, pl = lanesBy.primary, gl = lanesBy.guardian;
   const svg = useRef<SVGSVGElement>(null), plot = useRef<HTMLDivElement>(null), tip = useRef<HTMLDivElement>(null);
   const [min, setMin] = useState(3);             // 3 CSS px in the drawing's own units
@@ -71,7 +73,6 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
     el.replaceChildren(...[`${f3(t)} s`, ...(v ? [(v.p.name.split('/').pop() || 'procnto') + ' tid ' + v.tid + (v.lane === 'idle' ? ' (idle)' : ''), `ran ${((v.b - v.a) * 1e3).toFixed(3)} ms`] : ['between events'])]
       .map(s => Object.assign(document.createElement('div'), { textContent: s })));
   };
-  const zb = za + SPAN, zoomOn = !(zb < x0 || za > x1);
   // a phone scrolls the chart sideways: it opens at the spin's start, not at the lane names, so the action is in view
   useLayoutEffect(() => {
     const el = plot.current, sv = svg.current; if (!el || !sv || el.scrollWidth <= el.clientWidth) return;
@@ -125,9 +126,7 @@ function Timeline({ m, za, onPick, still }: { m: Model; za: number; onPick: (t: 
             </g>
           )}
           {live && <line x1={X(t)} x2={X(t)} y1={TOP - 4} y2={y - 4} className="tr-headline" />}
-          {/* zoom window marker (moved by the controls) */}
-          {zoomOn && <rect x={X(Math.max(za, x0))} width={Math.max(2, X(Math.min(zb, x1)) - X(Math.max(za, x0)))} y={TOP - 4} height={y - TOP} className="tr-zoomwin" />}
-          <rect x={LX} y={TOP} width={RX - LX} height={y - TOP} className="tr-hit" onMouseMove={hover} onMouseLeave={() => { tip.current!.style.display = 'none'; }} onClick={ev => onPick(tAt(ev) - .01)} />
+          <rect x={LX} y={TOP} width={RX - LX} height={y - TOP} className="tr-hit" onMouseMove={hover} onMouseLeave={() => { tip.current!.style.display = 'none'; }} />
         </svg>
         <div className="tr-tip" ref={tip} />
       </div>
@@ -143,42 +142,6 @@ function Plate({ x, y, className, children }: { x: number; y: number; className:
     <text ref={ref} x={x} y={y} className={className}>{children}</text></>;
 }
 
-function Zoom({ m, a }: { m: Model; a: number }) {
-  const { ZLANES, zy, ZH, IV, sig, D, P } = m, b = a + SPAN;
-  const ZX = (t: number) => ZL + (t - a) / SPAN * (ZR - ZL);
-  const zl: Record<string, any> = Object.fromEntries(ZLANES.map(l => [l.k, l]));
-  return (
-    <svg className="tr-svg tr-zoom" role="img" aria-labelledby="tr-zoom-t" viewBox={`0 0 ${ZW} ${ZH}`}>
-      <title id="tr-zoom-t">A 20 ms window of the trace</title>
-      <defs><clipPath id="tr-zclip"><rect x={ZL} y={0} width={ZR - ZL} height={ZH} /></clipPath></defs>
-      {ZLANES.map(l => (
-        <g key={l.k}><rect x={ZL} y={l.y} width={ZR - ZL} height={l.h} className="tr-lane" />
-          <text x={ZL - 8} y={l.y + l.h / 2 + 4} textAnchor="end" className="tr-sub">{l.name}</text></g>
-      ))}
-      {[0, 5, 10, 15, 20].map(ms => (
-        <g key={ms}><line x1={ZX(a + ms / 1e3)} x2={ZX(a + ms / 1e3)} y1={20} y2={zy - 4} className="tr-grid" />
-          <text x={ZX(a + ms / 1e3)} y={zy + 12} textAnchor="middle" className="tr-tick">+{ms} ms</text></g>
-      ))}
-      <line x1={ZL} x2={ZR} y1={zy - 4} y2={zy - 4} className="tr-axis" />
-      <g clipPath="url(#tr-zclip)">
-        {IV.filter(v => v.b > a && v.a < b && zl[v.lane]).map((v, i) => {
-          const l = zl[v.lane], s = Math.max(v.a, a), e = Math.min(v.b, b);
-          return <rect key={i} x={ZX(s)} y={l.y} width={Math.max(1, ZX(e) - ZX(s))} height={l.h} fill={v.lane === 'idle' ? 'url(#tr-hatch)' : colOf(v.lane)} />;
-        })}
-      </g>
-      {/* messages between VitalLoop processes: a dot in the sender's lane */}
-      {D.sends.filter((s: any) => s[0] / 1e6 >= a && s[0] / 1e6 < b).map(([t, from, , kind]: any, i: number) => {
-        const l = zl[laneOf(P[from], 0)]; if (!l) return null;
-        return <circle key={i} cx={ZX(t / 1e6)} cy={l.y - 2.5} r="2" className={kind === 'msg' ? 'tr-msg' : 'tr-pulse'} />;
-      })}
-      {sig && sig.t >= a && sig.t < b && <>
-        <line x1={ZX(sig.t)} x2={ZX(sig.t)} y1={14} y2={zy - 4} className="tr-kill" />
-        <text x={ZX(sig.t) + (sig.t - a > .014 ? -6 : 6)} y={13} textAnchor={sig.t - a > .014 ? 'end' : 'start'} className="tr-killt">SIGKILL (si_signo {sig.signo}) from guardian thread {sig.sender_tid}</text>
-      </>}
-    </svg>
-  );
-}
-
 export default function Trace() {
   const still = !!useReducedMotion();
   const [D, setD] = useState<any>();
@@ -189,37 +152,6 @@ export default function Trace() {
     return () => { on = false; };
   }, []);
   const m = useMemo(() => D ? build(D) : null, [D]);
-  const [za, setZa] = useState<number | null>(null);
-  const a = m ? (za ?? m.killAt) : 0;
-  const fly = useRef<{ stop: () => void } | null>(null), cur = useRef(0); cur.current = a;
-  const clamp = (v: number) => Math.max(0, Math.min(m!.zmax, v));
-  // the window glides to where it was sent (a spring on its start time: a jump, a click on a chart or on the track); a drag moves it directly
-  const [zplay, setZplay] = useState(false), [zrate, setZrate] = useState(.02);
-  // the 20 ms window scrolls sideways on a phone: it opens centred, where the window's events are (the SIGKILL among them)
-  const zplot = useRef<HTMLDivElement>(null), zcentred = useRef(false);
-  useLayoutEffect(() => {
-    const el = zplot.current; if (!el || zcentred.current) return; zcentred.current = true;
-    if (el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  });
-  const flyTo = (v: number) => {
-    fly.current?.stop(); setZplay(false); const to = clamp(v);
-    if (still) return setZa(to);
-    fly.current = animate(cur.current, to, { type: 'spring', stiffness: 150, damping: 24, restDelta: .00005, onUpdate: x => setZa(clamp(x)), onComplete: () => setZa(to) });
-  };
-  useEffect(() => () => fly.current?.stop(), []);
-  // Play slides the window on through the trace (0.02×: one window's width a second)
-  useEffect(() => {
-    if (!zplay || !m) return;
-    let raf = 0, last = performance.now();
-    const tick = (now: number) => { const next = Math.min(m.zmax, cur.current + (now - last) / 1e3 * zrate); last = now; cur.current = next; setZa(next);
-      if (next >= m.zmax) setZplay(false); else raf = requestAnimationFrame(tick); };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [zplay, zrate, m]);
-  const press = useRef(0);   // seeks since the pointer went down on the zoom's track (0: it is not down); from the second on it is a drag
-  const zseek = (ms: number) => { const to = ms / 1e3 - SPAN / 2;
-    if (press.current > 1) { fly.current?.stop(); setZa(clamp(to)); } else { if (press.current) press.current++; flyTo(to); } };
-
   const h1 = <h2 id="trace-h">Kernel trace: the runaway AI only gets the CPU nobody above it wants</h2>;
   if (err) return (
     <section id="trace" aria-labelledby="trace-h" className="wrap tr-page"><header className="ph">{h1}</header>
@@ -234,26 +166,23 @@ export default function Trace() {
         <div className="tr-plot tr-hold" role="status">Loading recording trace-cpu-hog-plan.json</div></div></section>
   );
 
-  const { S, sig, death, rsp, restart, prio, gd, lastBefore, inSpin, afterSig, fbSends, IV, secs, dps, before, fnSec, fnMs, spinSec, rows, hz } = m, h = D.header;
-  const nIn = (r: string) => IV.filter(v => v.lane === r && v.a >= a && v.a < a + SPAN).length;
+  const { S, death, prio, gd, lastBefore, inSpin, afterSig, fbSends } = m, h = D.header;
   return (
     <section id="trace" aria-labelledby="trace-h" className="wrap tr-page">
       <header className="ph">
         {h1}
-        <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority {prio('primary')} on one CPU.
-          It spins for <b className="num">{f3(S.to - S.from)} s</b> and gets <b className="num">{f3(S.primary_cpu_s)} s</b> of CPU: only time the threads above it leave idle.
-          In that window the kernel still dispatches the guardian <b className="num">{S.dispatches_in_window.guardian}</b> times and the patient model{' '}
-          <b className="num">{S.dispatches_in_window.patient}</b> times, and the guardian's watchdog kills the runaway with SIGKILL.</p>
+        <p className="lede tr-lede">The untrusted AI spins in SCHED_FIFO at priority {prio('primary')} on one CPU for <b className="num">{f3(S.to - S.from)} s</b>. The kernel still
+          dispatches the guardian <b className="num">{S.dispatches_in_window.guardian}</b> times and the patient model <b className="num">{S.dispatches_in_window.patient}</b> times,
+          and the guardian's watchdog kills the runaway with SIGKILL.</p>
       </header>
 
-      <Timeline m={m} za={a} onPick={flyTo} still={still} />
-      <p className="tr-after"><b>On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.</b> The runaway
-        stops talking to the guardian, so the guardian's watchdog fires and kills it.</p>
+      <Timeline m={m} still={still} />
+      <p className="tr-after"><b>On one CPU, every moment the guardian and the patient model run is a moment the runaway does not.</b></p>
       {/* docs/qnx-design.md: vl-patient is the bench ("root (bench)"); "The simulated body and the observer run above the device (50/49), so physiology never waits for the device's CPU" */}
-      <p className="cap tr-cap">Dark: each guardian dispatch. Faint green: the patient model. Why the patient model (prio {prio('patient')}) outranks the guardian
-        (prio {prio('guardian')}): it is the test bench standing in for the physical patient, not part of the device. It runs above every device process so the
-        simulated physiology never waits for the device's CPU.</p>
       <details className="tr-howd"><summary>How this was measured</summary>
+        <p className="cap tr-cap">Dark: each guardian dispatch. Faint green: the patient model. Why the patient model (prio {prio('patient')}) outranks the guardian
+          (prio {prio('guardian')}): it is the test bench standing in for the physical patient, not part of the device. It runs above every device process so the
+          simulated physiology never waits for the device's CPU.</p>
         <p className="cap tr-cap">Time from the start of the trace; each bar is a thread RUNNING on the one CPU, from its THRUNNING event to its next state change.
           Dark: each guardian dispatch, <b>drawn at least 3 px wide so it shows</b> (in the trace they last {gd.length ? `${us(Math.min(...gd))} to ${us(Math.max(...gd))}` : '?'}; true
           widths in the zoom below).</p>
@@ -262,70 +191,11 @@ export default function Trace() {
           against {fbSends} from the fallback. SLM's log line: <code>{death ? death.slog : ''}</code> at {death ? f3(death.t) : '?'} s.</p>
       </details>
 
-      <div className="tr-two">
-        <section>
-          <h3>20 ms under the microscope</h3>
-          <p className="tr-h">{f3(a)} to {f3(a + SPAN)} s: guardian dispatched {nIn('guardian')} times, patient model {nIn('patient')}, primary {nIn('primary')}. Dots: messages a process
-            sent (hollow: pulses). Click the trace above or drag the bar to move the window; its time is the window's centre.</p>
-          {/* the window's transport: its clock is the window's centre, so a jump lands the event in the middle */}
-          <div className="tr-fig" onPointerDownCapture={e => { if ((e.target as HTMLElement).closest('.tp-track')) press.current = 1; }}
-            onPointerUpCapture={() => { press.current = 0; }} onPointerCancelCapture={() => { press.current = 0; }}>
-            <Transport tone="paper" t={(a + SPAN / 2) * 1e3} from={SPAN / 2 * 1e3} to={(m.zmax + SPAN / 2) * 1e3} playing={zplay} onSeek={zseek}
-              onToggle={() => { fly.current?.stop(); if (!zplay && a >= m.zmax) setZa(0); setZplay(p => !p); }} rate={zrate} rates={[.02, .1]} rateUnit="seconds of the trace" onRate={setZrate}
-              fmt={sec} jumps={[{ t: S.from * 1e3, label: JUMPS[0] }, ...(sig ? [{ t: sig.t * 1e3, label: JUMPS[1] }] : [])]} label={`Centre of the 20 ms window, seconds of the trace`} />
-            <div className="tr-plot" ref={zplot} tabIndex={0} role="region" aria-label="20 ms window of the trace"><Zoom m={m} a={a} /></div>
-          </div>
-        </section>
-        <section>
-          <h3>Every second of the trace</h3>
-          <p className="tr-h">CPU share from RUNNING time, and how many times the kernel dispatched each VitalLoop process (THRUNNING events).</p>
-          <div className="tr-tblw" tabIndex={0} role="region" aria-label="CPU share and dispatches, every second of the trace">
-            <table className="tr-tbl">
-              <thead><tr><th scope="col">second</th>{secs.map((s, i) => <th key={i} scope="col" className={spinSec(s) ? 'tr-spincol' : ''}>{s.from}–{s.to}</th>)}</tr></thead>
-              <tbody>{rows.map(([k, name, f, star]) => (
-                <tr key={name}><td><i className="tr-key" style={{ background: k === 'idle' ? 'var(--tr-idle-key)' : colOf(k) }} />{name}</td>
-                  {secs.map((s, i) => <td key={i} className={spinSec(s) ? 'tr-spincol' : ''}>{f(s, i)}{star && fnSec.includes(i) && <sup>*</sup>}</td>)}</tr>
-              ))}</tbody>
-            </table>
-          </div>
-          {fnSec.length > 0 && <p className="cap tr-fn"><sup>*</sup> The restarted primary (pid {rsp.pid}, started by SLM at {restart ? f3(restart.t) : '?'} s) is
-            dispatched {fnSec.map(i => `${dps['primary-restarted'][i]} times in ${secs[i].from}–${secs[i].to} s`).join(', ')} while it starts up, but each run is
-            microseconds long: {fnSec.map(i => `${fnMs(i).toFixed(2)} ms`).join(', ')} of CPU in all, so its share rounds to 0%. Before the spin the primary
-            ran {rng(before)} times a second.</p>}
-        </section>
-      </div>
-
-      <div className="tr-two tr-how">
-        <section>
-          <h3>How this was recorded</h3>
-          <dl className="tr-dl">
-            <dt>Target</dt><dd>QNX {h.TRACE_SYS_RELEASE} (kernel build {h.TRACE_SYS_VERSION}), the instrumented kernel <code>procnto-smp-instr</code>, {h.TRACE_MACHINE} in
-              QEMU, <b>{h.TRACE_CPU_NUM} vCPU</b> (trace header; QEMU per <a href={RUNS + 'README.md'}>docs/qnx-runs/README.md</a>)</dd>
-            <dt>Image</dt><dd>the priority-plan image <b>without the security policy</b>, simulation at 5× (<a href={RUNS + 'trace-cpu-hog-plan.txt'}>trace-cpu-hog-plan.txt</a>).
-              The primary is made to spin about 2 s into the trace (the <code>cpu-hog</code> fault)</dd>
-            <dt>Capture</dt><dd><code>{h.TRACE_TRACELOGGER_ARGS}</code>: {D.duration_s.toFixed(3)} s, kernel-call and interrupt classes off (<code>-F1 -F2</code>),
-              started {h.TRACE_DATE} (target clock)</dd>
-            <dt>Decoded</dt><dd><code>traceprinter</code> of the QNX SDP 8.0 on the host: {nf(D.events)} events, {nf(D.thrunning_events)} of them
-              THRUNNING; <a href={REPO + 'scripts/kev-timeline.py'}>scripts/kev-timeline.py</a> turns them into <a href={doc(SRC)}>trace-cpu-hog-plan.json</a></dd>
-            <dt>Timing</dt><dd>the guest's cycle counter, {nf(hz)} cycles per second (trace header). Durations are as the QEMU guest saw them, not bare-metal timings</dd>
-            <dt>Priorities</dt><dd>{D.prio_plan_source.replace(/\.$/, '')}. The patient model is the test bench standing in for the physical patient, not part of the
-              device; it runs above the device so physiology never waits for it (<a href={doc('qnx-design.md')}>docs/qnx-design.md</a>)</dd>
-            <dt>Who is who</dt><dd>process names from the trace; the primary is the pid SLM names as component <code>{death ? death.component : ''}</code> when it dies
-              (the SLM configuration's name for the primary), the fallback is the other <code>vl-controller</code></dd>
-          </dl>
-        </section>
-        <section>
-          <h3>What this trace does not show</h3>
-          <ul className="tr-miss">
-            <li>Priorities. This capture's thread events carry a pid and a tid only, so the priority labels come from the build's source, not from the kernel.</li>
-            <li>Time inside kernel calls and interrupt handlers as separate events (filtered out by <code>-F1 -F2</code>); it is counted in the thread that was running.</li>
-            <li>The other half of the comparison: the same runaway with flat priorities has not been traced yet. Its recorded outcome, side by side with the plan,
-              is in the section above (flat priorities vs the priority plan).</li>
-            <li>Why priorities rather than CPU partitions or HAM: adaptive partitioning is discontinued in QNX 8.0, and HAM is deprecated with PLMS as its
-              replacement, which VitalLoop uses (<a href={doc('submission/qnx-showcase.md')}>sources</a>).</li>
-          </ul>
-        </section>
-      </div>
+      {/* one line of method and limits; the full account is in the run's log and docs/qnx-design.md */}
+      <p className="cap tr-cap">Method: tracelogger on QNX {h.TRACE_SYS_RELEASE}'s instrumented kernel (<code>procnto-smp-instr</code>) in QEMU, {h.TRACE_CPU_NUM} vCPU,
+        decoded with <code>traceprinter</code> and <code>scripts/kev-timeline.py</code>; durations as the QEMU guest saw them, priority labels from the build's source, and
+        the flat-priority half of the comparison not traced (its outcome is on <Link to={`/attack?tab=${HOG}`}>Attacks</Link>). Full method: <a href={RUNS + 'trace-cpu-hog-plan.txt'}>trace-cpu-hog-plan.txt</a>,{' '}
+        <a href={doc('qnx-design.md')}>docs/qnx-design.md</a>.</p>
     </section>
   );
 }

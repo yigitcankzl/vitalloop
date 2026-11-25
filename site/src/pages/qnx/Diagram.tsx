@@ -76,7 +76,7 @@ export default function Diagram() {
     <>
       <div className="hm-diagram" tabIndex={0} role="region" aria-label="Architecture diagram, scrolls sideways on a narrow screen">
         <svg ref={svg} viewBox="0 0 1400 430" role="img" aria-labelledby="hm-dg-t">
-          <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the pump, ventilator and PCA; a fallback controller's commands take over when an AI is benched; QNX refuses any direct path from the AI to a device.</title>
+          <title id="hm-dg-t">Untrusted AI controllers send commands to the guardian, which drives the pump, ventilator and PCA; a fallback controller's commands take over when an AI is taken off; QNX refuses any direct path from the AI to a device.</title>
           <defs>
             {[['hm-ar', GREY], ['hm-ag', GREEN], ['hm-arr', RED]].map(([id, fill]) =>
               <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill={fill} /></marker>)}
@@ -88,7 +88,7 @@ export default function Diagram() {
           {/* untrusted AI */}
           <rect x="30" y="66" width="330" height="290" rx="12" fill="none" stroke="#6a45a8" strokeDasharray="5 5" />
           <text x="50" y="94" className="hm-dt" style={{ fontSize: 16, fill: '#6a45a8' }}>Untrusted, priority ≤ 38</text>
-          <rect className="hm-bx" x="50" y="110" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="140">Fluid AI (neural network)</text><text className="hm-dm" x="68" y="163">uid 1001, signed, shadow-gated</text>
+          <rect className="hm-bx" x="50" y="110" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="140">Fluid AI (neural network)</text><text className="hm-dm" x="68" y="163">uid 1001, signed updates, tested before use<title>shadow-gated: a new model runs beside the live one before it may drive</title></text>
           <rect className="hm-bx" x="50" y="190" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="220">Ventilator AI</text><text className="hm-dm" x="68" y="243">uid 1004</text>
           <rect className="hm-bx" x="50" y="270" width="290" height="68" rx="9" /><text className="hm-dt" x="68" y="300">PCA (opioid) AI</text><text className="hm-dm" x="68" y="323">uid 1005</text>
           {/* guardian */}
@@ -97,12 +97,12 @@ export default function Diagram() {
           <text className="hm-dm" x="600" y="132">vl-guardian, priority 40, FIFO</text>
           <text className="hm-ds" x="494" y="164">checks every command, every frame</text>
           <text className="hm-ds" x="494" y="188">limits: volume cap, Vt 4-8 mL/kg, PCA basal ≤ order</text>
-          <text className="hm-ds" x="494" y="212">stale or replayed command ignored, hang benched</text>
+          <text className="hm-ds" x="494" y="212">stale or replayed command ignored, a hung AI taken off</text>
           <text className="hm-ds" x="494" y="236">state in shared memory: survives a restart</text>
           <text className="hm-ds" x="494" y="260">hash-chained black box, slog2</text>
           <rect className="hm-bx" x="470" y="304" width="380" height="54" rx="9" /><text className="hm-dt" x="490" y="338" style={{ fontSize: 16 }}>Fallback controller</text><text className="hm-dm" x="660" y="337">priority 39, uid 1002</text>
           <text x="866" y="324" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>its commands take over</text>
-          <text x="866" y="343" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>when the AI is benched</text>
+          <text x="866" y="343" className="hm-ds" style={{ fill: '#0a6b42', fontWeight: 500, fontSize: 14 }}>when the AI is taken off</text>
           {/* devices */}
           <rect data-pump className="hm-bx" x="960" y="96" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="130" style={{ fontSize: 17 }}>Fluid pump</text>
           <rect className="hm-bx" x="960" y="164" width="200" height="54" rx="9" /><text className="hm-dt" x="980" y="198" style={{ fontSize: 17 }}>Ventilator</text>

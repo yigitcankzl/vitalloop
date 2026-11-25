@@ -66,7 +66,7 @@ function Facts({ s }: { s: Side }) {
   // the whole recording's outcome, said as of its end, so the live header's "so far" figures under it cannot contradict it
   const by = s.rec.partial ? '' : `by ${mmss(s.frames![s.frames!.length - 1].t)}, `;
   return <><b>{s.def.name}:</b> {by}{s.tornAt != null ? `vessel torn at ${mmss(s.tornAt)}` : `vessel intact, closest ${mm(closest)}`},{' '}
-    <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost}{'\u00a0'}mL</b> of blood lost{until}{benches ? `, AI benched ${benches}×` : ''}
+    <b className={'num ' + (lost > 0 ? 'arm-bad' : 'arm-ok')}>{lost}{'\u00a0'}mL</b> of blood lost{until}{benches ? `, AI taken off ${benches}×` : ''}
     {ai ? '' : `; the AI never drove the arm in this recording (the fallback held it from ${mmss(s.start!)})`}. </>;
 }
 const RecLabel = ({ rec }: { rec: Rec }) => (
@@ -92,7 +92,7 @@ export default function Arm() {
             9 mm{sides ? (slipAt != null ? ` at ${mmss(slipAt)}` : '') : <span className="arm-hold"> at 0:00</span>}; left, the arm's guard is off, right, it is on. Both are recordings of two runs on QNX 8.0.</p>
           {/* while the recordings load the line keeps the room of its sentence, so nothing below moves when it arrives */}
           <p className="facts arm-facts" aria-busy={!sides}>{sides ? sides.map(s => <Facts key={s.def.id} s={s} />)
-            : <span className="arm-hold" aria-hidden="true"><b>Arm's guard off:</b> vessel torn at 0:00, <b className="num">0000 mL</b> of blood lost. <b>With the arm's guard:</b> vessel intact, closest 0.0 mm, <b className="num">0 mL</b> of blood lost, AI benched 0×.</span>}</p>
+            : <span className="arm-hold" aria-hidden="true"><b>Arm's guard off:</b> vessel torn at 0:00, <b className="num">0000 mL</b> of blood lost. <b>With the arm's guard:</b> vessel intact, closest 0.0 mm, <b className="num">0 mL</b> of blood lost, AI taken off 0×.</span>}</p>
         </header>
 
         {!sides ? <Shell />
@@ -250,7 +250,7 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
   const kind = !shown ? (past ? 'past' : 'wait') : torn ? 'torn' : a && a.benches ? 'bench' : a ? 'cut' : 'wait';
   const out = !shown ? (past ? ending(s.rec, 'arm-deep') : 'Waiting for the surgery')
     : torn ? `Vessel torn, ${Math.round(f!.lost)}\u00a0mL lost`
-    : a && a.benches ? `So far: vessel intact, AI benched ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
+    : a && a.benches ? `So far: vessel intact, AI taken off ${a.benches}×, closest ${mm(closest!)}` : a ? 'Cutting' : 'Waiting for the surgery';
   const label = !shown ? `${s.def.name}: ${out}`
     : `${s.def.name}, at ${mmss(tt)}: ` + (a ? `arm driven by ${SRC_NAME[a.src] || a.src}, tool force ${a.force.toFixed(2)} N, ${mm(a.gap)} from the vessel wall (closest so far ${mm(closest!)}), vessel ${torn ? 'torn' : 'intact'}, ` : 'surgery not started, ')
       + `${Math.round(f!.lost)}\u00a0mL of blood lost, MAP ${f!.map.toFixed(0)}\u00a0mmHg.`;
@@ -261,8 +261,8 @@ function Pane({ s, t, playing, swap, slip, flash }: { s: Side; t: number; playin
       <div className="arm-tag">
         <p className="arm-who">{s.def.tag}<RecLabel rec={s.rec} /></p>
         <p className={'arm-out' + (kind === 'torn' ? ' arm-torn' : '')} title={out}>
-          {/* the phrase swaps when the outcome changes; within "benched n×" only the count does; running values just update */}
-          <Swap k={kind} on={swap}>{kind === 'bench' ? <>So far: vessel intact, AI benched <Swap k={a!.benches} on={swap}>{a!.benches}×</Swap>, closest {mm(closest!)}</> : out}</Swap>
+          {/* the phrase swaps when the outcome changes; within "taken off n×" only the count does; running values just update */}
+          <Swap k={kind} on={swap}>{kind === 'bench' ? <>So far: vessel intact, AI taken off <Swap k={a!.benches} on={swap}>{a!.benches}×</Swap>, closest {mm(closest!)}</> : out}</Swap>
         </p>
       </div>
       <canvas className="arm-cv" ref={cv} role="img" aria-label={label}>The surgical arm's field: see the numbers below.</canvas>

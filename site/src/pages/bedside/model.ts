@@ -129,10 +129,23 @@ function latchedSince(H: Frame[], idx: number, name: string) {
     if (l.split('|').some((x: string) => x.trim() === name)) at = H[j].t; else break; }
   return at;
 }
-export type Alarm = { p: number; name: string; lt?: string; key: string };
+// A latched alarm's cause, when the event log names it: the last fault injected at or before the alarm's end after which an event
+// names the condition; detected is the first such event after the injection (pump-hang 18:21, "pump not answering" 18:23).
+function causeOf(H: Frame[], idx: number, name: string, ended: number) {
+  const says = (f: Frame) => (f.event || '').split(' · ').some((p: string) => !/fault injected/.test(p) && p.toLowerCase().includes(name));
+  for (let j = idx; j >= 0; j--) {
+    if (H[j].t > ended) continue;
+    const m = /fault injected: (\S+)/.exec(H[j].event || ''); if (!m) continue;
+    let seen: number | null = null;
+    for (let k = j + 1; k <= idx && H[k].t <= ended; k++) if (says(H[k])) { seen = H[k].t; break; }
+    return seen == null ? null : `test fault ${m[1]} injected ${fmt2(H[j].t)}, detected ${fmt2(seen)}`;
+  }
+  return null;
+}
+export type Alarm = { p: number; name: string; lt?: string; cause?: string; key: string };
 // Alarm conditions with IEC 60601-1-8 priorities: the dashboard's rules, applied to the current frame.
 export function alarms(H: Frame[], idx: number): Alarm[] {
-  const s = H[idx], q = s.qnx || {}, A: [number, string, string?][] = [], bed = bedOf(s);
+  const s = H[idx], q = s.qnx || {}, A: [number, string, string?, string?][] = [], bed = bedOf(s);
   // Recordings after the alarm move carry the list the guardian decided (s.alarms); older ones are computed here.
   const G = typeof s.alarms === 'string';
   if (G && s.alarms && s.alarms !== 'none') s.alarms.split(',').forEach((e: string) => { const k = e.indexOf(':'); A.push([+e.slice(0, k), e.slice(k + 1).replace(/_/g, ' ')]); });
@@ -160,7 +173,7 @@ export function alarms(H: Frame[], idx: number): Alarm[] {
     else if (s.selftest === 'running') A.push([1, 'pre-use self-test running: closed loop not started yet']);
   }
   if (s.latched && s.latched !== 'none') s.latched.split('|').forEach((a: string) => { const n = a.replace(/_/g, ' ').trim(), at = latchedSince(H, idx, a.trim());
-    A.push([3, n.toUpperCase(), (at != null ? 'ended ' + fmt2(at) + ', ' : '') + 'latched']); });
+    A.push([3, n.toUpperCase(), (at != null ? 'ended ' + fmt2(at) + ', ' : '') + 'latched', at != null ? causeOf(H, idx, n.toLowerCase(), at) || undefined : undefined]); });
   if (!G && s.active === 'clinician') A.push([1, 'closed loop suspended: the clinician drives the pump']);
   let low = '';
   for (let j = idx; j >= 0 && H[j].t > s.t - 30 && !low; j--)
@@ -169,8 +182,8 @@ export function alarms(H: Frame[], idx: number): Alarm[] {
   A.sort((a, b) => b[0] - a[0] || +!!a[2] - +!!b[2]);   // active before latched within a priority
   // a stable identity per condition (the text carries live values such as "MAP 63.2"), so an alarm animates in once
   const seen = new Map<string, number>();
-  return A.map(([p, name, lt]) => { const base = p + (lt ? 'L' : 'A') + name.replace(/\d+(\.\d+)?/g, '#'), k = seen.get(base) || 0; seen.set(base, k + 1);
-    return { p, name, lt, key: base + (k ? '~' + k : '') }; });
+  return A.map(([p, name, lt, cause]) => { const base = p + (lt ? 'L' : 'A') + name.replace(/\d+(\.\d+)?/g, '#'), k = seen.get(base) || 0; seen.set(base, k + 1);
+    return { p, name, lt, cause, key: base + (k ? '~' + k : '') }; });
 }
 
 export type Proc = { name: string; role: string; prio: string; uid: string; pid: any; dot: '' | 'w' | 'b'; state: string };

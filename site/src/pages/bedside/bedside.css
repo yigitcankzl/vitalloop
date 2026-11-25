@@ -31,8 +31,9 @@
 /* patient bar */
 .bs-ptbar { height:48px; flex:0 0 48px; display:flex; align-items:center; gap:16px; padding:0 18px; background:#0a1017; border-bottom:1px solid var(--s-line); }
 .bs-bed { font:600 17px/1 var(--head); color:#fff; background:#1a2a38; padding:7px 11px; border-radius:var(--r-chip); white-space:nowrap; }
-.bs-scn { color:var(--s-dim); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
-.bs-scn b { color:var(--s-txt); font-weight:600; margin-right:6px; }
+.bs-scn { color:var(--s-dim); font-size:13px; line-height:1.25; white-space:nowrap; flex:1; min-width:0; }
+.bs-scn > * { display:block; overflow:hidden; text-overflow:ellipsis; }
+.bs-scn b { color:var(--s-txt); font-weight:600; font-size:14px; }
 /* a normal state reads as plain muted text; only an abnormal one (no policy, guardian off or silent) is boxed in red */
 .bs-chip { font:500 13px/1 var(--body); color:var(--s-dim); white-space:nowrap; }
 .bs-ptbar .bs-chip + .bs-chip { border-left:1px solid var(--s-line2); padding-left:16px; }
@@ -60,6 +61,7 @@
 .bs-al.a3.latched { color:#ff8f9b; border-color:var(--s-bad); } .bs-al.a2.latched { color:#ffd27a; border-color:var(--s-warn); } .bs-al.a1.latched { color:#a8e6fa; border-color:var(--s-spo2); }
 .bs-lt { font-weight:400; opacity:.85; }
 .bs-al.a3:not(.top):not(.latched) .bs-p { animation:bs-blink .5s steps(2) infinite; } .bs-al.a2:not(.top):not(.latched) .bs-p { animation:bs-blink 1.4s steps(2) infinite; }
+.bs-cause { display:block; font-size:13px; font-weight:500; color:var(--s-dim); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .bs-al.more { color:var(--s-dim); border:1px solid var(--s-line2); flex:0 0 auto; white-space:nowrap; }
 .bs-al.none { color:var(--s-dim); font-weight:500; font-size:15px; white-space:nowrap; } .bs-al.none i { width:9px; height:9px; border-radius:50%; background:var(--s-ok); display:inline-block; }
 @keyframes bs-hi { 50% { background:#7a1620; } } @keyframes bs-mid { 50% { background:#6b4c10; color:#ffd27a; } } @keyframes bs-blink { 50% { opacity:.25; } }

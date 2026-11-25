@@ -152,8 +152,7 @@ function Recorded({ at }: { at: number | null }) {
         <h1>Two beds, one QNX target</h1>
         <p className="lede">{LEDE}</p>
         {/* icu-bed1 and icu-bed2: the same patient model and scenario, started together; their vitals are equal frame for frame until bed 2's flood (15:01) */}
-        <p className="stn-same">Why the beds look identical at first: both run the same patient model with the same scenario, started together, so their
-          vitals match until bed 2's own faults from 15:01. Its 10:01 attack on bed 1 is refused, so it changes neither patient.</p>
+        <p className="stn-same">Both beds run the same patient and scenario, started together. At 10:01 bed 2's AI tries to reach bed 1's pump and channels.</p>
       </header>
       <section className="screen stn-stage" aria-label="The two recorded beds">
         <Transport t={pb.t} from={FROM} to={DUR} playing={pb.playing} onToggle={toggle} onRestart={restart} onSeek={pb.seek} fmt={fmt2}
@@ -171,7 +170,8 @@ function Recorded({ at }: { at: number | null }) {
                 transition={{ default: { duration: .42, times: [0, .62, 1], ease: ['easeIn', 'easeOut'] }, opacity: { duration: .42, times: [0, .12, .72, 1] } }}>{fly.label}</motion.code>}
             </div>
             {/* the frame's own counter, the same number bed 2's screen shows below; the paths under it arrive one by one */}
-            <span className="stn-lab"><b>Bed 2's AI</b> kernel refusals <strong className="num">{q2 ? q2.refusals || 0 : 0}</strong></span>
+            {/* each attempt flies in (red) and, refused, comes to rest in the list of bed 1's device paths it tried */}
+            <span className="stn-lab"><b>Bed 2's AI tries bed 1's devices</b> refused by the kernel <strong className="num">{q2 ? q2.refusals || 0 : 0}</strong></span>
             <ul className="stn-chips" aria-label="Device paths of bed 1 the kernel refused to bed 2's AI so far">
               {slots.map(([p, total]) => { const n = counts.get(p) || 0; return (
                 <li key={p} className={n ? 'on' : undefined} aria-hidden={!n} title={n ? `${p}: refused ${n} time${n === 1 ? '' : 's'} so far` : undefined}>{p}
@@ -190,7 +190,7 @@ function Recorded({ at }: { at: number | null }) {
           </div>
         </div>
       </section>
-      <p className="cap">Recorded replay of <a href={RUNS + 'icu-bed1.json'}>icu-bed1</a> and <a href={RUNS + 'icu-bed2.json'}>icu-bed2</a> from 09:00 on one clock, {pb.rate} patient seconds a second (recorded at 5× real time); an earlier build and policy, see the <a href={doc('qnx-runs/README.md')}>runs</a>.</p>
+      <p className="cap">Recorded replay of <a href={RUNS + 'icu-bed1.json'}>icu-bed1</a> and <a href={RUNS + 'icu-bed2.json'}>icu-bed2</a> from 09:00 on one clock, {pb.rate} patient seconds a second (recorded at 5× real time). Run details: <a href={doc('qnx-runs/README.md')}>docs/qnx-runs/README.md</a>.</p>
 
       <div className={'stn-below' + (r2 ? '' : ' stn-loading')}>
         <section className="stn-ev">

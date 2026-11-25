@@ -1,8 +1,6 @@
 /* The engineering dashboard: a device display, so one dark screen (port of web/index.html). Every class is db-. */
 .db-fit { position:relative; width:100%; overflow:hidden; border-radius:var(--r); }
-.db-fit-full { height:calc(100vh - var(--bar) - var(--sub, 0px) - var(--db-ph, 0px) - var(--db-tp, 0px)); min-height:680px; border-radius:0; }
-/* a short laptop screen (1366x768): the whole dashboard fits under the bars; lower than that, the page scrolls */
-.db-fit-full:has(.db-short.db-replay) { min-height:600px; }
+
 .db-root { --db-line:var(--s-line); display:grid; grid-template-rows:64px 58px minmax(0, 1fr) 116px 250px; height:100%; overflow:hidden; border-radius:0;
            font:16px/1.35 var(--body); transform-origin:0 0; }
 .db-root .num { font-variant-numeric:tabular-nums; }
@@ -21,7 +19,7 @@
 .db-root .db-head.db-haslead .db-title { margin-right:0; } .db-haslead .db-sub { display:none; }
 .db-clock { font-size:20px; margin-left:8px; white-space:nowrap; } .db-clock b { font-size:22px; }
 .db-speed { color:var(--s-dim); font-size:13px; }
-.db-play { display:flex; gap:6px; } .db-play button { min-width:70px; }
+
 .db-head.db-hastarget { gap:8px; } .db-head.db-hastarget .db-sub { display:none; } .db-head.db-hastarget .db-title { margin-right:auto; }
 .db-replay .db-head { flex-wrap:wrap; padding:8px 20px; gap:8px 12px; }
 
@@ -64,40 +62,14 @@
 .db-alarm { color:var(--s-bad) !important; animation:db-blink 1s steps(2) infinite; }
 @keyframes db-blink { 50% { opacity:.4; } }
 
-.db-procs { display:grid; min-height:0; overflow:hidden; grid-template-columns:repeat(6, minmax(0, 1fr)); border-top:1px solid var(--db-line); }
-.db-proc { position:relative; border-right:1px solid var(--db-line); padding:8px 14px; min-width:0; }
-.db-nm { font-size:15px; font-weight:600; display:flex; justify-content:space-between; gap:8px; }
-.db-nm span:last-child { color:var(--s-dim); font-weight:500; font-size:13px; white-space:nowrap; }
-.db-ln { font-size:13px; line-height:1.25; color:var(--s-dim); overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
-         display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .db-st { font-size:16px; font-weight:600; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.db-warnt { color:var(--s-warn); }
-.db-ctl { position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--s-ok); }
-.db-procs.db-harness { display:flex; align-items:center; padding:0 20px; color:var(--s-dim); font-size:16px; }
 
-.db-foot { display:grid; overflow:hidden; grid-template-columns:minmax(0, 1fr) 560px; border-top:1px solid var(--db-line); min-height:0; }
-.db-ctrl { padding:12px 20px; display:flex; flex-direction:column; gap:10px; overflow:auto; }
-.db-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-.db-k { color:var(--s-dim); width:64px; font-size:14px; }
 .db-root button { background:var(--s-panel); color:var(--s-txt); border:1px solid var(--s-line2); padding:7px 13px; font:15px var(--body); cursor:pointer; border-radius:var(--r-ctl); }
 .db-root button:hover:not(:disabled) { border-color:#4a6274; }
 .db-root button:disabled { opacity:.45; cursor:not-allowed; }
-.db-root button.db-on { border-color:#1f5c3b; color:var(--s-ok); } .db-root button.db-off { border-color:#6b1f28; color:var(--s-bad); }
-.db-root button.db-fault { border-color:#6b4c10; color:var(--s-warn); } .db-root button.db-clin { border-color:#1d4f63; color:var(--s-spo2); } .db-root button.db-sel { border-color:var(--s-spo2); color:var(--s-spo2); }
-.db-note { color:var(--s-dim); font-size:13px; }
-.db-log { border-left:1px solid var(--db-line); padding:8px 14px; overflow:auto; font-size:15px; }
-.db-log div { padding:2px 0; border-bottom:1px solid #111a22; overflow-wrap:anywhere; min-width:0; }
-.db-log .db-bad { color:#ff8f9b; } .db-log .db-warn { color:var(--s-warn); } .db-log .db-ok { color:var(--s-ok); } .db-log .db-info { color:var(--s-spo2); }
-.db-tm { color:var(--s-dim); margin-right:8px; }
-/* replay: the live inject and clinician controls would do nothing, so the event log takes the footer */
-.db-replay .db-foot { grid-template-columns:minmax(0, 1fr); }
-.db-replay .db-log { border-left:0; columns:2; column-gap:28px; column-rule:1px solid var(--db-line); } .db-replay .db-log div { break-inside:avoid; }
-.db-replay .db-log.db-log1 { columns:1; }
-.db-handover { position:absolute; top:34px; right:14px; width:380px; max-width:calc(100% - 28px); background:rgba(13,21,29,.95); border:1px solid #6b4c10; border-radius:var(--r-ctl);
-               padding:12px 14px; font-size:15px; box-shadow:0 6px 24px rgba(0,0,0,.5); pointer-events:none; }
-.db-handover.db-hbad { border-color:#6b1f28; } .db-handover h3 { margin:0 0 6px; font:600 17px/1.2 var(--head); color:var(--s-warn); }
-.db-handover.db-hbad h3 { color:var(--s-bad); } .db-r { display:flex; justify-content:space-between; gap:10px; color:var(--s-dim); }
-.db-r b { color:var(--s-txt); font-weight:600; text-align:right; } .db-why { margin:6px 0; color:var(--s-txt); }
+
+.db-r { display:flex; justify-content:space-between; gap:10px; color:var(--s-dim); }
+.db-r b { color:var(--s-txt); font-weight:600; text-align:right; }
 .db-pending { grid-row:1 / -1; display:flex; flex-direction:column; justify-content:center; gap:6px; padding:24px 28px; color:var(--s-dim); font-size:17px; }
 .db-pending strong { font:600 24px/1.2 var(--head); color:var(--s-txt); }
 .db-estrip { display:none; }
@@ -106,15 +78,13 @@
 .db-w1400, .db-w1400.db-replay { grid-template-rows:auto 58px minmax(0, 1fr) 116px 180px; } .db-w1400:not(.db-replay) { grid-template-rows:auto 58px minmax(0, 1fr) 116px 250px; }
 .db-w1400 .db-head { flex-wrap:wrap; padding:8px 16px; gap:6px 10px; min-height:52px; } .db-w1400 .db-sub { display:none; } .db-w1400 .db-title { font-size:21px; margin-right:auto; }
 .db-w1400 .db-chip { font-size:13px; } .db-w1400 .db-chip.db-bad, .db-w1400 .db-chip.db-warn { padding:4px 8px; } .db-w1400 .db-clock { font-size:17px; } .db-w1400 .db-clock b { font-size:19px; }
-.db-w1400 .db-proc { padding-left:12px; padding-right:12px; } .db-w1400 .db-st { font-size:15px; }
+.db-w1400 .db-st { font-size:15px; }
 .db-w1400 .db-banner { font-size:18px; overflow:hidden; } .db-w1400 .db-btxt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .db-w900, .db-w900.db-replay { grid-template-rows:auto 58px minmax(0, 1fr) 196px 150px; } .db-w900:not(.db-replay) { grid-template-rows:auto 58px minmax(0, 1fr) 196px 250px; }
 .db-w900 .db-main { grid-template-columns:180px minmax(0, 1fr) 250px; } .db-w900 .db-num { padding:8px 12px; } .db-w900 .db-val { font-size:52px; } .db-w900 .db-small .db-val { font-size:38px; }
-.db-w900 .db-procs { grid-template-columns:repeat(3, minmax(0, 1fr)); } .db-w900 .db-proc { padding:6px 10px; border-bottom:1px solid var(--db-line); }
-.db-w900 .db-ln { font-size:12.5px; } .db-w900 .db-st { font-size:14px; margin-top:2px; }
-.db-w900 .db-replay .db-log, .db-w900.db-replay .db-log { columns:1; }
-/* phone, standalone only: one column that scrolls */
-.db-fit-full:has(.db-w640) { height:auto; min-height:0; }
+
+.db-w900 .db-st { font-size:14px; margin-top:2px; }
+
 .db-w640, .db-w640.db-replay { height:auto; overflow:visible; grid-template-rows:none; }
 .db-w640 .db-main { grid-template-columns:minmax(0, 1fr); overflow:visible; }
 .db-w640 .db-pt { display:grid; grid-template-columns:110px minmax(0, 1fr); border-right:0; border-bottom:1px solid var(--db-line); }
@@ -122,16 +92,15 @@
 .db-w640 .db-chart { height:360px; border-bottom:1px solid var(--db-line); }
 .db-w640 .db-nums { grid-template-rows:none; grid-template-columns:1fr 1fr; border-left:0; }
 .db-w640 .db-val { font-size:40px; } .db-w640 .db-small .db-val { font-size:32px; } .db-w640 .db-bed { grid-column:1 / -1; }
-.db-w640 .db-procs { grid-template-columns:repeat(2, minmax(0, 1fr)); overflow:visible; }
-.db-w640 .db-foot { overflow:visible; grid-template-columns:minmax(0, 1fr); } .db-w640 .db-log { max-height:320px; border-left:0; }
-.db-w640 .db-handover { position:relative; top:auto; right:auto; margin:8px; width:auto; max-width:none; } .db-w640 .db-chart { height:auto; } .db-w640 .db-trends { position:relative; height:360px; }
+
+.db-w640 .db-chart { height:auto; } .db-w640 .db-trends { position:relative; height:360px; }
 /* short laptop screens (1366x768): the right-hand numbers fit without clipping */
 .db-short .db-num { padding:4px 16px; } .db-short .db-val { font-size:40px; } .db-short .db-small .db-val { font-size:30px; } .db-short .db-nsub { font-size:13px; line-height:1.2; }
 .db-short .db-bed .db-bval { font-size:22px; }
 /* the readouts keep the room they need (304 px); the event log gives way first, down to four lines */
 .db-short.db-replay { grid-template-rows:auto 44px minmax(310px, 1fr) 104px minmax(84px, 150px); }
 .db-short .db-nums:not(.db-hasbed) { grid-template-rows:101fr 75fr 75fr 59fr; }
-.db-short .db-proc { padding-top:6px; padding-bottom:6px; } .db-short .db-st { margin-top:2px; }
+.db-short .db-st { margin-top:2px; }
 
 /* embed: only what stays legible after the scale */
 .db-embed, .db-embed.db-replay, .db-embed:not(.db-replay) { grid-template-rows:auto auto minmax(0, 1fr) auto; height:auto; position:absolute; left:0; top:0; }
@@ -205,17 +174,11 @@
 /* an embed without its last-event row (the host shows the event and the abnormal states): the other rows keep their size */
 .db-embed.db-nobanner, .db-embed.db-nobanner.db-replay { grid-template-rows:auto minmax(0, 1fr) auto; }
 .db-compact.db-nobanner, .db-compact.db-nobanner.db-replay { grid-template-rows:minmax(0, 1fr) auto; }
-/* ?embed=1 on the full page: one line above the panel, which run this is and the way back to the list */
-.db-page.db-pembed { --db-ph:36px; }
-.db-ph { margin:0; display:flex; align-items:center; gap:8px; height:36px; padding:0 20px; font-size:14.5px; color:var(--ink2); border-bottom:1px solid var(--rule); white-space:nowrap; overflow:hidden; }
-.db-ph b { color:var(--ink); font-weight:600; } .db-ph span { overflow:hidden; text-overflow:ellipsis; }
-.db-vh { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
 @media (prefers-reduced-motion: reduce) { .db-root .db-alarm, .db-root .db-ap, .db-root .db-drop, .db-root .db-ivdrop { animation:none; } }
 /* a dashboard that is one column of a larger screen is flat: the outer screen has the bezel and the corners */
 .screen .db-fit { border-radius:0; } .screen .db-root { box-shadow:none; }
-/* the full page's transport bar, flush above the screen */
-.db-hastp { --db-tp:57px; }
-.db-tpbar { border-radius:0; box-shadow:none; } .db-tpoff { opacity:.45; }
+
 .db-loading { align-items:center; font-size:16px; }
 /* phone, standalone: the last event wraps to two lines instead of being cut; the slot is two lines from the start */
 .db-w640 .db-banner { align-items:flex-start; padding:8px 16px; font-size:17px; line-height:1.3; min-height:61px; }
@@ -224,11 +187,12 @@
 .db-w640 .db-clock { flex-basis:100%; margin-left:0; } .db-w640 .db-lead { flex-basis:100%; white-space:normal; }
 .db-w640 .db-pending { min-height:calc(100vh - var(--bar) - var(--sub, 0px) - var(--db-tp, 0px)); }
 .db-w640 .db-btxt { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.db-none { display:flex; flex-direction:column; justify-content:center; gap:6px; min-height:calc(100vh - var(--bar) - var(--sub, 0px)); padding:24px 28px; border-radius:0; box-shadow:none; color:var(--s-dim); font-size:17px; }
-.db-none strong { font:600 24px/1.2 var(--head); color:var(--s-txt); }
+
 /* a short window 901-1100 px wide (1024x768): the process cards in two rows of three (db-w900), so their row needs two card
    heights; the readouts keep their 304 px, and the page scrolls a little rather than clip either */
 .db-short.db-w900.db-replay { grid-template-rows:auto 44px minmax(330px, 1fr) 168px minmax(84px, 150px); }
-.db-short.db-w900 .db-proc { padding-top:5px; padding-bottom:5px; }
-.db-fit-full:has(.db-short.db-w900) { min-height:710px; }
+
 .db-short.db-w900 .db-num { padding-bottom:9px; }   /* the last readout (blood lost) keeps a gap above the process cards */
+
+/* lean embed (the attacks page): MAP, heart rate and pump only */
+.db-lean .db-nums:not(.db-hasbed) { grid-template-rows:1.6fr 1fr 1.2fr; }

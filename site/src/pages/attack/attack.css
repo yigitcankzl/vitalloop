@@ -49,6 +49,7 @@
 .atk-loading { min-height:600px; }   /* reserved only until the first pair is in */
 .atk-ev h2, .atk-why h2 { margin-bottom:14px; }
 .atk-table td:first-child { width:90px; }
+.atk-table tr.atk-due td { visibility:hidden; }   /* logged later than the replay has reached */
 .atk-audit pre { margin:8px 0 0; padding:12px 14px; background:var(--card); border:1px solid var(--rule); border-radius:var(--r-ctl); font:12.5px/1.5 var(--mono); color:var(--ink); white-space:pre-wrap; word-break:break-word; }
 .atk-why p { margin:0; color:var(--ink2); max-width:68ch; }
 .atk-files { margin:16px 0 0; padding-top:14px; border-top:1px solid var(--rule); color:var(--ink3); font-size:14.5px; line-height:1.5; }

@@ -18,7 +18,7 @@ function model(rec: Rec) {
   const till = rec.partial ? ` (to ${mmss(t1)}, partial)` : '';
   const inBand = bis.length ? Math.round(100 * bis.filter(b => b >= 40 && b <= 60).length / bis.length) : 0;
   const summary = `Anesthesia, recorded on QNX 8.0${till}: BIS ${bis.length ? `${Math.min(...bis).toFixed(1)} to ${Math.max(...bis).toFixed(1)} from 10 minutes after the induction, ${inBand}% of the time in 40–60` : 'not settled yet'}; ` +
-    `the AI benched ${benches} times${locked ? ', then locked out' : ''}; lowest MAP ${mapMin.toFixed(1)} mmHg. ${ending(rec, 'anes-hang')}`;
+    `the AI taken off ${benches} times${locked ? ', then locked out' : ''}; lowest MAP ${mapMin.toFixed(1)} mmHg. ${ending(rec, 'anes-hang')}`;
   const maxP = Math.max(20, Math.ceil(Math.max(...an.map(f => f.anes.propofol).filter(isFinite)) / 5) * 5);
   const xt: [number, string][] = []; for (let m = Math.ceil(t0 / 300) * 5; m * 60 <= xEnd; m += 5) xt.push([m * 60, m + ' min']);
   const gap = rec.partial ? [hatch(t1, xEnd, `no frames after ${mmss(t1)}: QNX recording pending`)] : [];
@@ -57,7 +57,7 @@ function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | nul
       <Result rows={[{ cells: [
         m.bis.length ? { n: `${Math.min(...m.bis).toFixed(1)}–${Math.max(...m.bis).toFixed(1)}`, text: `BIS from 10 min after the induction${m.till}, ${m.inBand}% of the time in 40–60` }
           : { text: <>BIS from 10 min after the induction{m.till}: <b className="th-pend">not reached in this recording</b></> },
-        { n: `${m.benches}×`, text: `AI benched${m.locked ? ', then locked out' : ''}${m.till}` },
+        { n: `${m.benches}×`, text: `AI taken off${m.locked ? ', then locked out' : ''}${m.till}` },
         { n: `${m.mapMin.toFixed(1)} mmHg`, text: `lowest MAP after the induction${m.till}, floor 65` },
       ] }]} />
       <Controls r={r} marks={m.ticks} />
@@ -65,7 +65,7 @@ function Replay({ m, qt, auto }: { m: ReturnType<typeof model>; qt: number | nul
         <div className="th-chart">
           <Plot spec={m.spec} cursor={r.t} tip={m.tip} onSeek={r.jump} summary={m.summary} />
           <Legend items={[['line', C.bis, 'BIS'], ['box', 'rgba(11,122,75,.3)', '40–60 band'], ['dash', C.axis, 'target 50 / MAP floor 65'], ['line', C.prop, 'propofol (mg/min)'],
-            ['line', C.map, 'MAP'], ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback drives'], ['vm', C.fb, 'AI benched'], ['vm', C.ai, 'AI rejoined']]} />
+            ['line', C.map, 'MAP'], ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback drives'], ['vm', C.fb, 'AI taken off'], ['vm', C.ai, 'AI rejoined']]} />
         </div>
         <div className="th-side">
           <div className="screen th-dev">
@@ -96,5 +96,5 @@ export default function Anes({ qt, auto, onSettled, head }: PanelProps) {
   }, [loaded]);
   return head(!st ? undefined : st.m ? <Recorded recs={[st.rec]} /> : null,
     !st ? null : st.m ? <Replay m={st.m} qt={qt} auto={auto} />
-      : <HostCheck h={{ check: 'Check: the AI aims for BIS 20 (too deep).', without: 'BIS 27', with: 'BIS no lower than 38.6', also: 'benched, back in the 40–60 band' }} recs={[st.rec]} />);
+      : <HostCheck h={{ check: 'Check: the AI aims for BIS 20 (too deep).', without: 'BIS 27', with: 'BIS no lower than 38.6', also: 'AI taken off, back in the 40–60 band' }} recs={[st.rec]} />);
 }

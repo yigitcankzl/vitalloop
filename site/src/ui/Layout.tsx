@@ -53,7 +53,7 @@ export default function Layout() {
             const to = g.pages[0][0], on = g === group;
             return (
               <NavLink key={to} to={to} className={on ? 'on' : ''} aria-current={on ? (pathname === to ? 'page' : 'true') : undefined} {...pre(to)}>
-                {g.label}{on && <motion.span className="ul" layoutId="nav-ul" transition={slide} />}
+                <span className="nl">{g.label}</span><span className="ns">{g.short}</span>{on && <motion.span className="ul" layoutId="nav-ul" transition={slide} />}
               </NavLink>
             );
           })}

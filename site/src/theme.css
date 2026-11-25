@@ -93,6 +93,7 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 .bar nav a { position:relative; display:flex; align-items:center; padding:0 12px; white-space:nowrap; color:var(--ink2); text-decoration:none; }
 .bar nav a:hover, .bar nav a.on { color:var(--ink); }
 .bar nav .ul { position:absolute; left:12px; right:12px; bottom:-1px; height:2px; background:var(--ink); }
+.bar nav .ns { display:none; }   /* the phone's short label */
 .bar-r { margin-left:auto; display:flex; align-items:center; gap:20px; white-space:nowrap; }
 .bar-r a { color:var(--ink2); text-decoration:none; } .bar-r a:hover { color:var(--ink); }
 .bar .nmd { color:var(--ink3); font-size:14px; }
@@ -112,7 +113,9 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 /* a phone: the logo and a smaller wordmark, the sections scrolling between it and Docs */
 @media (max-width:560px) { .bar { gap:10px; padding:0 10px; font-size:14px; } .bar .logo { font-size:17px; gap:7px; } .bar .logo svg { width:22px; height:22px; }
   .bar nav { flex:1; } .bar nav a { padding:0 7px; } .bar nav .ul { left:7px; right:7px; } .bar-r { gap:0; } }
-/* a 390 px phone: the four sections fit without scrolling; Docs is in every page's footer */
+/* a phone: each section by its short name, so all five fit beside the logo without scrolling; Docs is in every page's footer */
+@media (max-width:560px) { .bar nav .nl { display:none; } .bar nav .ns { display:inline; } }
+/* a 390 px phone */
 @media (max-width:440px) { .bar { gap:8px; font-size:13.5px; } .bar .logo { font-size:16px; gap:6px; } .bar .logo svg { width:20px; height:20px; }
   .bar nav a { padding:0 5px; } .bar nav .ul { left:5px; right:5px; } .bar-r { display:none; } }
 /* "Not a medical device" under the two footerless pages, where the top bar has no room for it */

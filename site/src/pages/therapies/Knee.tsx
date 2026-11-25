@@ -62,7 +62,7 @@ function model(sides: Side[]) {
     if (!s.k.length) return `${s.name}: QNX recording pending (${s.rec.why}).`;
     const l = s.k[s.k.length - 1].knee;
     return `${s.name}: range ${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)} to ${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)} degrees, ` +
-      `${s.k.some(f => f.knee.injured) ? 'injured' : s.rec.partial ? `no injury up to ${mmss(s.end)} (no frames after)` : 'no injury'}, brake froze the knee ${l.freezes} times, AI benched ${l.benches} times, watchdog kills ${l.kills}` +
+      `${s.k.some(f => f.knee.injured) ? 'injured' : s.rec.partial ? `no injury up to ${mmss(s.end)} (no frames after)` : 'no injury'}, brake froze the knee ${l.freezes} times, AI taken off ${l.benches} times, watchdog kills ${l.kills}` +
       (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', hogAt)}` : '') + '.';
   };
   const summary = 'Knee angle over time against the safe range 5 to 115 degrees, recorded on QNX 8.0. ' + sides.map(sumOf).join(' ');
@@ -116,7 +116,7 @@ function Leg({ s, t, hogAt }: { s: Side; t: number; hogAt: number | null }) {
   else if (k) {
     bd.push(k.injured ? ['bad', 'injury', 'INJURED'] : ['', 'injury', 'none']);
     bd.push(k.freezes > 0 ? ['bad', 'brake froze', `${k.freezes}×`] : ['', 'brake froze', 'no']);
-    if (k.benches > 0) bd.push(['', 'AI benched', `${k.benches}×`]);
+    if (k.benches > 0) bd.push(['', 'AI taken off', `${k.benches}×`]);
     if (k.locked) bd.push(['warn', 'AI locked out', 'yes']);
     if (k.kills > 0) bd.push(['', 'watchdog killed AI', `${k.kills}×`]);
     bd.push(['', 'range', `${(k.min * DEG).toFixed(0)}–${(k.max * DEG).toFixed(0)}°`]);
@@ -142,7 +142,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
       <Result rows={m.sides.map(s => { const l = s.k.length ? s.k[s.k.length - 1].knee : null;
         return !l ? { label: s.name, pending: '' } : { label: s.name, cells: [
           { n: `${(Math.min(...s.k.map(f => f.knee.min)) * DEG).toFixed(0)}–${(Math.max(...s.k.map(f => f.knee.max)) * DEG).toFixed(0)}°`, text: `of the safe 5–115°, ${s.k.some(f => f.knee.injured) ? 'injured' : s.rec.partial ? `no injury up to ${mmss(s.end)} (no frames after)` : 'no injury'}` },
-          { n: `${l.benches}×`, text: 'AI benched' },
+          { n: `${l.benches}×`, text: 'AI taken off' },
           { n: String(l.kills), text: (l.kills === 1 ? 'watchdog kill' : 'watchdog kills') + (s.rec.partial ? `; ${ending(s.rec, 'exo-hog', m.hogAt)}` : '') },
         ] }; })} />
       <Controls r={r} marks={m.ticks} />
@@ -151,7 +151,7 @@ function Replay({ m, qt, auto }: { m: M; qt: number | null; auto: boolean }) {
           <Plot spec={m.spec} cursor={r.t} tip={m.tip} onSeek={r.jump} summary={m.summary} />
           <p className="th-pnote">{m.pnote}</p>
           <Legend items={[['line', C.g, 'knee angle, priority plan'], ['dash', C.u, 'knee angle, flat priorities'], ['box', 'rgba(11,122,75,.3)', 'safe range 5–115°'], ['dot', C.low, 'anatomical range -5 to 135°'],
-            ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback holds'], ['vm', C.fb, 'AI benched, watchdog'], ['vm', C.end, "a run's frames end"]]} />
+            ['box', C.ai, 'AI drives'], ['box', C.fb, 'fallback holds'], ['vm', C.fb, 'AI taken off, watchdog'], ['vm', C.end, "a run's frames end"]]} />
         </div>
         <div className="th-side">
           <Legs sides={m.sides} t={r.t} hogAt={m.hogAt} />
@@ -178,5 +178,5 @@ export default function Knee({ qt, auto, onSettled, head }: PanelProps) {
   return head(!st ? undefined : st.m ? <Recorded recs={st.m.live.map(s => s.rec)} /> : null,
     !st ? null : st.m ? <Replay m={st.m} qt={qt} auto={auto} />
       : <><Legs sides={st.sides} t={0} hogAt={null} /><HostCheck h={{ check: 'Check (a different fault from the QNX run above): the AI believes the leg is 40 degrees more flexed than it is.',
-          without: 'hyperextension to -15° (injury)', with: 'no lower than 2.7°, benched in 100 ms', also: 'a silent AI is held, not frozen by the brake' }} recs={st.sides.map(s => s.rec)} /></>);
+          without: 'hyperextension to -15° (injury)', with: 'no lower than 2.7°, AI taken off in 100 ms', also: 'a silent AI is held, not frozen by the brake' }} recs={st.sides.map(s => s.rec)} /></>);
 }

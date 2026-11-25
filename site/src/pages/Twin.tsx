@@ -58,7 +58,7 @@ function Replay({ sp }: { sp: URLSearchParams }) {
           <p className="tw-note">The heartbeat strip ticks once for each recorded second the guardian ran: green while the AI drives the pump,
             amber on the fallback. A starved guardian leaves it flat. Figures: <a href={RUNS + 'twin-cpu-hog.txt'}><code>twin-cpu-hog.txt</code></a>.</p>
           <details className="tw-dev"><summary>For developers</summary>
-            <p className="tw-note">With two running targets, <Link to="/qnx?live=1&to=twin">open the live view</Link>: <code>#/qnx?left=URL&amp;right=URL</code>,
+            <p className="tw-note">With two running targets, <Link to="/qnx?part=twin&live=1">open the live view</Link>: <code>#/qnx?left=URL&amp;right=URL</code>,
               default :8080 and :8090. Sim time is shown per side.</p></details>
         </section>
       </div>
@@ -179,7 +179,7 @@ function Live({ sp }: { sp: URLSearchParams }) {
       <div className="tw-below">
         <section>
           <h3>Two live targets</h3>
-          <p className="tw-note"><code>#/qnx?left=URL&amp;right=URL</code> (default :8080 and :8090); <Link to="/qnx?to=twin">replay the recording</Link>;
+          <p className="tw-note"><code>#/qnx?left=URL&amp;right=URL</code> (default :8080 and :8090); <Link to="/qnx?part=twin">replay the recording</Link>;
             sim time shown per side. The buttons send the command to both targets' bench channel; add <code>&amp;bench=TOKEN</code> when
             the targets were deployed with a bench token.</p>
         </section>
@@ -242,7 +242,7 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
       <div className="tw-head">
         {/* as on the attack and arm pages: the side's name in its meaning's colour with its file, then its state in white */}
         <h3 className={'tw-who' + (tone ? ' tw-' + tone : '')}>{name}{file && <a href={RUNS + file + '.json'}>{file}.json</a>}</h3>
-        {err ? <><p className="tw-out tw-bad">{err}</p><p className="tw-err">Nothing answers at {url}. <Link to="/qnx?to=twin">Replay the recording</Link></p></>
+        {err ? <><p className="tw-out tw-bad">{err}</p><p className="tw-err">Nothing answers at {url}. <Link to="/qnx?part=twin">Replay the recording</Link></p></>
           : !f ? <p className="tw-out tw-wait">{loading ? `Loading recording ${file}.json` : url ? `waiting for ${url}` : ''}</p>
           : <p className={'tw-out' + (chips[chips.length - 1][1] ? '' : ' tw-bad')}>{chips.map(([text], i) => (i ? ', ' + text.charAt(0).toLowerCase() + text.slice(1) : text)).join('')}</p>}
       </div>

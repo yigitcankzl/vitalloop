@@ -7,13 +7,12 @@ export type Lane = { k: string; name: string; sub: string; h: number; y: number 
 export const COL: Record<string, string> = { patient: 'var(--tr-pat)', pump: 'var(--tr-pmp)', guardian: 'var(--tr-grd)', monitor: 'var(--tr-mon)', fallback: 'var(--tr-fb)',
   primary: 'var(--tr-run)', idle: 'var(--tr-idle)', other: 'var(--tr-oth)' };
 export const colOf = (k: string) => COL[k] || COL.other;
-export const f3 = (x: number) => x.toFixed(3), pct = (x: number) => Math.round(x * 100) + '%', nf = (n: number) => n.toLocaleString('en-US');
+export const f3 = (x: number) => x.toFixed(3);
 const VL = ['patient', 'pump', 'guardian', 'monitor', 'fallback', 'primary', 'primary-restarted'];
 export const laneOf = (p: Proc, tid: number) => p.role === 'kernel' && tid === 1 ? 'idle' : VL.includes(p.role) ? (p.role === 'primary-restarted' ? 'primary' : p.role) : 'other';
 
 // the drawings' own coordinates, about one unit per CSS px at the page's width, so their 13-unit text is never under 12 px
-export const W = 1240, LX = 216, RX = W - 16, TOP = 30;   // the main timeline
-export const ZW = 660, ZL = 112, ZR = ZW - 22, SPAN = .02; // the zoom
+export const W = 1240, LX = 216, RX = W - 16, TOP = 30;   // the timeline
 
 export function build(D: any) {
   const P: Proc[] = D.processes, one = (r: string) => P.filter(p => p.role === r)[0];
@@ -51,30 +50,6 @@ export function build(D: any) {
   const inSpin = p2g.filter((s: any) => s.t >= S.from && (!sig || s.t < sig.t)).length;
   const afterSig = sig ? p2g.filter((s: any) => s.t >= sig.t && s.t <= S.to + .01) : [];
   const fbSends = D.sends.filter((s: any) => P[s[1]].role === 'fallback' && P[s[2]].role === 'guardian' && s[0] / 1e6 >= S.from && s[0] / 1e6 <= S.to).length;
-  // zoom lanes
-  const ZLANES: Lane[] = LANES.filter(l => l.k !== 'monitor').map(l => ({ ...l, h: l.k === 'primary' ? 38 : 14 }));
-  let zy = 24; ZLANES.forEach(l => { l.y = zy; zy += l.h + 5; });
-  const killAt = sig ? sig.t - .01 : S.to - .01, zmax = D.duration_s - SPAN;
-
-  // per-second table
-  const secs: any[] = D.per_second, dps = D.dispatches_per_second;
-  const primShare = (s: any) => Object.keys(s.share).filter(k => k.startsWith('vl-controller (primary')).reduce((n, k) => n + s.share[k], 0);
-  // seconds where the restarted primary is dispatched more often than the primary ever was before the spin, but its CPU share rounds to 0%
-  const before: number[] = secs.map((s, i) => i).filter(i => secs[i].to <= S.from).map(i => dps.primary[i]);
-  const fnSec: number[] = rsp && before.length ? secs.map((s, i) => i).filter(i => dps['primary-restarted'][i] > Math.max(...before) && Math.round(primShare(secs[i]) * 100) === 0) : [];
-  const fnMs = (i: number) => IV.filter(v => v.p === rsp && v.a >= secs[i].from && v.a < secs[i].to).reduce((n, v) => n + (v.b - v.a), 0) * 1e3;
-  const spinSec = (s: any) => s.from < S.to && s.to > S.from && (Math.min(S.to, s.to) - Math.max(S.from, s.from)) > .5;
-  const share = (s: any, keys: string[]) => keys.reduce((n, k) => n + (s.share[k] || 0), 0);
-  const rows: [string, string, (s: any, i: number) => string | number, boolean?][] = [
-    ['idle', 'idle CPU', s => pct(share(s, ['idle']))],
-    ['primary', 'primary AI CPU', s => pct(primShare(s))],
-    ['patient', 'patient model CPU', s => pct(share(s, ['vl-patient-pulse']))],
-    ['guardian', 'guardian runs', (s, i) => dps.guardian[i]],
-    ['patient', 'patient model runs', (s, i) => dps.patient[i]],
-    ['pump', 'pump runs', (s, i) => dps.pump[i]],
-    ['primary', 'primary AI runs', (s, i) => dps.primary[i] + dps['primary-restarted'][i], true],
-  ];
-  return { D, P, IV, S, sig, death, rsp, restart, hz, prio, LANES, lanesBy, x0, x1, y, H, X, vis, ticks, gIn, gd, lastBefore, inSpin, afterSig, fbSends,
-    ZLANES, zy, ZH: zy + 26, killAt, zmax, secs, dps, before, fnSec, fnMs, spinSec, rows };
+  return { D, P, IV, S, sig, death, rsp, restart, hz, prio, LANES, lanesBy, x0, x1, y, H, X, vis, ticks, gIn, gd, lastBefore, inSpin, afterSig, fbSends };
 }
 export type Model = ReturnType<typeof build>;

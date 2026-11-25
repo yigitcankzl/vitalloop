@@ -119,7 +119,8 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
     <div className={'bs-mon' + (phone ? ' bs-phone' : '')}>
       <div className="bs-ptbar">
         <span className="bs-bed">{bed === 'icu' ? 'ICU bed' : bed === 'ward' ? 'Ward bed' : 'Fluid resuscitation'}</span>{/* the fluid pump's bed (no ICU or ward devices): the runs name no bay */}
-        <span className="bs-scn"><b>{desc}</b>{' '}{bed === 'icu' ? 'Intubated trauma patient.' : bed === 'ward' ? 'Patient on opioid PCA.' : 'Severe hemorrhage, closed-loop transfusion.'} Pulse physiology on {s.platform || 'QNX 8.0'}</span>
+        {/* the run's name, the scenario under it: two lines, so neither is cut short */}
+        <span className="bs-scn"><b>{desc}</b> <span>{bed === 'icu' ? 'Intubated trauma patient.' : bed === 'ward' ? 'Patient on opioid PCA.' : 'Severe hemorrhage, closed-loop transfusion.'} Pulse physiology on {s.platform || 'QNX 8.0'}</span></span>
         {s.qnx && chip(q.policyEnforced ? 'Security policy' : 'NO SECURITY POLICY', !!q.policyEnforced)}
         {s.qnx && chip(q.priorityPlan ? 'Priority plan' : 'FLAT PRIORITIES', !!q.priorityPlan)}
         {chip(!s.guarded ? 'GUARDIAN OFF' : silent ? 'GUARDIAN SILENT' : 'Guardian on', !!s.guarded && !silent)}
@@ -140,7 +141,9 @@ export default function Screen({ M, idx, res, phone }: { M: Model; idx: number; 
                 title={a.lt ? 'latched: the alarm condition ended; it stays until a clinician acknowledges it' : a.name + tail}
                 initial={still ? false : { y: -64, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0, transition: { duration: still ? 0 : .14 } }}
                 transition={{ type: 'spring', stiffness: 460, damping: 26 }}>
-                <span className="bs-p">{'!'.repeat(a.p)}</span><span className="bs-at">{a.name}{tail && <span className="bs-lt">{tail}</span>}</span>
+                <span className="bs-p">{'!'.repeat(a.p)}</span><span className="bs-at">{a.name}{tail && <span className="bs-lt">{tail}</span>}
+                  {/* a latched alarm left by an injected test fault says so, with the log's times, so it does not read as a failure of the device */}
+                  {a.cause && <span className="bs-cause">{a.cause}</span>}</span>
               </motion.div>
             );
           })}

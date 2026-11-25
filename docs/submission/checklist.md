@@ -8,7 +8,7 @@ Legend: [x] done · [ ] to do · [!] blocker found while checking
 ## Blockers found while writing the drafts
 - [x] **`docs/qnx-runs/qnx-os-evidence.txt` re-captured in full** (slog2, dashboard scheduling, SLM log, dumper core,
   pf rules and counters, tracelogger); the evidence script no longer stops at a failing command. Devpost † lines resolved.
-- [x] **`web/app/index.html` (landing) and `web/app/index.html#/product/bedside` (bedside monitor replay)** exist; `web/app/index.html#/qnx?to=twin` plays the recorded twin.
+- [x] **`web/app/index.html` (landing) and `web/app/index.html#/product/bedside` (bedside monitor replay)** exist; `web/app/index.html#/attack?tab=4` plays the recorded twin (attack 5, CPU hog).
 - [x] **README numbers re-checked against the final-build logs** (pneumothorax alarm after 86 s, apnea SpO2 80.4).
 - [ ] **Enable Pages** once the repository is public (it stays private until the team decides; Settings → Pages → deploy from `main`, folder `/`). Target URL:
   `https://yigitcankzl.github.io/vitalloop/` (404 on 2026-11-11).

@@ -93,25 +93,31 @@
 .th-hc-sc { margin:0; color:var(--ink2); }
 .th-note { margin:12px 0 0; color:var(--ink3); font-size:14.5px; }
 
-.th-all { margin-top:72px; padding-top:36px; border-top:1px solid var(--rule2); scroll-margin-top:calc(var(--bar) + 8px); }
-.th-lead { margin:14px 0 0; color:var(--ink2); max-width:104ch; }
-.th-parts { margin:8px 0 0; padding-left:20px; color:var(--ink2); display:grid; grid-template-columns:1fr 1fr; column-gap:40px; max-width:104ch; }
-.th-tblwrap { overflow-x:auto; margin-top:22px; }
-.th-tbl { min-width:940px; line-height:1.4; }
-.th-tbl th { white-space:nowrap; }
-.th-tbl td { font-size:15px; }
-.th-tbl td:first-child { white-space:nowrap; }
-.th-tbl tr.th-sub td:first-child { font-weight:400; padding-left:18px; }
-.th-tbl td:last-child { white-space:nowrap; }   /* the table fits a 944 px page (min-width 940): the other columns wrap instead */
-.th-more { margin:28px 0 0; color:var(--ink2); max-width:104ch; }
-.th-more a { font-weight:500; }
+/* the six cards: the knee exoskeleton first, across the page */
+.th-cards { list-style:none; margin:8px 0 0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; }
+.th-card { display:flex; flex-direction:column; padding:18px 20px 16px; border:1px solid var(--rule); border-radius:var(--r); background:#fff; min-width:0; }
+.th-card h2 { margin:0 0 10px; font-size:22px; }
+.th-card dl { margin:0 0 12px; }
+.th-card dt { font:600 13px/1.3 var(--body); color:var(--ink3); text-transform:uppercase; letter-spacing:.04em; margin-top:10px; }
+.th-card dt:first-child { margin-top:0; }
+.th-card dd { margin:2px 0 0; color:var(--ink2); font-size:15.5px; line-height:1.45; }
+.th-card dt:nth-of-type(2) + dd { color:var(--ink); }
+.th-go { margin:auto 0 0; display:flex; flex-wrap:wrap; gap:4px 18px; font-weight:500; }
+.th-go span { font-weight:400; font-size:14.5px; color:var(--ink3); }
+.th-big { grid-column:1 / -1; border-color:var(--ink); }
+.th-big h2 { font-size:28px; }
+.th-big dl { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0 32px; }
+.th-big dt { grid-row:1; margin-top:0; } .th-big dd { grid-row:2; font-size:16.5px; }
+.th-back { margin:18px 0 0; font-weight:500; } .th-back + .th-panel { margin-top:0; border-top:0; padding-top:12px; }
+.th-one { background:var(--card); } .th-one > p:not(.th-go) { margin:0 0 12px; color:var(--ink2); font-size:15.5px; line-height:1.45; }
 
 @media (max-width:1100px) {
   .th-hold-anes { min-height:1363px; } .th-hold-ins { min-height:1244px; padding-top:199px; } .th-hold-knee { min-height:1401px; padding-top:225px; }
   .th-body { grid-template-columns:1fr; }
-  .th-parts { grid-template-columns:1fr; }
+  .th-cards { grid-template-columns:1fr 1fr; }
 }
 @media (max-width:760px) {
+  .th-cards, .th-big dl { grid-template-columns:1fr; } .th-big dt { grid-row:auto; margin-top:10px; } .th-big dd { grid-row:auto; } .th-big dt:first-child { margin-top:0; }
   .th-hold { padding-top:126px; } .th-hold-anes { min-height:1437px; } .th-hold-ins { min-height:1362px; padding-top:302px; } .th-hold-knee { min-height:1500px; padding-top:302px; }
   .th-sum-row { flex-direction:column; gap:5px; padding:12px 0; } .th-sum-row > span, .th-sum-row > .th-sum-lab { padding:0; border-left:0; flex:none; }
 }

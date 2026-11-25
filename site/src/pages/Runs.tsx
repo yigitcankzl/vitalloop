@@ -106,7 +106,7 @@ export default function Runs() {
       <details className="rn-dev"><summary>For developers</summary>
         <p className="rn-foot">Recordings are in <code>docs/qnx-runs/</code>. To run this page locally, serve the repository root (e.g. <code>python3 -m http.server</code>)
           and open <code>web/app/index.html</code>, or run <code>npm run dev</code> in <code>site/</code>; add <code>&amp;x=60</code> to a bedside monitor
-          or dashboard link to play faster.</p></details>
+          link to play faster.</p></details>
     </div>
   );
 }

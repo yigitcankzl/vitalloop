@@ -154,7 +154,7 @@ export default function Attack() {
               </header>
               <motion.div className="atk-shell" {...power(0)}><div ref={lref} className="atk-shake">
                 <Swap k={vt} className="atk-dash">
-                  <DashboardView frames={view ? view.L.frames : undefined} file={va.l[0] + '.json'} why={view?.L.why} t={pb.t} playing={moving && !hung} speed={pb.playing ? pb.rate : null} replayName={va.l[0]} embed noBanner />
+                  <DashboardView frames={view ? view.L.frames : undefined} file={va.l[0] + '.json'} why={view?.L.why} t={pb.t} playing={moving && !hung} speed={pb.playing ? pb.rate : null} replayName={va.l[0]} embed noBanner lean />
                 </Swap>
                 {hit > 0 && <Flash key={hit} tone="bad" />}
               </div></motion.div>
@@ -178,7 +178,7 @@ export default function Attack() {
               </header>
               <motion.div className="atk-shell" {...power(.08)}><div ref={rref} className="atk-shake">
                 <Swap k={vt} className="atk-dash">
-                  <DashboardView frames={view ? view.R.frames : undefined} file={va.r[0] + '.json'} why={view?.R.why} t={pb.t} playing={moving} speed={pb.playing ? pb.rate : null} replayName={va.r[0]} embed noBanner />
+                  <DashboardView frames={view ? view.R.frames : undefined} file={va.r[0] + '.json'} why={view?.R.why} t={pb.t} playing={moving} speed={pb.playing ? pb.rate : null} replayName={va.r[0]} embed noBanner lean />
                 </Swap>
                 {held > 0 && <Flash key={held} tone="ok" />}
               </div></motion.div>
@@ -189,7 +189,7 @@ export default function Attack() {
 
         <div className={'atk-below' + (view ? '' : ' atk-loading')}>
           <section className="atk-ev" id="refused">
-            <Swap k={vt} className="atk-evswap"><Evidence a={va} led={led} rows={led ? [] : reactions(Rf, inj)} /></Swap>
+            <Swap k={vt} className="atk-evswap"><Evidence a={va} led={led} rows={led ? [] : reactions(Rf, inj)} t={pb.t} /></Swap>
           </section>
           <section className="atk-what">
             <Stack on={vt} className="atk-why" render={(x, i) => <><h2>{i + 1}. {x.name}</h2><p>{x.why}</p></>} />
@@ -230,21 +230,28 @@ function Stamps({ led, n, from, playing }: { led: Ledger; n: number; from: numbe
 
 // The refusals in full, the run's reaction-table row and the kernel's own audit. Where the right run logs no kernel
 // refusal (the layer is the priority plan or VitalLoop's own code), what its frames logged from the attack on.
-function Evidence({ a, led, rows }: { a: A; led: Ledger | null; rows: { t: number; text: string }[] }) {
+// t: the replay's clock. A row shows once the replay has reached the time it was logged (all of them at the end, and in reduced
+// motion, which opens on the end); the rows still to come keep their place, so the table does not grow under the reader.
+function Evidence({ a, led, rows, t }: { a: A; led: Ledger | null; rows: { t: number; text: string }[]; t: number }) {
+  const tr = (r: { t: number; text: string }, i: number) => { const due = r.t > t + 1e-6;
+    return <tr key={i} className={due ? 'atk-due' : undefined} aria-hidden={due || undefined}><td><span className="num">{fmt2(r.t)}</span></td><td>{r.text}</td></tr>; };
   if (!led) return rows.length ? (
     <>
       <h2>What the protected run logged</h2>
       <table className="tbl atk-table"><thead><tr><th>Logged</th><th>Event, as recorded</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i}><td><span className="num">{fmt2(r.t)}</span></td><td>{r.text}</td></tr>)}</tbody></table>
+        <tbody>{rows.map(tr)}</tbody></table>
       <p className="cap">From the frames of <a href={RUNS + a.r[0] + '.json'}>{a.r[0]}.json</a>, wording as recorded: its events in the 30 s from the attack on. No kernel refusal is logged for this pair.</p>
     </>
   ) : null;
+  const seen = led.rows.filter(r => r.t <= t + 1e-6).length;
   return (
     <>
       <h2>What the kernel refused</h2>
-      <p className="atk-take"><b>The kernel refused {led.rows.length === 1 ? 'the operation' : `all ${led.rows.length} operations`} with EPERM ("Operation not permitted").</b></p>
+      <p className="atk-take" aria-live="polite"><b>{seen === led.rows.length ? `The kernel refused ${led.rows.length === 1 ? 'the operation' : `all ${led.rows.length} operations`} with EPERM ("Operation not permitted").`
+        : seen ? `${seen} of ${led.rows.length} refused so far (EPERM, "Operation not permitted").`
+        : `No refusal yet: the ${led.rows.length === 1 ? 'refusal is' : `${led.rows.length} refusals are`} logged at ${led.at} and appear here as the replay reaches ${led.rows.length === 1 ? 'it' : 'them'}.`}</b></p>
       <table className="tbl atk-table"><thead><tr><th>Logged</th><th>Refused operation{led.who ? `, as reported by ${led.who}` : ''}</th></tr></thead>
-        <tbody>{led.rows.map((r, i) => <tr key={i}><td><span className="num">{fmt2(r.t)}</span></td><td>{r.text}</td></tr>)}</tbody></table>
+        <tbody>{led.rows.map(tr)}</tbody></table>
       <details className="atk-howd"><summary>How this was measured</summary>
         <p className="cap">Attack at {fmt2(led.injT)}; the {led.rows.length === 1 ? 'refusal' : `${led.rows.length} refusals`} logged at {led.at} {led.rows.length === 1 ? 'is' : 'are'} stamped on the right screen's panel when the replay reaches {led.rows.length === 1 ? 'it' : 'them'}.{' '}
           {led.react ? `Reaction table of the run: ${led.react}. ` : ''}From <a href={runLog(a.r[0])}>{a.r[0]}.txt</a>, wording as logged: the refused process's own report of each call's error (strerror), relayed by the guardian;{' '}

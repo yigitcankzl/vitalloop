@@ -9,10 +9,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { NeutralToneMapping } from 'three';
 import { mmss, runLog } from '../../../lib/rec';
 import { ATTACKS } from '../../attack/data';
-import { HYPO, NAMES, W0, W1, frameAt, headline, loadStory, late, mapTxt, pace, plain, pumpDown, silent, stateLine, type Story } from './data';
+import { HYPO, NAMES, W0, W1, frameAt, headline, loadStory, late, mapTxt, outcome, pace, plain, pumpDown, silent, stateLine, type Story } from './data';
 import Scene, { type Clock } from './Scene';
 import './ward.css';
-import poster from './poster.webp';   // the scene at 14:57, rendered from this site: shown until the first WebGL frame
+import poster from './poster.webp';   // the scene at the replay's first frame (W0), rendered from this site: shown until the first WebGL frame
 
 let glOk: boolean | null = null;   // checked once per page; the test context is released at once
 function hasWebGL() {
@@ -40,6 +40,7 @@ function summary(S: Story | null) {
     + `Right, with the QNX security policy on, the kernel refuses all ${n} calls (EPERM), the pump keeps running and MAP stays at or above ${low.toFixed(1)}.`;
 }
 const ATK = ATTACKS.findIndex(a => a.l[0] === NAMES.L && a.r[0] === NAMES.R);   // this attack's tab on the attacks page
+const HOLD = 6000;   // ms the end verdict stays up before the replay loops
 const TITLE = { L: 'Same software, security policy removed', R: 'Same software, QNX security policy on' };
 
 export default function Ward3D() {
@@ -61,6 +62,7 @@ export default function Ward3D() {
   const anchors = useRef<Record<string, HTMLElement | null>>({});
   const inv = useRef<() => void>(() => {});
   const band = useRef(0), top = useRef(0), live = useRef(false), started = useRef(false);
+  const auto = useRef(false);   // playing on its own (not paused by the visitor): it loops, holding the end verdict a few seconds
   const show = gl && !glBad;
   const set = useCallback((v: number) => { clock.current.pt = v; setTick(Math.floor(v)); inv.current(); }, []);
   const onReady = useCallback(() => setReady(true), []);
@@ -85,12 +87,13 @@ export default function Ward3D() {
   // ?still=<s> shows that patient time, paused (and follows the URL); without WebGL, the recorded outcome
   useEffect(() => { if (still != null) { started.current = true; setPlaying(false); set(still); } }, [still, set]);
   useEffect(() => { if (!show) { started.current = true; setPlaying(false); set(W1); } }, [show, set]);
-  // otherwise start once the recordings are in and the scene is on screen; reduced motion opens on the outcome, paused
+  // otherwise start once the recordings are in, the scene has drawn its first frame and it is on screen (the opening is two
+  // patient seconds before the attack: none of it may play behind the poster); reduced motion opens on the outcome, paused
   useEffect(() => {
     if (!S || started.current || still != null) return;
     if (reduced) { started.current = true; set(W1); }
-    else if (inView) { started.current = true; set(W0); setPlaying(true); }
-  }, [S, inView, still, reduced, set]);
+    else if (inView && (ready || !show)) { started.current = true; auto.current = true; set(W0); setPlaying(true); }
+  }, [S, inView, still, reduced, set, ready, show]);
   useEffect(() => { (window as any).wardAt = (v: number) => { setPlaying(false); set(+v); }; return () => { delete (window as any).wardAt; }; }, [set]);
 
   // the clock: patient seconds advance at pace(t) per wall second. While playing, this loop owns the frame: it steps the clock,
@@ -102,7 +105,7 @@ export default function Ward3D() {
     if (!looping) return;
     let raf = 0, last = performance.now();
     const loop = (now: number) => {
-      const dt = Math.min(0.25, (now - last) / 1000); last = now;
+      const dt = Math.max(0, Math.min(0.25, (now - last) / 1000)); last = now;   // a frame's timestamp can precede the effect's start
       const pt = Math.min(W1, clock.current.pt + rate(clock.current.pt) * dt);
       clock.current.pt = pt;
       flushSync(() => { setTick(Math.floor(pt)); if (pt >= W1) setPlaying(false); });
@@ -113,7 +116,13 @@ export default function Ward3D() {
     return () => cancelAnimationFrame(raf);
   }, [looping, rate]);
   const done = tick >= W1;
-  const toggle = () => { started.current = true; if (playing) setPlaying(false); else { if (done) set(W0); setPlaying(true); } };
+  const toggle = () => { started.current = true; auto.current = !playing; if (playing) setPlaying(false); else { if (done) set(W0); setPlaying(true); } };
+  // the loop: after the end verdict has been up for HOLD ms, back to the opening (not under ?still or reduced motion, nor once paused)
+  useEffect(() => {
+    if (!done || !auto.current || reduced || still != null || !show) return;
+    const id = setTimeout(() => { set(W0); setPlaying(true); }, HOLD);
+    return () => clearTimeout(id);
+  }, [done, reduced, still, show, set]);
 
   const fL = S ? frameAt(S.L.h, tick) : null, fR = S ? frameAt(S.R.h, tick) : null;
   const refused = S ? S.R.refusals.filter(r => r.t <= tick) : [];
@@ -149,15 +158,22 @@ export default function Ward3D() {
   const caption = <figcaption className="w3-cap">{err ? 'Could not load the recordings: ' + err + '.' : <>Two virtual patients (Pulse physiology engine), the same AI attack,
     replayed from two QNX 8.0 recordings: <a href={runLog(NAMES.L)}>{NAMES.L}</a>, <a href={runLog(NAMES.R)}>{NAMES.R}</a></>}</figcaption>;
 
+  // both runs' recorded outcome, one line, for the visitor who reads nothing else (its box is kept while the recordings load)
+  const out = S && outcome(S);
+  const outLine = <p className="w3-out" aria-hidden={!out || undefined}>{out ? <><span className="w3-bad"><b>Without QNX's security policy:</b> {out.off}.</span>{' '}
+    <span className="w3-good"><b>With it:</b> {out.on}.</span></> : '\u00a0'}</p>;
+
   // without WebGL: the recorded outcome as text, with its sources
   if (!show) return (
     <figure className="w3 w3-text" ref={fig}>
       <div className="w3-bays" ref={bays}>{bay('L', fL)}{bay('R', fR)}</div>
+      {outLine}
       {head.end && <div className="w3-hys"><span className="w3-bad">{head.off}</span><span className="w3-good">{head.on}</span><small>{head.end}</small></div>}
       {caption}<div className="w3-ctl" ref={topEl}>{allAttacks}</div>
     </figure>);
   return (
     <figure className="w3 w3-gl" ref={fig}>
+      <div className="w3-box">{/* the stage and what is laid over it (its labels, caption and controls) */}
       <div className={"w3-stage" + (still != null ? " w3-still" : "")} style={still != null ? undefined : { backgroundImage: `url(${poster})` }}
         onPointerMove={e => { if (reduced) return; const r = e.currentTarget.getBoundingClientRect(); pointer.current = { x: (e.clientX - r.left) / r.width * 2 - 1, y: (e.clientY - r.top) / r.height * 2 - 1 }; if (live.current) inv.current(); }}
         onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; if (live.current) inv.current(); }}>
@@ -204,6 +220,8 @@ export default function Ward3D() {
         <span className="w3-clock">patient time <b>{S ? mmss(tick) : '--:--'}</b></span>
         <button type="button" className="btn ghost w3-btn" onClick={toggle} disabled={!S} aria-label={(playing ? 'Pause' : done ? 'Replay' : 'Play') + ' the recorded replay'}>{playing ? 'Pause' : done ? 'Replay' : 'Play'}</button>
       </div>
+      </div>
+      {outLine}
     </figure>
   );
 }

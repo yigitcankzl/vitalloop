@@ -6,14 +6,13 @@ export type Group = { h: string; p: string; runs: Run[] };
 
 const R = '../docs/qnx-runs/';
 const mon = (n: string): Viewer => ['Bedside monitor', `monitor.html?run=${n}`, 'm'];
-const dash = (n: string): Viewer => ['Dashboard', `index.html?replay=${R}${n}.json`];
-const bed = (n: string): Viewer[] => [mon(n), dash(n)];
+const bed = (n: string): Viewer[] => [mon(n)];
 const pair = (i: number): Viewer => ['Side by side', `attack.html#${i}`];
 const theatre = (n: string): Viewer => ['Operating room', `theatre.html?run=${n}`, 'm'];
 const panel = (id: string): Viewer => ['Therapy panel', `devices.html#${id}`, 'm'];
 const frames = (n: string): Viewer => ['Frames (JSON)', `${R}${n}.json`, 'q'];
 export const GROUPS: Group[] = [
-  { h: 'Bedside, secured image', p: 'Pulse patient, one vCPU, 5× real time. Each run opens in the bedside monitor (the recorded 1 Hz values drawn as sweep trends; no waveforms are synthesised) or in the original engineering dashboard.', runs: [
+  { h: 'Bedside, secured image', p: 'Pulse patient, one vCPU, 5× real time. Each run opens in the bedside monitor (the recorded 1 Hz values drawn as sweep trends; no waveforms are synthesised).', runs: [
     ['secure-1cpu-all-faults', 'All faults: crash, hang, NaN, guardian crash, rogue, pump hang, rogue signals, guardian hang, message flood, priority escalation, stuck-high, anesthesia with the pressor, pressor runaway, CPU hog. Neural primary.', bed('secure-1cpu-all-faults')],
     ['secure-shock-v1', 'A patient arrives in shock with model v1: it under-doses, the guardian benches it and the fallback treats.', bed('secure-shock-v1')],
     ['secure-model-update', 'Model update in a stable phase: a tampered model is refused, a signed but broken one rejected in shadow, v2 promoted.', bed('secure-model-update')],

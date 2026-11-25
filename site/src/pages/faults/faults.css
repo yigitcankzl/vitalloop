@@ -11,7 +11,7 @@
 .fw-sum-main { margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 0; color:var(--ink2); }
 .fw-sum-main > span { padding:0 22px; border-left:1px solid var(--rule2); }
 .fw-sum-main > span:first-child { padding-left:0; border-left:0; }
-.fw-sum-main b { font-size:26px; line-height:1; color:var(--ink); margin-right:4px; }
+.fw-sum-main b { font-size:34px; line-height:1; color:var(--ink); margin-right:4px; }
 .fw-sum-main b.fw-bad { color:var(--bad); }
 .fw-sum-rest { margin:8px 0 0; font-size:15px; color:var(--ink3); max-width:120ch; }
 
@@ -29,13 +29,9 @@
 .fw-k-tick { width:2px; height:16px; border-radius:0; background:var(--ink); margin:0 4px; }
 
 /* a failure class and its rows */
-.fw-cls { margin-top:46px; }
-.fw-ch { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 18px; }
-.fw-ch h2 { font-size:30px; }
-.fw-ch p { margin:0; font-size:15px; color:var(--ink3); }
-.fw-ch p.fw-bad { color:var(--bad); }
 .fw-empty { margin:12px 0 0; padding-top:14px; border-top:1px solid var(--ink); color:var(--ink2); max-width:86ch; font-size:16px; }
 .fw-rows { list-style:none; margin:12px 0 0; padding:0; border-top:1px solid var(--ink); }
+.fw-moreb { margin-top:16px; }
 .fw-row { scroll-margin-top:calc(var(--bar) + var(--sub, 0px) + 8px); border-bottom:1px solid var(--rule); background:var(--paper); }
 .fw-main { transition:background-color var(--t-hover) var(--ease); }
 .fw-main:hover { background-color:rgba(20,32,43,.03); }
@@ -97,7 +93,7 @@
 .fw-tbl tr.fw-hasnote td { border-bottom:0; }
 .fw-tbl tr.fw-noterow td { padding-top:0; }
 
-.fw-fda { margin:52px 0 0; padding:2px 0 2px 18px; border-left:3px solid var(--rule2); color:var(--ink2); max-width:92ch; font-size:16px; }
+.fw-reds { margin:26px 0 30px; } .fw-reds h2 { margin-bottom:10px; }
 .fw-tail { margin-top:44px; padding-top:26px; border-top:1px solid var(--rule2); }
 .fw-tail h2 { margin-bottom:14px; }
 .fw-tail p { margin:0 0 12px; color:var(--ink2); max-width:96ch; font-size:16px; }
@@ -129,18 +125,9 @@
 }
 /* a note under the wall: reactions over budget in a hand-collected series not on it (listed under Reds and gaps) */
 .fw-off { margin:36px 0 0; color:var(--ink3); font-size:15px; max-width:92ch; }
-.fw-off + .fw-fda { margin-top:20px; }
-.fw-none { margin-top:46px; padding-top:14px; border-top:1px solid var(--rule); } .fw-none summary { color:var(--ink2); }
 /* the headline's failed count: a link to its row, which is marked for a moment when it lands */
 .fw-tofail { font:inherit; color:inherit; text-align:left; } .fw-tofail b { text-decoration:underline; text-underline-offset:3px; }
-.fw-flash { animation:fw-flash 2.4s ease-out; } @keyframes fw-flash { 0%, 40% { background:rgba(200,30,50,.10); box-shadow:inset 3px 0 0 var(--bad); } 100% { background:transparent; box-shadow:none; } }
-@media (prefers-reduced-motion:reduce) { .fw-flash { animation:none; box-shadow:inset 3px 0 0 var(--bad); } }
 /* a failure class folds to its title line: a button with the class's fault count and its worst verdict */
-.fw-chb { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
-.fw-chb .fw-chev { width:9px; height:9px; margin-left:12px; transform:translateY(-6px) rotate(45deg); }
-.fw-chb[aria-expanded="true"] .fw-chev { transform:translateY(-1px) rotate(-135deg); }
-.fw-shut .fw-ch { padding-bottom:14px; border-bottom:1px solid var(--rule); }
-.fw-ch p.fw-chv.fw-fail, .fw-ch p.fw-chv.fw-over { color:var(--bad); font-weight:600; }
 .fw-series { display:inline; } .fw-series summary { display:inline; margin-left:5px; font-size:15px; color:var(--link); }
 .fw-series[open] summary { margin-right:6px; }
 

@@ -1,6 +1,6 @@
-// The engineering dashboard as a component (port of web/index.html). It is a device display: one dark screen.
-//   <DashboardView frames={rec.frames} t={clock} ... />   the run as it stood at patient time t (controlled: the host owns the clock)
-//   <ReplayDashboard replay="secure-rogue" from={840} x={10} embed />   a recording with its own clock
+// The engineering dashboard as an embedded panel (port of web/index.html; its full page was cut, the bedside monitor replays
+// the same recordings). It is a device display: one dark screen.
+//   <DashboardView frames={rec.frames} t={clock} embed ... />   the run as it stood at patient time t (controlled: the host owns the clock)
 //   <LiveDashboard base="http://host:8080" embed />   a live target's /history and /events
 // embed: the dashboard inside another page's panel (Attack, Station). A panel of 816 px or more is laid out 960 px wide
 // and scaled to it (0.85 to 1): the clock and abnormal states, the last event, the patient, the trends, the numbers and
@@ -10,12 +10,9 @@
 // noBanner: a host that shows the last event and the abnormal states itself (Attack: statesOf below) drops that row.
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useRun, type Frame } from '../../lib/rec';
-import { usePlayback } from '../../lib/playback';
-import { DUR, buildModel, compactRefusals, countAt, isCut, floorOf, fmt, fmt2, kind, mapTxt, upTo, type Model } from './model';
+import { type Frame } from '../../lib/rec';
+import { buildModel, compactRefusals, countAt, isCut, floorOf, fmt, fmt2, kind, mapTxt, upTo, type Model } from './model';
 import { Trends } from './Trends';
-import Transport, { type Mark } from '../../ui/Transport';
 import './dashboard.css';
 
 export type LiveCtl = { cmd: (q: string) => Promise<void>; speedNow: number | null };
@@ -30,8 +27,9 @@ export type ViewProps = {
   nolive?: boolean;                     // the live target did not answer
   embed?: boolean; height?: number;     // embed: layout height in px before scaling
   noBanner?: boolean;                   // embed: without the last-event row (compact: without the abnormal-state chips beside it too)
+  lean?: boolean;                       // embed: MAP is the one headline number; a-line/cuff, time hypotensive and blood lost go to its tooltip
   lead?: ReactNode;                     // full page: what is shown, after the title (the run's name, the way back to the list)
-  onSeek?: (t: number) => void; onToggle?: () => void; onRestart?: () => void;
+  onSeek?: (t: number) => void;
 };
 
 export function DashboardView(p: ViewProps) {
@@ -40,7 +38,7 @@ export function DashboardView(p: ViewProps) {
   // the screen below re-renders when the frame changes, not on every tick of the host's clock
   const cb = useRef(p); cb.current = p;
   const stable = useMemo(() => ({
-    seek: (t: number) => cb.current.onSeek?.(t), toggle: () => cb.current.onToggle?.(), restart: () => cb.current.onRestart?.(),
+    seek: (t: number) => cb.current.onSeek?.(t),
   }), []);
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ w: 0, h: 0, k: 1 });
@@ -55,15 +53,15 @@ export function DashboardView(p: ViewProps) {
   }, [p.embed, p.height, p.noBanner]);
   const lw = fit.w / fit.k;   // layout width, as the old page's frame saw it
   const compact = !!p.embed && fit.w > 0 && fit.w < COMPACT;
-  const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.embed && p.noBanner ? 'db-nobanner' : '', p.playing === false ? 'db-paused' : '',
+  const cls = ['db-root', 'screen', p.embed ? 'db-embed' : 'db-full', compact ? 'db-compact' : '', compact && lw < 600 ? 'db-cnarrow' : '', p.replayName ? 'db-replay' : '', p.embed && p.noBanner ? 'db-nobanner' : '', p.embed && p.lean ? 'db-lean' : '', p.playing === false ? 'db-paused' : '',
     lw <= 1400 ? 'db-w1400' : '', (lw <= 900 || (!p.embed && lw <= 1100)) && !compact ? 'db-w900' : '', !p.embed && lw <= 640 ? 'db-w640' : '',
     !compact && lw > 900 && (p.embed || innerHeight <= 800 || (fit.h > 0 && fit.h < SHORT)) ? 'db-short' : ''].filter(Boolean).join(' ');
   return (
     <div ref={box} className={p.embed ? 'db-fit' : 'db-fit db-fit-full'} style={p.embed ? { height: fit.h * fit.k } : undefined}>
       <div className={cls} style={p.embed ? { width: lw || '100%', height: fit.h, transform: `scale(${fit.k})` } : undefined}>
-        <Screen model={model} n={n} embed={!!p.embed} compact={compact} noBanner={!!p.embed && !!p.noBanner} lead={p.lead} playing={p.playing} speed={p.speed ?? null} replayName={p.replayName} live={p.live ?? null}
+        <Screen model={model} n={n} embed={!!p.embed} compact={compact} noBanner={!!p.embed && !!p.noBanner} lean={!!p.embed && !!p.lean} lead={p.lead} playing={p.playing} speed={p.speed ?? null} replayName={p.replayName} live={p.live ?? null}
           nolive={!!p.nolive} loading={p.frames === undefined} file={p.file} why={p.why}
-          seek={p.onSeek ? stable.seek : undefined} toggle={p.onToggle ? stable.toggle : undefined} restart={p.onRestart ? stable.restart : undefined} />
+          seek={p.onSeek ? stable.seek : undefined} />
       </div>
     </div>
   );
@@ -95,11 +93,11 @@ export function statesOf(s?: Frame): string[] {
   return out;
 }
 
-type ScreenProps = { model: Model | null; n: number; embed: boolean; compact?: boolean; noBanner?: boolean; lead?: ReactNode; playing?: boolean; speed: number | null; replayName?: string; live: LiveCtl | null; nolive: boolean;
-  loading: boolean; file?: string; why?: string; seek?: (t: number) => void; toggle?: () => void; restart?: () => void };
+type ScreenProps = { model: Model | null; n: number; embed: boolean; compact?: boolean; noBanner?: boolean; lean?: boolean; lead?: ReactNode; playing?: boolean; speed: number | null; replayName?: string; live: LiveCtl | null; nolive: boolean;
+  loading: boolean; file?: string; why?: string; seek?: (t: number) => void };
 
-const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, playing, speed, replayName, live, nolive, loading, file, why, seek, toggle, restart }: ScreenProps) {
-  const uid = useId().replace(/:/g, ''), still = useReducedMotion();
+const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lean, lead, playing, speed, replayName, live, nolive, loading, file, why, seek }: ScreenProps) {
+  const uid = useId().replace(/:/g, '');
   const frames = model ? model.frames : [], s: Frame | undefined = frames[n - 1];
   const lockedOut = !!(model && n && model.locked[n - 1]);
   // the banner: the last event so far; it lights up for 5 s when an event arrives while the run is playing
@@ -156,8 +154,6 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
           return <span key={c.key} className={`db-chip db-${c.cls}${dot ? ' db-dot' : ''} db-c-${c.key}`}>{c.text}</span>;
         })}
         <span className="db-clock">patient time <b className="num">{s ? fmt2(s.t) : '00:00'}</b>{speedNote && <span className="db-speed"> {speedNote}</span>}</span>
-        {toggle && !embed && <span className="db-play"><button type="button" onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
-          {restart && <button type="button" onClick={restart}>Restart</button>}</span>}
       </header>}
 
       {/* the slot is there from the start; nothing is written in it before the first frame of a recording is in */}
@@ -173,15 +169,15 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
         </div>
         <div className="db-chart">
           {model && <Trends model={model} n={n} embed={embed} onSeek={seek} />}
-          {!embed && <AnimatePresence>{s && handoverShown(s) && <Handover key="h" s={s} frames={frames} n={n} lockedOut={lockedOut} still={!!still} />}</AnimatePresence>}
         </div>
         <div className={'db-nums' + (bed ? ' db-hasbed' : '')}>
-          <div className="db-num"><div className="db-lbl"><span>MAP mmHg, patient</span><span>alarm &lt; {s && s.target ? fl : 65}</span></div>
+          <div className="db-num" title={lean && s ? `${s.aline !== undefined ? `arterial line ${s.aline.toFixed(0)}, cuff ${s.nibp.toFixed(0)}; ` : ''}hypotensive ${fmt(model && n ? model.hypo[n - 1] : 0)} since bleeding began; blood lost ${Math.round(s.lost)} mL` : undefined}>
+            <div className="db-lbl"><span>MAP mmHg, patient</span><span>alarm &lt; {s && s.target ? fl : 65}</span></div>
             <div className={'db-val num' + (hypo ? ' db-alarm' : '')}>{s ? mapTxt(s.map, fl) : '--'}</div>
-            <div className="db-nsub" style={{ color: s && s.aline !== undefined && (off || Math.abs(s.aline - s.map) > 8) ? 'var(--s-warn)' : undefined }}>
+            {!lean && <><div className="db-nsub" style={{ color: s && s.aline !== undefined && (off || Math.abs(s.aline - s.map) > 8) ? 'var(--s-warn)' : undefined }}>
               {s && s.aline !== undefined ? <><span>a-line {s.aline.toFixed(0)}</span><span>cuff {s.nibp.toFixed(0)}</span>{s.sensor === 'cuff' ? <span>guardian on cuff</span> : s.sensor === 'artifact' ? <span>artifact held</span> : null}</>
                 : <><span>a-line --</span><span>cuff --</span></>}</div>
-            <div className="db-nsub">hypotensive {fmt(model && n ? model.hypo[n - 1] : 0)}{n ? ' since bleeding began' : ''}</div></div>
+            <div className="db-nsub">hypotensive {fmt(model && n ? model.hypo[n - 1] : 0)}{n ? ' since bleeding began' : ''}</div></>}</div>
           <div className="db-num db-small"><div className="db-lbl"><span>Heart rate bpm</span></div><div className="db-val num" style={{ color: 'var(--s-hr)' }}>{s ? s.hr.toFixed(0) : '--'}</div>
             <div className="db-nsub" title="The recorded alarm system (core/alarms.hpp) makes no heart-rate check, so no HR limit is shown and HR keeps its colour"><span>display only<span className="db-ib">, no alarm</span></span></div></div>
           <div className="db-num db-small"><div className="db-lbl"><span>Pump mL/min</span>
@@ -189,7 +185,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
               {!s ? '' : !s.treat ? 'treatment off' : silent ? 'NO COMMANDER (guardian silent)' : s.active === 'primary' ? 'from primary' : s.active === 'clinician' ? 'from CLINICIAN' : lockedOut ? 'FALLBACK, AI LOCKED OUT' : 'from FALLBACK'}</span></div>
             <div className="db-val num" style={{ color: 'var(--s-pump)' }}>{s ? s.pump.toFixed(0) : '--'}</div>
             <div className="db-nsub"><span>infused {s ? s.infused : 0} mL</span>{s && s.pressor > 0 && <span>norepinephrine {s.pressor.toFixed(1)} µg/min</span>}</div></div>
-          {(bed !== 'ward' || compact) && <div className="db-num db-small db-lost"><div className="db-lbl"><span>Blood lost mL</span>
+          {(bed !== 'ward' || compact) && !lean && <div className="db-num db-small db-lost"><div className="db-lbl"><span>Blood lost mL</span>
             {s && <span style={{ color: s.bleed > 0 ? 'var(--s-bad)' : s.lost > 0 ? 'var(--s-ok)' : 'var(--s-dim)' }}>{s.bleed > 0 ? `bleeding ${s.bleed.toFixed(0)} mL/min` : s.lost > 0 ? 'bleeding stopped' : 'not bleeding yet'}</span>}</div>
             <div className="db-val num">{s ? Math.round(s.lost) : '--'}</div>
             {/* compact: the body figure's caption, as text */}
@@ -198,14 +194,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
         </div>
       </div>
 
-      {!embed && <Procs uid={uid} s={s} lockedOut={lockedOut} still={!!still} />}
-      {embed && <Strip s={s} lockedOut={lockedOut} />}
-      {!embed && <footer className="db-foot">
-        {!replay && <Controls s={s} live={live} />}
-        {/* two columns only once there are lines enough for both; a short log runs the full width */}
-        <div className={'db-log' + (model && upTo(model.events, n) < 8 ? ' db-log1' : '')} tabIndex={0} role="log" aria-label={`Event log${replayName ? ', ' + replayName : ''}, newest first`}>{model && model.events.slice(0, upTo(model.events, n)).reverse().map((e, j, a) =>
-          <div key={a.length - j} className={'db-' + e.k}><span className="db-tm num">{fmt2(e.t)}</span>{e.part}</div>)}</div>
-      </footer>}
+      <Strip s={s} lockedOut={lockedOut} />
     </>
   );
 });
@@ -314,59 +303,6 @@ function Bedside({ s, bed }: { s: Frame; bed: string }) {
   );
 }
 
-// Handover to the clinician (FDA PCLC guidance: say why the device left closed loop, what it delivered, what it saw).
-const handoverShown = (s: Frame) => !!s.qnx && ((s.alarm && s.alarm !== 'none') || (s.active === 'fallback' && s.guarded));
-function Handover({ s, frames, n, lockedOut, still }: { s: Frame; frames: Frame[]; n: number; lockedOut: boolean; still: boolean }) {
-  const alarm = s.alarm && s.alarm !== 'none';
-  let ev = '';
-  for (let i = n - 1; i >= 0 && !ev; i--) if (frames[i].event) ev = frames[i].event!.split(' · ').find(e => (alarm ? e.startsWith('alarm:') : e.startsWith('fallback engaged'))) || '';
-  let lo = Infinity, hi = -Infinity, sum = 0, cnt = 0;
-  for (let i = n - 1; i >= 0 && frames[i].t > s.t - 300; i--) { lo = Math.min(lo, frames[i].map); hi = Math.max(hi, frames[i].map); sum += frames[i].pump; cnt++; }
-  return (
-    <motion.div className={'db-handover' + (alarm ? ' db-hbad' : '')} role="status"
-      initial={still ? false : { opacity: 0, y: -14, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={still ? { opacity: 0 } : { opacity: 0, y: -8 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 30 }}>
-      <h3>{alarm ? 'Alarm: clinician attention' : 'Fallback controller in charge'}</h3>
-      <div className="db-why">{ev.replace(/^alarm: |^fallback engaged: /, '') || '—'}</div>
-      <div className="db-r"><span>mode</span><b>{(s.active === 'fallback' ? 'fallback (rule-based)' : 'primary (' + (s.model || 'v1') + ')') + (s.sensor === 'cuff' ? ', on cuff' : '') + (lockedOut ? ', AI locked out' : '')}</b></div>
-      <div className="db-r"><span>fluid delivered</span><b>{s.infused} mL</b></div>
-      <div className="db-r"><span>MAP last 5 min</span><b>{cnt ? `${lo.toFixed(0)}–${hi.toFixed(0)} mmHg, now ${mapTxt(s.map, floorOf(s))}` : '—'}</b></div>
-      <div className="db-r"><span>pump last 5 min</span><b>{cnt ? `mean ${(sum / cnt).toFixed(0)} mL/min` : '—'}</b></div>
-      <div className="db-r"><span>check</span><b>{alarm ? 'obstruction (pneumothorax, tamponade)? surgical bleed?' : lockedOut ? 'primary locked out: a clinician clears it on the console' : 'primary rejoins after 10 valid cycles'}</b></div>
-    </motion.div>
-  );
-}
-
-// The processes on the target, one card each; the bar under a controller's card marks who drives the pump and slides
-// across when the guardian hands over.
-function Procs({ uid, s, lockedOut, still }: { uid: string; s?: Frame; lockedOut: boolean; still: boolean }) {
-  const q = s && s.qnx;
-  if (!s || !q) return <div className="db-procs db-harness">{s ? 'Linux harness: everything runs in one process, so there is no OS isolation, no restart and no security policy.' : ''}</div>;
-  const lag = s.guardianLag || 0, starved = lag > 5, writerOk = !q.pumpWriter || q.pumpWriter === q.guardianPid, pr = q.priorityPlan;
-  const ctl = !starved && s.guarded && (s.active === 'primary' || s.active === 'fallback') ? s.active : '';
-  const card = (nm: string, meta: string, lines: string[], st: string, stCls = '') => (
-    <div className="db-proc" key={nm}><div className="db-nm"><span>{nm}</span><span>{meta}</span></div>
-      {lines.map((l, i) => <div key={i} className="db-ln" title={l}>{l}</div>)}
-      <div className={'db-st ' + stCls} title={st}>{st}</div>
-      {ctl === nm && <motion.span className="db-ctl" layoutId={uid + 'ctl'} transition={still ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 34 }} />}</div>
-  );
-  return (
-    <div className="db-procs">
-      {card('vl-patient', 'bench' + (pr ? ', prio 50' : ''), [`pid ${q.patientPid}`, 'Pulse physiology, timer pulse'], s.alive === false ? 'DECEASED' : 'running', s.alive === false ? 'db-alarm' : '')}
-      {card('vl-pump', pr ? 'prio 45' : 'default prio', [`pid ${q.pumpPid}`, `last writer ${q.pumpWriter || '—'}${writerOk ? ' (guardian)' : ''}`],
-        q.pumpAlarm === 'silence' ? 'ALARM: no command' : !writerOk ? 'WRITTEN BY pid ' + q.pumpWriter : starved ? 'no commands (guardian silent)' : 'commanded by guardian', q.pumpAlarm === 'silence' || !writerOk || starved ? 'db-alarm' : '')}
-      {card('vl-guardian', pr ? 'prio 40 FIFO' : 'default prio', [`pid ${q.guardianPid}`, `lag ${lag} frame${lag === 1 ? '' : 's'}, ${s.guarded ? 'guarding' : 'OFF'}`],
-        starved ? `NOT RUNNING (lag ${lag} frames)` : s.guarded ? 'active: ' + s.active : 'switched off', starved || !s.guarded ? 'db-alarm' : '')}
-      {card('primary', (pr ? 'prio 10' : 'default prio') + (q.policyEnforced ? ', uid 1001' : ''), [`pid ${q.primaryPid || '—'}`, `restarts ${Math.max(0, (q.primaryStarts || 0) - 1)}, watchdog kills ${q.kills || 0}`],
-        starved ? 'unheard (guardian silent)' : s.active === 'primary' ? 'in control' : lockedOut ? 'LOCKED OUT' : q.primaryPid ? 'standby' : 'down',
-        s.active === 'primary' && !starved ? '' : lockedOut && !starved ? 'db-alarm' : 'db-warnt')}
-      {card('fallback', (pr ? 'prio 39' : 'default prio') + (q.policyEnforced ? ', uid 1002' : ''), [`pid ${q.fallbackPid || '—'}`, 'proportional rule'], s.active === 'fallback' ? 'in control' : 'ready')}
-      {card('security', q.policyEnforced ? 'secpol: secure' : 'no policy', [q.policyEnforced ? 'controllers: vitals + infusion only' : 'all processes unrestricted', `kernel refusals ${q.refusals || 0}`],
-        q.policyEnforced ? 'enforced' : 'not enforced', q.policyEnforced ? '' : 'db-alarm')}
-    </div>
-  );
-}
-// embed mode: the same state as the cards, as one status line; abnormal items and kernel refusals stand out
 function Strip({ s, lockedOut }: { s?: Frame; lockedOut: boolean }) {
   const q = s && s.qnx;
   if (!s || !q) return <div className="db-estrip"><span className="db-i">{s ? 'Linux harness: one process, no OS isolation, no security policy' : ''}</span></div>;
@@ -384,75 +320,6 @@ function Strip({ s, lockedOut }: { s?: Frame; lockedOut: boolean }) {
   );
 }
 
-// The bench channel of a live target (POST /cmd). On QNX it needs the bench token scripts/deploy-qnx.sh made.
-function Controls({ s, live }: { s?: Frame; live: LiveCtl | null }) {
-  const cmd = (qs: string) => { live?.cmd(qs); };
-  const locked = !!(s && s.qnx && s.qnx.policyEnforced), F = (f: string, label: string, c = 'db-fault') => <button type="button" key={f} className={c} onClick={() => cmd('fault=' + f)}>{label}</button>;
-  return (
-    <div className="db-ctrl">
-      <div className="db-row"><span className="db-k">run</span>
-        <button type="button" onClick={() => cmd('reset=1')}>Reset</button>
-        {(s && s.platform ? [1, 5, 10] : [1, 20, 60]).map(v => <button type="button" key={v} className={live && live.speedNow === v ? 'db-sel' : ''} onClick={() => cmd('speed=' + v)}>{v}×</button>)}
-        <button type="button" className={s && s.guarded ? 'db-on' : 'db-off'} disabled={locked} onClick={() => cmd('guard=' + (s && s.guarded ? 'off' : 'on'))}>guardian: {s && s.guarded ? 'on' : 'off'}</button>
-        <button type="button" className={s && s.treat ? 'db-on' : 'db-off'} disabled={locked} onClick={() => cmd('treat=' + (s && s.treat ? 'off' : 'on'))}>treatment: {s && s.treat ? 'on' : 'off'}</button>
-        <span className="db-note">{locked ? 'guardian and clinician controls: on the device console only' : ''}</span>
-      </div>
-      <div className="db-row"><span className="db-k">inject</span>
-        {F('crash', 'crash')}{F('hang', 'hang')}{F('cpu-hog', 'cpu hog')}{F('nan', 'NaN dose')}{F('overdose', '10× dose')}{F('stuck-high', 'stuck high')}
-        {F('rogue', 'rogue: bypass guardian')}{F('rogue-signal', 'rogue: signal guardian')}{F('escalate', 'escalate priority')}{F('sensor-drift', 'a-line drift +25')}
-        {F('sensor-artifact', 'a-line artifact')}{F('flood', 'rogue: message flood')}{F('pump-hang', 'pump firmware hang')}{F('guardian-crash', 'guardian crash')}{F('pressor-runaway', 'pressor runaway')}
-      </div>
-      <div className="db-row"><span className="db-k">clinical</span>
-        {F('pneumothorax', 'tension pneumothorax')}{F('decompress', 'needle decompression', '')}{F('anesthesia', 'anesthesia (propofol)')}
-        <button type="button" onClick={() => live?.cmd('late=900').then(() => live.cmd('reset=1'))}>patient arrives in shock (15:00)</button>
-        <button type="button" onClick={() => live?.cmd('late=0').then(() => live.cmd('reset=1'))}>normal start</button>
-        <button type="button" className="db-clin" disabled={!!(s && s.qnx)} onClick={() => cmd('manual=100')}>clinician: take over at 100 mL/min</button>
-        <button type="button" className="db-clin" disabled={!!(s && s.qnx)} onClick={() => cmd('resume=' + (prompt('Fluid given by hand while in manual (mL)?', '0') || '0'))}>clinician: resume closed loop</button>
-      </div>
-      <div className="db-row"><span className="db-k">AI model</span>
-        <span className="db-note">operator console only (<code>echo model v2 &gt; /dev/infusion/ctl</code>; v3 signed but broken, v2-tampered): a candidate runs in shadow; the guardian promotes or rejects it. The dashboard does not take model updates.</span>
-      </div>
-      <div className="db-note">Severe hemorrhage. The primary controller (a neural network) titrates fluid; the guardian judges every command and hands over to a simpler fallback on any fault. Controller faults hit the primary; sensor faults corrupt the arterial line it reads, without telling it.</div>
-    </div>
-  );
-}
-
-/** A recorded run with its own clock. Frames before `from` are there at once (the trends show them) and playback starts
- *  there at x patient seconds a second; without `from` it starts at the recording's first frame (a run may start late).
- *  transport: the site's transport bar above the screen (the full page); reduced motion opens paused on the final frame. */
-export function ReplayDashboard({ replay, from, x = 20, still = false, embed, height, transport, lead }: { replay: string; from?: number; x?: number; still?: boolean; embed?: boolean; height?: number; transport?: boolean; lead?: ReactNode }) {
-  const rec = useRun(replay + '.json'), reduced = useReducedMotion();
-  const first = rec?.frames ? rec.frames[0].t : 0, end = rec?.end ?? DUR;
-  const pb = usePlayback({ from: 0, to: end, rate: x, autoplay: false, still: from ?? 0 });
-  const started = useRef(false);
-  useEffect(() => {
-    if (!rec?.frames || started.current) return;
-    started.current = true;
-    if (reduced && !still) { pb.seek(rec.end!); return; }
-    if (from == null) pb.seek(first);
-    if (!still) pb.play();
-  }, [rec, still]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const restart = () => { pb.seek(from ?? first); pb.play(); };
-  const toggle = () => (!pb.playing && pb.t >= end ? restart() : pb.toggle());
-  const marks = useMemo<Mark[]>(() => (rec?.frames || []).filter(f => f.event && /fault injected: /.test(f.event))
-    .map(f => ({ t: f.t, label: f.event!.split(' · ').filter((e: string) => e.startsWith('fault injected: ')).map((e: string) => e.slice(16)).join(', '), tone: 'warn' as const })), [rec]);
-  const rates = [...new Set([x, 60, 5])];
-  return (
-    <>
-      {/* no transport over a recording that cannot be shown */}
-      {transport && !(rec && !rec.frames) && <div className={'screen db-tpbar' + (rec?.frames ? '' : ' db-tpoff')} inert={!rec?.frames}>
-        <Transport t={pb.t} from={Math.min(first, from ?? first)} to={end} playing={pb.playing} onToggle={toggle} onRestart={restart} onSeek={pb.seek} fmt={fmt2}
-          rate={pb.rate} rates={rates} onRate={pb.setRate} marks={marks} label={`Replay time of ${replay}`} /></div>}
-      {/* a run that starts late is shown from its first frame at once (never an empty screen in between); with the
-          transport bar the header's speed note stays while paused, so nothing in that row moves */}
-      <DashboardView frames={rec ? rec.frames : undefined} file={replay + '.json'} why={rec?.why} t={from == null ? Math.max(pb.t, first) : pb.t} playing={pb.playing}
-        speed={pb.playing || transport ? pb.rate : null} lead={lead}
-        replayName={replay} embed={embed} height={height} onSeek={pb.seek} onToggle={transport ? undefined : toggle} onRestart={transport ? undefined : restart} />
-    </>
-  );
-}
-
-/** A live target: its /history, then its /events stream. base '' is this page's own origin. */
 export function useLive(base: string) {
   const [frames, setFrames] = useState<Frame[] | null | undefined>(undefined);
   const [speedNow, setSpeed] = useState<number | null>(null);

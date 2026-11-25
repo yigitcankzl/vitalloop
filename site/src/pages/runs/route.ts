@@ -3,7 +3,7 @@
 import { REPO, RUNS } from '../../lib/rec';
 
 const ROUTE: Record<string, string> = { home: '/', attack: '/attack', devices: '/product', or: '/product/arm', theatre: '/product/or', monitor: '/product/bedside',
-  twin: '/qnx', sched: '/qnx', faults: '/verify', replay: '/verify/runs', station: '/attack/beds', index: '/verify/engineering' };
+  twin: '/qnx', sched: '/qnx', faults: '/verify', replay: '/verify/runs', station: '/attack/beds', index: '/product/bedside' };   // index: the cut engineering dashboard
 
 export type Target = { to?: string; href?: string };
 
@@ -12,7 +12,10 @@ export function target(old: string): Target {
   if (!m || !ROUTE[m[1]]) return { href: REPO + old.replace(/^(\.\.\/)+/, '') };   // a repository file (docs/…)
   const q = new URLSearchParams(m[2] || '');
   const rp = q.get('replay');
-  if (rp && /\.json$/.test(rp)) q.set('replay', RUNS + rp.split('/').pop());
+  if (rp && /\.json$/.test(rp)) {
+    if (m[1] === 'index') { q.set('run', rp.split('/').pop()!.replace(/\.json$/, '')); q.delete('replay'); }   // its runs open in the bedside monitor
+    else q.set('replay', RUNS + rp.split('/').pop());
+  }
   if (m[3]) q.set(m[1] === 'devices' ? 'panel' : 'tab', m[3]);
   const s = q.toString().replace(/%2F/g, '/');
   return { to: ROUTE[m[1]] + (s ? '?' + s : '') };

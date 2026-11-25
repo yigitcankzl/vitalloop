@@ -3,7 +3,9 @@
 import { END, load, mmss, runLog, type Frame } from '../../../lib/rec';
 
 export const NAMES = { L: 'open-rogue-signal', R: 'secure-rogue-signal' } as const;
-export const W0 = 897, W1 = END;   // the replay: from 14:57 to the runs' last frame (40:00), where the chart below also ends
+// the replay: from 14:59, two patient seconds before the attack (15:01, 901 s), to the runs' last frame (40:00), so a skimmer
+// sees the attack and the refusal in the first few seconds
+export const W0 = 899, W1 = END;
 export const HYPO = 65;
 /** the runs' summary line counts hypotension over the frames from t >= 60 on (tests/qnx_fault_run.py: `bleeding`), not the whole run */
 export const BLEED_FROM = 60;
@@ -125,4 +127,12 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   const n = S.R.refusals.filter(r => r.t <= t).length;
   const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
   return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
+}
+
+/** the recorded outcome of both runs, in one line under the stage: the unprotected patient's lowest MAP after the attack and
+    whether the pump stopped; the protected run's refusals and its lowest MAP after the attack (open- and secure-rogue-signal) */
+export function outcome(S: Story) {
+  const low = (s: Side) => Math.min(...s.h.filter(f => s.atk == null || f.t >= s.atk).map(f => f.map));
+  return { off: `${S.pumpOff != null ? 'pump stopped, ' : ''}MAP fell to ${low(S.L).toFixed(0)}`,
+    on: `${S.R.refusals.length} of ${S.ops.length} attack calls refused, MAP never below ${low(S.R).toFixed(1)}` };
 }

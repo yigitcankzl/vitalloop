@@ -88,7 +88,6 @@ STILLS=(
   "$OUT/attack.png|1920|1080|$BASE#/attack?tab=1&t=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
   "$OUT/monitor-icu.png|1920|1080|$BASE#/product/bedside?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
   "$OUT/monitor-apnea.png|1920|1080|$BASE#/product/bedside?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
-  "$OUT/dashboard-qnx.png|1920|1080|$BASE#/verify/engineering?replay=secure-1cpu-all-faults&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
   "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE#/qnx?part=twin&replay=1&still=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
 )
 [ -n "$OR_T" ] && STILLS+=("$OUT/or-arm.png|1920|1080|$BASE#/product/arm?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)")
@@ -106,6 +105,14 @@ for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n'
 # margins would shrink the labels). The box fits the 1920x1080 layout of the home page; look at the image after a layout change.
 [ -s "$OUT/hero-3d.png" ] && python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).crop((330, 300, 1590, 955)).save(sys.argv[1])" "$OUT/hero-3d.png"
 
+# the home page's product card: the operating-room wall display (or-full at 8:50), without the site's bars; the site imports it,
+# so rebuild the site (cd site && npm run build) after it changes
+OR_WALL=$ROOT/site/src/pages/home/or-wall.webp
+if shot "$TMP/or-wall.png" 1600 900 "$BASE#/product/or?t=530" 15000; then
+  python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').crop((0, 91, 1600, 900)).resize((960, 485), Image.LANCZOS).save(sys.argv[2], quality=82, method=6)" "$TMP/or-wall.png" "$OR_WALL"
+fi
+
 echo "render-media: done (image, size, source recordings in docs/qnx-runs/)"
 note "$OUT/two-patients.gif" "open-rogue-signal + secure-rogue-signal, t=$START..$T1 ($n frames + 3 s hold)"
 for s in "${STILLS[@]}"; do IFS='|' read -r out _ _ _ src <<<"$s"; note "$out" "$src"; done
+[ -s "$OR_WALL" ] && note "$OR_WALL" "or-full, t=530 (the home page's operating-room still)"
