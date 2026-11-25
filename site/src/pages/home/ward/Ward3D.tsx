@@ -155,7 +155,7 @@ export default function Ward3D() {
     </div>
   );
   const sources = <figcaption className="cap w3-cap"><b>What you're looking at:</b> two simulated bleeding patients, each on an IV pump run by the same AI, which attacks the pump and its safety checker (the guardian).
-    The number above each bed is its blood pressure; red means below 65 mmHg, dangerously low. Only the right bed has QNX's security policy.
+    The number above each bed is its blood pressure; red means below 65 mmHg, dangerously low. Only the right bed is locked down: QNX's security policy and its own user ID for each AI.
     Replayed from two QNX 8.0 recordings (Pulse physiology engine):{' '}
     <a href={runLog(NAMES.L)}>{NAMES.L}</a> and <a href={runLog(NAMES.R)}>{NAMES.R}</a>. Pick a scene to jump to it.</figcaption>;
   const bar = <div className="w3-bays">{bay('L', fL)}{bay('R', fR)}</div>;

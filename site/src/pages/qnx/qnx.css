@@ -23,7 +23,7 @@
 .qx-src code { font-size:13px; background:none; padding:0; overflow-wrap:anywhere; }
 .qx-how { margin-top:48px; }
 .qx #twin, .qx #trace { scroll-margin-top:calc(var(--bar) + var(--sub, 0px)); }
-@media (max-width:900px) { .qx-list > li { grid-template-columns:1fr; } .qx-proof { padding-left:60px; } }
+@media (max-width:900px) { .qx-list > li { grid-template-columns:minmax(0, 1fr); } .qx-proof { padding-left:60px; } }
 @media (max-width:440px) { .qx-what { padding-left:0; } .qx-what::before { position:static; margin-bottom:12px; } .qx-proof { padding-left:0; } }
 
 /* how it works */
