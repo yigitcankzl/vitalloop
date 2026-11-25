@@ -166,6 +166,10 @@ our own code is in [`docs/findings.md`](docs/findings.md).
 guards on `vl::Simplex` for 6,000,000 ticks (1,000,000 per therapy, seed 20261125): every output stays inside its
 therapy's envelope ([`tests/simplex_fuzz.cpp`](tests/simplex_fuzz.cpp), `ctest -R simplex_fuzz`).
 
+**Traceability:** every hazard of [`docs/risk.md`](docs/risk.md) to its requirement, code line, test and QNX recording
+line in [`docs/traceability.md`](docs/traceability.md); CI fails if a cited line or quote stops matching
+([`tests/trace_check.py`](tests/trace_check.py)).
+
 ## QNX technologies used
 Design: [`docs/qnx-design.md`](docs/qnx-design.md). Diagram: [`docs/architecture.svg`](docs/architecture.svg). Full
 list with code locations: [`docs/features.md`](docs/features.md#qnx-technologies-used).
