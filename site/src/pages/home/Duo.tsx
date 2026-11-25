@@ -63,7 +63,7 @@ function Card({ k, s, n, t, playing, jolt, outcome }: { k: 'L' | 'R'; s?: Side; 
   return (
     <div className={'hm-pt ' + (k === 'L' ? 'hm-bad' : 'hm-ok')} ref={scope}>
       <div className="hm-flash" aria-hidden="true" />
-      <div className="hm-who">{k === 'L' ? 'QNX 8.0 without its security policy' : 'QNX 8.0 with its security policy'}</div>
+      <div className="hm-who">{k === 'L' ? 'QNX 8.0 without its security policy, all root' : 'QNX 8.0 with its policy and AI uids'}</div>
       <div className="hm-vals">
         <div><span className="hm-k">MAP, mmHg</span>
           <span className={'hm-v' + (f && f.map < HYPO ? ' hm-low' : '') + (playing ? ' hm-playing' : '')}>{f ? <Odo text={mapTxt(f.map)} fast={fast} slow={playing && t >= SLOW_FROM && t <= SLOW_TO} /> : '--'}</span></div>
@@ -214,7 +214,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
     `MAP and pump rate from ${mmss(T0)} to ${mmss(Math.min(t, T1))} for the two runs; the AI attacks at ${atk ? mmss(atk.t) : '--'}`,
     refusals.length ? `with the policy the kernel refuses ${refusals.length} calls (EPERM)` : '',
     S.R.bleedEnd != null && t > S.R.bleedEnd ? `bleeding stops at ${mmss(S.R.bleedEnd)}` : '',
-    done ? `hypotension counted from the start of the bleed (1:00); without the policy: ${S.L.hypo} hypotensive, MAP nadir ${S.L.nadirTxt ?? S.L.nadir.toFixed(1)}; with it: ${S.R.hypo} hypotensive, MAP nadir ${S.R.nadirTxt ?? S.R.nadir.toFixed(1)}` : '',
+    done ? `hypotension counted from the start of the bleed (1:00); unsecured: ${S.L.hypo} hypotensive, MAP nadir ${S.L.nadirTxt ?? S.L.nadir.toFixed(1)}; secured: ${S.R.hypo} hypotensive, MAP nadir ${S.R.nadirTxt ?? S.R.nadir.toFixed(1)}` : '',
   ].filter(Boolean).join('; ') + '.';
   const quiet = still != null || !!reduced;   // no power-on, no stamping: the final state at once
   const fixed = still != null && !solo;   // on the page: a static chart of the recorded run up to `still`, no clock or replay of its own
@@ -223,7 +223,7 @@ export default function Duo({ still, solo }: { still: number | null; solo: boole
       <div className="hm-on" aria-hidden="true" />
       <div className="hm-duo-in" onAnimationEnd={e => { if (e.target === e.currentTarget) setOn(true); }}>
         <div className="hm-duo-hd"><b>Same attack, two patients</b>
-          <span className="hm-lr">Left, QNX 8.0 without its security policy. Right, the same software with it.</span>
+          <span className="hm-lr">Left, QNX 8.0 without its security policy, every process root. Right, the same software with the policy and a uid per AI.</span>
           <span className="hm-clock">{err ? 'could not load the recordings: ' + err : fixed ? 'patient time ' + mmss(T0) + '–' + mmss(Math.min(t, T1)) : S ? 'patient time ' + mmss(Math.min(t, T1)) : 'sim --:--'}</span>
           {!solo && !fixed && <button type="button" onClick={replay} disabled={!S}>Replay</button>}</div>
         <div className="hm-pts">

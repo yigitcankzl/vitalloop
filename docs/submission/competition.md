@@ -63,7 +63,7 @@ and one Community Choice prize per entry.
   Split Loop each use a model they wrote themselves.
 - **AI governance.** Signed update, shadow run, clinician confirmation, probation and rollback (`secure-model-update`,
   `secure-rollback`). No rival has a model lifecycle; Tether can only hot-swap a model.
-- **Paired A/B on QNX.** The same attack with and without the policy (62% vs 0% hypotension), and flat priorities against
+- **Paired A/B on QNX.** The same attack with the policy and AI uids and without both (62% vs 0% hypotension), and flat priorities against
   the plan (62% vs 1%). Tether has an on/off switch but records no secpol A/B.
 - **QNX breadth.** secpol types per AI, `procnto -P39`, SCHED_SPORADIC, SLM and PLMS, QTD-signed binaries, fsencrypt,
   pinned CPUs. 163/163 claims are checked in CI against the recordings they cite (13 Nov).

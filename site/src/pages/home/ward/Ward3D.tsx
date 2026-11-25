@@ -137,7 +137,7 @@ export default function Ward3D() {
   // the window's bar: who each bed is and its MAP, as recorded at the current frame
   const bay = (k: 'L' | 'R', f: typeof fL) => (
     <div className={'w3-bay w3-' + k.toLowerCase()}>
-      <span className="w3-who"><b className={k === 'R' ? 'w3-on' : 'w3-off'}>{k === 'R' ? 'Policy on' : 'Policy off'}</b> {TITLE[k]}</span>
+      <span className="w3-who"><b className={k === 'R' ? 'w3-on' : 'w3-off'}>{k === 'R' ? 'Secured' : 'Unsecured'}</b> {TITLE[k]}</span>
       <span className={'w3-map' + (f && f.map < HYPO ? ' w3-low' : '')}><span className="sr">MAP (blood pressure) </span>{f ? mapTxt(f.map) : '--'}<small>MAP mmHg</small></span>
     </div>
   );
@@ -147,7 +147,7 @@ export default function Ward3D() {
     : head.atk ? head.atk
     : done && head.end ? `Hypotensive after the bleed began (${mmss(BLEED_FROM)}): ${head.off}, ${head.on}.`
     : tick < S.slowFrom ? 'Two beds, the same AI, the same code. Only the right one runs the QNX security policy.'
-    : `Policy off: ${line('L', fL)}. Policy on: ${line('R', fR)}.`;
+    : `Unsecured: ${line('L', fL)}. Secured: ${line('R', fR)}.`;
   // what a screen reader hears: the moments, not every second of the state lines
   const said = !S ? '' : head.atk ? head.atk : head.off || head.on ? [head.off, head.on].filter(Boolean).join('. ') : '';
 
@@ -193,8 +193,8 @@ export default function Ward3D() {
             <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.pump = el; }}><span className={pumpTag ? 'w3-hot' : ''}>{pumpTag || 'pump'}</span></div>
             <div className="w3-tag w3-t-left w3-t-sm" ref={el => { anchors.current.guard = el; }}><span className={guardTag ? 'w3-hot' : ''}>{guardTag || 'guardian'}</span></div>
             <div className="w3-tag w3-t-right w3-t-sm" ref={el => { anchors.current.pumpR = el; }}><span>pump</span></div>
-            <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedL = el; }}><span>Policy off</span></div>
-            <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedR = el; }}><span>Policy on</span></div>
+            <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedL = el; }}><span>Unsecured</span></div>
+            <div className="w3-tag w3-t-up w3-t-bed" ref={el => { anchors.current.bedR = el; }}><span>Secured</span></div>
             <div className="w3-tag w3-t-up w3-t-pol" ref={el => { anchors.current.policy = el; }}>
               {nRef ? <span className={'w3-eperm w3-brief' + (brief ? '' : ' w3-early')} key="r"><b>Kernel refused ×{nRef}</b></span> : <span className="w3-pol" key="p">QNX security policy</span>}
             </div>

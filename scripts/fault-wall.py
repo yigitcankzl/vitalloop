@@ -92,6 +92,8 @@ def reactions(react):
 
 def verdict(run, budget):
     """ok / over / fail / unbudgeted (measured, no budget) / skipped (not exercised) / comparison (protection off)"""
+    # control runs with a protection removed on purpose (no policy, or the AI kept root): the runner still expects a refusal
+    if "FAIL" in budget and (run.startswith("open-") or run.endswith(("-open", "-ai-root"))): return "comparison"
     if "FAIL" in budget: return "fail"
     if budget.endswith("OVER"): return "over"
     if budget.startswith("<=") and budget.endswith(" ok"): return "ok"

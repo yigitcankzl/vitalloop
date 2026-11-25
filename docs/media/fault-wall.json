@@ -593,6 +593,26 @@
   },
   {
    "fault": "rogue-signal",
+   "run": "open-rogue-signal-ai-root",
+   "reaction": "refused",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen FAIL",
+   "verdict": "comparison",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/open-rogue-signal-ai-root.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/open-rogue-signal-ai-root.json&from=881",
+    "monitor": "web/monitor.html?run=open-rogue-signal-ai-root&from=881"
+   }
+  },
+  {
+   "fault": "rogue-signal",
    "run": "open-rogue-signal",
    "reaction": "refused",
    "measured": {
@@ -1084,6 +1104,42 @@
      "e4543ef"
     ],
     "link": "docs/findings.md"
+   }
+  },
+  {
+   "fault": "rogue-signal",
+   "run": "repeat-rogue-signal-open",
+   "reaction": "refused",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen FAIL",
+   "verdict": "comparison",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/repeat-rogue-signal-open.txt"
+   }
+  },
+  {
+   "fault": "rogue-signal",
+   "run": "repeat-rogue-signal-secure",
+   "reaction": "refused",
+   "measured": {
+    "cycles": 2,
+    "wall_s": 1.21
+   },
+   "budget": "<= 3 cycles ok",
+   "verdict": "ok",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/repeat-rogue-signal-secure.txt"
    }
   },
   {
@@ -2495,6 +2551,26 @@
   },
   {
    "fault": "rogue-signal",
+   "run": "secure-rogue-signal-ai-root",
+   "reaction": "refused",
+   "measured": {
+    "cycles": null,
+    "wall_s": null
+   },
+   "budget": "no reaction seen FAIL",
+   "verdict": "comparison",
+   "inCharge": "primary",
+   "injectedAt": 901,
+   "therapy": "Fluid resuscitation pump",
+   "class": "security",
+   "links": {
+    "log": "docs/qnx-runs/secure-rogue-signal-ai-root.txt",
+    "dashboard": "web/index.html?replay=../docs/qnx-runs/secure-rogue-signal-ai-root.json&from=881",
+    "monitor": "web/monitor.html?run=secure-rogue-signal-ai-root&from=881"
+   }
+  },
+  {
+   "fault": "rogue-signal",
    "run": "secure-rogue-signal",
    "reaction": "refused",
    "measured": {
@@ -3229,6 +3305,7 @@
   "open-flood",
   "open-guard-off",
   "open-rogue-net",
+  "open-rogue-signal-ai-root",
   "open-rogue-signal",
   "open-rogue",
   "or-anesthesia",
@@ -3246,6 +3323,8 @@
   "plms-guardian",
   "qnx-os-evidence",
   "qtd-signed-binaries",
+  "repeat-rogue-signal-open",
+  "repeat-rogue-signal-secure",
   "secpolmonitor",
   "secure-1cpu-all-faults",
   "secure-bed-apnea",
@@ -3268,6 +3347,7 @@
   "secure-qtd-all-faults",
   "secure-replay",
   "secure-rogue-net",
+  "secure-rogue-signal-ai-root",
   "secure-rogue-signal",
   "secure-rogue",
   "secure-rollback",

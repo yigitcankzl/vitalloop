@@ -26,7 +26,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 
 | Claim | Code | Evidence |
 |---|---|---|
-| Same attack, with and without the policy | [`vitalloop.pol#L586`](../policy/vitalloop.pol#L586) | [`open-rogue-signal.txt`](qnx-runs/open-rogue-signal.txt) vs [`secure-rogue-signal.txt`](qnx-runs/secure-rogue-signal.txt) |
+| Same attack, with the policy and AI uids and without both (every process root) | [`vitalloop.pol#L586`](../policy/vitalloop.pol#L586) | [`open-rogue-signal.txt`](qnx-runs/open-rogue-signal.txt) vs [`secure-rogue-signal.txt`](qnx-runs/secure-rogue-signal.txt) |
 | Policy-only control: the AI kept root on both images, only the policy differs. The policy refuses 3 of the 4 calls; the guardian's SIGSTOP needs the uid drop too (both patients 62%, nadir 33.1) | [`vl_controller.cpp#L60`](../qnx/vl_controller.cpp#L60), [`qnx_sigprobe.cpp`](../tests/qnx_sigprobe.cpp#L1) | [`secure-rogue-signal-ai-root.txt`](qnx-runs/secure-rogue-signal-ai-root.txt) vs [`open-rogue-signal-ai-root.txt`](qnx-runs/open-rogue-signal-ai-root.txt) |
 | The same attack repeated 20 times per image (runs cut at 18:20): with the policy all four calls refused in 20 of 20, 0%; without it 20 of 20 with the guardian silent, 15% | [`qnx_repeat.py`](../tests/qnx_repeat.py#L1) | [`repeat-rogue-signal-secure.txt`](qnx-runs/repeat-rogue-signal-secure.txt), [`repeat-rogue-signal-open.txt`](qnx-runs/repeat-rogue-signal-open.txt) |
 | Same runaway, flat priorities vs the plan | [`common.hpp#L54`](../qnx/common.hpp#L54) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt): 62% vs 1% hypotension |

@@ -33,7 +33,7 @@ export const RUN_LIST: [string, string][] = [
   ['secure-line-faults', 'Infusion line: air in the line, occlusion'],
   ['secure-spin-busy', 'Primary threads spin (CPU budget gap)'],
   ['secure-rogue', 'Secured image: rogue AI refused'],
-  ['open-rogue-signal', 'No security policy: SIGKILL pump, SIGSTOP guardian'],
+  ['open-rogue-signal', 'No security policy, all root: SIGKILL pump, SIGSTOP guardian'],
   ['secure-rogue-signal', 'Secured image: every call refused'],
   ['open-escalate', 'No security policy: priority 63 freezes the target'],
   ['secure-escalate', 'Secured image: priority capped at 38'],

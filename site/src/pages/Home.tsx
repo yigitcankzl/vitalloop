@@ -84,8 +84,8 @@ export default function Home() {
           <h2 id="hm-res-h">Same AI, same code. Only&nbsp;QNX's setup differs.</h2>
           <p className="lede c">Each pair is two QNX 8.0 targets running the same attack on the same virtual patient. The number is how much of the time the patient was hypotensive.</p>
           <div className="hm-nums">
-            <div><h3>Without it</h3><b>62%</b><span>security policy off, the AI signals the pump</span><b>62%</b><span>flat priorities, a runaway AI hogs the CPU</span></div>
-            <div className="us"><h3>With QNX 8.0</h3><b>0%</b><span>security policy on: every call refused</span><b>1%</b><span>priority plan: the runaway is killed</span></div>
+            <div><h3>Without it</h3><b>62%</b><span>no security policy, every process root: the AI signals the pump</span><b>62%</b><span>flat priorities, a runaway AI hogs the CPU</span></div>
+            <div className="us"><h3>With QNX 8.0</h3><b>0%</b><span>security policy and a uid per AI: every call refused</span><b>1%</b><span>priority plan: the runaway is killed</span></div>
           </div>
           <p className="cap c">Hypotensive: MAP below 65 mmHg, counted after the bleed began (1:00). Security policy: <a href={runLog('open-rogue-signal')}>without</a>,{' '}
             <a href={runLog('secure-rogue-signal')}>with</a>. Priorities: <a href={runLog('twin-cpu-hog')}>twin-cpu-hog</a>.{' '}

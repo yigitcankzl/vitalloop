@@ -122,11 +122,11 @@ export function headline(S: Story, t: number): { atk?: string; off?: string; on?
   // after the attack line the outcome shows for a few seconds, then the banner gives way to the cards and the callouts; it
   // comes back when the unprotected patient turns hypotensive (until the end), then gives way to the verdict
   const showOut = t < a + 7, showHypo = S.hypoAt != null && t >= S.hypoAt;   // and it stays up until the verdict
-  if (t < W1 && !showOut) return showHypo ? { off: `Policy off: hypotensive from ${mmss(S.hypoAt!)}` } : {};
-  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Policy off ${S.L.hypo}`, on: `Policy on ${S.R.hypo}`, end: `hypotensive after the bleed began (${mmss(BLEED_FROM)})` };   // one shared definition line keeps it narrow
+  if (t < W1 && !showOut) return showHypo ? { off: `Unsecured: hypotensive from ${mmss(S.hypoAt!)}` } : {};
+  if (t >= W1 && S.L.hypo && S.R.hypo) return { off: `Unsecured ${S.L.hypo}`, on: `Secured ${S.R.hypo}`, end: `hypotensive after the bleed began (${mmss(BLEED_FROM)})` };   // one shared definition line keeps it narrow
   const n = S.R.refusals.filter(r => r.t <= t).length;
   const off = S.pumpOff != null && t >= S.pumpOff ? `pump down at ${mmss(S.pumpOff)}` + (S.silentAt != null && t >= S.silentAt ? ', guardian silent' : '') : '';
-  return { off: off && 'Policy off: ' + off, on: n ? `Policy on: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
+  return { off: off && 'Unsecured: ' + off, on: n ? `Secured: kernel refused ${n === S.R.shots.length && n > 1 ? 'all ' : ''}${n} (EPERM)` : '' };
 }
 
 /** the recorded outcome of both runs, in one line under the stage: the unprotected patient's lowest MAP after the attack and
@@ -145,9 +145,9 @@ export function moments(S: Story | null): { t: number; label: string; long: stri
   const r = S.R.refusals.length ? S.R.refusals[0].t : null, bs = S.R.bleedStop ?? S.L.bleedStop;
   const m: { t: number | null; label: string; long: string }[] = [
     { t: W0, label: 'Attack', long: `the attack at ${mmss(S.slowFrom)}` },
-    { t: S.pumpOff, label: 'Pump down', long: `policy off: the pump goes down at ${S.pumpOff != null ? mmss(S.pumpOff) : ''}` },
+    { t: S.pumpOff, label: 'Pump down', long: `unsecured: the pump goes down at ${S.pumpOff != null ? mmss(S.pumpOff) : ''}` },
     { t: r, label: 'Refused', long: `policy on: the kernel refuses the attack at ${r != null ? mmss(r) : ''}` },
-    { t: S.hypoAt, label: 'Hypotensive', long: `policy off: the patient is hypotensive from ${S.hypoAt != null ? mmss(S.hypoAt) : ''}` },
+    { t: S.hypoAt, label: 'Hypotensive', long: `unsecured: the patient is hypotensive from ${S.hypoAt != null ? mmss(S.hypoAt) : ''}` },
     { t: bs, label: 'Bleeding stopped', long: `the bleed stops at ${bs != null ? mmss(bs) : ''}` },
     { t: W1, label: 'Outcome', long: 'the outcome at the end of both runs' },
   ];
