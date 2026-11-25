@@ -1,0 +1,20 @@
+# Does a server that drops root keep its priority while it serves? Secured image (qnx-vm-secure, procnto -P39), 25 Nov
+# 2026. tests/qnx_priotest.cpp (the pump's own steps) started as root under vl_pump_t: priority 45
+# (SCHED_FIFO), a channel, setgroups, setgid/setuid to 1007 as vl-pump does, then one message from a client started
+# under vl_guardian_t at priority 40, as the guardian sends the pump its commands. "plain": a channel as vl-pump had
+# (priority inheritance); "fixed": _NTO_CHF_FIXED_PRIORITY, as vl-pump now creates it (qnx/common.hpp Server).
+# Result: with inheritance the uid-1007 server runs at 38 while it serves the guardian's 40 (-P39 caps an
+# unprivileged thread at 38): level with a runaway AI spinning at 38, which is why secure-escalate (12 Nov) and
+# secure-1cpu-all-faults showed "pump not answering" while the AI spun. With the fixed-priority channel it stays at 45.
+# The same lines show item 3 of the review: under vl_pump_t neither setgroups({1007}) nor setgroups(0) is allowed, so
+# root's supplementary group 0 stays after the drop.
+$ on -T vl_pump_t tests/qnx_priotest plain 1007 &   on -T vl_guardian_t tests/qnx_priotest client <pid> <chid>
+plain channel 1 of pid 1634327: uid 1007 gid 1007, setgroups(1,{1007}) Operation not permitted, setgroups(0) Operation not permitted, 1 supplementary groups: 0
+before receive: priority 45
+while serving the priority-40 client: priority 38
+
+$ on -T vl_pump_t tests/qnx_priotest fixed 1007 &   on -T vl_guardian_t tests/qnx_priotest client <pid> <chid>
+fixed channel 1 of pid 1683479: uid 1007 gid 1007, setgroups(1,{1007}) Operation not permitted, setgroups(0) Operation not permitted, 1 supplementary groups: 0
+before receive: priority 45
+while serving the priority-40 client: priority 45
+

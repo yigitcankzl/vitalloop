@@ -20,7 +20,7 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**163/163 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
+**166/166 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
 run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
 [verify in 2 minutes](#verify-in-2-minutes).
 
@@ -76,18 +76,21 @@ The guardian is only as good as the isolation around it. These are the QNX 8.0 f
   and its own command slot in the guardian. The kernel refuses the actuator, the other therapies' slots, signals to the
   guardian and the operator console ([kernel evidence](docs/qnx-runs/secure-kernel-evidence.txt),
   [secpolmonitor](docs/qnx-runs/secpolmonitor.txt)).
-- **The policy and the uid are both needed.** A control keeps the fluid AI root on two images that differ only in the
+- **Two layers, each tried alone.** A control keeps the fluid AI root on two images that differ only in the
   policy: with it, its SIGKILL to the pump, SIGSTOP to the fallback and open of the fallback's slot are refused, but its
   SIGSTOP reaches the guardian (root, the AI's own uid), and both patients end 62% hypotensive, nadir 33.1. Dropped to
-  uid 1001 without the policy, the signals are refused but the fallback's slot opens
-  ([policy, AI root](docs/qnx-runs/secure-rogue-signal-ai-root.txt), [no policy, AI root](docs/qnx-runs/open-rogue-signal-ai-root.txt)).
+  uid 1001 without the policy, all four calls are refused too: the signals by the uids, the slot because each command
+  slot belongs to its own AI's uid
+  ([policy, AI root](docs/qnx-runs/secure-rogue-signal-ai-root.txt), [no policy, AI root and uid 1001](docs/qnx-runs/open-rogue-signal-ai-root.txt)).
 - **Repeated 20 times on each image.** The attack at 15:00 with runs cut at 18:20: as deployed with the policy, all four
   calls refused in 20 of 20 runs, 0% hypotensive, MAP 72.3 at 18:20; without it, the guardian silent and the pump
   killed in 20 of 20, 15% hypotensive, MAP 45.6 (no policy, every process root). Every run gave the same numbers
   ([with](docs/qnx-runs/repeat-rogue-signal-secure.txt), [without](docs/qnx-runs/repeat-rogue-signal-open.txt)).
 - **Priorities.** `procnto -P39` caps unprivileged threads at 38: an AI asking for 63 is refused and spins at 38
   ([log](docs/qnx-runs/secure-escalate.txt)). The guardian runs at 40; its 1 kHz guard threads for the arm and the knee
-  run at 44 ([`qnx/vitalloop-or-secpol.slm.xml`](qnx/vitalloop-or-secpol.slm.xml)).
+  run at 44 ([`qnx/vitalloop-or-secpol.slm.xml`](qnx/vitalloop-or-secpol.slm.xml)). The pump keeps 45 after its drop to
+  uid 1007 on a fixed-priority channel; before, -P39 capped it at 38 while it served, and the AI spinning at 38 starved it
+  ([check](docs/qnx-runs/pump-priority-check.txt)).
 - **Pinned CPUs.** The 1 kHz deployments boot with two CPUs: the simulated patient (Pulse) runs alone on CPU 1, as a
   separate machine would, and every device process is pinned to CPU 0 (`VL_CPU`, [`qnx/common.hpp`](qnx/common.hpp)),
   so the device itself is still one core.
@@ -234,6 +237,9 @@ tachycardia and a mean-gap under-dosing rule, transfusion advisories and ventila
 - **Separate patient models.** The insulin pump's person with type 1 diabetes is not coupled to the Pulse patient.
 - **The clinical review was AI-assisted, not by a clinician.**
 - **The dashboard is a bench interface** (no TLS); its read channels leak to `sshd_t` through the superset rule.
+- **A dropped process keeps root's group.** After its uid drop the pump keeps root's supplementary group 0: the
+  policy refuses its `setgroups()`, even to its own gid or to none ([check](docs/qnx-runs/pump-priority-check.txt)); the
+  other processes drop root the same way. Not fixed: it needs a policy change and a rebuilt image.
 - **Residual risk.** [`docs/risk.md`](docs/risk.md) grades the overall residual risk as not acceptable, even on the
   bench.
 

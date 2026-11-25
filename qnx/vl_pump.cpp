@@ -161,7 +161,9 @@ static int on_check(message_context_t*, int, unsigned, void*) {
 int main() {
     pin_cpu();
     set_prio(kPrioPump, true);
-    Server srv;
+    // Fixed priority: the pump serves the guardian (40), the bench (50) and its own 250 ms pulse at its own 45, also
+    // after its drop to uid 1007 (with inheritance, -P39 capped it at 38 while serving). The flat twin keeps inheritance.
+    Server srv(!std::getenv("VL_FLAT_PRIO"));
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;
     // 0600, owner root (attached before the uid drop): its clients are root (the guardian, the bench's patient), and

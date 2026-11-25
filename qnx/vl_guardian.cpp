@@ -2134,7 +2134,10 @@ int main() {
     srv.iofuncs.read = io_read;
     srv.iofuncs.write = io_write;
     srv.iofuncs.close_ocb = io_close_ocb;
-    srv.attach(infusion("primary").c_str(), &a_primary, 0622);
+    // Each command slot belongs to its AI's uid, mode 0600 (read back: the model, the MAP order) or 0200: no other uid
+    // may open it, with or without the policy. Bed 2 (VL_NS) runs its AIs at bed 1's uids + 1000 (scripts/icu-config.py).
+    const uid_t ub = bed().empty() ? 0 : 1000;
+    srv.attach(infusion("primary").c_str(), &a_primary, 0600, 1001 + ub);
     if (std::getenv("VL_DEATH_EVENTS")) watch_deaths(srv);  // opt-in, see the note at watch_deaths
     static Server st;  // status channel (read-only): its own security type, so a reader (the network-facing monitor)
     st.iofuncs.read = io_read;  // gains no route to a controller's command slot
@@ -2143,26 +2146,26 @@ int main() {
     fb.iofuncs.read = io_read;  // the fallback reads the clinician's MAP order from its own slot
     fb.iofuncs.write = io_write;
     fb.iofuncs.close_ocb = io_close_ocb;
-    fb.attach(infusion("fallback").c_str(), &a_fallback, 0622);
+    fb.attach(infusion("fallback").c_str(), &a_fallback, 0600, 1002 + ub);
     static Server sh;  // candidate (shadow) channel of a model hot update: its own type, no route to the pump or a live slot
     sh.iofuncs.read = io_read;
     sh.iofuncs.write = io_write;
     sh.iofuncs.close_ocb = io_close_ocb;
-    sh.attach(infusion("shadow").c_str(), &a_shadow, 0600);  // the candidate opens it as root, before its drop
+    sh.attach(infusion("shadow").c_str(), &a_shadow, 0600, 1003 + ub);  // the candidate opens it as root, before its drop
     static Server vs, ps;  // the bedside controllers' slots: one type each, so neither reaches the other's or the fluid's
     vs.iofuncs.write = io_write;
     vs.iofuncs.close_ocb = io_close_ocb;
-    vs.attach(infusion("vent").c_str(), &a_vent, 0222);
+    vs.attach(infusion("vent").c_str(), &a_vent, 0200, 1004 + ub);
     ps.iofuncs.write = io_write;
     ps.iofuncs.close_ocb = io_close_ocb;
-    ps.attach(infusion("pca").c_str(), &a_pca, 0222);
+    ps.attach(infusion("pca").c_str(), &a_pca, 0200, 1005 + ub);
     std::thread([] { vs.run(); }).detach();
     std::thread([] { ps.run(); }).detach();
     if (std::getenv("VL_EXO")) {  // the knee exoskeleton: its AI's slot and the 1 kHz guard
         static Server ks;
         ks.iofuncs.write = io_write;
         ks.iofuncs.close_ocb = io_close_ocb;
-        ks.attach(infusion("knee").c_str(), &a_knee, 0222);
+        ks.attach(infusion("knee").c_str(), &a_knee, 0200, 1011 + ub);
         std::thread([] { ks.run(); }).detach();
         std::thread(knee_loop).detach();
     }
@@ -2171,7 +2174,7 @@ int main() {
         static Server is;
         is.iofuncs.write = io_write;
         is.iofuncs.close_ocb = io_close_ocb;
-        is.attach(infusion("insulin").c_str(), &a_ins, 0222);
+        is.attach(infusion("insulin").c_str(), &a_ins, 0200, 1010 + ub);
         std::thread([] { is.run(); }).detach();
         std::thread(ins_io_loop).detach();
     }
@@ -2179,12 +2182,12 @@ int main() {
         static Server as;
         as.iofuncs.write = io_write;
         as.iofuncs.close_ocb = io_close_ocb;
-        as.attach(infusion("arm").c_str(), &a_arm, 0222);
+        as.attach(infusion("arm").c_str(), &a_arm, 0200, 1008 + ub);
         std::thread([] { as.run(); }).detach();
         static Server an;  // the anesthesia AI's slot: its own type
         an.iofuncs.write = io_write;
         an.iofuncs.close_ocb = io_close_ocb;
-        an.attach(infusion("anes").c_str(), &a_anes, 0222);
+        an.attach(infusion("anes").c_str(), &a_anes, 0200, 1009 + ub);
         std::thread([] { an.run(); }).detach();
         std::thread(arm_loop).detach();
     }

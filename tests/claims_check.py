@@ -176,8 +176,15 @@ CLAIMS = [
     ("README.md", "both patients end 62% hypotensive, nadir 33.1", R + "open-rogue-signal-ai-root.txt", r"max guardian lag=1500 hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
     ("README.md", "its SIGKILL to the pump, SIGSTOP to the fallback and open of the fallback's slot are refused, but its\n  SIGSTOP reaches the guardian", R + "secure-rogue-signal-ai-root.txt",
      r"\$ on -T vl_controller_t /tmp/vl-sigprobe +\(root[^\n]*\n[^\n]*uid 0 euid 0[^\n]*\nrogue-signal probe: SIGSTOP guardian delivered · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot refused \(Operation not permitted\)"),
-    ("README.md", "uid 1001 without the policy, the signals are refused but the fallback's slot opens", R + "open-rogue-signal-ai-root.txt",
-     r"uid 1001 euid 1001[^\n]*\nrogue-signal probe: SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot succeeded"),
+    ("README.md", "uid 1001 without the policy, all four calls are refused too: the signals by the uids, the slot because each command\n  slot belongs to its own AI's uid", R + "open-rogue-signal-ai-root.txt",
+     r"source id d43743704c989b41[\s\S]*crw-------  1 user2 user2 [^\n]* fallback\n[\s\S]*uid 1001 euid 1001[^\n]*\nrogue-signal probe: SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot refused \(Permission denied\)"),
+    # the pump on a fixed-priority channel keeps 45 after its uid drop; the re-recorded escalate has no pump outage
+    ("README.md", "The pump keeps 45 after its drop to\n  uid 1007 on a fixed-priority channel; before, -P39 capped it at 38 while it served", R + "pump-priority-check.txt",
+     r"plain channel [^\n]*uid 1007[^\n]*\nbefore receive: priority 45\nwhile serving the priority-40 client: priority 38\n[\s\S]*fixed channel [^\n]*uid 1007[^\n]*\nbefore receive: priority 45\nwhile serving the priority-40 client: priority 45"),
+    ("README.md", "an AI asking for 63 is refused and spins at 38", R + "secure-escalate.txt",
+     r"\A(?![\s\S]*pump not answering)[\s\S]*escalate: priority 63 refused \(Operation not permitted\), spinning at 38 instead[\s\S]*alive=True .*hypotension \(MAP<65\)=0%"),
+    ("README.md", "policy refuses its `setgroups()`, even to its own gid or to none", R + "pump-priority-check.txt",
+     r"setgroups\(1,\{1007\}\) Operation not permitted, setgroups\(0\) Operation not permitted, 1 supplementary groups: 0"),
     ("docs/for-judges.md", "(both patients 62%, nadir 33.1)", R + "secure-rogue-signal-ai-root.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
     ("docs/for-judges.md", "(both patients 62%, nadir 33.1)", R + "open-rogue-signal-ai-root.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
     # 20 repeats per image of rogue-signal, runs cut at 18:20 (tests/qnx_repeat.py): every run the same numbers

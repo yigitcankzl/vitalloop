@@ -78,6 +78,9 @@ clinically validated, and everything ran in QEMU.
     `secpol_transition_type()`; the operator's root shell type is broad (it can switch into any VitalLoop type); a
     hung controller is found by polling `kill(pid, 0)`; process-death events (`watch_deaths`) are written but opt-in
     (`VL_DEATH_EVENTS=1`) and not used in the recorded runs.
+  - A process that drops root keeps root's supplementary group 0: under the policy `setgroups()` is refused, to its own
+    gid and to an empty list alike (checked for `vl_pump_t`, [`pump-priority-check.txt`](qnx-runs/pump-priority-check.txt);
+    the other processes drop root the same way). Not fixed: it needs a policy change and a rebuilt image.
 - **Clinical, from the review** ([`clinical-review.md`](clinical-review.md)):
   - Transfusion: dosing is on MAP only (no flow or oxygen-delivery target); temperature, ionised calcium and
     coagulation are not measured, and the massive-transfusion and low-Hb advisories are prompts only.

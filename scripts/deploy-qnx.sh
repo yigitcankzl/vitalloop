@@ -6,7 +6,8 @@
 # Without it ("-" or omitted) the target runs the simplified patient model (vl-patient) instead of Pulse.
 # Expects the QEMU port forwarding from run-qemu.sh (ssh on localhost:2222).
 # SLM_CONFIG=vitalloop-secpol.slm.xml starts every process as its own security type.
-# VL_FLAT_PRIO=1 leaves the device processes at the default priority (to show what the priority plan prevents).
+# VL_FLAT_PRIO=1 (bench comparison only, never a device setting) leaves the device processes at the default priority, to
+#   show what the priority plan prevents (the flat twins twin-cpu-hog-L and exo-flat); see set_prio() in qnx/common.hpp.
 # VL_HRT=1 runs the 1 kHz guards on the high-resolution timer instead of the clock tick (off: see docs/qnx-design.md).
 # ARCH=aarch64le deploys the 64-bit Arm binaries (build-qnx-aarch64le/).
 # VL_QTD=1 runs the VitalLoop binaries from a QTD container signed with ed448 (key ../qtd-signing-key.pem, made if

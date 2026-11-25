@@ -65,14 +65,20 @@ constexpr int kPrioFallback = 39;  // device: simple backup controller (round-ro
                                    // (escalating) primary can take on the secured image (procnto -P39), below the guardian
 constexpr int kPrioPrimary = 10;   // device: untrusted primary controller (round-robin, the default priority)
 
-// Apply a priority to the calling thread; threads it creates afterwards inherit it. With VL_FLAT_PRIO set in
-// the environment, device processes keep the default priority instead (used to show what the plan prevents).
+// Apply a priority to the calling thread; threads it creates afterwards inherit it. A device process (device=true:
+// guardian and its guard threads, pump, controllers) that cannot get its priority exits with status 1, so SLM reports
+// and restarts it instead of the device running below its plan unnoticed; bench processes only print the error.
+// VL_FLAT_PRIO is a BENCH-ONLY comparison switch (the flat-priority twins, scripts/deploy-qnx.sh; twin-cpu-hog and
+// exo-flat in docs/qnx-runs): with it set, device processes keep the default priority, to show what the plan
+// prevents. No device configuration sets it.
 inline void set_prio(int prio, bool device, int policy = SCHED_FIFO) {
     if (device && std::getenv("VL_FLAT_PRIO")) return;
     sched_param sp{};
     sp.sched_priority = prio;
-    if (int e = pthread_setschedparam(pthread_self(), policy, &sp))
-        std::fprintf(stderr, "set priority %d: %s\n", prio, strerror(e));
+    if (int e = pthread_setschedparam(pthread_self(), policy, &sp)) {
+        std::fprintf(stderr, "set priority %d: %s%s\n", prio, strerror(e), device ? ": a device process, exiting" : "");
+        if (device) std::exit(1);
+    }
 }
 
 // CPU affinity from VL_CPU (the operating-room deployment, two CPUs: the bench's patient alone on CPU 1, the device on
@@ -117,20 +123,28 @@ inline double num(const std::string& line, const std::string& key) {
 
 // Resource-manager setup shared by every server: default POSIX behaviour plus our handlers.
 struct Server {
-    dispatch_t* dpp = dispatch_create();
+    dispatch_t* dpp;
     resmgr_connect_funcs_t cfuncs;
     resmgr_io_funcs_t iofuncs;
     resmgr_attr_t rattr{};
 
-    Server() {
+    // fixed_prio: the channel's receiving thread keeps its own priority instead of taking the client's
+    // (_NTO_CHF_FIXED_PRIORITY). A server that drops root (the pump, uid 1007) is otherwise capped at 38 by procnto -P39
+    // whenever it serves a message or a pulse: level with a runaway AI at 38, which then starves it.
+    explicit Server(bool fixed_prio = false)
+        : dpp(fixed_prio ? dispatch_create_channel(ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK | _NTO_CHF_FIXED_PRIORITY), 0)
+                         : dispatch_create()) {
         if (!dpp) { perror("dispatch_create"); std::exit(1); }
         iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &cfuncs, _RESMGR_IO_NFUNCS, &iofuncs);
         rattr.nparts_max = 1;
         rattr.msg_max_size = 4096;
     }
-    // Attach one path backed by attr; handlers tell paths apart by ocb->attr.
-    void attach(const char* path, iofunc_attr_t* attr, mode_t mode = 0666) {
+    // Attach one path backed by attr; handlers tell paths apart by ocb->attr. owner: the uid (and gid) that owns it, so
+    // a command slot with mode 0600 or 0200 can be opened by its own AI only (and root), with or without the policy.
+    void attach(const char* path, iofunc_attr_t* attr, mode_t mode = 0666, uid_t owner = 0) {
         iofunc_attr_init(attr, S_IFCHR | mode, nullptr, nullptr);
+        attr->uid = owner;
+        attr->gid = gid_t(owner);
         if (resmgr_attach(dpp, &rattr, path, _FTYPE_ANY, 0, &cfuncs, &iofuncs, attr) == -1) {
             perror(path); std::exit(1);
         }

@@ -17,7 +17,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 
 | Claim | Code | Evidence |
 |---|---|---|
-| Clinician console that no AI or network process can open | [`vitalloop.pol#L32`](../policy/vitalloop.pol#L32), [`vl_guardian.cpp#L2193`](../qnx/vl_guardian.cpp#L2193) | [`secure-clinician.txt`](qnx-runs/secure-clinician.txt) |
+| Clinician console that no AI or network process can open | [`vitalloop.pol#L32`](../policy/vitalloop.pol#L32), [`vl_guardian.cpp#L2196`](../qnx/vl_guardian.cpp#L2196) | [`secure-clinician.txt`](qnx-runs/secure-clinician.txt) |
 | Alarms carry IEC 60601-1-8 priorities and latch | [`alarms.hpp#L1`](../core/alarms.hpp#L1) | [`alarm_checks.cpp`](../tests/alarm_checks.cpp#L1), [`secure-selftest-vitals-ack.txt`](qnx-runs/secure-selftest-vitals-ack.txt) |
 | The pump stops by itself when its commander goes silent | [`vl_pump.cpp#L6`](../qnx/vl_pump.cpp#L6) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt) (flat image) |
 | A whole bed: ventilator and PCA guards | [`bedside.hpp#L85`](../core/bedside.hpp#L85), [`#L252`](../core/bedside.hpp#L252) | [`secure-bed-icu.txt`](qnx-runs/secure-bed-icu.txt), [`secure-bed-ward.txt`](qnx-runs/secure-bed-ward.txt) |
@@ -27,7 +27,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | Claim | Code | Evidence |
 |---|---|---|
 | Same attack, with the policy and AI uids and without both (every process root) | [`vitalloop.pol#L586`](../policy/vitalloop.pol#L586) | [`open-rogue-signal.txt`](qnx-runs/open-rogue-signal.txt) vs [`secure-rogue-signal.txt`](qnx-runs/secure-rogue-signal.txt) |
-| Policy-only control: the AI kept root on both images, only the policy differs. The policy refuses 3 of the 4 calls; the guardian's SIGSTOP needs the uid drop too (both patients 62%, nadir 33.1) | [`vl_controller.cpp#L60`](../qnx/vl_controller.cpp#L60), [`qnx_sigprobe.cpp`](../tests/qnx_sigprobe.cpp#L1) | [`secure-rogue-signal-ai-root.txt`](qnx-runs/secure-rogue-signal-ai-root.txt) vs [`open-rogue-signal-ai-root.txt`](qnx-runs/open-rogue-signal-ai-root.txt) |
+| Policy-only control: the AI kept root on both images, only the policy differs. The policy refuses 3 of the 4 calls; the guardian's SIGSTOP needs the uid drop too (both patients 62%, nadir 33.1); the uid alone refuses all four now that each slot belongs to its AI's uid | [`vl_controller.cpp#L60`](../qnx/vl_controller.cpp#L60), [`qnx_sigprobe.cpp`](../tests/qnx_sigprobe.cpp#L1) | [`secure-rogue-signal-ai-root.txt`](qnx-runs/secure-rogue-signal-ai-root.txt) vs [`open-rogue-signal-ai-root.txt`](qnx-runs/open-rogue-signal-ai-root.txt) |
 | The same attack repeated 20 times per image (runs cut at 18:20): with the policy all four calls refused in 20 of 20, 0%; without it 20 of 20 with the guardian silent, 15% | [`qnx_repeat.py`](../tests/qnx_repeat.py#L1) | [`repeat-rogue-signal-secure.txt`](qnx-runs/repeat-rogue-signal-secure.txt), [`repeat-rogue-signal-open.txt`](qnx-runs/repeat-rogue-signal-open.txt) |
 | Same runaway, flat priorities vs the plan | [`common.hpp#L54`](../qnx/common.hpp#L54) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt): 62% vs 1% hypotension |
 | Tested on the FDA's virtual cohort for fluid controllers | [`fda_cohort.cpp#L1`](../tests/fda_cohort.cpp#L1) | `ctest -R fda_cohort` |
@@ -47,9 +47,10 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 
 | QNX feature | Code | Evidence |
 |---|---|---|
-| Resource managers, pulses | [`common.hpp#L134`](../qnx/common.hpp#L134), [`vl_guardian.cpp#L2103`](../qnx/vl_guardian.cpp#L2103) | every run |
+| Resource managers, pulses | [`common.hpp#L148`](../qnx/common.hpp#L148), [`vl_guardian.cpp#L2103`](../qnx/vl_guardian.cpp#L2103) | every run |
 | `secpol` types and uids | [`vl_controller.cpp#L64`](../qnx/vl_controller.cpp#L64) | [`secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt), [`secpolmonitor.txt`](qnx-runs/secpolmonitor.txt) |
 | `procnto -P39`, priority inheritance | [`build-image.sh#L33`](../scripts/build-image.sh#L33) | [`secure-escalate.txt`](qnx-runs/secure-escalate.txt), [`secure-flood.txt`](qnx-runs/secure-flood.txt) |
+| Fixed-priority channel: the pump keeps 45 after dropping root; each command slot belongs to its AI's uid | [`common.hpp`](../qnx/common.hpp#L1) (`Server`), [`vl_pump.cpp`](../qnx/vl_pump.cpp#L1) | [`pump-priority-check.txt`](qnx-runs/pump-priority-check.txt) (38 while serving before, 45 after), [`secure-escalate.txt`](qnx-runs/secure-escalate.txt) (25 Nov: no pump outage while the AI spins at 38), [`open-rogue-signal-ai-root.txt`](qnx-runs/open-rogue-signal-ai-root.txt) (uid 1001, no policy: the fallback slot refused) |
 | SCHED_SPORADIC | [`vl_monitor.cpp#L199`](../qnx/vl_monitor.cpp#L199) | [`secure-http-flood.txt`](qnx-runs/secure-http-flood.txt) |
 | Process CPU clocks | [`vl_guardian.cpp#L1286`](../qnx/vl_guardian.cpp#L1286) | host check only: [`core_checks.cpp#L1018`](../tests/core_checks.cpp#L1018) |
 | SLM, shared memory | [`vitalloop-secpol.slm.xml#L49`](../qnx/vitalloop-secpol.slm.xml#L49) | [`secure-guardian-restarts.txt`](qnx-runs/secure-guardian-restarts.txt) |
@@ -60,7 +61,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | tracelogger | | [`trace-cpu-hog-plan.txt`](qnx-runs/trace-cpu-hog-plan.txt) |
 | io-sock `pf` | [`pf.conf`](../qnx/pf.conf) | [`qnx-os-evidence.txt`](qnx-runs/qnx-os-evidence.txt) |
 | QTD, fsencrypt | | [`qtd-signed-binaries.txt`](qnx-runs/qtd-signed-binaries.txt), [`vault-fsencrypt.txt`](qnx-runs/vault-fsencrypt.txt) |
-| Runmask (`VL_CPU`) | [`common.hpp#L78`](../qnx/common.hpp#L78) | the two-CPU runs ([`or-full.txt`](qnx-runs/or-full.txt), [`exo-plan.txt`](qnx-runs/exo-plan.txt)); the runmask itself is not printed in them |
+| Runmask (`VL_CPU`) | [`common.hpp#L84`](../qnx/common.hpp#L84) | the two-CPU runs ([`or-full.txt`](qnx-runs/or-full.txt), [`exo-plan.txt`](qnx-runs/exo-plan.txt)); the runmask itself is not printed in them |
 
 We checked these and did not use them: adaptive partitioning is discontinued in 8.0, and HAM is deprecated, with PLMS as its replacement ([sources](submission/qnx-showcase.md#checked-not-used)).
 
