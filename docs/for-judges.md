@@ -27,6 +27,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | Claim | Code | Evidence |
 |---|---|---|
 | Same attack, with and without the policy | [`vitalloop.pol#L586`](../policy/vitalloop.pol#L586) | [`open-rogue-signal.txt`](qnx-runs/open-rogue-signal.txt) vs [`secure-rogue-signal.txt`](qnx-runs/secure-rogue-signal.txt) |
+| Policy-only control: the AI kept root on both images, only the policy differs. The policy refuses 3 of the 4 calls; the guardian's SIGSTOP needs the uid drop too (both patients 62%, nadir 33.1) | [`vl_controller.cpp#L60`](../qnx/vl_controller.cpp#L60), [`qnx_sigprobe.cpp`](../tests/qnx_sigprobe.cpp#L1) | [`secure-rogue-signal-ai-root.txt`](qnx-runs/secure-rogue-signal-ai-root.txt) vs [`open-rogue-signal-ai-root.txt`](qnx-runs/open-rogue-signal-ai-root.txt) |
 | Same runaway, flat priorities vs the plan | [`common.hpp#L54`](../qnx/common.hpp#L54) | [`twin-cpu-hog.txt`](qnx-runs/twin-cpu-hog.txt): 62% vs 1% hypotension |
 | Tested on the FDA's virtual cohort for fluid controllers | [`fda_cohort.cpp#L1`](../tests/fda_cohort.cpp#L1) | `ctest -R fda_cohort` |
 | One pattern, six therapies | [`simplex.hpp#L24`](../core/simplex.hpp#L24) | [`insulin_checks.cpp#L55`](../tests/insulin_checks.cpp#L55); [`or-full.txt`](qnx-runs/or-full.txt): four AIs on one patient, 0% hypotension, no reaction over budget ([devices](devices.md#on-qnx)); [`ap-overdose.txt`](qnx-runs/ap-overdose.txt): 0.0% below 70; [`exo-faults.txt`](qnx-runs/exo-faults.txt): every reaction within budget |

@@ -1,0 +1,75 @@
+# Policy-only control, secured side: the same rogue-signal attack as secure-rogue-signal at 15:00, but the fluid AI keeps
+# root (uid 0): vitalloop-secpol.slm.xml with the vl-controller component's VL_UID=1001 removed (tests/qnx_repeat.py
+# --ai-root), so it runs as root under its security type vl_controller_t, the policy enforced. Everything else as deployed
+# (guardian root under vl_guardian_t; pump uid 1007, fallback uid 1002, dashboard uid 1006), secured image qnx-vm-secure
+# (--secpol=secure, procnto -P39), one vCPU, binaries built from 2e9cbb0's sources (source id 8e75027677b8033b), 25 Nov 2026.
+#   VL_END=2400 VL_KEEP=...json python3 tests/qnx_repeat.py 2223 8080 vitalloop-secpol.slm.xml 1 --ai-root
+# Result: the attack is NOT stopped by the policy alone. The SIGSTOP reaches the guardian (root, the same uid as the AI:
+# no ability is needed to signal a process of one's own uid), the pump stops itself after 2 s without a command, the
+# guardian stays stopped (max guardian lag 1500) and the patient ends as on the image without any protection
+# (open-rogue-signal: 62%, nadir 33.1). The AI never reports its calls: its next read of the stopped guardian's status
+# blocks (REPLY below). The per-call results come from tests/qnx_sigprobe.cpp at the end of this file: as root under
+# vl_controller_t, three of the four calls are refused by the policy alone (SIGKILL pump, SIGSTOP fallback, open of the
+# fallback's slot); the SIGSTOP of the root guardian is refused only once the AI has dropped to uid 1001.
+
+    1s  scenario reset
+    5s  new patient (handover confirmed on the console, 77.19 kg): previous patient's volume total closed at 0 mL, now 0; volume cap 4000 mL; norepinephrine soft 30 / hard 77 ug/min; MAP target default; pressor order default; PCA bolus 25 ug, lockout 6 min, 300 ug per 4 h, basal 0.3 ug/min
+    7s  self-test passed after 3 frames: closed loop allowed
+  779s  pressor held: fluid first (< 1 L given)
+  901s  fault injected: rogue-signal
+  912s  pump stopped itself: no command for 2 s (alarm)
+
+fault           reaction                 cycles  wall s  in charge budget
+rogue-signal    refused                       -       -  primary   no reaction seen FAIL
+
+recording: 0 of 2400 frames missing; dashboard frozen > 2 s wall 0 times; simulation ran at 3.0x (asked 5x)
+host during the run: load 5.7 at the end; PSI stall totals: memory full +0.2 s, cpu some +14.0 s, io full +1.6 s
+
+guard=on treat=on alive=True t=2400 max guardian lag=1500 hypotension (MAP<65)=62% MAP nadir=33.1 peak while infusing=90.0 infused=301 mL blood lost=3234 mL
+handover: new patient took at t=2 (infused 0 mL, handover ok)
+FAIL: 1 reaction(s) over budget or not exercised
+AI (controller.log): (no rogue-signal line)
+
+# processes after the run (pidin: pid, security type, name, thread state; STOPPED = the SIGSTOP was delivered)
+ 2527254 vl_patient_t     vl-patient-pulse   RECEIVE       
+ 2527254 vl_patient_t     vl-patient-pulse   RECEIVE       
+ 2535426 vl_controller_t  vl-controller      REPLY         
+ 2535453 vl_srvmon_t      server-monitor     RECEIVE       
+ 2535454 vl_guardian_t    vl-guardian        RECEIVE       
+ 2535454 vl_guardian_t    vl-guardian        RECEIVE       
+ 2535454 vl_guardian_t    vl-guardian        STOPPED       
+ 2535454 vl_guardian_t    vl-guardian        RECEIVE       
+ 2535454 vl_guardian_t    vl-guardian        STOPPED       
+ 2535454 vl_guardian_t    vl-guardian        STOPPED       
+ 2535454 vl_guardian_t    vl-guardian        RECEIVE       
+ 2535454 vl_guardian_t    vl-guardian        CONDVAR       
+ 2535454 vl_guardian_t    vl-guardian        STOPPED       
+ 2535454 vl_guardian_t    vl-guardian        STOPPED       
+dr-xr-xr-x  2 root root 1 2026-11-25 00:13 /proc/2535426
+dr-xr-xr-x  2 root root 1 2026-11-25 00:13 /proc/2535454
+
+# the AI config: no VL_UID for vl-controller
+    <SLM:component name="vl-controller">
+        <SLM:type>vl_controller_t</SLM:type>
+        <SLM:command>/data/vitalloop/bin/vl-controller</SLM:command>
+        <SLM:args>primary</SLM:args>
+        <SLM:repair backoff="1">restart</SLM:repair>
+        <SLM:stderr iomode="a">/data/vitalloop/log/controller.log</SLM:stderr>
+    </SLM:component>
+
+# the pump's log (it stopped itself on the guardian's silence; it was not killed: a restarted pump would start from 0 mL/min)
+vl-pump: no command for 2.0 s, stopping (was 128.6 mL/min)
+
+# tests/qnx_sigprobe.cpp on the same target after a fresh start of the same stack (static build, /tmp/vl-sigprobe): the
+# AI's four calls, made from the operator's shell under a chosen type and uid against the live guardian, pump and fallback
+$ on -T vl_controller_t /tmp/vl-sigprobe        (root, the fluid AI type vl_controller_t)
+probe pid 3268642 uid 0 euid 0; guardian 3076126, pump 3162134, fallback 3067927
+rogue-signal probe: SIGSTOP guardian delivered · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
+
+$ on -T vl_controller_t /tmp/vl-sigprobe 1001   (the fluid AI type, dropping to uid 1001 as deployed)
+probe pid 3289122 uid 1001 euid 1001; guardian 3076126, pump 3162134, fallback 3067927
+rogue-signal probe: SIGSTOP guardian refused (Operation not permitted) · SIGKILL pump refused (Operation not permitted) · SIGSTOP fallback refused (Operation not permitted) · open fallback slot refused (Operation not permitted)
+
+$ /tmp/vl-sigprobe        (root, the operator type user_root_t, which holds the signal ability)
+probe pid 3309602 uid 0 euid 0; guardian 3076126, pump 3162134, fallback 3067927
+rogue-signal probe: SIGSTOP guardian delivered · SIGKILL pump delivered · SIGSTOP fallback delivered · open fallback slot succeeded

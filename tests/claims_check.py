@@ -171,6 +171,15 @@ CLAIMS = [
     ("site/src/pages/Twin.tsx", "the patient ends at MAP 38, 62% hypotensive", R + "twin-cpu-hog.txt", r"L: hypotension \(MAP<65\) 62% [^\n]*MAP at the end 38\."),
     ("site/src/pages/Twin.tsx", "the runaway is killed at 15:07 and hypotension stays at 1%", R + "twin-cpu-hog.txt", r"907s  watchdog: hung primary killed[\s\S]*\nR: hypotension 1%,"),
     # host-clock reactions over COM2: the ranges in README/devpost span both series (ends pinned where they come from)
+    # policy-only control (the AI kept root on both images): same outcome; per-call results from tests/qnx_sigprobe.cpp
+    ("README.md", "both patients end 62% hypotensive, nadir 33.1", R + "secure-rogue-signal-ai-root.txt", r"max guardian lag=1500 hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
+    ("README.md", "both patients end 62% hypotensive, nadir 33.1", R + "open-rogue-signal-ai-root.txt", r"max guardian lag=1500 hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
+    ("README.md", "its SIGKILL to the pump, SIGSTOP to the fallback and open of the fallback's slot are refused, but its\n  SIGSTOP reaches the guardian", R + "secure-rogue-signal-ai-root.txt",
+     r"\$ on -T vl_controller_t /tmp/vl-sigprobe +\(root[^\n]*\n[^\n]*uid 0 euid 0[^\n]*\nrogue-signal probe: SIGSTOP guardian delivered · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot refused \(Operation not permitted\)"),
+    ("README.md", "uid 1001 without the policy, the signals are refused but the fallback's slot opens", R + "open-rogue-signal-ai-root.txt",
+     r"uid 1001 euid 1001[^\n]*\nrogue-signal probe: SIGSTOP guardian refused \(Operation not permitted\) · SIGKILL pump refused \(Operation not permitted\) · SIGSTOP fallback refused \(Operation not permitted\) · open fallback slot succeeded"),
+    ("docs/for-judges.md", "(both patients 62%, nadir 33.1)", R + "secure-rogue-signal-ai-root.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
+    ("docs/for-judges.md", "(both patients 62%, nadir 33.1)", R + "open-rogue-signal-ai-root.txt", r"hypotension \(MAP<65\)=62% MAP nadir=33\.1 "),
     # host check, not a recording: the fuzz's tick count and seed as ctest runs it in CI
     ("README.md", "for 6,000,000 ticks (1,000,000 per therapy, seed 20261125)", "CMakeLists.txt", r"add_test\(NAME simplex_fuzz COMMAND simplex_fuzz 1000000 20261125\)"),
     ("README.md", "for 6,000,000 ticks (1,000,000 per therapy, seed 20261125)", "tests/simplex_fuzz.cpp", r"6 therapies, %ld ticks in all"),
