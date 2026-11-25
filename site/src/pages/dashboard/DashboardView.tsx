@@ -116,7 +116,7 @@ const Screen = memo(function Screen({ model, n, embed, compact, noBanner, lead, 
   if (!model && loading) return <div className="db-pending db-loading" role="status">{file ? <span>Loading recording {file}</span> : <span>Connecting to the live target</span>}</div>;
   if (!model) return (
     <div className="db-pending" role="note"><strong>{nolive ? 'No live target here' : 'QNX recording pending'}</strong>
-      {nolive ? <span><Link to="/">Open a recorded run</Link> or <Link to="/runs">pick one from the list</Link>.</span>
+      {nolive ? <span><Link to="/">Open a recorded run</Link> or <Link to="/verify/runs">pick one from the list</Link>.</span>
         : <span>{file}: {(why || '').replace('not in this checkout yet', 'not in this build')}. Nothing is drawn in its place.</span>}</div>
   );
 

@@ -107,11 +107,12 @@ python3 tests/claims_check.py       # the headline numbers against the recording
 `scripts/demo.sh qnx` boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. The pages replay
 the frames the QNX dashboard served during the recorded runs (open them through that server; on GitHub the `.html`
 links show source): the [landing page](web/app/index.html), the
-[bedside monitor](web/app/index.html#/bedside?run=secure-bed-icu&from=1840), [Try to break it](web/app/index.html#/attack) (nine attacks by
-the AI, each recorded with and without the protection), the [operating room](web/app/index.html#/or) (an OR wall display:
+[bedside monitor](web/app/index.html#/product/bedside?run=secure-bed-icu&from=1840), [Try to break it](web/app/index.html#/attack) (nine attacks by
+the AI, each recorded with and without the protection), the [operating room](web/app/index.html#/product/or) (an OR wall display:
 four AIs on one ventilated patient, the kernel's refusals and the guardian's restart as alarms), the
-[surgical arm twin](web/app/index.html#/arm) and the [other devices](web/app/index.html#/therapies) (these replay the operating-room, insulin and
-knee recordings), the [kernel trace](web/app/index.html#/trace) and the [fault wall](web/app/index.html#/faults).
+[surgical arm twin](web/app/index.html#/product/arm) and the [other devices](web/app/index.html#/product) (these replay the operating-room, insulin and
+knee recordings), [how QNX makes it safe](web/app/index.html#/qnx) (each QNX feature, what it stops, its recorded line and source line, with the
+[kernel trace](web/app/index.html#/qnx?to=trace)) and the [fault wall](web/app/index.html#/verify).
 [`docs/for-judges.md`](docs/for-judges.md) maps each judging criterion to code lines and evidence.
 
 ## The fluid AI's life, in four QNX runs

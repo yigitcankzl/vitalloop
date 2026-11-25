@@ -28,8 +28,8 @@ All from recorded QNX 8.0 runs; `scripts/demo.sh` serves them locally.
 
 | | |
 |---|---|
-| [![Landing page](media/home.png)](../web/app/index.html) **[Landing page](../web/app/index.html)**: what it is, live monitor, verified numbers | [![ICU bed](media/monitor-icu.png)](../web/app/index.html#/bedside?run=secure-bed-icu&from=1840) **[Bedside monitor](../web/app/index.html#/bedside?run=secure-bed-icu&from=1840)**: waveforms, therapies, QNX processes, alarms |
-| [![Ward apnea](media/monitor-apnea.png)](../web/app/index.html#/bedside?run=secure-bed-apnea&from=1190) **Ward bed, apnea**: the interlock and the alarm | [![Try to break it](media/attack.png)](../web/app/index.html#/attack) **[Try to break it](../web/app/index.html#/attack)**: nine attacks, with and without the protection |
+| [![Landing page](media/home.png)](../web/app/index.html) **[Landing page](../web/app/index.html)**: what it is, live monitor, verified numbers | [![ICU bed](media/monitor-icu.png)](../web/app/index.html#/product/bedside?run=secure-bed-icu&from=1840) **[Bedside monitor](../web/app/index.html#/product/bedside?run=secure-bed-icu&from=1840)**: waveforms, therapies, QNX processes, alarms |
+| [![Ward apnea](media/monitor-apnea.png)](../web/app/index.html#/product/bedside?run=secure-bed-apnea&from=1190) **Ward bed, apnea**: the interlock and the alarm | [![Try to break it](media/attack.png)](../web/app/index.html#/attack) **[Try to break it](../web/app/index.html#/attack)**: nine attacks, with and without the protection |
 
 ![The VitalLoop bedside monitor replaying a recorded QNX 8.0 run: a ward patient on an opioid pump stops breathing; the guardian's interlock has already held the opioid and the sedative, the apnea alarm tells the clinician what to do, and after naloxone breathing returns](media/apnea.gif)
 

@@ -1,4 +1,4 @@
-// #/station: two beds on one QNX target. Port of web/station.html.
+// #/attack/beds: two beds on one QNX target. Port of web/station.html.
 // Without parameters each bed's dashboard plays its half of the recorded ICU run (same start, one clock);
 // ?t=<s> shows both beds as they stood at s, paused.
 // ?bed1=http://host:8080&bed2=http://host:8082 shows two live beds instead (?live=1: this host, ports 8080 and 8082).

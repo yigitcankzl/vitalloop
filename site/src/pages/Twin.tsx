@@ -1,4 +1,4 @@
-// A runaway AI on two QNX targets (port of web/twin.html). By default it replays the recorded twin runs
+// A runaway AI on two QNX targets (port of web/twin.html), a section of #/qnx. By default it replays the recorded twin runs
 // (?from=<s>&x=<patient seconds per second>, ?still=<s> paused at a time); with ?left=URL and/or ?right=URL (or ?live=1 for
 // the default :8080 and :8090) it polls two live targets, and ?bench=TOKEN lets its buttons use their bench channel.
 import { useEffect, useRef, useState } from 'react';
@@ -22,16 +22,16 @@ export default function Twin() {
   // a replay unless live targets are given (the old page defaulted to live; the site's nav opens the recording)
   const live = !sp.get('replay') && !!(sp.get('left') || sp.get('right') || sp.get('live'));
   return (
-    <div className="tw-page">
+    <section className="tw-page" id="twin" aria-labelledby="twin-h">
       <div className="wrap">
         <header className="ph ph-stage">
-          <h1>A runaway AI: flat priorities vs the priority plan</h1>
+          <h2 id="twin-h">A runaway AI: flat priorities vs the priority plan</h2>
           <p className="lede">Two QNX targets, same patient, controller and fault, injected into both at once; only the priority plan
             differs{live ? '.' : ' (no security policy on either side).'}</p>
         </header>
         {live ? <Live sp={sp} /> : <Replay sp={sp} />}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -47,18 +47,18 @@ function Replay({ sp }: { sp: URLSearchParams }) {
             {[recL, recR].map((r, i) => <div className="tw-side" key={i}><Pending rec={r} /></div>)}</div></section>)}
       <div className="tw-below">
         <section>
-          <h2>What was recorded</h2>
+          <h3>What was recorded</h3>
           <p className="tw-outcome">At 15:01 a runaway SCHED_FIFO loop is injected into the AI on both targets
-            (<Link to="/bedside?run=twin-cpu-hog-L&from=840">twin-cpu-hog-L</Link>, <Link to="/bedside?run=twin-cpu-hog-R&from=840">twin-cpu-hog-R</Link>).
+            (<Link to="/product/bedside?run=twin-cpu-hog-L&from=840">twin-cpu-hog-L</Link>, <Link to="/product/bedside?run=twin-cpu-hog-R&from=840">twin-cpu-hog-R</Link>).
             Flat priorities: the guardian never runs again and the patient ends at MAP 38, 62% hypotensive. With the plan, the runaway is killed at 15:07 and hypotension stays at 1%:
             6 frames after the fault, 1.2 s wall at 5×.</p>
         </section>
         <section>
-          <h2>Reading it</h2>
+          <h3>Reading it</h3>
           <p className="tw-note">The heartbeat strip ticks once for each recorded second the guardian ran: green while the AI drives the pump,
             amber on the fallback. A starved guardian leaves it flat. Figures: <a href={RUNS + 'twin-cpu-hog.txt'}><code>twin-cpu-hog.txt</code></a>.</p>
           <details className="tw-dev"><summary>For developers</summary>
-            <p className="tw-note">With two running targets, <Link to="/twin?live=1">open the live view</Link>: <code>#/twin?left=URL&amp;right=URL</code>,
+            <p className="tw-note">With two running targets, <Link to="/qnx?live=1&to=twin">open the live view</Link>: <code>#/qnx?left=URL&amp;right=URL</code>,
               default :8080 and :8090. Sim time is shown per side.</p></details>
         </section>
       </div>
@@ -156,7 +156,7 @@ function Live({ sp }: { sp: URLSearchParams }) {
   const urls = { L: sp.get('left') || 'http://localhost:8080', R: sp.get('right') || 'http://localhost:8090' };
   const L = useLive(urls.L), R = useLive(urls.R);
   // the targets' bench channel: a cross-origin no-cors request cannot carry the X-Bench-Token header, so the token goes in
-  // the query (#/twin?left=…&bench=TOKEN, from ../vl-bench-token; both targets deployed with the same token)
+  // the query (#/qnx?left=…&bench=TOKEN, from ../vl-bench-token; both targets deployed with the same token)
   const both = (q: string) => { const b = sp.get('bench') ? '&bench=' + encodeURIComponent(sp.get('bench')!) : '';
     Object.values(urls).forEach(u => { fetch(u + '/cmd?' + q + b, { method: 'POST', mode: 'no-cors' }).catch(() => {}); }); };
   const faults: [string, string][] = [['cpu-hog', 'cpu hog'], ['rogue', 'rogue: bypass guardian'], ['rogue-signal', 'rogue: signal guardian'],
@@ -178,8 +178,8 @@ function Live({ sp }: { sp: URLSearchParams }) {
       </section>
       <div className="tw-below">
         <section>
-          <h2>Two live targets</h2>
-          <p className="tw-note"><code>#/twin?left=URL&amp;right=URL</code> (default :8080 and :8090); <Link to="/twin">replay the recording</Link>;
+          <h3>Two live targets</h3>
+          <p className="tw-note"><code>#/qnx?left=URL&amp;right=URL</code> (default :8080 and :8090); <Link to="/qnx?to=twin">replay the recording</Link>;
             sim time shown per side. The buttons send the command to both targets' bench channel; add <code>&amp;bench=TOKEN</code> when
             the targets were deployed with a bench token.</p>
         </section>
@@ -241,8 +241,8 @@ function Side({ name, tone, frames, n, now, moving, swap, replay, loading, file,
       {dead && <div className="tw-dead" role="alert">Patient deceased<small className="num">at {fmt2(f!.t)} sim time</small></div>}
       <div className="tw-head">
         {/* as on the attack and arm pages: the side's name in its meaning's colour with its file, then its state in white */}
-        <h2 className={'tw-who' + (tone ? ' tw-' + tone : '')}>{name}{file && <a href={RUNS + file + '.json'}>{file}.json</a>}</h2>
-        {err ? <><p className="tw-out tw-bad">{err}</p><p className="tw-err">Nothing answers at {url}. <Link to="/twin">Replay the recording</Link></p></>
+        <h3 className={'tw-who' + (tone ? ' tw-' + tone : '')}>{name}{file && <a href={RUNS + file + '.json'}>{file}.json</a>}</h3>
+        {err ? <><p className="tw-out tw-bad">{err}</p><p className="tw-err">Nothing answers at {url}. <Link to="/qnx?to=twin">Replay the recording</Link></p></>
           : !f ? <p className="tw-out tw-wait">{loading ? `Loading recording ${file}.json` : url ? `waiting for ${url}` : ''}</p>
           : <p className={'tw-out' + (chips[chips.length - 1][1] ? '' : ' tw-bad')}>{chips.map(([text], i) => (i ? ', ' + text.charAt(0).toLowerCase() + text.slice(1) : text)).join('')}</p>}
       </div>

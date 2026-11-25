@@ -143,3 +143,10 @@
 .fw-ch p.fw-chv.fw-fail, .fw-ch p.fw-chv.fw-over { color:var(--bad); font-weight:600; }
 .fw-series { display:inline; } .fw-series summary { display:inline; margin-left:5px; font-size:15px; color:var(--link); }
 .fw-series[open] summary { margin-right:6px; }
+
+/* README's "Verify in 2 minutes", above the wall */
+.fw-verify { margin:0 0 28px; padding:18px 22px; border:1px solid var(--rule); border-radius:var(--r); background:#fff; }
+.fw-verify h2 { font-size:24px; margin:0 0 10px; }
+.fw-verify ol { margin:0; padding-left:22px; }
+.fw-verify li { margin:6px 0; } .fw-verify li code { font:14px/1.4 var(--mono); overflow-wrap:anywhere; }
+.fw-verify li span { display:block; color:var(--ink3); font-size:14.5px; }

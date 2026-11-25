@@ -1,12 +1,14 @@
-// The site map: one lazy chunk per page, the four navigation groups, and the document title of every route.
+// The site map: one lazy chunk per view, the five pages (a page's views are its tabs, in the row under the bar), the old
+// routes that moved, and the document title of every route.
 import { createElement, lazy, useState, type ComponentType } from 'react';
 
 type Loader = () => Promise<{ default: ComponentType<any> }>;
 const LOAD: Record<string, Loader> = {
-  '/': () => import('../pages/Home'), '/attack': () => import('../pages/Attack'), '/twin': () => import('../pages/Twin'),
-  '/station': () => import('../pages/Station'), '/therapies': () => import('../pages/Therapies'), '/or': () => import('../pages/OperatingRoom'),
-  '/arm': () => import('../pages/Arm'), '/bedside': () => import('../pages/Bedside'), '/dashboard': () => import('../pages/Dashboard'),
-  '/trace': () => import('../pages/Trace'), '/faults': () => import('../pages/Faults'), '/runs': () => import('../pages/Runs'),
+  '/': () => import('../pages/Home'), '/qnx': () => import('../pages/Qnx'),
+  '/attack': () => import('../pages/Attack'), '/attack/beds': () => import('../pages/Station'),
+  '/product': () => import('../pages/Therapies'), '/product/or': () => import('../pages/OperatingRoom'),
+  '/product/arm': () => import('../pages/Arm'), '/product/bedside': () => import('../pages/Bedside'),
+  '/verify': () => import('../pages/Faults'), '/verify/runs': () => import('../pages/Runs'), '/verify/engineering': () => import('../pages/Dashboard'),
 };
 // A warmed page is kept here as a plain component. A lazy() wrapper that has never rendered suspends on its first render even
 // when its chunk is already in memory, and Suspense then commits the empty fallback for a few hundred milliseconds.
@@ -32,17 +34,23 @@ export function warmAll() {
 export type Group = { label: string; pages: [path: string, label: string][] };
 export const GROUPS: Group[] = [
   { label: 'Overview', pages: [['/', 'Overview']] },
-  { label: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/twin', 'CPU hog: flat vs priority plan'], ['/station', 'Two beds']] },
-  { label: 'Therapies', pages: [['/therapies', 'Six therapies'], ['/or', 'Operating room'], ['/arm', 'Surgical arm'], ['/bedside', 'Bedside monitor']] },
-  { label: 'Evidence', pages: [['/trace', 'Kernel trace'], ['/faults', 'Fault wall'], ['/runs', 'All runs'], ['/dashboard', 'Engineering view']] },
+  { label: 'How QNX makes it safe', pages: [['/qnx', 'How QNX makes it safe']] },
+  { label: 'Attacks', pages: [['/attack', 'Nine attacks'], ['/attack/beds', 'Two beds']] },
+  { label: 'The product', pages: [['/product', 'Six therapies'], ['/product/or', 'Operating room'], ['/product/arm', 'Surgical arm'], ['/product/bedside', 'Bedside monitor']] },
+  { label: 'Verify', pages: [['/verify', 'Fault wall'], ['/verify/runs', 'All runs'], ['/verify/engineering', 'Engineering view']] },
 ];
+/** the twelve-page site's routes (README, docs and media link to them): each opens its new place, its query kept */
+export const MOVED: Record<string, string> = {
+  '/twin': '/qnx?to=twin', '/trace': '/qnx?to=trace', '/station': '/attack/beds', '/therapies': '/product', '/or': '/product/or',
+  '/arm': '/product/arm', '/bedside': '/product/bedside', '/faults': '/verify', '/runs': '/verify/runs', '/dashboard': '/verify/engineering',
+};
 export const groupOf = (pathname: string) => GROUPS.find(g => g.pages.some(([p]) => p === pathname));
 
 export const HOME_TITLE = 'VitalLoop: untrusted AI at the bedside, made safe by QNX 8.0';
 const TITLES: Record<string, string> = {
-  '/attack': 'Nine attacks', '/twin': 'CPU hog: flat vs priority plan', '/station': 'Two beds', '/therapies': 'Six therapies', '/or': 'Operating room',
-  '/arm': 'Surgical arm', '/bedside': 'Bedside monitor', '/dashboard': 'Engineering view', '/trace': 'Kernel trace', '/faults': 'Fault wall', '/runs': 'All runs',
+  '/qnx': 'How QNX makes it safe', '/attack': 'Nine attacks', '/attack/beds': 'Two beds', '/product': 'Six therapies', '/product/or': 'Operating room',
+  '/product/arm': 'Surgical arm', '/product/bedside': 'Bedside monitor', '/verify': 'Fault wall', '/verify/runs': 'All runs', '/verify/engineering': 'Engineering view',
 };
 export const titleOf = (pathname: string) => pathname === '/' ? HOME_TITLE : `${TITLES[pathname] || 'Page not found'} | VitalLoop`;
 /** full-viewport device displays: no footer under them */
-export const FULL = ['/or', '/dashboard'];
+export const FULL = ['/product/or', '/verify/engineering'];

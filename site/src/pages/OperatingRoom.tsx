@@ -79,11 +79,11 @@ function RunMenu({ run }: { run: string }) {
         {open && (
           <motion.nav aria-label="Operating room recordings" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: still ? 0 : .14 }}>
             {OR_RUNS.map(([n, what]) => (
-              <Link key={n} to={n === DEFAULT ? '/or' : '/or?run=' + n} aria-current={n === run ? 'page' : undefined} onClick={() => setOpen(false)}>
+              <Link key={n} to={n === DEFAULT ? '/product/or' : '/product/or?run=' + n} aria-current={n === run ? 'page' : undefined} onClick={() => setOpen(false)}>
                 <code>{n}.json</code><span>{what}</span>
               </Link>
             ))}
-            <Link className="or-menu-all" to="/runs" onClick={() => setOpen(false)}>All recorded runs</Link>
+            <Link className="or-menu-all" to="/verify/runs" onClick={() => setOpen(false)}>All recorded runs</Link>
           </motion.nav>
         )}
       </AnimatePresence>
@@ -435,7 +435,7 @@ function Display({ run, start }: { run: string; start: number | null }) {
             : <><span className="or-legend" title={NEVER}>Fields never recorded are omitted (<NR />: not recorded). Trends are the recorded 1 Hz values, not waveforms. calc = derived from recorded values.</span>
               <span className="or-keys">Arrows 1 s (shift 10 s), space plays, [ ] faults</span></>}
           <span className="or-src">{M ? <>Replaying <a href={RUNS + M.file}>{M.file}</a>{M.rec.partial && <> <em className="or-partial">partial: frames to {mmss(M.rec.end!)} of {mmss(END)}</em></>}
-            {run !== DEFAULT && <>, or <Link to="/or">{DEFAULT}</Link></>}</> : '-'}</span>
+            {run !== DEFAULT && <>, or <Link to="/product/or">{DEFAULT}</Link></>}</> : '-'}</span>
         </div>
       </footer>
       <div className="or-sr" aria-live="polite">{said}</div>

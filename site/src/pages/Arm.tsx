@@ -120,7 +120,7 @@ export default function Arm() {
               fallback withdraws the tool. Left: the same run with the guard off.</p>
             <p className="arm-note">Geometry and tissue are illustrative (<a href={REPO + 'core/arm.hpp'}><code>core/arm.hpp</code></a>). The replay
               starts just before the slip; drag the slider, or press Play at the end, to watch from the surgery's start.</p>
-            <details className="arm-dev"><summary>For developers</summary><p className="arm-note"><code>#/arm?t=&lt;s&gt;</code> opens the replay paused at s seconds.</p></details>
+            <details className="arm-dev"><summary>For developers</summary><p className="arm-note"><code>#/product/arm?t=&lt;s&gt;</code> opens the replay paused at s seconds.</p></details>
           </section>
         </div>
       </div>

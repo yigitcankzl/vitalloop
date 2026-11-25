@@ -86,18 +86,18 @@ STILLS=(
   "$OUT/home.png|1920|1080|$BASE#/?still=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
   "$OUT/hero-3d.png|1920|1080|$BASE#/?still=903.3|open-rogue-signal + secure-rogue-signal, t=903.3 (the refusal frame)"
   "$OUT/attack.png|1920|1080|$BASE#/attack?tab=1&t=$T1|open-rogue-signal + secure-rogue-signal, t=$T1"
-  "$OUT/monitor-icu.png|1920|1080|$BASE#/bedside?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
-  "$OUT/monitor-apnea.png|1920|1080|$BASE#/bedside?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
-  "$OUT/dashboard-qnx.png|1920|1080|$BASE#/dashboard?replay=secure-1cpu-all-faults&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
-  "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE#/twin?replay=1&still=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
+  "$OUT/monitor-icu.png|1920|1080|$BASE#/product/bedside?run=secure-bed-icu&t=1847|secure-bed-icu, t=1847"
+  "$OUT/monitor-apnea.png|1920|1080|$BASE#/product/bedside?run=secure-bed-apnea&t=1223|secure-bed-apnea, t=1223"
+  "$OUT/dashboard-qnx.png|1920|1080|$BASE#/verify/engineering?replay=secure-1cpu-all-faults&from=2400&pause=1|secure-1cpu-all-faults, t=2400"
+  "$ROOT/docs/twin-cpu-hog.png|1920|1080|$BASE#/qnx?part=twin&replay=1&still=2400|twin-cpu-hog-L + twin-cpu-hog-R, t=2400"
 )
-[ -n "$OR_T" ] && STILLS+=("$OUT/or-arm.png|1920|1080|$BASE#/arm?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)")
+[ -n "$OR_T" ] && STILLS+=("$OUT/or-arm.png|1920|1080|$BASE#/product/arm?t=$OR_T|or-arm-guarded + or-arm-unguarded, t=$OR_T (tear at $TEAR)")
 # the therapies page: one image per panel whose recording is committed
 for p in "anes:or-anesthesia" "ins:ap-overdose ap-overdose-unguarded" "knee:exo-plan exo-flat"; do
   id=${p%%:*}; have=()
   for r in ${p#*:}; do [ -s "$RUNS/$r.json" ] && have+=("$r"); done
   if [ ${#have[@]} -eq 0 ]; then echo "render-media: devices panel '$id' skipped (no recording: ${p#*:})"; continue; fi
-  STILLS+=("$OUT/devices-$id.png|1920|1080|$BASE#/therapies?panel=$id&t=2400&solo=1|${have[*]}, t=2400")
+  STILLS+=("$OUT/devices-$id.png|1920|1080|$BASE#/product?panel=$id&t=2400&solo=1|${have[*]}, t=2400")
 done
 for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
   | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 15000'   # 15 s: the 3D home hero loads three.js and compiles its shaders first

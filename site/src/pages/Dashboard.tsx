@@ -1,4 +1,4 @@
-// #/dashboard: the engineering dashboard, full page. Port of web/index.html.
+// #/verify/engineering: the engineering dashboard, full page. Port of web/index.html.
 //   ?replay=<run>            a recorded run (docs/qnx-runs/<run>.json; the old '../docs/qnx-runs/<run>.json' form is accepted)
 //   &from=<s>                frames before s are there at once (the trends show them), playback starts there
 //                            (without it: at the recording's first frame)
@@ -28,11 +28,11 @@ export default function Dashboard() {
   const embed = q.get('embed') === '1';
   // What is shown and the way back to the list of runs: in the screen's own header row (one line above an ?embed=1 panel).
   const page = (what: ReactNode, el: (lead: ReactNode) => ReactNode, tp = false) => {
-    const lead = <><Link to="/runs">All runs</Link>{what}</>;
+    const lead = <><Link to="/verify/runs">All runs</Link>{what}</>;
     return (
       <div className={'db-page' + (tp ? ' db-hastp' : '') + (embed ? ' db-pembed' : '')}>
         <h1 className="db-vh">Engineering view: the dashboard</h1>
-        {embed && <p className="db-ph"><Link to="/runs">All runs</Link><span>{what}</span></p>}
+        {embed && <p className="db-ph"><Link to="/verify/runs">All runs</Link><span>{what}</span></p>}
         {embed ? <div style={{ maxWidth: 1100, margin: '0 auto', padding: 16 }}>{el(null)}</div> : el(lead)}
       </div>
     );
@@ -45,7 +45,7 @@ export default function Dashboard() {
   if (!KNOWN.has(run)) return (
     <div className="db-page">
       <h1 className="db-vh">Engineering view: the dashboard</h1>
-      <div className="screen db-none" role="alert"><strong>No recording named {run}</strong><span>See <Link to="/runs">all recorded runs</Link>.</span></div>
+      <div className="screen db-none" role="alert"><strong>No recording named {run}</strong><span>See <Link to="/verify/runs">all recorded runs</Link>.</span></div>
     </div>
   );
   const stillAt = q.get('still'), paused = q.get('pause') === '1' || (stillAt !== null && isFinite(+stillAt));

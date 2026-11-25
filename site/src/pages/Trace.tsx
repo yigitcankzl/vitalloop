@@ -1,7 +1,6 @@
-// Kernel trace: the scheduler timeline around the kill of a runaway AI. Port of web/sched.html.
+// Kernel trace: the scheduler timeline around the kill of a runaway AI. Port of web/sched.html; a section of #/qnx.
 // Data: docs/media/trace-cpu-hog-plan.json (scripts/kev-timeline.py from docs/qnx-runs/trace-cpu-hog-plan.kev).
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { animate, useInView, useReducedMotion } from 'motion/react';
 import { REPO, RUNS, doc } from '../lib/rec';
 import { usePlayback } from '../lib/playback';
@@ -221,24 +220,24 @@ export default function Trace() {
   const zseek = (ms: number) => { const to = ms / 1e3 - SPAN / 2;
     if (press.current > 1) { fly.current?.stop(); setZa(clamp(to)); } else { if (press.current) press.current++; flyTo(to); } };
 
-  const h1 = <h1>The runaway AI only gets the CPU nobody above it wants</h1>;
+  const h1 = <h2 id="trace-h">Kernel trace: the runaway AI only gets the CPU nobody above it wants</h2>;
   if (err) return (
-    <div className="wrap tr-page"><header className="ph">{h1}</header>
+    <section id="trace" aria-labelledby="trace-h" className="wrap tr-page"><header className="ph">{h1}</header>
       <p className="tr-fail" role="alert">The trace data (<code>docs/{SRC}</code>) could not be loaded: {err}. Make it with <code>scripts/kev-timeline.py
-        docs/qnx-runs/trace-cpu-hog-plan.kev -o docs/media/trace-cpu-hog-plan.json</code>. Nothing is drawn in its place.</p></div>
+        docs/qnx-runs/trace-cpu-hog-plan.kev -o docs/media/trace-cpu-hog-plan.json</code>. Nothing is drawn in its place.</p></section>
   );
   if (!m) return (
-    <div className="wrap tr-page tr-loading"><header className="ph">{h1}
+    <section id="trace" aria-labelledby="trace-h" className="wrap tr-page tr-loading"><header className="ph">{h1}
       <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority 10 on one CPU.</p></header>
       {/* the chart's final box while the trace loads: its transport, disabled, and the room of the drawing */}
       <div className="tr-fig" aria-busy="true"><div className="tr-wait" inert><Transport tone="paper" t={0} from={0} to={1} playing={false} onToggle={noop} onSeek={noop} rate={1} rates={[1]} onRate={noop} jumps={JUMPS.map(label => ({ t: 0, label }))} /></div>
-        <div className="tr-plot tr-hold" role="status">Loading recording trace-cpu-hog-plan.json</div></div></div>
+        <div className="tr-plot tr-hold" role="status">Loading recording trace-cpu-hog-plan.json</div></div></section>
   );
 
   const { S, sig, death, rsp, restart, prio, gd, lastBefore, inSpin, afterSig, fbSends, IV, secs, dps, before, fnSec, fnMs, spinSec, rows, hz } = m, h = D.header;
   const nIn = (r: string) => IV.filter(v => v.lane === r && v.a >= a && v.a < a + SPAN).length;
   return (
-    <div className="wrap tr-page">
+    <section id="trace" aria-labelledby="trace-h" className="wrap tr-page">
       <header className="ph">
         {h1}
         <p className="lede tr-lede">A QNX kernel trace of VitalLoop's untrusted AI controller spinning in SCHED_FIFO at priority {prio('primary')} on one CPU.
@@ -265,7 +264,7 @@ export default function Trace() {
 
       <div className="tr-two">
         <section>
-          <h2>20 ms under the microscope</h2>
+          <h3>20 ms under the microscope</h3>
           <p className="tr-h">{f3(a)} to {f3(a + SPAN)} s: guardian dispatched {nIn('guardian')} times, patient model {nIn('patient')}, primary {nIn('primary')}. Dots: messages a process
             sent (hollow: pulses). Click the trace above or drag the bar to move the window; its time is the window's centre.</p>
           {/* the window's transport: its clock is the window's centre, so a jump lands the event in the middle */}
@@ -278,7 +277,7 @@ export default function Trace() {
           </div>
         </section>
         <section>
-          <h2>Every second of the trace</h2>
+          <h3>Every second of the trace</h3>
           <p className="tr-h">CPU share from RUNNING time, and how many times the kernel dispatched each VitalLoop process (THRUNNING events).</p>
           <div className="tr-tblw" tabIndex={0} role="region" aria-label="CPU share and dispatches, every second of the trace">
             <table className="tr-tbl">
@@ -298,7 +297,7 @@ export default function Trace() {
 
       <div className="tr-two tr-how">
         <section>
-          <h2>How this was recorded</h2>
+          <h3>How this was recorded</h3>
           <dl className="tr-dl">
             <dt>Target</dt><dd>QNX {h.TRACE_SYS_RELEASE} (kernel build {h.TRACE_SYS_VERSION}), the instrumented kernel <code>procnto-smp-instr</code>, {h.TRACE_MACHINE} in
               QEMU, <b>{h.TRACE_CPU_NUM} vCPU</b> (trace header; QEMU per <a href={RUNS + 'README.md'}>docs/qnx-runs/README.md</a>)</dd>
@@ -316,17 +315,17 @@ export default function Trace() {
           </dl>
         </section>
         <section>
-          <h2>What this trace does not show</h2>
+          <h3>What this trace does not show</h3>
           <ul className="tr-miss">
             <li>Priorities. This capture's thread events carry a pid and a tid only, so the priority labels come from the build's source, not from the kernel.</li>
             <li>Time inside kernel calls and interrupt handlers as separate events (filtered out by <code>-F1 -F2</code>); it is counted in the thread that was running.</li>
             <li>The other half of the comparison: the same runaway with flat priorities has not been traced yet. Its recorded outcome, side by side with the plan,
-              is on <Link to="/twin?replay=1">CPU hog: flat vs priority plan</Link>.</li>
+              is in the section above (flat priorities vs the priority plan).</li>
             <li>Why priorities rather than CPU partitions or HAM: adaptive partitioning is discontinued in QNX 8.0, and HAM is deprecated with PLMS as its
               replacement, which VitalLoop uses (<a href={doc('submission/qnx-showcase.md')}>sources</a>).</li>
           </ul>
         </section>
       </div>
-    </div>
+    </section>
   );
 }

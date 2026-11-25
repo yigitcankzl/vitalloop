@@ -1,5 +1,5 @@
 // The bedside monitor: one recorded QNX run replayed as the monitor at the bed would show it. Port of web/monitor.html.
-// Route: #/bedside?run=<name>&from=<s>&x=<1|5|20|60>&t=<s, opens paused>&embed=1. Embedded: <Bedside embed run from x />.
+// Route: #/product/bedside?run=<name>&from=<s>&x=<1|5|20|60>&t=<s, opens paused>&embed=1. Embedded: <Bedside embed run from x />.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -137,7 +137,7 @@ function Player({ run, from, x, paused, atEnd, embed, sync, qFrom, qX }: { run: 
             <p className="cap bs-legend">On the MAP strip the bold line is the pressure the guardian doses on, the thin line is the arterial line and the dashed white line is the cuff.
               The dotted line is the alarm floor and the dashed blue line is the clinician's MAP target, when the recording has one. EtCO2 (bold) and respiratory rate (dashed) share one scale.</p>
             <p className="cap bs-legend">Alarm priorities follow IEC 60601-1-8: !!! high, !! medium, ! low. An outlined alarm is latched: its condition ended and it stays until a clinician acknowledges it.</p>
-            <p className="cap bs-legend">Space plays or pauses, the arrow keys move 5 seconds (60 seconds with shift, or with Page Up and Page Down), Home and End go to the ends of the run, and 1, 2, 3 set the speed. <Link to="/runs">All recorded runs</Link></p>
+            <p className="cap bs-legend">Space plays or pauses, the arrow keys move 5 seconds (60 seconds with shift, or with Page Up and Page Down), Home and End go to the ends of the run, and 1, 2, 3 set the speed. <Link to="/verify/runs">All recorded runs</Link></p>
           </div>
           <table className="bs-facts">
             <tbody>
@@ -190,7 +190,7 @@ export default function Bedside(props: Props) {
           </select></label>
       </header>
       {unknown
-        ? <div className="bs-none" role="alert"><b>No recording named {runQ}</b><span>Pick a recorded run above, or see <Link to="/runs">all recorded runs</Link>.</span></div>
+        ? <div className="bs-none" role="alert"><b>No recording named {runQ}</b><span>Pick a recorded run above, or see <Link to="/verify/runs">all recorded runs</Link>.</span></div>
         : player}
     </div>
   );

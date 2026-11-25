@@ -2,8 +2,8 @@
 // Query parameters are kept; a tab hash becomes ?tab=; a ?replay= recording path is re-based on the repository as this app sees it.
 import { REPO, RUNS } from '../../lib/rec';
 
-const ROUTE: Record<string, string> = { home: '/', attack: '/attack', devices: '/therapies', or: '/arm', theatre: '/or', monitor: '/bedside',
-  twin: '/twin', sched: '/trace', faults: '/faults', replay: '/runs', station: '/station', index: '/dashboard' };
+const ROUTE: Record<string, string> = { home: '/', attack: '/attack', devices: '/product', or: '/product/arm', theatre: '/product/or', monitor: '/product/bedside',
+  twin: '/qnx', sched: '/qnx', faults: '/verify', replay: '/verify/runs', station: '/attack/beds', index: '/verify/engineering' };
 
 export type Target = { to?: string; href?: string };
 

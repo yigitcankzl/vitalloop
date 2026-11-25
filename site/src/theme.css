@@ -84,7 +84,7 @@ h2 { font:600 30px/1.1 var(--head); } h2.h2-lg { font-size:clamp(30px, 2.7vw, 37
 code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; } .screen code { background:none; padding:0; }
 @media (max-width:900px) { .ph { padding:28px 0 20px; } .ph h1 { font-size:34px; } }
 
-/* top bar: five groups; the group's pages sit in a slim row under it (its height is --sub, 0px when there is no row) */
+/* top bar: the five pages; a page's tabs sit in a slim row under it (its height is --sub, 0px when the page has no tabs) */
 .bar { position:sticky; top:0; z-index:20; height:var(--bar); display:flex; align-items:center; gap:28px; padding:0 24px; background:rgba(255,255,255,.92); backdrop-filter:blur(8px);
        border-bottom:1px solid var(--rule); font:500 15px/1 var(--body); }
 .bar .logo { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font:600 21px/1 var(--head); }
@@ -128,7 +128,7 @@ code { background:var(--code-bg); border-radius:var(--r-chip); padding:1px 5px; 
 .foot h2 { font:600 15px/1.3 var(--body); letter-spacing:0; color:var(--ink); margin:0 0 6px; }
 .foot ul { list-style:none; margin:0; padding:0; } .foot li { padding:2px 0; }
 .foot a { color:var(--ink2); text-decoration:none; border-bottom:1px solid transparent; transition:color var(--t-hover) var(--ease), border-color var(--t-hover) var(--ease), opacity var(--t-hover) var(--ease); }
-.foot a:hover { color:var(--ink); border-bottom-color:currentColor; } .foot a:active { opacity:.7; }
+.foot a:hover { color:var(--ink); border-bottom-color:currentColor; } .foot a:active { opacity:.7; } .foot h2 a { color:var(--ink); }
 .foot-end { display:flex; align-items:baseline; justify-content:space-between; gap:16px 40px; margin-top:22px; padding-top:14px; border-top:1px solid var(--rule); color:var(--ink3); font-size:14px; }
 .foot-end p { margin:0; } .foot-lic { flex:none; }
 @media (max-width:900px) { .foot-cols { grid-template-columns:repeat(3, minmax(0, 1fr)); } }

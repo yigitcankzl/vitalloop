@@ -70,6 +70,6 @@ QNX builds: [`BUILD.md`](BUILD.md).
 
 The recordings are in [`qnx-runs/`](qnx-runs/), from QNX 8.0 in QEMU. Each run has a `.txt` file (event log,
 reaction-time table and summary) and a `.json` file (the recorded frames). [`qnx-runs/README.md`](qnx-runs/README.md)
-says which build recorded each run. To replay any `.json` without a target, open `web/app/index.html#/runs`. Kernel evidence
+says which build recorded each run. To replay any `.json` without a target, open `web/app/index.html#/verify/runs`. Kernel evidence
 (secpol denials, server-monitor, traces) is in `secure-kernel-evidence.txt`, `secpolmonitor.txt` and
 `qnx-os-evidence.txt`.

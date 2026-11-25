@@ -253,6 +253,7 @@ export default function Faults() {
         <p className="lede">One row per fault in the committed QNX 8.0 runs: each reaction's bar runs to what was measured (control cycles or
           seconds), fastest to slowest across its runs, against the budget line. Open a fault for each run, its log and its replay.</p>
       </header>
+      <Verify />
 
       <div className="fw-sum" aria-live="polite">
         {!d ? <p className="fw-sum-main" role="status">Loading recording fault-wall.json</p> : <>
@@ -264,7 +265,7 @@ export default function Faults() {
               : <><b className="num">{n('fail')}</b> failed (no reaction seen)</>}</span>
             <span><b className="num">{rows.length}</b> recorded reactions, {plural(faults.length, 'fault type', 'fault types')}, {plural(runs, 'run', 'runs')}</span>
           </p>
-          <p className="fw-sum-rest">{runs} of the {ALL_RUNS.size} recorded runs on <Link to="/runs">All runs</Link> have timed fault reactions on this wall.
+          <p className="fw-sum-rest">{runs} of the {ALL_RUNS.size} recorded runs on <Link to="/verify/runs">All runs</Link> have timed fault reactions on this wall.
             Also on the wall: {plural(n('unbudgeted'), 'reaction', 'reactions')} without a budget, {n('skipped')} not exercised, {n('comparison')} from comparison runs.</p>
         </>}
       </div>
@@ -339,5 +340,24 @@ export default function Faults() {
         <Tail d={d} />
       </>}
     </div>
+  );
+}
+
+// README.md's "Verify in 2 minutes": the three commands, from the repository root
+const CMDS: [string, string][] = [
+  ['scripts/demo.sh', 'replay the recorded QNX runs in a browser, no QNX needed'],
+  ['cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build', 'host checks for every therapy, about 1 min'],
+  ['python3 tests/claims_check.py', 'the headline numbers against the recordings they cite'],
+];
+function Verify() {
+  return (
+    <section className="fw-verify" aria-labelledby="fw-verify-h">
+      <h2 id="fw-verify-h">Verify in 2 minutes</h2>
+      <ol>{CMDS.map(([c, what]) => <li key={c}><code>{c}</code><span>{what}</span></li>)}</ol>
+      <p className="cap"><a href={REPO + 'tests/claims_check.py'}><code>tests/claims_check.py</code></a> matches every headline number in the README, the
+        submission docs and this site against the line of the recording it cites, and fails if one no longer matches; CI runs it.{' '}
+        <code>scripts/demo.sh qnx</code> boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. Each judging criterion, mapped to
+        code lines and evidence: <a href={doc('for-judges.md')}>docs/for-judges.md</a>.</p>
+    </section>
   );
 }
