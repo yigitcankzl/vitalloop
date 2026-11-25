@@ -8,7 +8,7 @@ import { fmt2 } from '../dashboard/model';
 // the phone's run switch ("<pill> off" / "<pill> on", as the home page's "Unsecured / Secured"); rm: the same layer, said in
 // full under the left screen; tries / stop: what the attack attempts and what stops it, worded from `why` (tries opens a sentence).
 export type Attack = { tab: string; name: string; lo: string; ro: string; l: [string, number]; r: [string, number]; layer: string; pill: string; rm: string; tries: string; stop: string; why: string };
-// the open images also run every process as root: each pair differs in the policy and the AIs' uids (control: README "The policy and the uid are both needed")
+// the open images also run every process as root: each pair differs in the policy and the AIs' uids (controls: README "Two layers, each tried alone")
 const POL = 'its security policy and AI uids', POL_RM = 'the security policy, which the kernel enforces, and a non-root uid per AI (here every process runs as root)';
 const CEIL = 'its security policy, AI uids and priority ceiling', CEIL_RM = 'the security policy, a non-root uid per AI and the priority ceiling (procnto -P39), all enforced by the kernel (here every process runs as root)';
 export const without = (a: Attack) => 'QNX 8.0 without ' + a.layer, withIt = (a: Attack) => 'QNX 8.0 with ' + a.layer;
