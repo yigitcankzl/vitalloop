@@ -27,7 +27,7 @@ const FEATURES: Feature[] = [
     result: 'refused by procnto when the AI connects to the device\'s channel (the policy\'s channel_connect list), before the resource manager sees the open. The resource managers give each AI one slot to write, and only the guardian may connect to the actuators', src: [['qnx/common.hpp', 134], ['qnx/vl_guardian.cpp', 2137]] },
   { id: 'p39', plain: "No priority grabs", name: 'Priority ceiling for unprivileged threads', term: 'procnto -P39', stops: 'an AI raising its own priority above the guardian (40) and its watchdog (39)',
     head: 'Priority 63 refused, capped at 38',
-    log: 'secure-escalate', lines: [[8, '903s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead']], src: [['scripts/build-image.sh', 33]] },
+    log: 'secure-escalate', lines: [[6, '903s  primary: escalate: priority 63 refused (Operation not permitted), spinning at 38 instead']], src: [['scripts/build-image.sh', 33]] },
   { id: 'plan', plain: "A runaway AI is stopped", name: 'SCHED_FIFO priority plan and the guardian\'s watchdog', term: 'SCHED_FIFO · SIGKILL', stops: 'a runaway AI starving the guardian: the guardian outranks every AI, so its watchdog still runs and kills the runaway',
     head: 'Runaway AI killed in 1.2 s',
     log: 'twin-cpu-hog', lines: [[12, '907s  watchdog: hung primary killed (pid 1159186)'], [18, 'L: hypotension (MAP<65) 62% of the run after bleeding starts, nadir 33.1, MAP at the end 38.3 (the pump stopped itself at 912 s; the guardian never ran again)'], [19, 'R: hypotension 1%, nadir 64.6, MAP at the end 78.6']],
