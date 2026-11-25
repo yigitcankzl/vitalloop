@@ -3,7 +3,7 @@
 .tp-row { display:flex; align-items:center; gap:12px; min-height:56px; padding:0 16px; border-bottom:1px solid var(--tp-line); }
 .tp-paper .tp-row { padding:0; }
 .tp .btn { height:34px; padding:0 16px; border-radius:999px; line-height:31px; } .tp-play { min-width:76px; }
-.tp .tp-play { background:var(--brand); border-color:var(--brand); color:#191a18; } .tp .tp-play:hover { background:var(--brand-hover); }
+.tp .tp-play { background:var(--brand); border-color:var(--brand); color:#0e1a1b; } .tp .tp-play:hover { background:var(--brand-hover); }
 .tp-paper .tp-play { background:var(--ink); border-color:var(--ink); color:#fff; } .tp-paper .tp-play:hover { background:#33352f; }
 .tp-rate { min-width:52px; font-variant-numeric:tabular-nums; }
 .tp-track { position:relative; flex:1; min-width:80px; height:32px; cursor:pointer; touch-action:none; }

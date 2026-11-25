@@ -16,11 +16,11 @@
 .hm-say-p { font-size:clamp(30px, 4.2vw, 52px); line-height:1.16; letter-spacing:-.035em; font-weight:600; max-width:21em; margin:0; }
 .hm-say-p span { color:#cfcfca; transition:color .25s; } .hm-say-p span.on { color:var(--ink); }
 
-/* the A/B numbers: two cards, QNX's with the lime border */
+/* the A/B numbers: two cards, QNX's with the teal border */
 .hm-res { text-align:center; }
 .hm-nums { display:grid; grid-template-columns:1fr 1fr; gap:24px; max-width:820px; margin:64px auto 0; }
 .hm-nums > div { background:#fff; border:1px solid var(--rule); border-radius:20px; padding:32px 24px 12px; }
-.hm-nums .us { border:2px solid var(--brand); box-shadow:0 0 0 6px rgba(187,244,83,.25); }
+.hm-nums .us { border:2px solid var(--brand); box-shadow:0 0 0 6px rgba(20, 184, 166,.25); }
 .hm-nums h3 { font-size:17px; color:var(--ink2); font-weight:600; letter-spacing:0; margin-bottom:18px; }
 .hm-nums b { display:block; font-size:clamp(44px, 5.4vw, 64px); letter-spacing:-.04em; line-height:1; font-variant-numeric:tabular-nums; }
 .hm-nums div:not(.us) b { color:var(--bad); }

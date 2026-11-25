@@ -1,6 +1,6 @@
 /* The 3D hero (class prefix w3-): a dark window holding the stage. Its bar names the two beds with their MAP; under the stage the deck
    (play, the subtitle line with the patient clock, the scene scrubber); at the end, the outcome card over the stage. */
-.w3 { margin:0; position:relative; --w3-good:#4a7a0c; }
+.w3 { margin:0; position:relative; --w3-good:#0f766e; }
 .w3-win { position:relative; border-radius:14px; background:#20211e; box-shadow:var(--shadow); overflow:hidden; }
 .w3-bad { color:#ff8a78; } .w3-good { color:var(--brand); }
 
@@ -59,8 +59,8 @@
 .w3-flat { height:auto; min-height:320px; background:var(--night); } .w3-flat .w3-end { position:static; min-height:320px; }
 
 /* the deck: play, the subtitle with the clock, the scenes */
-.w3-deck { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:4px 18px; align-items:center; padding:14px 18px 12px; background:#121312; color:#fff; }
-.w3-play { all:unset; box-sizing:border-box; grid-row:span 2; width:46px; height:46px; display:grid; place-items:center; border-radius:50%; background:var(--brand); color:#191a17; cursor:pointer; }
+.w3-deck { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:4px 18px; align-items:center; padding:14px 18px 12px; background:#0b1516; color:#fff; }
+.w3-play { all:unset; box-sizing:border-box; grid-row:span 2; width:46px; height:46px; display:grid; place-items:center; border-radius:50%; background:var(--brand); color:#0e1a1b; cursor:pointer; }
 .w3-play:hover { background:var(--brand-hover); } .w3-play:focus-visible { outline:3px solid #fff; outline-offset:2px; } .w3-play:disabled { opacity:.5; cursor:default; }
 .w3-play svg { width:20px; height:20px; display:block; }
 .w3-capline { display:flex; align-items:baseline; gap:16px; margin:0; min-height:2.7em; font-size:clamp(16px, 1.6vw, 20px); line-height:1.35; letter-spacing:-.015em; text-wrap:balance; }

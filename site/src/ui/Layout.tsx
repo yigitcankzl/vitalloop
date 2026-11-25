@@ -5,8 +5,8 @@ import { FULL, GROUPS, groupOf, titleOf, warm, warmAll } from './routes';
 import Footer from './Footer';
 
 export const Logo = () => (
-  <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#191a17" />
-    <path d="M5 17h5l2-5 3 10 2.5-7 1.5 2H27" fill="none" stroke="#bbf453" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" /></svg>
+  <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#0e1a1b" />
+    <path d="M5 17h5l2-5 3 10 2.5-7 1.5 2H27" fill="none" stroke="#14b8a6" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" /></svg>
 );
 const SUB = '68px';   // the sub-page row (16 px above a 46 px .seg, and air under it); pages read it as var(--sub)
 const NAV = GROUPS.filter(g => g.pages[0][0] !== '/');

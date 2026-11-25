@@ -28,9 +28,9 @@
 /* how it works */
 .hm-diagram { margin-top:8px; }
 .hm-diagram svg { width:100%; height:auto; display:block; }
-.hm-bx { fill:#fff; stroke:#c9c9c4; stroke-width:1.5; }
-.hm-dt { fill:#191a17; font:700 20px var(--head); letter-spacing:-.02em; }
-.hm-ds { fill:#5a5b59; font:14.5px var(--body); } .hm-dm { fill:#5a5b59; font:13.5px var(--body); }
+.hm-bx { fill:#fff; stroke:#c2cfcd; stroke-width:1.5; }
+.hm-dt { fill:#0e1a1b; font:700 20px var(--head); letter-spacing:-.02em; }
+.hm-ds { fill:#50605f; font:14.5px var(--body); } .hm-dm { fill:#50605f; font:13.5px var(--body); }
 .hm-dcode { fill:#b8321f; font:13px var(--mono); }
 .hm-eperm { transform-box:fill-box; transform-origin:center; }
 .hm-dg-note { margin-top:12px; max-width:none; }

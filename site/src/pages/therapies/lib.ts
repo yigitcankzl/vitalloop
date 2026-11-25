@@ -6,8 +6,8 @@ export const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0'
 export const DEG = 180 / Math.PI;
 // chart colours on paper (the charts are evidence plots, light with ink axes); the device views are dark screens with the clinical colours
 // who drives: the AI green (--ok), the fallback amber (--warn); blue is the site's link colour and means nothing else (BIS is ink)
-export const C = { ai: '#4a7a0c', fb: '#a15c00', ung: '#b8321f', g: '#4a7a0c', u: '#b8321f', bis: '#191a17', prop: '#6a4c9c', map: '#b8321f',
-  grid: '#e4e5e1', axis: '#676864', txt: '#676864', band: 'rgba(74,122,12,.10)', low: '#b8321f', warn: '#a15c00', mark: '#5a5b59', end: '#a15c00', none: '#b9c1c8' };
+export const C = { ai: '#0f766e', fb: '#a15c00', ung: '#b8321f', g: '#0f766e', u: '#b8321f', bis: '#0e1a1b', prop: '#6a4c9c', map: '#b8321f',
+  grid: '#dde6e4', axis: '#5f6d6c', txt: '#5f6d6c', band: 'rgba(74,122,12,.10)', low: '#b8321f', warn: '#a15c00', mark: '#50605f', end: '#a15c00', none: '#b9c1c8' };
 export const SRC_NAME: Record<string, string> = { primary: 'AI', fallback: 'fallback', unguarded: 'AI, unguarded' };
 export const SRC_COL: Record<string, string> = { primary: C.ai, fallback: C.fb, unguarded: C.ung };
 export const srcName = (s: string) => SRC_NAME[s] || s;

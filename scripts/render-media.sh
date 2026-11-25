@@ -14,7 +14,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 RUNS=$ROOT/docs/qnx-runs
 OUT=$ROOT/docs/media
-CHROME=${CHROME:-$HOME/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell}
+CHROME=${CHROME:-$HOME/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell}
 JOBS=${JOBS:-$(( $(nproc) > 8 ? 8 : $(nproc) ))}
 GIF_MAX=$((6 * 1024 * 1024))
 
