@@ -95,7 +95,7 @@ function RunMenu({ run }: { run: string }) {
 // display scrolls (a narrow or short window) it is a strip in the flow above the display.
 const SCROLLS = '(max-width:1199px), (max-height:732px)';
 function useIntro() {
-  const [show, setShow] = useState(() => { try { return !sessionStorage.getItem('vl-or-intro'); } catch { return false; } });
+  const [show, setShow] = useState(() => { if (location.hash.includes('embed=1')) return false; try { return !sessionStorage.getItem('vl-or-intro'); } catch { return false; } });
   const [flow, setFlow] = useState(() => matchMedia(SCROLLS).matches);
   const close = useCallback(() => { setShow(false); try { sessionStorage.setItem('vl-or-intro', '1'); } catch { /* private mode */ } }, []);
   useEffect(() => { const mq = matchMedia(SCROLLS), f = () => setFlow(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);

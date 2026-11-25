@@ -20,6 +20,7 @@ export default function Layout() {
   const [scrolled, setScrolled] = useState(false);
 
   useLayoutEffect(() => { document.documentElement.style.setProperty('--sub', sub && !bare ? SUB : '0px'); }, [sub, bare]);
+  useLayoutEffect(() => { if (bare) document.documentElement.style.setProperty('--bar', '0px'); else document.documentElement.style.removeProperty('--bar'); }, [bare]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); document.title = titleOf(pathname); }, [pathname]);
   useEffect(() => { warmAll(); }, []);
   // on a phone the page row scrolls sideways: bring the current page into view (horizontally only, so the scroll to the top stays)

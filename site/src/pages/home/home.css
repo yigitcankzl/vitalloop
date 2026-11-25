@@ -70,3 +70,8 @@
 }
 @media (max-width:440px) { .hm-kicker { font-size:18px; } .hm-hero h1 { font-size:40px; } }
 .hm-still .hm-say-p span { transition:none; }
+/* the live operating room: a 1600x800 frame scaled to the column (Home.tsx OrLive); phones get the still instead */
+.hm-or-live { position:relative; aspect-ratio:2 / 1; overflow:hidden; background:#0a1016; }
+.hm-or-live iframe { position:absolute; left:0; top:0; border:0; transform-origin:0 0; }
+.hm-or-still { display:none; }
+@media (max-width:700px) { .hm-or-live { display:none; } .hm-or-still { display:block; } }

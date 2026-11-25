@@ -1,7 +1,7 @@
 // The landing page: the claim, the 3D replay of the recording that backs it (a window with a deck), one sentence, the two recorded
 // A/Bs that show what QNX changes, how a command is checked, the operating-room display, what each QNX feature does here, and how
 // to verify it all yourself.
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useReducedMotion } from 'motion/react';
 import { GITHUB, doc, runLog } from '../lib/rec';
@@ -49,6 +49,19 @@ function Say({ text }: { text: string }) {
     return () => { removeEventListener('scroll', paint); removeEventListener('resize', paint); };
   }, [reduced]);
   return <p ref={el} className="hm-say-p">{text.split(' ').map((w, i) => <span key={i}>{w} </span>)}</p>;
+}
+
+// the operating room itself, live: the wall display drawn at 1600x800 in a frame and scaled to the column (phones keep the still)
+function OrLive() {
+  const box = useRef<HTMLDivElement>(null), [k, setK] = useState(0.7);
+  useEffect(() => { const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setK(e.contentRect.width / 1600)); ro.observe(el); return () => ro.disconnect(); }, []);
+  return (
+    <div className="hm-win hm-or-live" ref={box}>
+      <iframe src="#/product/or?embed=1" title="Operating room wall display, a recorded QNX 8.0 run replaying live" loading="lazy" width={1600} height={800}
+        style={{ transform: `scale(${k})` }} />
+    </div>
+  );
 }
 
 export default function Home() {
@@ -112,7 +125,8 @@ export default function Home() {
         <div className="wrap">
           <h2 id="hm-or-h">One display, four AIs, one patient</h2>
           <p className="lede c">The operating room: fluid and pressor, ventilator, anesthesia and a surgical arm share one ventilated patient. The kernel's refusals and the guardian's restart show up as alarms.</p>
-          <Link className="hm-win" to="/product/or" {...pre('/product/or')}>
+          <OrLive />
+          <Link className="hm-win hm-or-still" to="/product/or" {...pre('/product/or')}>
             <img src={orWall} width={960} height={463} alt="The operating-room wall display replaying the recorded QNX run or-full at 8:50: vitals, the ventilator, anesthesia, fluid and the surgical arm, the QNX processes and the kernel's refusals of the arm AI" />
           </Link>
           <div className="hm-cta"><Link className="pill fill" to="/product/or" {...pre('/product/or')}>Open the operating room</Link><Link className="pill line" to="/product" {...pre('/product')}>See all six therapies</Link></div>
