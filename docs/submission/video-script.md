@@ -1,4 +1,7 @@
-# VitalLoop: demo video (target 2:55, rules: under 3:00, public on YouTube)
+# VitalLoop: demo video (rendered cut 2:10, rules: under 3:00, public on YouTube)
+
+Rendered 2026-11-26: 2:10, 1920x1080, TTS voice (OpenAI.fm, Cedar), captions burned in and as .srt. The shots below run
+in the same order; the cut follows the voice, so the times are about 25% shorter than the table.
 
 One story for engineers who aren't doctors: the AI is never trusted, a small safety checker (the guardian) checks every
 command, a backup takes over on any fault, and QNX makes sure the AI can't go around either. Then we break it twice,
@@ -41,7 +44,7 @@ pops. Shot 5: `tab=4` opens the CPU hog.
 > Same AI, same attack, both on QNX. Left, no security policy: the pump stops. Right: QNX refuses every call.
 >
 > **[2 · 0:09]**
-> I'm Yiğitcan, and this is VitalLoop. AI is starting to dose patients, and AI makes mistakes. So the AI is never
+> This is VitalLoop. AI is starting to dose patients, and AI makes mistakes. So the AI is never
 > trusted. It suggests a dose, a small checker called the guardian checks it, and if anything looks wrong, a simple
 > backup takes over. On QNX every AI is its own process, so the OS decides what it can touch.
 >
