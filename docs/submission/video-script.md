@@ -1,7 +1,8 @@
-# VitalLoop: demo video (rendered cut 2:10, rules: under 3:00, public on YouTube)
+# VitalLoop: demo video (rendered cut 1:58, rules: under 3:00, public on YouTube)
 
-Rendered 2026-11-26: 2:10, 1920x1080, TTS voice (OpenAI.fm, Cedar), captions burned in and as .srt. The shots below run
-in the same order; the cut follows the voice, so the times are about 25% shorter than the table.
+Rendered 2026-11-26: 1:58, 1920x1080, TTS voice (OpenAI.fm, Cedar), captions burned in and as .srt. Story: a real pump
+warning, the question (what stops a wrong AI from reaching the patient?), the answer (the operating system), the live
+refusal, then the recordings. The shot table below is the earlier plan; the rendered cut reuses its shots.
 
 One story for engineers who aren't doctors: the AI is never trusted, a small safety checker (the guardian) checks every
 command, a backup takes over on any fault, and QNX makes sure the AI can't go around either. Then we break it twice,
@@ -38,44 +39,34 @@ simulated patients · illustrative thresholds · not a medical device".
 prints on the live target (the stack log; `pidin` lists root processes only). Shot 1: the moment "Kernel refused ×4"
 pops. Shot 5: `tab=4` opens the CPU hog.
 
-## Transcript (about 340 words; a careful pace, about 130 words a minute)
+## Transcript (rendered cut, 1:58)
 
-> **[1 · 0:00]**
-> Same AI, same attack, both on QNX. Left, no security policy: the pump stops. Right: QNX refuses every call.
+Opens on a real event, asks the question the project answers, then proves it live and from the recordings. The opening
+is sourced: FDA safety communication of July 31, 2015 on the Hospira Symbiq infusion system (remote access through the
+hospital network could change the dose; no patient harm was reported, and the card says so). Shown on screen as title
+cards (no captions burned over them); the .srt carries every line.
+
+> In 2015, the FDA told hospitals to stop using an infusion pump. Someone on the hospital network could change the dose.
 >
-> **[2 · 0:09]**
-> This is VitalLoop. AI is starting to dose patients, and AI makes mistakes. So the AI is never
-> trusted. It suggests a dose, a small checker called the guardian checks it, and if anything looks wrong, a simple
-> backup takes over. On QNX every AI is its own process, so the OS decides what it can touch.
+> Now we're starting to put AI in charge of pumps like that. And AI makes mistakes. It can be wrong. It can crash. It can be attacked.
 >
-> **[3 · 0:36]**
-> This is the real target, QNX 8.0 in QEMU. Each AI runs with its own user ID and security type, and it can't go above
-> priority 38. Now I tell the AI to attack, live. QNX says no.
+> So the real question is: when the AI goes wrong, what stops it from reaching the patient?
 >
-> **[4 · 1:06]**
-> Recorded on two targets. Left: no security policy, everything root. The guardian freezes, the pump stops, and blood
-> pressure is too low 62% of the time. Right: the policy and a user ID per AI. QNX refuses all four calls, and blood
-> pressure never drops too low.
+> Not the AI. You can't ask the thing that failed to catch itself. It has to be the operating system.
 >
-> I tried each layer alone, too. With the policy but the AI as root, it can still stop the guardian, because
-> signalling your own user ID needs no permission. So we use both.
+> This is VitalLoop. Every AI runs as its own untrusted process on QNX 8.0. A small guardian checks every dose, and QNX decides what each AI is allowed to touch.
 >
-> **[5 · 1:42]**
-> Second attack: the AI just burns the CPU. Flat priorities: the guardian never runs again. 62%, the same number,
-> because the fluid stops the same way. With the priority plan, the guardian still runs, kills the AI, and SLM restarts
-> it. 1% of the time.
+> Watch. This is QNX, running live. I tell the AI to attack the pump and the guardian. QNX refuses every call.
 >
-> **[6 · 2:03]**
-> Operating room: four AIs, one patient. The arm's AI is off by 9 millimetres. No guard: it tears a blood vessel, 1,980
-> millilitres lost. With the guard, it stops 5 millimetres from the wall.
+> Here's that attack, recorded on two targets with a simulated patient. No security policy: the guardian freezes, the pump stops, and blood pressure is too low 62% of the time. With QNX's policy and a user ID per AI: zero.
 >
-> **[7 · 2:19]**
-> A tampered model is refused. A signed but broken one gets a test run, its doses never used, and is rejected. The fix
-> goes live only when a clinician confirms.
+> Next, the AI just burns the CPU. Flat priorities: the guardian never runs again. With QNX's priority plan, the guardian kills the AI, SLM restarts it, and blood pressure is too low just 1% of the time.
 >
-> **[8 · 2:32]**
-> Every number here is from a recorded QNX run, and a script in CI checks each one against its log. Simulated patients,
-> not a medical device. The AI can still make mistakes. QNX makes sure it can't get around the guardian.
+> And it's not one pump. An operating room: four AIs, one patient. The arm's map slips 9 millimetres. Without its guard, it tears a vessel: 1,980 millilitres lost. With it, it stops 5 millimetres from the wall.
+>
+> Every number here is from a recorded QNX run, and CI checks each one against its log.
+>
+> AI will keep making mistakes. What matters is what stands between the AI and the patient. In VitalLoop, that's QNX.
 
 ## Where each spoken number comes from
 
