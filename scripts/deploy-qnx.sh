@@ -35,7 +35,7 @@ cd "$(dirname "$0")/.."
 BQ=build-qnx$([ "${ARCH:-x86_64}" = x86_64 ] || echo "-$ARCH"); TA=${ARCH:-x86_64}
 S="-i $KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 R="ssh -p $PORT $S root@127.0.0.1"
-BINS="vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl  vl-arm vl-armctl vl-t1d vl-knee vl-kneectl vl-hostlink"
+BINS="vl-pump vl-patient vl-guardian vl-controller vl-monitor vl-bedctl vl-arm vl-armctl vl-t1d vl-knee vl-kneectl vl-hostlink"
 if [ "$PULSE" != - ]; then
   [ -f "$PULSE/states/StandardMale@0s.json" ] || { echo "no Pulse data in $PULSE (states/StandardMale@0s.json missing)"; exit 1; }
   [ -x $BQ/vl-patient-pulse ] || { echo "build-qnx/vl-patient-pulse missing: scripts/build-qnx.sh <pulse qnx install>"; exit 1; }

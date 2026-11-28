@@ -853,8 +853,8 @@ allow vl_guardian_t self:ability {
 # xprocess_query:1001-1011 (root only, so it does not reach the types that may switch into vl_guardian_t): the
 # guardian reads the AIs' CPU time for their CPU budget (qnx/vl_guardian.cpp CpuWatch, security review): the fluid
 # primary and the other controllers (1001-1005), the arm (1008), anesthesia (1009), insulin (1010) and knee (1011) AIs.
-# high_resolution_timer: the 1 kHz guards' timer has a tolerance below the clock tick (qnx/common.hpp Ticker; also
-# `on -T vl_guardian_t  hrt`). trace: the guardian's events go into the kernel trace (trace_logf) and a trip
+# high_resolution_timer: the 1 kHz guards' timer has a tolerance below the clock tick (qnx/common.hpp Ticker)
+# trace: the guardian's events go into the kernel trace (trace_logf) and a trip
 # stops it (TraceEvent(_NTO_TRACE_STOP)) so tracelogger's ring keeps the seconds before it (the flight recorder,
 # docs/qnx-design.md). Both root only, as the rest of this block.
 
@@ -1235,8 +1235,8 @@ allow vl2_guardian_t self:ability {
 # xprocess_query:2001-2011 (root only, so it does not reach the types that may switch into vl2_guardian_t): the
 # guardian reads the AIs' CPU time for their CPU budget (qnx/vl_guardian.cpp CpuWatch, security review): the fluid
 # primary and the other controllers (2001-2005), the arm (2008), anesthesia (2009), insulin (2010) and knee (2011) AIs.
-# high_resolution_timer: the 1 kHz guards' timer has a tolerance below the clock tick (qnx/common.hpp Ticker; also
-# `on -T vl2_guardian_t  hrt`). trace: the guardian's events go into the kernel trace (trace_logf) and a trip
+# high_resolution_timer: the 1 kHz guards' timer has a tolerance below the clock tick (qnx/common.hpp Ticker)
+# trace: the guardian's events go into the kernel trace (trace_logf) and a trip
 # stops it (TraceEvent(_NTO_TRACE_STOP)) so tracelogger's ring keeps the seconds before it (the flight recorder,
 # docs/qnx-design.md). Both root only, as the rest of this block.
 

@@ -89,15 +89,17 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
     status), so it can reconnect when the guardian or the patient restarts. Abilities otherwise apply to root only.
   - **The superset rule.** Types that can switch into `vl_monitor_t` must hold those read channels too; that is why
     `user_root_t` and `sshd_t` list them.
-  over 30 crashes. With `backoff="0"` for the guardian, the five crashes of `docs/qnx-runs/secure-guardian-restarts.txt`
+- **Restart timing.** SLM's `<SLM:repair backoff="1">` delayed some guardian restarts. With `backoff="0"` for the
+  guardian, each of the five crashes of `docs/qnx-runs/secure-guardian-restarts.txt` is restarted within its budget. The image's `dumper` must run above the patient model's compute thread (12; it runs at 20), or a crashed guardian waits for its core to be
   written (`docs/findings.md`). `slm -R 20/min` still bounds a crash loop.
 - **Persisted state.** It carries a magic number that is also the layout version (`kStateMagic`, now "VLSD") and an FNV-1a checksum, and is written byte-exact
   with `memcpy`. A torn, stale-layout or altered state is not restored. The checksum is not keyed: it catches
   corruption, not a root attacker.
 
 ## The high-resolution timer and the kernel flight recorder
+Both run on the secured image (12 Nov). The flight recorder is recorded: [`qnx-runs/flightrec-arm-hang.txt`](qnx-runs/flightrec-arm-hang.txt) (an arm-hang; the guardian's "hung arm AI killed" user events, codes 4 and 5, are in the frozen kernel trace, and tracelogger stopped at the trip). Under SLM a secured component needs a type, so `scripts/deploy-qnx.sh` starts the recorder from the operator's shell (`user_root_t`, which holds `trace`) rather than as an SLM component.
 - **High-resolution timer for the 1 kHz guards.** The arm's and the knee's guard threads (priority 44) sleep by
-  default with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default), so
+  default with `clock_nanosleep` to each 1 ms deadline. An implicit sleep wakes on the next clock tick (1 ms by default).
   - With `VL_HRT=1` each guard waits for the pulse of a periodic 1 ms timer (`Ticker` in `qnx/common.hpp`). The timer's tolerance is
     set to 10 us, below the clock tick, before it is armed, and that makes it a high-resolution timer (QNX 8.0,
     "Timer tolerance"). The kernel then programs the timer hardware for each expiry instead of rounding it to the tick.
@@ -113,7 +115,7 @@ Run outputs and their index: [`qnx-runs/`](qnx-runs/). Policy: [`../policy/vital
     409 s; [`devices.md`](devices.md#on-qnx)). The likely cause is not measured: on its own grid the guard's
     cycle can sit at the AI's wakeup, so its skipped cycles come close together and reset the rejoin count
     (`core/simplex.hpp`). So the guards stay in phase with their AIs on the tick. Putting the AIs on the timer too would
-    stands as a measurement of the timer, not of the guards as deployed.
+    need the ability for their types and a fixed phase between the two; that is not done.
 - **Kernel flight recorder.** Each guardian event also goes into the kernel trace as a user event (`trace_logf`). It
   sits between the scheduling, message and interrupt events around it.
   - Codes are `_NTO_TRACE_USERFIRST` plus: 0 for other events, 1 fallback engaged, 2 rejoined, 3 lockout, 4 AI
@@ -168,4 +170,4 @@ host link takes both out of the timed path:
 - **Status.** It runs on the secured image: the second devc-ser8250 starts at boot as root under `vl_ser2_t` (the operator's
   type may not grant a uid drop for it: the policy's superset rule), vl-hostlink forwards injections, and the pump's
   actuator lines arrive on the host.
-- **Recorded series** (13 Nov, 2e9cbb0's build, four rounds of three faults each):
+- **Recorded series:** not published: they time QNX services (SLM, server-monitor) as well as VitalLoop, and the QNX licence (4.6(i)) does not allow publishing evaluations of QNX software.

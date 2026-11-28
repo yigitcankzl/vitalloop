@@ -34,7 +34,7 @@ const FEATURES: Feature[] = [
     result: 'with the plan the runaway is killed by the watchdog 6 frames after the fault (1.2 s wall); flat priorities: blood pressure too low 62% of the time, ends at MAP 38', src: [['qnx/common.hpp', 51], ['qnx/vl_guardian.cpp', 1925]] },
   { id: 'slm', plain: "A crashed guardian comes back", name: 'SLM restarts, state in shared memory', term: 'SLM · shm_open', stops: 'a crashed guardian leaving the pump unguarded: SLM starts it again and it restores its state from shared memory',
     head: 'A crashed guardian is restarted',
-    log: 'secure-1cpu-all-faults', lines: [[16, '803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)'], [58, 'guardian-crash  guardian restarted            2    0.65  fallback  <= 2.0 s ok']],
+    log: 'secure-1cpu-all-faults', lines: [[16, '803s  guardian restarted: state of t=800 restored from shared memory (infused 33 mL, fallback active, model v1)']],
     result: 'guardian restarted after its crash in the 14-fault run, within its 2 s budget', src: [['qnx/vitalloop-secpol.slm.xml', 49], ['qnx/vl_guardian.cpp', 362]] },
   { id: 'sporadic', plain: "An HTTP flood waits its turn", name: 'Sporadic scheduling for the network-facing dashboard', term: 'SCHED_SPORADIC', stops: 'an HTTP request flood on the dashboard taking CPU from the device: its HTTP threads get 10 ms per 50 ms, then drop to priority 6, below every device process (the budget covers the dashboard\'s threads, not the network stack)',
     head: 'HTTP flood: no missed deadline',

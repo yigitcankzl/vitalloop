@@ -119,6 +119,7 @@ Containing a learned controller is an operating-system job: IEC 62304 lets the A
 it cannot interfere with the guardian, and QNX enforces that in the kernel. A real physiology engine matters too: the
 anesthesia and fluid conflict appeared only once two AIs shared one Pulse patient.
 
+Everything ran in QEMU, so no device latency is claimed. Thresholds are illustrative, the clinical review
 was AI-assisted, and VitalLoop is not a medical device.
 
 ### What's next

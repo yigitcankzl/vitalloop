@@ -75,7 +75,10 @@ in the README and on the landing page match the recordings they cite (`tests/cla
 OS-side evidence (black box, slog2, dumper, pf, tracelogger), are in the [run index](qnx-runs/).
 
 The README's results table is short; these are the full notes for the rows it abbreviates:
-  [finding](findings.md)).
+- **Guardian restarts** ([log](qnx-runs/secure-guardian-restarts.txt)): five crashes, each restarted by SLM within its
+  2.0 s budget from the state in shared memory. Earlier builds waited for SLM's restart backoff, now 0 for the guardian. A later
+  image ran `dumper` below the patient model and held a crashed guardian until its core was written;
+  with dumper at priority 20 the restarts are within budget ([finding](findings.md)).
 - **Replayed dose** ([log](qnx-runs/secure-replay.txt)): the AI keeps resending a 250 mL/min command from 30 frames
   earlier: each is ignored as stale, and after 2 frames the fallback takes over; 0% hypotension.
 - **Model update** ([log](qnx-runs/secure-model-update.txt)), **rollback** ([log](qnx-runs/secure-rollback.txt)):
@@ -334,6 +337,7 @@ What the recordings show, feature by feature (all files in the [run index](qnx-r
 - **Priority inheritance:** a message flood is served at the attacker's priority (`secure-flood.txt`).
 - **tracelogger:** the kernel dispatches the guardian 22 times in the second a runaway spins (`trace-cpu-hog-plan.txt`,
   plan image without the policy).
+- **SLM:** five guardian crashes, each restarted within its 2.0 s budget, state restored from shared memory
   (`secure-guardian-restarts.txt`).
 - **server-monitor:** slog2 shows `Server 10670102 timed out.`, then `Sent signal 9 to server 10670102.`: the hung pump,
   running as uid 1007 (`qnx-os-evidence.txt`, `secure-kernel-evidence.txt`).

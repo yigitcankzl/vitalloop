@@ -1,4 +1,4 @@
-# Codelab step 13: the operating room, a 1 kHz AI behind the same kernel (15 min)
+# Codelab step 12: the operating room, a 1 kHz AI behind the same kernel (15 min)
 
 This step continues [`codelab.md`](codelab.md) (same `$T`, same secured image `vm-secure`). A surgical arm's AI (`vl-armctl`, [`core/arm.hpp`](../core/arm.hpp)) commands a tool-tip velocity 1000 times a second while it cuts 4 mm deep near a vessel. The guardian judges every command in its own thread at priority 44 (`arm_loop()` in `qnx/vl_guardian.cpp`). It bounds speed and depth, keeps the tip out of a forbidden region around the vessel, and benches the AI when it keeps pushing into a limit. Only the guardian may drive the arm (`/dev/arm0`).
 
@@ -72,3 +72,4 @@ $T 'pidin -p $(ls -ld /proc/[0-9]* | awk "/ 1008 /{print \$NF}" | cut -d/ -f3)'
 ```
 `pidin` lists the root processes only: a root shell may not introspect the uid-1008 AI either. The `secpolmonitor` command of step 5 shows the kernel's view while you inject `arm-rogue` again, with lines like `type vl_armctl_t lacks ability CHANNEL_CONNECT(34) (vl_armcmd_t) as non-root` (roughly). The other arm faults are `arm-nan`, `arm-hang` (`arm: watchdog: hung arm AI killed (pid ...)`) and `arm-hog`. `scripts/qnx-evidence-or.sh` records them in three runs, each benching fault with its own surgery: `or-arm-faults` (`arm-rogue`, `arm-nan`), `or-arm-hang` and `or-arm-hog`.
 
+**Why two CPUs.** The patient bench runs Pulse at priority 50, above every device process, and one Pulse tick takes tens of milliseconds. On one core that tick would block the arm's 1 kHz loop for its whole length, and every guard deadline would be missed for a reason that has nothing to do with the AI. So the bench's patient runs alone on CPU 1 (`VL_CPU=1`), as a separate machine would, and every device process is pinned to CPU 0 (`VL_CPU=0`, `pin_cpu()` in `qnx/common.hpp`). The device is still one core. The loops run in wall time while the patient runs at 5x, and the arm's deadline is 10 ms, with room for QEMU's scheduling. No latency is claimed for a device.

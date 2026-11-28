@@ -134,7 +134,7 @@ struct ArmFallback {
 
 struct ArmGuard : Simplex {
     ArmGuard() {
-        // 1 kHz: a 10 ms deadline (0.2 mm of travel at the speed limit; the arm brakes on its own after 20 ms; QEMU's
+        // 1 kHz: a 10 ms deadline (0.2 mm of travel at the speed limit; the arm brakes on its own after 20 ms), rejoin after 0.5 s,
         // lockout window 10 min
         deadline_cycles = 10; rejoin_cycles = 500; lock_window = 600000; cycle_s = 0.001;
         engaged = "arm fallback engaged (hold and withdraw): "; rejoined = "arm AI rejoined"; locked_who = "arm AI";

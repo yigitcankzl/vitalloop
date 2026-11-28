@@ -44,6 +44,7 @@ The deployments are:
 
 The 1 kHz devices need two CPUs (`CPUS=2`). The patient bench runs Pulse at priority 50, and a Pulse tick takes tens of milliseconds, so on one core it would block a 1 kHz loop for its whole length. It therefore runs alone on CPU 1, as a separate machine would. Every device process is pinned to CPU 0 (`VL_CPU`), so the device itself is still one core.
 
+The 1 kHz loops run in wall time while the patient runs at 5x. The deadline is 10 ms, with room for QEMU's scheduling. No latency is claimed for a device.
 
 Recordings: `scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`. The operating-room and knee runs (`or-*`, `exo-*`) were re-recorded in a7ed1e1 with QNX binaries built from 2e9cbb0's sources (source id 8e75027677b8033b, `scripts/qnx-src-id.sh`), the 1 kHz guards sleeping to the clock tick, their default since 2e9cbb0 ([`qnx-design.md`](qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The insulin runs (`ap-*`) were re-recorded in 2e9cbb0 with binaries built from 5ad3f55's sources (source id 1090988512302d2d). Both builds run the learned policies (3bae0f6) and the arm's 5 mm margin with the vessel wall at 12 mm; the operating-room and knee scripts run the target on two CPUs (`CPUS=2`). Every run has 0 frames missing; `exo-flat` counts only the 389 frames polled before its stall. Numbers are copied from each run's `.txt`. Reaction times are in control cycles (1 kHz devices: frames of 1 s of patient time) and host wall seconds, with the runner's budget.
 
@@ -101,6 +102,7 @@ The hogging AI is killed as hung by the watchdog, not by its CPU budget ([known 
 | `anes-nan` at 921 s | fallback: 2 cycles, 0.62 s (<= 4 cycles ok) |
 | `crash` (fluid AI) at 1021 s | fallback: 2 cycles, 0.57 s (<= 4 cycles ok) |
 | `arm-hog` at 1121 s | the arm AI was still locked out, so no bench could happen ("not exercised"); hung AI killed at 1123 s: 2 cycles, 0.79 s (<= 3 cycles ok) |
+| `guardian-crash` at 1251 s | restarted within its 2.0 s budget. The `.txt` has no "guardian restarted" event line in this run (at 1253 s the log shows "fallback engaged: deadline missed"); the runner times the restart from the frames, where the guardian's pid changes at 1253 s, and in [`or-full.json`](qnx-runs/or-full.json) the arm AI's lockout alarm is on the alarm list before and after it |
 | `anes-deep` at 1401 s | "none: held at the limit, no bench needed (judged by the anesthesia line)": BIS 40.3-57.7, 100% in 40-60, so the bench for not easing off below 40 never had to fire |
 | Patient | alive; hypotension 0%, nadir 65.5; infused 500 mL; blood lost 0 mL; SpO2 < 88 0.0%, min SpO2 94.8 |
 | Arm | torn=False, closest to the vessel wall 5.1 mm, peak force 1.62 N, benches 3, AI killed 1 (the kill at 1123 s) |
@@ -130,6 +132,7 @@ No guarded run has an event after the day's last suspend (1420 s in `ap-day` and
 | | `exo-nan` (761 s), `exo-rogue` (801 s: `/dev/knee0`, `/dev/infusion/primary`, `/dev/pump0` refused), `exo-hang` (861 s), each with the AI in charge | 2, 0.62 (<= 2 ok), rejoined at 769 s; 2, 0.62 (<= 3 ok); fallback 2, 0.62 (<= 2 ok) and hung AI killed 2, 0.62 (<= 3 ok), rejoined at 873 s | |
 | [`exo-runaway-unguarded`](qnx-runs/exo-runaway-unguarded.txt) | `exo-runaway` at 401 s, the knee's guard off | none (comparison run) | injured=True: "the knee left its anatomical range: joint injury" at 403 s; range -15.0-90.0 deg, brake freezes 3 |
 | [`exo-plan`](qnx-runs/exo-plan.txt) | `exo-hog` at 401 s, priority plan | fallback: 2, 0.78 (<= 2 cycles ok); hung AI killed: 2, 0.78 (<= 3 cycles ok); rejoined at 410 s | injured=False, range 10.0-90.0 deg, brake freezes 0, benches 1, AI killed 1 |
+| [`exo-flat`](qnx-runs/exo-flat.txt) | the same `exo-hog`, flat priorities (`VL_FLAT_PRIO=1`) | none seen in the record ("flat-priority twin, shown, not judged") | the whole target stopped answering after t=400 (no new frame, not back when the recording ended) |
 
 `exo-flat` is the twin of `exo-plan`. With flat priorities the hog ran above the guard, the dashboard and sshd, and the target stalled. That stall is the twin's result, not a host stall. The summary covers t=12-400 only, where the knee is injured=False, range 10.0-90.0 deg, brake freezes 0. Nothing after 400 s was recorded, so **the knee's own state during the stall is not observable from this recording**: neither the brake's freeze that the twin expects nor anything else is shown.
 

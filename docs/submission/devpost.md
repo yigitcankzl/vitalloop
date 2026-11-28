@@ -76,6 +76,7 @@ path to an actuator, another therapy or the guardian.
   keeps BIS at 41.2-57.8, 100% in 40-60 (`or-anesthesia.txt`); its unguarded side is a host check (`ctest`): BIS 27,
   against no lower than 38.6.
 - **Four AIs, one patient.** In `or-full` every operating-room AI fails or attacks in turn and the guardian itself
+  crashes mid-surgery (restarted within budget): 0% hypotension, vessel not torn, no reaction over budget, and every attempt
   by the arm, anesthesia, ventilator and fluid AIs on the pump, another therapy's slot or the guardian ends in `EPERM`
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/or-full.txt)).
 
@@ -93,7 +94,7 @@ falsification search for harm that gets past the guardian.
   confirmation, dose confirmation, handover and more
   ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
 - **Numbers tied to recordings.** CI checks the headline numbers on the README, the landing page, the device and
-  judges' docs and this text against the QNX recordings they cite: 165/165 headline claims backed
+  judges' docs and this text against the QNX recordings they cite: 155/155 headline claims backed
   (`tests/claims_check.py`). Every run replays in a browser, and a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) boots, breaks and updates it.
 
@@ -121,6 +122,7 @@ Engine and the UVA/Padova type 1 diabetes model. Each QNX feature has a recorded
   ([design](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)).
 - **Pinned CPUs:** the 1 kHz deployments use two CPUs; the Pulse bench runs alone on CPU 1, and every device process
   is pinned to CPU 0 (`VL_CPU`), so the device is still one core.
+- **SLM:** five guardian crashes, each restarted within its 2.0 s budget, state restored from shared memory
   (`secure-guardian-restarts.txt`).
 - **server-monitor:** slog2 shows `Sent signal 9 to server 10670102.`: the hung pump (`qnx-os-evidence.txt`).
 - **TimerTimeout, PLMS, QTD, fsencrypt, tracelogger, dumper, pf, SCHED_SPORADIC**, each with its own log.
@@ -145,6 +147,7 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
   fluid is now capped after a fluid challenge.
 - **A priority inversion through the disk** froze the secured target once: the guardian's black-box write blocked on a
   disk driver running below the runaway; the writer now has its own thread.
+- **Restarts waited for SLM's repair backoff;** with `backoff="0"` for the guardian they are within budget.
 - **Our own falsification search found a hole in the guardian:** a primary sending 0 in a third to a half of the
   frames was never benched, and MAP fell to 47.1 on the simplified model. A mean-gap rule now closes it (63.2)
   ([falsification](https://github.com/yigitcankzl/vitalloop/blob/main/docs/falsification.md#around-a-given-model));
@@ -162,10 +165,10 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
 - The knee AI hogs the CPU mid-exercise: with the priority plan it is benched and killed in 2 cycles and rejoins at
   410 s, knee range 10.0-90.0 degrees, not injured
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/exo-plan.txt)); with flat priorities the
+  whole target stopped answering after t=400 and had not come back when the recording ended
   ([log](https://github.com/yigitcankzl/vitalloop/blob/main/docs/qnx-runs/exo-flat.txt)).
 - The ventilator's AI attacks the other therapies: without the policy it runs norepinephrine at 100 µg/min, over 3 times
   the label cap of 30; with it, three opens, three `EPERM`.
-- Reactions timed from outside the guest, on the host's clock over the second serial port (both transits included):
 - On the FDA cohort's 73 most comparable subjects the guardian keeps every one inside its volume cap
   ([FDA cohort](https://github.com/yigitcankzl/vitalloop/blob/main/docs/fda-cohort.md)).
 
@@ -175,6 +178,7 @@ it cannot interfere with the guardian, and QNX enforces that in the kernel. A re
 anesthesia and fluid conflict appeared only once two AIs shared one Pulse patient. What did not work is published
 ([known gaps](https://github.com/yigitcankzl/vitalloop/blob/main/docs/known-gaps.md)):
 - **QEMU only, no hardware:** no real-time latency is claimed for a device, and the 1 kHz loops are not a real-time
+  claim.
 - **The learned AIs copy hand-written teachers,** so they are as good as those teachers and no better.
 - **Pulse caps the opioid effect on breathing:** the PCA limits work (30 µg instead of 328 in a host Pulse runaway), but the harm
   they prevent cannot be shown.

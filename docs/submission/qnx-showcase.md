@@ -10,9 +10,10 @@ Recorded on QNX 8.0 x86_64 in QEMU; files in [`docs/qnx-runs/`](../qnx-runs/).
 | SCHED_SPORADIC | dashboard: 10 ms per 50 ms | `qnx-os-evidence.txt`, `secure-http-flood.txt` |
 | Process CPU clocks (`clock_getcpuclockid`) | per-AI CPU budget | code only (`secure-spin-busy` does not show the kill) |
 | Runmask (`VL_CPU`) | bench and device on separate CPUs | `qnx/common.hpp`, `qnx/vitalloop-or-secpol.slm.xml` |
+| SLM, shared memory | guardian restarted, state restored | `secure-guardian-restarts.txt` |
 | Sealed shared memory, per-reader handles | read-only dashboard view (`SHMCTL_SEAL`, `shm_create_handle`) | `qnx/vl_guardian.cpp` `open_view` |
 | PLMS | restarts on missed heartbeats | `plms-guardian-secure.txt` |
-| server-monitor, `TimerTimeout` | hung pump killed, and restarted | `qnx-os-evidence.txt`, `secure-1cpu-all-faults.txt` |
+| server-monitor, `TimerTimeout` | hung pump killed and restarted | `qnx-os-evidence.txt`, `secure-1cpu-all-faults.txt` |
 | slog2, dumper | a hash-chained black box; crash cores | `qnx-os-evidence.txt` |
 | tracelogger | guardian dispatched 22 times while a runaway spins | `trace-cpu-hog-plan.txt` |
 | io-sock `pf` | default-deny inbound | `qnx/pf.conf`, `qnx-os-evidence.txt` |

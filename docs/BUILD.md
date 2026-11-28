@@ -44,7 +44,6 @@ What each does and when it is refused: [`ifu.md`, Console commands](ifu.md#conso
 
 The guardian decides every alarm and its priority (`alarms=` in `cat /dev/infusion/status`); the dashboards only display them. See [`ifu.md`](ifu.md).
 
-
 **ICU mode (two beds):**
 ```sh
 scripts/icu-config.py                                  # policy/vitalloop-icu.pol + qnx/vitalloop-icu-secpol.slm.xml

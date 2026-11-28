@@ -20,7 +20,7 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**165/165 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
+**155/155 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
 run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
 [verify in 2 minutes](#verify-in-2-minutes).
 
@@ -156,6 +156,8 @@ host checks are [above](#six-therapies-one-guardian-pattern).
 
 | Run | Outcome |
 |---|---|
+| 14 faults and attacks, secured ([log](docs/qnx-runs/secure-1cpu-all-faults.txt)) | **Survives**, 0% hypotension. Every bypass, signal and attempt to take priority 63 is refused (`EPERM`); the message flood and the CPU hog are contained. The guardian is restarted after its crash and its hang, with its state restored. Every reaction in this run is within budget |
+| Guardian restarts ([log](docs/qnx-runs/secure-guardian-restarts.txt)) | five crashes, each restarted by SLM within its 2.0 s budget from the state in shared memory |
 | Replayed dose ([log](docs/qnx-runs/secure-replay.txt)) | each stale command ignored, fallback after 2 frames; 0% hypotension |
 | Shock, v1 / v2 ([v1](docs/qnx-runs/secure-shock-v1.txt), [v2](docs/qnx-runs/secure-shock-v2.txt)) | v1 benched for under-dosing, 7%; v2 never benched, 5% |
 | Model update ([log](docs/qnx-runs/secure-model-update.txt)), rollback ([log](docs/qnx-runs/secure-rollback.txt)) | tampered refused, broken rejected, v2 live on clinician confirmation; a failing promoted model rolled back in the same frame |
@@ -228,8 +230,8 @@ tachycardia and a mean-gap under-dosing rule, transfusion advisories and ventila
 ## Honest limits
 - **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device. The arm and knee loops
   run at 1 kHz in wall time inside QEMU with a 10 ms deadline; that is not a 1 kHz real-time claim.
-- **The 1 kHz guards run on the clock tick.** The high-resolution timer is measured on QNX
-  ([`docs/qnx-design.md`](docs/qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The CPU-budget
+- **The 1 kHz guards run on the clock tick.** The high-resolution timer is built in but off by default and off in the
+  arm and knee recordings ([`docs/qnx-design.md`](docs/qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The CPU-budget
   kill of a device AI is not shown on QNX: the hogging arm and knee AIs are killed as hung by the watchdog
   ([`docs/devices.md`](docs/devices.md#on-qnx)).
 - **The learned AIs copy hand-written teachers.** Behaviour cloning makes them as good as the teachers and no better;
@@ -263,7 +265,7 @@ Related work (Simplex, closed-loop PCA, other entries in this hackathon) is in
 [features](docs/features.md) (all the detail) · [findings](docs/findings.md) · [known gaps](docs/known-gaps.md).
 
 ## Build and run
-- Step by step: [`docs/codelab.md`](docs/codelab.md), about an hour, no Pulse needed; the operating room is step 13,
+- Step by step: [`docs/codelab.md`](docs/codelab.md), about an hour, no Pulse needed; the operating room is step 12,
   [`docs/codelab-or.md`](docs/codelab-or.md). Standalone, 30 minutes, SDP only:
   [`docs/codelab-secpol/`](docs/codelab-secpol/) (drop root under a security policy: nonroot abilities and the superset rule).
 - On QNX (QEMU, no root), ICU mode, models, and reproducing the runs: [`docs/BUILD.md`](docs/BUILD.md) and the

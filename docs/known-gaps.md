@@ -24,7 +24,7 @@ clinically validated, and everything ran in QEMU.
   [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
   for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
   biomedical engineer; no clinician has reviewed VitalLoop yet.
-- **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device; the only latency measured
+- **No hardware.** Everything ran in QEMU, so no real-time latency is claimed for a device. Reaction times are bounded by the 5x
   frame period.
 - **The tachycardia rule changes the recorded runs.** A controller that withholds fluid while MAP is still at or above
   65 used to keep MAP at 62-64 for up to 30% of a bleed on the simplified model (1.1-3.2% on Pulse). The guardian now
@@ -106,7 +106,7 @@ clinically validated, and everything ran in QEMU.
     checks), not against the errors of a policy trained on patients. QNX recordings made before 3bae0f6 ran the
     teachers. The ventilator's controller is still hand-written.
   - QEMU is not a real-time platform: the arm and knee loops run at 1 kHz in wall time inside QEMU, with a 10 ms
-    1 kHz real-time claim for a device.
+    deadline. Nothing here is a 1 kHz real-time claim for a device.
   - The 1 kHz devices need two CPUs (`CPUS=2`): the Pulse bench shares the target, and on one vCPU a Pulse tick (priority
     50, tens of ms) blocked the arm's loop for its whole length. The bench runs alone on CPU 1 and the device on CPU 0;
     on a real device the patient would be a separate machine ([finding](findings.md)).
@@ -125,9 +125,9 @@ clinically validated, and everything ran in QEMU.
     discounts such pauses ([finding](findings.md)), and each run's log records its validity (missing frames, freezes,
     effective speed, host load), but the arm's and knee's 200 ms watchdogs measure wall time without that discount, so
     a pause of the whole VM can look like a silent AI.
-  - **The 1 kHz guards run on the clock tick.** The high-resolution timer is measured
-    [`qnx-design.md`](qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). Its latency is not that
-    of the guards as deployed.
+  - **The 1 kHz guards run on the clock tick.** The high-resolution timer is built in but off
+    by default and in the arm and knee recordings (why:
+    [`qnx-design.md`](qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)).
   - In `or-full` the guardian's restart (1253 s) has no "guardian restarted" event line in the `.txt`: the runner
     times it from the guardian's new pid, and the arm AI's kept lockout shows only on the alarm list of the frames
     (`or-full.json`), not as an event. The state itself was restored (infused stays 500 mL across 1250-1256 in the

@@ -3,7 +3,6 @@
 In about an hour you boot a secured QNX 8.0 target in QEMU, attach a virtual patient, and watch an untrusted neural network be contained. You will:
 - break the controller on purpose, and see the kernel refuse a rogue process;
 - drop root from a device process and write policy rules yourself;
-- measure what the priority plan buys, in microseconds;
 - push a signed model update through shadow evaluation and a clinician's confirmation.
 
 Every command is run from the repository root on a Linux host with the QNX SDP 8.0 installed (QNX Everywhere license). No root and no hardware are needed.
@@ -136,22 +135,7 @@ VL_FLAT_PRIO=1 SLM_CONFIG=vitalloop-secpol.slm.xml scripts/deploy-qnx.sh vm-key
 ```
 Then inject **cpu hog** again: the guardian starves, and the pump stops itself after 2 s without a command (`qnx/vl_pump.cpp`, timer pulse). The twin in the README shows both side by side. Redeploy without `VL_FLAT_PRIO` (step 3) before going on.
 
-```sh
-B=/data/vitalloop/bin; L=/data/vitalloop/log
-# A: the guardian's priority, no load
-# B: the same while a uid-1001 process (a controller's uid) spins at 38, the most -P39 allows it
-# C: flat priorities: the guardian at the controllers' level, same load
-```
-**Start the measurement first, then the hog.** On one vCPU a SCHED_FIFO thread at 38 runs until it blocks or exits, ahead of every thread at 38 or below. That includes this session's shell and sshd, at priority 10. Started the other way round, the shell could not launch the measurement until the hog was done, and you would measure an idle CPU. The ssh session also freezes for the 8 s. The measurement started first is already waiting on its timer. At 40 the kernel preempts the hog at every expiry (B). At 10 it starves with the shell (C).
-
-Read it like this:
-- B matches A: a runaway AI does not move the guardian's timing.
-- In C, one wakeup is about 8 s late: the whole time the AI spun.
-- The ~1 ms median is QNX's 1 ms clock period, not latency.
-- QEMU numbers vary and bound nothing on real hardware. The difference is the point.
-
-
-## 10. Update the AI safely (10 min)
+## 9. Update the AI safely (10 min)
 Models are files in `models/` with ed25519 signatures. The guardian verifies the signature (`qnx/model_sig.hpp`, libcrypto) before anything runs a model. In the dashboard's **AI model** row:
 1. **update to v2-tampered**: `refused: signature invalid`. It never runs.
 2. **update to v3 (signed, broken)**: `running in shadow`, then `rejected: disagrees with the applied rate by ... mL/min`. The candidate process (uid 1003, type `vl_candidate_t`) computed a rate every frame, but it never touched the pump.
@@ -164,7 +148,7 @@ Models are files in `models/` with ed25519 signatures. The guardian verifies the
 
 To sign your own model, make a key with `openssl genpkey -algorithm ed25519`, sign with `scripts/sign-model.sh`, and put the public half into `qnx/model_sig.hpp` (the command is in the script's header).
 
-## 11. Kill the safety layer itself (5 min)
+## 10. Kill the safety layer itself (5 min)
 1. Click **guardian crash**: SLM restarts the guardian, and it restores its state from shared memory (`guardian restarted: state of t=... restored from shared memory (...)`).
 2. Click **pump firmware hang**: the pump stops answering, the guardian's command times out, and QNX's `server-monitor` kills the pump when it ignores the kernel's unblock pulse. SLM restarts it.
 3. Then check the black box:
@@ -173,10 +157,10 @@ $T 'cat /data/vitalloop/log/blackbox.log' > bb.log && python3 tests/verify_black
 $T 'slog2info -b vl_guardian | tail'
 ```
 
-## 12. Run the whole evidence suite (optional, about three hours at 5x)
+## 11. Run the whole evidence suite (optional, about three hours at 5x)
 `scripts/qnx-evidence.sh vm-key` runs every secured scenario of the README's results table: faults, attacks, guardian restarts, the clinician on the console, model update and rollback, self-test, the bedside therapies, infusion-line faults, the clinician's orders, transfusion advisories and the drug library. It writes them to `docs/qnx-runs/`, after the kernel evidence (procnto arguments, process owners, thread priorities). `RUNS="secure-rogue secure-escalate"` runs only those. Each run records a reaction table against its budgets, and a run fails if a reaction is over budget. Replay any run without a target: `scripts/demo.sh`, or `python3 -m http.server` and open `web/app/index.html#/verify/runs`.
 
-## 13. The operating room: a 1 kHz AI behind the same kernel (15 min)
+## 12. The operating room: a 1 kHz AI behind the same kernel (15 min)
 Boot with two CPUs and put a surgical arm's AI, at 1 kHz, behind the same guardian and policy: a registration error with and without the arm's guard, and a rogue arm AI the kernel refuses. See [`codelab-or.md`](codelab-or.md).
 
 ## Where to go next
