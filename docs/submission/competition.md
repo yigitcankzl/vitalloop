@@ -75,7 +75,7 @@ and one Community Choice prize per entry.
 - **Not public.** STATUS.md lists the repo as private, with no Devpost page and no YouTube video. At least 8
   medical-domain rivals already have a public repo and a video.
 - ~~**Stale docs contradict the recordings.**~~ Resolved 13 Nov: the README and `docs/for-judges.md` no longer say
-  "pending"; they quote the re-recorded `or-*`, `ap-*` and `exo-*` runs (05bbd57), and `tests/claims_check.py` checks
+  "pending"; they quote the re-recorded `or-*`, `ap-*` and `exo-*` runs (c7e279b), and `tests/claims_check.py` checks
   those numbers. The submission drafts in `docs/submission/` quote the same runs.
 - **Design and focus.** Six therapies plus PCA, against Titra's single user and single story. "Complete, coherent
   product" favours the single story unless one hero scene leads.

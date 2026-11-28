@@ -174,7 +174,7 @@ benched; a non-finite command leaves no NaN in the window). `fault_matrix` outpu
   No guardian-off or fallback-alone comparison was run for this case.
 - **False benches on Pulse** (the runs that validated the tachycardia rule, repeated with the mean-gap rule; host
   harness, `under_hr = 100`, weight-sized cap). Each run with a fault or a late start was also run on the commit before
-  the rule (174f81e, same harness and Pulse build), so "before" below is measured, not taken from this page:
+  the rule (9a230d6, same harness and Pulse build), so "before" below is measured, not taken from this page:
 
   | runs | harness | benches before -> with the rule | hypotension % | nadir / fluid |
   |---|---|---|---|---|

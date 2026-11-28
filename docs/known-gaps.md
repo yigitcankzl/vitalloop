@@ -19,8 +19,8 @@ clinically validated, and everything ran in QEMU.
   no-breath alarm (`secure-bed-apnea`); the [run index](qnx-runs/README.md) lists which run shows what. The mean-gap
   under-dosing rule and a volume cap sized for a weight other than the standard patient's are checked on the host only
   (unit checks, the Linux harness, the simplified model, some Pulse runs). The operating-room, insulin-pump and
-  exoskeleton recordings are committed (`or-*` and `exo-*` in a7ed1e1 on 2e9cbb0's build, `ap-*` in 2e9cbb0 on
-  5ad3f55's; results in [`devices.md`](devices.md#on-qnx)).
+  exoskeleton recordings are committed (`or-*` and `exo-*` in 2fa34de on 6d8e3a1's build, `ap-*` in 6d8e3a1 on
+  c150289's; results in [`devices.md`](devices.md#on-qnx)).
   [`clinical-review.md`](clinical-review.md) gives the status of each point (fixed or partly) and what is still missing
   for each. The clinical review itself was AI-assisted, written from the roles of an ICU anaesthesiologist and a
   biomedical engineer; no clinician has reviewed VitalLoop yet.
@@ -99,11 +99,11 @@ clinically validated, and everything ran in QEMU.
     single-joint knee, and one virtual adult with type 1 diabetes (UVA/Padova, simglucose adult#001). The anesthesia
     depth comes from the Eleveld propofol model, not an EEG.
   - The arm, anesthesia, insulin and knee AIs are small networks (2x16 tanh MLPs, [`core/policy_mlp.hpp`](../core/policy_mlp.hpp)),
-    and the QNX processes run them since commit 3bae0f6, but they are learned by imitation (behaviour cloning plus
+    and the QNX processes run them since commit e57c9eb, but they are learned by imitation (behaviour cloning plus
     DAgger) of hand-written teachers: a scripted dissection path, a PI loop on BIS, a basal modulation with meal
     boluses, a PD controller. They are not trained on clinical data, so they are as good as those teachers and no
     better, and the guards are tested against faults injected into them (or into the teachers, in each device's own
-    checks), not against the errors of a policy trained on patients. QNX recordings made before 3bae0f6 ran the
+    checks), not against the errors of a policy trained on patients. QNX recordings made before e57c9eb ran the
     teachers. The ventilator's controller is still hand-written.
   - QEMU is not a real-time platform: the arm and knee loops run at 1 kHz in wall time inside QEMU, with a 10 ms
     deadline. Nothing here is a 1 kHz real-time claim for a device.

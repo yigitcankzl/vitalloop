@@ -1,7 +1,7 @@
 # Repeat statistics, SECURED image (qnx-vm-secure: --secpol=secure --policy=policy/vitalloop.pol, procnto -P39), as
 # deployed for the right side of the README hero (secure-rogue-signal): vitalloop-secpol.slm.xml, the fluid AI at uid
 # 1001 under vl_controller_t, VL_PF=1. 20 runs of the rogue-signal attack at 900 s (15:00), 25 Nov 2026, binaries
-# built from 2e9cbb0's sources (source id 8e75027677b8033b), one vCPU, asked 5x.
+# built from 6d8e3a1's sources (source id 8e75027677b8033b), one vCPU, asked 5x.
 #   VL_END=1100 python3 tests/qnx_repeat.py 2223 8080 vitalloop-secpol.slm.xml 20
 # The stack is stopped and started again under SLM before every run (a fresh device, shared memory removed, the flight
 # recorder re-armed), then tests/qnx_fault_run.py runs the scenario with the handover. SHORTER WINDOW than the recorded

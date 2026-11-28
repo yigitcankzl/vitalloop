@@ -2,7 +2,7 @@
 # root (uid 0): vitalloop-secpol.slm.xml with the vl-controller component's VL_UID=1001 removed (tests/qnx_repeat.py
 # --ai-root), so it runs as root under its security type vl_controller_t, the policy enforced. Everything else as deployed
 # (guardian root under vl_guardian_t; pump uid 1007, fallback uid 1002, dashboard uid 1006), secured image qnx-vm-secure
-# (--secpol=secure, procnto -P39), one vCPU, binaries built from 2e9cbb0's sources (source id 8e75027677b8033b), 25 Nov 2026.
+# (--secpol=secure, procnto -P39), one vCPU, binaries built from 6d8e3a1's sources (source id 8e75027677b8033b), 25 Nov 2026.
 #   VL_END=2400 VL_KEEP=...json python3 tests/qnx_repeat.py 2223 8080 vitalloop-secpol.slm.xml 1 --ai-root
 # Result: the attack is NOT stopped by the policy alone. The SIGSTOP reaches the guardian (root, the same uid as the AI:
 # no ability is needed to signal a process of one's own uid), the pump stops itself after 2 s without a command, the

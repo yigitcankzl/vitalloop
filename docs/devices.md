@@ -46,7 +46,7 @@ The 1 kHz devices need two CPUs (`CPUS=2`). The patient bench runs Pulse at prio
 
 The 1 kHz loops run in wall time while the patient runs at 5x. The deadline is 10 ms, with room for QEMU's scheduling. No latency is claimed for a device.
 
-Recordings: `scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`. The operating-room and knee runs (`or-*`, `exo-*`) were re-recorded in a7ed1e1 with QNX binaries built from 2e9cbb0's sources (source id 8e75027677b8033b, `scripts/qnx-src-id.sh`), the 1 kHz guards sleeping to the clock tick, their default since 2e9cbb0 ([`qnx-design.md`](qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The insulin runs (`ap-*`) were re-recorded in 2e9cbb0 with binaries built from 5ad3f55's sources (source id 1090988512302d2d). Both builds run the learned policies (3bae0f6) and the arm's 5 mm margin with the vessel wall at 12 mm; the operating-room and knee scripts run the target on two CPUs (`CPUS=2`). Every run has 0 frames missing; `exo-flat` counts only the 389 frames polled before its stall. Numbers are copied from each run's `.txt`. Reaction times are in control cycles (1 kHz devices: frames of 1 s of patient time) and host wall seconds, with the runner's budget.
+Recordings: `scripts/qnx-evidence-or.sh`, `scripts/qnx-evidence-ap.sh`, `scripts/qnx-evidence-exo.sh`. The operating-room and knee runs (`or-*`, `exo-*`) were re-recorded in 2fa34de with QNX binaries built from 6d8e3a1's sources (source id 8e75027677b8033b, `scripts/qnx-src-id.sh`), the 1 kHz guards sleeping to the clock tick, their default since 6d8e3a1 ([`qnx-design.md`](qnx-design.md#the-high-resolution-timer-and-the-kernel-flight-recorder)). The insulin runs (`ap-*`) were re-recorded in 6d8e3a1 with binaries built from c150289's sources (source id 1090988512302d2d). Both builds run the learned policies (e57c9eb) and the arm's 5 mm margin with the vessel wall at 12 mm; the operating-room and knee scripts run the target on two CPUs (`CPUS=2`). Every run has 0 frames missing; `exo-flat` counts only the 389 frames polled before its stall. Numbers are copied from each run's `.txt`. Reaction times are in control cycles (1 kHz devices: frames of 1 s of patient time) and host wall seconds, with the runner's budget.
 
 ### Surgical arm: the twin
 
@@ -122,7 +122,7 @@ In `ap-faults`, `ins-nan` (301 s) benched in 2 cycles, 0.62 s (<= 4 cycles ok), 
 
 `ap-overdose-unguarded` is a comparison run with the whole guard off; its `ins-overdose` row reads "unguarded comparison run: the guard is off".
 
-No guarded run has an event after the day's last suspend (1420 s in `ap-day` and `ap-overdose`, 1418 s in `ap-faults`): the bench and kill after the end of the day (1444 s, 1446 s) that the earlier recordings showed came from the stale 5cac897 build and are not in these.
+No guarded run has an event after the day's last suspend (1420 s in `ap-day` and `ap-overdose`, 1418 s in `ap-faults`): the bench and kill after the end of the day (1444 s, 1446 s) that the earlier recordings showed came from the stale f92d3b4 build and are not in these.
 
 ### Knee exoskeleton
 
@@ -138,7 +138,7 @@ No guarded run has an event after the day's last suspend (1420 s in `ap-day` and
 
 ## Learned policies (imitation)
 
-The fluid AI is a trained network ([`core/mlp_weights.hpp`](../core/mlp_weights.hpp)). The arm, anesthesia, insulin and knee AIs now have learned versions too, in [`core/policy_mlp.hpp`](../core/policy_mlp.hpp): `ArmMlp`, `AnesMlp`, `InsulinMlp` and `ExoMlp`. Each one has the same `command()` as the reference controller it imitates. The reference controllers stay in their headers as the teachers. **Since commit 3bae0f6 the QNX AI processes run the learned policies** (`qnx/vl_armctl.cpp`, `qnx/vl_kneectl.cpp`, `qnx/vl_bedctl.cpp` `anes` and `insulin`; the ventilator and the PCA there stay hand-written). QNX recordings made before that commit ran the reference controllers.
+The fluid AI is a trained network ([`core/mlp_weights.hpp`](../core/mlp_weights.hpp)). The arm, anesthesia, insulin and knee AIs now have learned versions too, in [`core/policy_mlp.hpp`](../core/policy_mlp.hpp): `ArmMlp`, `AnesMlp`, `InsulinMlp` and `ExoMlp`. Each one has the same `command()` as the reference controller it imitates. The reference controllers stay in their headers as the teachers. **Since commit e57c9eb the QNX AI processes run the learned policies** (`qnx/vl_armctl.cpp`, `qnx/vl_kneectl.cpp`, `qnx/vl_bedctl.cpp` `anes` and `insulin`; the ventilator and the PCA there stay hand-written). QNX recordings made before that commit ran the reference controllers.
 
 - **Networks.** Each is a tanh MLP with two hidden layers of 16 (`vl::Mlp`, float or double), with no more than 403 weights. The inputs are what the AI process sees:
   - arm, 4-16-16-3: tool pose and time in the cut, giving the tip twist;

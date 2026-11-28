@@ -3,13 +3,13 @@
 # removed (types do not exist without a policy) and the fluid AI's VL_UID=1001 removed (tests/qnx_repeat.py --ai-root).
 # So the AI is root on both images, and the pump (uid 1007), fallback (1002) and dashboard (1006) drop root on both; the
 # guardian is root on both. The two runs differ in the policy (and the -P39 ceiling that comes with it). One vCPU,
-# binaries built from 2e9cbb0's sources (source id 8e75027677b8033b), 25 Nov 2026.
+# binaries built from 6d8e3a1's sources (source id 8e75027677b8033b), 25 Nov 2026.
 #   VL_END=2400 VL_KEEP=...json python3 tests/qnx_repeat.py 2222 8080 vitalloop-secpol-notypes.slm.xml 1 --ai-root
 # Result: the same patient outcome as with the policy and the AI root (secure-rogue-signal-ai-root: 62%, nadir 33.1):
 # the guardian is stopped; here the pump's SIGKILL is delivered too (SLM restarts the pump, 902-905 s).
 # The probe at the end (tests/qnx_sigprobe.cpp) gives the per-call results: as root every call goes through; after the
 # drop to uid 1001 the three signals are refused by the uids alone, but the open of the fallback's command slot still
-# succeeds: only the policy refused that one with 2e9cbb0's binaries. Since the command slots belong to their AI's uid
+# succeeds: only the policy refused that one with 6d8e3a1's binaries. Since the command slots belong to their AI's uid
 # (source id d43743704c989b41, last section) the uid refuses it too.
 
     1s  scenario reset

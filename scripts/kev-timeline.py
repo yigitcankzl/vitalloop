@@ -180,7 +180,7 @@ def main():
     ap.add_argument('kev', nargs='?'); ap.add_argument('--text'); ap.add_argument('-o', '--out', required=True)
     ap.add_argument('--plan', default='patient=50,pump=45,guardian=40,primary=10,primary-restarted=10',
                     help='role=priority pairs of the build that was traced (fast-mode events carry no priority)')
-    ap.add_argument('--plan-source', default='qnx/common.hpp at commit fdb97eb (the commit that added this trace): '
+    ap.add_argument('--plan-source', default='qnx/common.hpp at commit 2524d82 (the commit that added this trace): '
                     'patient 50, pump 45, guardian 40 (FIFO), primary 10 (RR; the runaway spins at FIFO 10). '
                     'The fallback\'s priority changed from 18 to 39 in that same commit, so the trace cannot say which it ran at.')
     a = ap.parse_args()

@@ -2,8 +2,8 @@
 
 Every number below comes from a committed QNX recording (`docs/qnx-runs/`), a host check (`ctest`, tables in
 [`docs/devices.md`](../devices.md)) or a configuration file. The operating-room and knee-exoskeleton numbers come from
-the `or-*` and `exo-*` recordings committed in a7ed1e1 (binaries built from 2e9cbb0's sources), the insulin-pump numbers
-from the `ap-*` recordings committed in 2e9cbb0 (binaries built from 5ad3f55's sources)
+the `or-*` and `exo-*` recordings committed in 2fa34de (binaries built from 6d8e3a1's sources), the insulin-pump numbers
+from the `ap-*` recordings committed in 6d8e3a1 (binaries built from c150289's sources)
 ([devices: on QNX](../devices.md#on-qnx)).
 
 ## Project name (49 characters)

@@ -5,7 +5,7 @@ Three pillars instead of "a safety layer": **the product** (an AI-run bedside an
 injected faults, gated model updates, numbers tied to recordings).
 
 QNX numbers are copied from the `.txt` (or `.json`) of the run named in section (e): the operating-room and knee runs
-(`or-*`, `exo-*`) committed in a7ed1e1, the insulin runs (`ap-*`) committed in 2e9cbb0. The `[QNX: <run name>]`
+(`or-*`, `exo-*`) committed in 2fa34de, the insulin runs (`ap-*`) committed in 6d8e3a1. The `[QNX: <run name>]`
 placeholders of earlier drafts are all filled. Host-check numbers come from [`docs/devices.md`](../devices.md). Section
 (e) lists every number and its status.
 
@@ -149,7 +149,7 @@ rules ask for footage on the device).
 | 2:45-2:55 | close | `web/app/index.html` hero, then the not-a-medical-device footer | "VitalLoop. Six AIs, one guardian pattern, QNX 8.0. QEMU only, not a medical device, and the clinical review was AI-assisted. Everything is open." | "Not a medical device · QEMU, no hardware · github.com/yigitcankzl/vitalloop" |
 
 Cut notes: `web/app/index.html#/product/arm` and the `devices.html` panels replay the committed QNX recordings (`or-*`, `exo-*` from
-a7ed1e1, `ap-*` from 2e9cbb0); capture them from the committed files and check every number on screen against its
+2fa34de, `ap-*` from 6d8e3a1); capture them from the committed files and check every number on screen against its
 `.txt`. The knee panel shows the CPU hog (`exo-plan` against `exo-flat`), not the runaway. The 1:05 shot needs a fresh
 boot with `CPUS=2` and the OR deployment (`qnx/vitalloop-or-secpol.slm.xml`).
 
@@ -191,7 +191,7 @@ in claims_check yet. **host** = host check (`ctest`). **cfg** = configuration fa
 | 25 | Falsification hole: a primary sending 0 in a third to half of the frames never benched | c | `docs/falsification.md#around-a-given-model`; `docs/known-gaps.md` | host (no QNX recording has the mean-gap rule) |
 | 27 | UVA/Padova adult#001 | c | `core/insulin.hpp` (simglucose, MIT) | cfg |
 | 28 | `claims_check` prints N/N | d | `tests/claims_check.py` output at cut time | rows for 5-7 and 11-14 are in; run it on the day of the cut |
-| 29 | Arm, anesthesia, insulin and knee AIs: MLPs learned by imitation of hand-written controllers, not clinical data | c | `core/policy_mlp.hpp`, `tests/train_policies.py`, `tests/policy_checks.cpp`; `qnx/vl_armctl.cpp`, `qnx/vl_bedctl.cpp`, `qnx/vl_kneectl.cpp` (since commit 3bae0f6) | cfg + host. QNX recordings made before 3bae0f6 ran the hand-written controllers: cite only re-records for the learned AIs (the `or-*`, `ap-*` and `exo-*` runs cited here are: a7ed1e1 and 2e9cbb0) |
+| 29 | Arm, anesthesia, insulin and knee AIs: MLPs learned by imitation of hand-written controllers, not clinical data | c | `core/policy_mlp.hpp`, `tests/train_policies.py`, `tests/policy_checks.cpp`; `qnx/vl_armctl.cpp`, `qnx/vl_bedctl.cpp`, `qnx/vl_kneectl.cpp` (since commit e57c9eb) | cfg + host. QNX recordings made before e57c9eb ran the hand-written controllers: cite only re-records for the learned AIs (the `or-*`, `ap-*` and `exo-*` runs cited here are: 2fa34de and 6d8e3a1) |
 
 **Not to say until backed.** "Ties every published number to a recording": claims_check covers the headline numbers on
 the pages it lists, not every number. Also avoid "one target runs all six" (see row 1), "the fluid AI rescues the

@@ -56,15 +56,15 @@ GAP_OF = {"spin-busy": "The guardian's CPU budget is not shown on QNX", "air-in-
 # (run, fault) -> note; a note whose row is no longer in its recording stops the build, so none goes stale
 NOTES = {
     ("or-full", "anes-deep"): {
-        "text": "recorded before the runner fix b43e777: the depth rule held BIS at 40.3 or above (100% in 40-60), so the "
+        "text": "recorded before the runner fix 5371348: the depth rule held BIS at 40.3 or above (100% in 40-60), so the "
                 "bench never had to fire; the runner now reports this as held at the limit and leaves the verdict to the "
                 "BIS line. The same run's 'AI killed 3' counted a value carried over from an earlier run (one kill in the "
-                "events), fixed in e4543ef",
-        "fixedIn": ["b43e777", "e4543ef"], "link": "docs/findings.md"},
+                "events), fixed in 758bce7",
+        "fixedIn": ["5371348", "758bce7"], "link": "docs/findings.md"},
     ("ap-overdose-unguarded", "ins-overdose"): {
-        "text": "a comparison run with the whole guard off (guard=off), recorded before the runner fix 8db2a84, which "
+        "text": "a comparison run with the whole guard off (guard=off), recorded before the runner fix 5aa106a, which "
                 "expects no reaction in such a run; no reaction is the result of the comparison, not a guard failure",
-        "fixedIn": ["8db2a84"], "link": "docs/qnx-runs/README.md"},
+        "fixedIn": ["5aa106a"], "link": "docs/qnx-runs/README.md"},
     ("or-anesthesia", "anes-deep"): {
         "text": "the 602 cycles are to the first anesthesia bench after the fault, anes-nan's at 1503 s: the AI aiming for "
                 "BIS 20 from 901 s was never benched; the depth rule held BIS at 41.2 or above (100% in 40-60)",

@@ -1,6 +1,6 @@
 // Host checks of the alarm decision (core/alarms.hpp) the QNX guardian publishes in its status line.
 //  1. Equivalence: the guardian's alarm code as it was before the decision moved into core (qnx/vl_guardian.cpp at
-//     8bba1a9, lines 1001-1082 and vent_alarm_codes() at 592-601, copied verbatim below, but for the places marked
+//     5d7d715, lines 1001-1082 and vent_alarm_codes() at 592-601, copied verbatim below, but for the places marked
 //     "changed deliberately": the clinical review's alarm fixes, made in both versions) and the guardian's code now
 //     (qnx/vl_guardian.cpp: fill vl::AlarmInputs, decide, escalate, latch; copied verbatim below) run side by side on the
 //     same guardian state, frame by frame, over long random runs with acknowledgements, and must print the same status
@@ -88,7 +88,7 @@ struct Run : State {
 };
 
 struct Legacy : Run {
-    // qnx/vl_guardian.cpp at 8bba1a9, lines 592-601, verbatim but for "static" (a member here: it reads this->vg)
+    // qnx/vl_guardian.cpp at 5d7d715, lines 592-601, verbatim but for "static" (a member here: it reads this->vg)
     // The ventilator's concurrent alarms as codes for the status line ("apnea|pressure|leak|hypoxemia|plateau", or "none").
     std::string vent_alarm_codes() {
         std::string c;
@@ -100,12 +100,12 @@ struct Legacy : Run {
         return c.empty() ? "none" : c;
     }
     std::string frame() {
-        // qnx/vl_guardian.cpp at 8bba1a9, lines 1001-1082, verbatim
+        // qnx/vl_guardian.cpp at 5d7d715, lines 1001-1082, verbatim
             std::string alarm_list, escalated_hi;
             std::vector<std::pair<int, std::string>> items;  // (priority, text), in this order on the list
             std::vector<bool> esc;  // (changed deliberately: the clinical review's escalation scope, see `put` below)
             {
-                // (changed deliberately after e7dbc39, clinical review #10 / M7 / M1: a third argument marks the medium
+                // (changed deliberately after 38b50de, clinical review #10 / M7 / M1: a third argument marks the medium
                 // alarms that escalate; only hypotension, volume cap, a-line distrusted, hypoventilation and
                 // norepinephrine at the soft limit pass true below)
                 auto put = [&](int prio, std::string text, bool e = false) { items.emplace_back(prio, std::move(text)); esc.push_back(e); };
@@ -149,7 +149,7 @@ struct Legacy : Run {
                     std::snprintf(buf, sizeof buf, "%.0f mL left of the volume cap", std::max(0.0, g.volume_cap - g.infused));
                     put(3, std::string("new patient not confirmed: volume total kept, ") + buf + " (console: new patient KG or same patient)");
                 } else if (ho.unconfirmed) put(2, "new patient not confirmed: volume total kept (console: new patient KG or same patient)");
-                // (the three drug-library texts below were updated deliberately after 8bba1a9, when "dose confirm" became
+                // (the three drug-library texts below were updated deliberately after 5d7d715, when "dose confirm" became
                 // "dose confirm nor|pca|midazolam"; the rest of this copy is verbatim)
                 if (guarded && treat && pg.above_soft) put(2, "norepinephrine above the soft limit: held at " + dose_str(pg.cap) + " ug/min (dose confirm nor allows the dose asked, up to " + dose_str(pg.hard) + ")", true);
                 if (pca_pending) put(2, std::string("PCA program beyond the soft limit: ") + pca_pending->param + " " + dose_str(pca_pending_v) + " " + pca_pending->unit +
@@ -182,7 +182,7 @@ struct Legacy : Run {
             {  // the high-priority alarms this frame, for acknowledgement and latching
                 std::string hi;
                 auto add = [&](bool on, const char* a) { if (on) hi += std::string(hi.empty() ? "" : " | ") + a; };
-                // (changed deliberately after e7dbc39, clinical review R1 / H21: every high-priority item latches and
+                // (changed deliberately after 38b50de, clinical review R1 / H21: every high-priority item latches and
                 // breaks the audio pause; patient deceased, guardian switched off, severe hypotension, ICU hypoxemia
                 // and the high "new patient not confirmed" added, air in line also while air is present; list order)
                 const bool apnea = field(line, "bed") == "ward" && (bv.rr < 4 || (std::isfinite(bv.etco2) && bv.etco2 < 5));

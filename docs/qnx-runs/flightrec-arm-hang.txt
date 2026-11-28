@@ -1,4 +1,4 @@
-# Kernel flight recorder (docs/qnx-design.md): QNX 8.0 in QEMU, 2 vCPUs, secured image (qnx-vm-secure4, build fb743c0+),
+# Kernel flight recorder (docs/qnx-design.md): QNX 8.0 in QEMU, 2 vCPUs, secured image (qnx-vm-secure4, build 64c0107+),
 # operating-room deployment. tracelogger -r -w -S 8M -f /data/fr.kev ran in ring mode from the operator's shell;
 # the guardian (VL_FLIGHTREC=1) writes each decision as a user event (_NTO_TRACE_USERFIRST+code) and stops the trace
 # when it kills a hung AI. Schedule: surgery 300 s, arm-hang 320 s. Run log:

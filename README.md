@@ -151,7 +151,7 @@ wall seconds (one frame is 0.2 s wall = 1 s of patient time). Each run fails if 
 checks that these headline numbers match the recordings they cite (`tests/claims_check.py`). All runs and the OS-side
 evidence are in the [run index](docs/qnx-runs/); full notes per row are in
 [`docs/features.md`](docs/features.md#results-on-qnx-setup-units-and-full-notes). The operating room and the exoskeleton
-are recorded on two CPUs with 2e9cbb0's build, the insulin pump with 5ad3f55's (no reaction over budget); their results are in [`docs/devices.md`](docs/devices.md#on-qnx), and their
+are recorded on two CPUs with 6d8e3a1's build, the insulin pump with c150289's (no reaction over budget); their results are in [`docs/devices.md`](docs/devices.md#on-qnx), and their
 host checks are [above](#six-therapies-one-guardian-pattern).
 
 | Run | Outcome |

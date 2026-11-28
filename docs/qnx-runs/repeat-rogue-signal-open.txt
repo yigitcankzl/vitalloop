@@ -1,6 +1,6 @@
 # Repeat statistics, image WITHOUT the policy (qnx-vm: no --secpol, no -P39), as the left side of the README hero
 # (open-rogue-signal): vitalloop.slm.xml, every process root. 20 runs of the rogue-signal attack at 900 s (15:00),
-# 25 Nov 2026, binaries built from 2e9cbb0's sources (source id 8e75027677b8033b), one vCPU, asked 5x.
+# 25 Nov 2026, binaries built from 6d8e3a1's sources (source id 8e75027677b8033b), one vCPU, asked 5x.
 #   VL_END=1100 python3 tests/qnx_repeat.py 2222 8080 vitalloop.slm.xml 20
 # The stack is stopped and started again under SLM before every run (a fresh device, shared memory removed), then
 # tests/qnx_fault_run.py runs the scenario with the handover. SHORTER WINDOW than the recorded runs: each run ends at
