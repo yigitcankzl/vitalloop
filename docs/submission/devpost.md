@@ -6,15 +6,21 @@ the `or-*` and `exo-*` recordings committed in a7ed1e1 (binaries built from 2e9c
 from the `ap-*` recordings committed in 2e9cbb0 (binaries built from 5ad3f55's sources)
 ([devices: on QNX](../devices.md#on-qnx)).
 
-## Project name
-VitalLoop
+## Project name (49 characters)
+VitalLoop: QNX between medical AI and the patient
 
-## Elevator pitch (193 characters)
-An AI-run bedside and operating room on QNX 8.0: six AI-driven therapies, from fluids and anesthesia to a 1 kHz surgical arm. Each AI is sandboxed by the kernel and bounded by its own guardian.
+## Elevator pitch (194 characters)
+AI will keep making mistakes. VitalLoop puts QNX 8.0 between six medical AIs and the patient: each AI is sandboxed by the kernel and checked by a guardian before its command reaches the patient.
 
 ## About the project
 
 ### Inspiration
+On July 31, 2015 the FDA told hospitals to stop using an infusion pump, the Hospira Symbiq: someone on the
+hospital network could reach it and change the dose. No patient harm was reported
+([FDA cybersecurity page](https://www.fda.gov/MedicalDevices/DigitalHealth/ucm373213.htm)). Now AI is starting to run
+pumps, ventilators and surgical arms, and AI is wrong, crashes or is attacked. When it goes wrong, what stops it from
+reaching the patient? Not the AI: the thing that failed cannot catch itself. It has to be the operating system.
+
 VitalLoop began as one closed-loop pump. A trauma patient arrives in shock at 15:00, still bleeding, and the pump's
 dosing brain is a neural network that never saw a patient this sick. Thirteen seconds in, it has the pump at 99 mL/min
 with the pressure at 59, and nothing inside it knows that is too little. Fourteen seconds after arrival a guardian benches it,
@@ -201,3 +207,65 @@ managers, secpol types and uids per AI, the `-P39` ceiling and a priority plan, 
 list above, each with a log a reviewer can open; every refused attack ends in the kernel's `EPERM`. Where 8.0 differs
 from older releases (no adaptive partitioning; HAM deprecated, with PLMS as its replacement), the design uses what 8.0
 ships.
+
+## "Try it out" links
+- https://github.com/yigitcankzl/vitalloop (code, recordings, `docs/for-judges.md`)
+- https://yigitcankzl.github.io/vitalloop/ (the recorded QNX runs replayed in a browser; once Pages is on)
+
+## Image gallery
+`docs/media/`: `hero-3d.png`, `attack.png`, `dashboard-qnx.png`, `or-arm.png`, `monitor-icu.png`, `home.png`
+(16:9; Devpost letterboxes them in its 3:2 frame).
+
+## Demo video
+YouTube, public or unlisted: `vitalloop-demo.mp4` (1:58), captions from `vitalloop-demo.srt`.
+
+## Additional info (judges and organizers only)
+
+**Submitter type:** individual. **Country of residence:** Turkey. **Organization:** none.
+
+**New, or existed before November 2, 2026?** New: the first commit is from November 5, 2026. N/A.
+
+**Category:** Robotics & Medical.
+
+**Public repository:** https://github.com/yigitcankzl/vitalloop (Apache-2.0, `LICENSE` at the root).
+
+**Build and run instructions (QNX version, target, toolchain):**
+QNX SDP 8.0.0 (QNX Everywhere license), target x86_64 in QEMU 8.2 with KVM (an aarch64 build is cross-compiled, not
+booted), toolchain `q++ -Vgcc_ntox86_64_cxx` (GCC 12.2), host Ubuntu 24.04. About 10 minutes with the simplified
+patient:
+```sh
+source ~/qnx800/qnxsdp-env.sh
+scripts/build-qnx.sh                       # QNX binaries into build-qnx/
+ssh-keygen -q -t ed25519 -N '' -f vm-key
+scripts/build-image.sh vm vm-key.pub       # mkqnximage QEMU image
+scripts/run-qemu.sh vm &
+scripts/deploy-qnx.sh vm-key               # starts everything under SLM
+xdg-open http://localhost:8080             # dashboard served from QNX
+```
+Secured image (security policy, `-P39`, packet filter), Pulse and two-bed mode: `docs/BUILD.md`.
+`scripts/demo.sh qnx` boots the secured image and opens the live dashboard in one command; `scripts/demo.sh` replays
+the recorded runs with no QNX.
+
+**How the project meets the main technology requirement:**
+VitalLoop is a QNX 8.0 application: every device process is built with `q++` and runs on QNX 8.0 in QEMU; the safety
+case is enforced by QNX, not by the AI. In the video, 0:42 is the live target (`uname -a` prints QNX 8.0,
+`pidin -p 1 arg` shows `procnto -P39`) and at 0:47 the AI's signal attack is injected live and QNX refuses all four
+calls. Products and where to look:
+- **QNX SDP 8.0, `q++`, `mkqnximage`:** `scripts/build-qnx.sh`, `scripts/build-image.sh`.
+- **Resource managers and message passing:** the guardian, pump and patient are resource managers
+  (`qnx/common.hpp`, `resmgr_attach`; `qnx/vl_guardian.cpp`, `qnx/vl_pump.cpp`, `qnx/vl_patient.cpp`); each AI can
+  write only its own command slot.
+- **Security policy (secpol types and uids):** `policy/vitalloop.pol`; each AI runs in `vl_controller_t` under its
+  own uid (`VL_UID` in `qnx/vitalloop-secpol.slm.xml`), and every path to the pump, another therapy or the guardian
+  ends in `EPERM` (`docs/qnx-runs/secure-rogue-signal.txt`, `secpolmonitor.txt`).
+- **Priorities, `procnto -P39`:** the AI cannot raise itself above 38 (`docs/qnx-runs/secure-escalate.txt`); the same
+  CPU hog with and without the priority plan: `docs/qnx-runs/twin-cpu-hog.txt`.
+- **SLM:** restarts a crashed guardian, state restored from shared memory (`docs/qnx-runs/secure-guardian-restarts.txt`).
+- **server-monitor, slog2, TimerTimeout, PLMS, QTD, fsencrypt, tracelogger, dumper, pf, SCHED_SPORADIC:** one log
+  each, indexed in `docs/for-judges.md`.
+
+**Upstream project URL / Pull request URL:** leave empty (not the Open-Source category).
+
+**Link to your codelab:** https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md
+
+**AI tools used:** Claude Code (code, documentation, review); OpenAI text-to-speech (openai.fm) for the video's voice.
