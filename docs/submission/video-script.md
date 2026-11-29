@@ -1,8 +1,13 @@
-# VitalLoop: demo video (rendered cut 1:58, rules: under 3:00, public on YouTube)
+# VitalLoop: demo video (rendered cut 2:02, rules: under 3:00, public on YouTube)
 
 Rendered 2026-11-26: 1:58, 1920x1080, TTS voice (OpenAI.fm, Cedar), captions burned in and as .srt. Story: a real pump
 warning, the question (what stops a wrong AI from reaching the patient?), the answer (the operating system), the live
 refusal, then the recordings. The shot table below is the earlier plan; the rendered cut reuses its shots.
+
+Patched 2026-11-29 to 2:02: the FDA card names no product (no third-party trademark on screen); the live shot was
+re-recorded with the pump running (rogue-signal injected from the dashboard's bench call, a zoom on the kernel's refusal,
+then 4 silent seconds on the pump still running and "kernel refusals 4"); the ward replays to its outcome card
+("Unsecured 62%, Secured 0%"); the checker shot and end card read 144/144 checks.
 
 One story for engineers who aren't doctors: the AI is never trusted, a small safety checker (the guardian) checks every
 command, a backup takes over on any fault, and QNX makes sure the AI can't go around either. Then we break it twice,
@@ -39,10 +44,10 @@ simulated patients · illustrative thresholds · not a medical device".
 prints on the live target (the stack log; `pidin` lists root processes only). Shot 1: the moment "Kernel refused ×4"
 pops. Shot 5: `tab=4` opens the CPU hog.
 
-## Transcript (rendered cut, 1:58)
+## Transcript (rendered cut, 2:02)
 
 Opens on a real event, asks the question the project answers, then proves it live and from the recordings. The opening
-is sourced: FDA safety communication of July 31, 2015 on the Hospira Symbiq infusion system (remote access through the
+is sourced: FDA safety communication of July 31, 2015 on an infusion system's cybersecurity (remote access through the
 hospital network could change the dose; no patient harm was reported, and the card says so). Shown on screen as title
 cards (no captions burned over them); the .srt carries every line.
 

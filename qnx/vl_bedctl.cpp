@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
         uid_t u = uid_t(std::atoi(uid));
         { gid_t g = gid_t(u); if (setgroups(1, &g) == -1) std::perror("setgroups (refused by the policy; supplementary groups kept)"); }
         // best effort: the secpol setgid ability governs setgroups() too, and granting gid 0 to clear root's groups would widen it
-        if (setgid(u) == -1 || setuid(u) == -1)  // no supplementary group of root's kept
+        if (setgid(u) == -1 || setuid(u) == -1)  // root's supplementary group 0 can remain (README, Honest limits)
             { std::perror("drop privileges"); return 1; }  // fail closed
     }
     VentController vc;

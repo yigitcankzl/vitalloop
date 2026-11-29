@@ -221,7 +221,7 @@ ships.
 (16:9; Devpost letterboxes them in its 3:2 frame).
 
 ## Demo video
-YouTube, public or unlisted: `vitalloop-demo.mp4` (1:58), captions from `vitalloop-demo.srt`.
+YouTube, public (the rules ask for a publicly visible video): `vitalloop-demo.mp4` (2:02), captions from `vitalloop-demo.srt`.
 
 ## Additional info
 
@@ -250,9 +250,9 @@ the recorded runs with no QNX.
 
 **How the project meets the main technology requirement:**
 VitalLoop is a QNX 8.0 application: every device process is built with `q++` and runs on QNX 8.0 in QEMU; the safety
-case is enforced by QNX, not by the AI. In the video, 0:42 is the live target (`uname -a` prints QNX 8.0,
-`pidin -p 1 arg` shows `procnto -P39`) and at 0:47 the AI's signal attack is injected live and QNX refuses all four
-calls. Products and where to look:
+case is enforced by QNX, not by the AI. In the video, 0:42 is the live target (`uname -a` prints QNX 8.0)
+and at 0:48 the AI's signal attack is injected live: QNX refuses all four
+calls and the pump keeps running. Products and where to look:
 - **QNX SDP 8.0, `q++`, `mkqnximage`:** `scripts/build-qnx.sh`, `scripts/build-image.sh`.
 - **Resource managers and message passing:** the guardian, pump and patient are resource managers
   (`qnx/common.hpp`, `resmgr_attach`; `qnx/vl_guardian.cpp`, `qnx/vl_pump.cpp`, `qnx/vl_patient.cpp`); each AI can
