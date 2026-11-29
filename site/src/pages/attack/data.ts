@@ -62,7 +62,8 @@ const AUDIT: Record<string, RegExp> = {   // which secpolmonitor lines belong to
   escalate: /vl-controller .*PRIORITY\(/,
 };
 const SIGNO: Record<string, string> = { 9: 'SIGKILL', 23: 'SIGSTOP' };   // QNX 8.0 <signal.h>
-const fetchText = async (u: string) => { try { const r = await fetch(u); return r.ok ? await r.text() : ''; } catch { return ''; } };
+// null = the file did not load (shown as an error, not as "no refusal")
+const fetchText = async (u: string) => { try { const r = await fetch(u); return r.ok ? await r.text() : null; } catch { return null; } };
 export type Line = { t: number; text: string };
 const logLines = (log: string): Line[] => log.split('\n').map(l => l.match(/^\s*(\d+)s  (.*)$/)).filter(Boolean).map(m => ({ t: +m![1], text: m![2] }));
 const isRefusal = (l: Line) => /refused/.test(l.text) && /not permitted/.test(l.text);
@@ -74,8 +75,8 @@ export type Ledger = {
   audit: { shown: string[]; more: number; sig: string } | null;
 };
 // ready: this attack's logs have been read (led stays null when its right run logs no kernel refusal)
-export function useLedger(a: Attack): { led: Ledger | null; ready: boolean } {
-  const [st, set] = useState<{ a: Attack | null; led: Ledger | null }>({ a: null, led: null });
+export function useLedger(a: Attack): { led: Ledger | null; err?: string; ready: boolean } {
+  const [st, set] = useState<{ a: Attack | null; led: Ledger | null; err?: string }>({ a: null, led: null });
   useEffect(() => {
     let on = true;
     const setLed = (led: Ledger | null) => { if (on) set({ a, led }); };
@@ -83,6 +84,7 @@ export function useLedger(a: Attack): { led: Ledger | null; ready: boolean } {
     (async () => {
       const [log, llog] = await Promise.all([fetchText(runLog(a.r[0])), fetchText(runLog(a.l[0]))]);
       if (!on) return;
+      if (log == null) return set({ a, led: null, err: runLog(a.r[0]) });
       if (!log) return setLed(null);
       const lines = logLines(log), refusals = lines.filter(isRefusal);
       if (!refusals.length) return setLed(null);
@@ -98,20 +100,20 @@ export function useLedger(a: Attack): { led: Ledger | null; ready: boolean } {
         rows.push({ t: l.t, who: m ? m[1].slice(0, -2) : '', text, short: text.replace(/\s+refused\b.*$/, '') });
       }));
       // the left side at the same point: its own log's refusals (none without the policy) and what the attack did there
-      const ll = logLines(llog), linj = ll.filter(l => l.text === `fault injected: ${fault}`).pop();
+      const ll = logLines(llog ?? ''), linj = ll.filter(l => l.text === `fault injected: ${fault}`).pop();
       const did = (linj && ll.find(l => l.t >= linj.t && l.t <= linj.t + 10 && !l.text.startsWith('fault injected') && l.text.includes(fault))) || null;
       const base: Ledger = { rows, who: (rows.find(r => r.who) || { who: '' }).who, injT: inj ? inj.t : refusals[0].t, at: fmt2(refusals[0].t), lines: refusals.length, react,
-        left: { hasLog: !!llog, refusals: ll.filter(isRefusal).length, did }, audit: null };
+        left: { hasLog: llog != null, refusals: ll.filter(isRefusal).length, did }, audit: null };
       setLed(base);
       if (!AUDIT[fault]) return;
-      const hits = (await fetchText(RUNS + 'secpolmonitor.txt')).split('\n').filter(l => AUDIT[fault].test(l)).map(l => l.trim());
+      const hits = ((await fetchText(RUNS + 'secpolmonitor.txt')) ?? '').split('\n').filter(l => AUDIT[fault].test(l)).map(l => l.trim());
       if (!on || !hits.length) return;
       const sig = [...new Set(hits.map(l => (l.match(/SIGNAL\((\d+)\)/) || [])[1]).filter(n => n && SIGNO[n]))].map(n => `${n} is ${SIGNO[n!]}`).join(', ');
       setLed({ ...base, audit: { shown: hits.slice(0, 4), more: Math.max(0, hits.length - 4), sig } });
     })();
     return () => { on = false; };
   }, [a]);
-  return st.a === a ? { led: st.led, ready: true } : { led: null, ready: false };
+  return st.a === a ? { led: st.led, err: st.err, ready: true } : { led: null, err: undefined, ready: false };
 }
 // What the protected run's frames logged in the 30 s from the attack on (the first parts, in order): shown where no kernel refusal is logged.
 export function reactions(frames: Frame[] | null | undefined, inj: number | null, max = 6): Line[] {

@@ -101,7 +101,7 @@ done
 for s in "${STILLS[@]}"; do IFS='|' read -r out w h url _ <<<"$s"; printf '%s\n' "$out" "$w" "$h" "$url"; done \
   | xargs -P "$JOBS" -d '\n' -n 4 bash -c 'shot "$0" "$1" "$2" "$3" 15000'   # 15 s: the 3D home hero loads three.js and compiles its shaders first
 
-# hero-3d.png is the README's first image: keep the 3D window only (its bar, the stage and the deck; GitHub shows it ~880 px wide).
+# hero-3d.png (Devpost gallery): keep the 3D window only (its bar, the stage and the deck; GitHub shows it ~880 px wide).
 # The window sits under the headline, so this one is taken 1600 px tall; the box is the window's place in that layout (.w3-win at
 # 1920x1600: x 400..1520, y 786..1552). Look at the image after a layout change.
 [ -s "$OUT/hero-3d.png" ] && python3 -I -c "import sys; from PIL import Image; Image.open(sys.argv[1]).crop((400, 786, 1520, 1552)).save(sys.argv[1])" "$OUT/hero-3d.png"

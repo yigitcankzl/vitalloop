@@ -14,7 +14,7 @@ import { ATTACKS, answeredAt, injectedAt, reactions, useLedger, withIt, without,
 import './attack/attack.css';
 
 const X = 10, RATES = [10, 20, 4];   // patient seconds a second of both replays
-type View = { tab: number; a: A; L: Rec; R: Rec; led: Ledger | null };
+type View = { tab: number; a: A; L: Rec; R: Rec; led: Ledger | null; err?: string };
 
 // Nine texts in one grid cell, one visible: the cell keeps the tallest one's box, so a tab switch moves nothing.
 function Stack({ on, className, render }: { on: number; className: string; render: (a: A, i: number) => ReactNode }) {
@@ -57,14 +57,14 @@ export default function Attack() {
   const [view, setView] = useState<View | null>(null), shownTab = useRef(-1);
   useEffect(() => {
     if (!L || !R || !lg.ready || L.file !== a.l[0] + '.json' || R.file !== a.r[0] + '.json') return;
-    setView({ tab, a, L, R, led: lg.led });
+    setView({ tab, a, L, R, led: lg.led, err: lg.err });
     if (shownTab.current === tab) return;   // the same attack (its audit lines arrived): the clock stays
     const first = shownTab.current < 0; shownTab.current = tab;
     if (!first) { pb.seek(opens(a)); tabs.current?.children[tab]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     if (!paused && !quiet) pb.play();
   }, [tab, L, R, lg.ready, lg.led]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const vt = view ? view.tab : tab, va = view ? view.a : a, led = view ? view.led : null;
+  const vt = view ? view.tab : tab, va = view ? view.a : a, led = view ? view.led : null, lerr = view?.err;
   const Lf = view ? view.L.frames : undefined, Rf = view ? view.R.frames : undefined;
   const start = Math.min(at || va.l[1], va.l[1]);
   const inj = injectedAt(Rf, va.r[1]) ?? injectedAt(Lf, va.l[1]), ans = answeredAt(Rf, inj);
@@ -170,6 +170,7 @@ export default function Attack() {
                 <Swap k={vt} className="atk-strip">
                   <div aria-live="polite" className="atk-live">
                     {led ? <Stamps led={led} n={stamps.n} from={stamps.from} playing={moving} />
+                      : lerr ? <p className="atk-wait" role="alert">Could not load the run's event log ({lerr}): its kernel refusals are not shown.</p>
                       : inj != null && ans != null ? <p className="atk-wait">Attack at {fmt2(inj)}; the protected side's first recorded reaction is at {fmt2(ans)}. No kernel refusal is logged for this pair.</p> : null}
                     {rst.length > 0 && <p className="atk-state">{rst.join('. ')}</p>}
                   </div>

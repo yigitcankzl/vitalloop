@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1120" width="1600" height="1120" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1140" width="1600" height="1140" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12">
   <title>VitalLoop architecture on QNX 8.0: processes, channels and the kernel's role</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a9bab"/></marker>
@@ -24,7 +24,7 @@
       .pt { fill:#9fe7fb; font-size:10.5px; font-weight:700; letter-spacing:.06em; }
     </style>
   </defs>
-  <rect width="1600" height="1120" rx="10" fill="#060a0f"/>
+  <rect width="1600" height="1140" rx="10" fill="#060a0f"/>
 
   <text x="40" y="42" fill="#e8eef4" font-weight="700" font-size="22">VitalLoop on QNX 8.0: one guardian between every AI and every actuator</text>
   <text x="40" y="66" class="s">Each AI writes only to its own slot in the guardian; only the guardian connects to an actuator. The kernel's security policy refuses every other connection.</text>
@@ -260,4 +260,5 @@
 
   <text x="40" y="1086" class="f">Union of three deployments: qnx/vitalloop-or-secpol.slm.xml (arm, anesthesia), vitalloop-ap-secpol.slm.xml (insulin, T1D bench), vitalloop-exo-secpol.slm.xml (knee).</text>
   <text x="40" y="1104" class="f">Fluid, ventilator and PCA run in all three. The guardian also connects to devb_t (models, black box), slogger_t and vl_plms_t. Channel rules: policy/vitalloop.pol.</text>
+  <text x="40" y="1122" class="f">Also on the target, not drawn: vl-hostlink (vl_hostlink_t, root, then uid 1020 · prio 45; the bench's serial link on COM2) and flightrec (tracelogger, the kernel flight recorder, started by SLM).</text>
 </svg>

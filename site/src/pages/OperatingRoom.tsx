@@ -152,7 +152,8 @@ function Display({ run, start }: { run: string; start: number | null }) {
   // the runner's own verdict on the run (its .txt summary): shown, never hidden
   useEffect(() => {
     if (!M) return; let on = true;
-    fetch(runLog(run), { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).then(txt => { if (on && txt != null) { const v = verdict(txt); setFlags(v.flags); setFlagged(v.flagged); } }).catch(() => {});
+    const fail = () => { if (on) setFlags([{ label: 'could not load the run\'s verdict:', title: 'the summary file did not load, so its flags are not shown' }]); };
+    fetch(runLog(run), { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).then(txt => { if (!on) return; if (txt == null) return fail(); const v = verdict(txt); setFlags(v.flags); setFlagged(v.flagged); }).catch(fail);
     return () => { on = false; };
   }, [M, run]);
 

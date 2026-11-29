@@ -1,0 +1,57 @@
+# aarch64 cross-build, 29 Nov 2026, from the sources committed with this log (source id 5672a11b5604f338)
+#   source ~/qnx800/qnxsdp-env.sh; ARCH=aarch64le scripts/build-qnx.sh ../third_party/pulse-build-qnx-aarch64/install
+# Built only: no aarch64 target was booted.
+qnx/vl_patient.cpp: In function 'int io_write(resmgr_context_t*, io_write_t*, iofunc_ocb_t*)':
+qnx/vl_patient.cpp:371:61: warning: ISO C++ says that these are ambiguous, even though the worst conversion for the first is better than the worst conversion for the second:
+  371 |         pending = std::string("model update requested: ") + arg;
+      |                                                             ^~~
+In file included from ~/qnx800/target/qnx/usr/include/c++/v1/__format/parser_std_format_spec.h:39,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/__format/formatter_output.h:22,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/__format/formatter_integral.h:21,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/__format/formatter_bool.h:20,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/vector:325,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/__functional/boyer_moore_searcher.h:27,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/functional:526,
+                 from ~/qnx800/target/qnx/usr/include/c++/v1/map:2193,
+                 from qnx/vl_patient.cpp:26:
+~/qnx800/target/qnx/usr/include/c++/v1/string:3978:1: note: candidate 1: 'std::__2::basic_string<_CharT, _Traits, _Allocator> std::__2::operator+(basic_string<_CharT, _Traits, _Allocator>&&, const _CharT*) [with _CharT = char; _Traits = char_traits<char>; _Allocator = allocator<char>]'
+ 3978 | operator+(basic_string<_CharT, _Traits, _Allocator>&& __lhs, const _CharT* __rhs) {
+      | ^~~~~~~~
+In file included from ../third_party/pulse-build-qnx-aarch64/install/include/pulse/cdm/utils/unitconversion/UCCommon.h:24,
+                 from ../third_party/pulse-build-qnx-aarch64/install/include/pulse/cdm/properties/SEProperty.h:5,
+                 from ../third_party/pulse-build-qnx-aarch64/install/include/pulse/cdm/properties/SEScalar.h:5,
+                 from ../third_party/pulse-build-qnx-aarch64/install/include/pulse/cdm/system/equipment/mechanical_ventilator/SEMechanicalVentilator.h:5,
+                 from qnx/../core/pulse_patient.hpp:22,
+                 from qnx/vl_patient.cpp:35:
+../third_party/pulse-build-qnx-aarch64/install/include/pulse/cdm/utils/unitconversion/PScalar.h:406:10: note: candidate 2: 'CPScalar operator+(const CPScalar&, const T&) [with T = char [64]]'
+  406 | CPScalar operator+(const CPScalar &lhs, const T &rhs)
+      |          ^~~~~~~~
+       17  SOURCE
+    43968  vl-arm
+    39672  vl-armctl
+    48792  vl-bedctl
+    55552  vl-controller
+   394944  vl-guardian
+    21472  vl-hostlink
+    39504  vl-knee
+    39696  vl-kneectl
+   121096  vl-monitor
+    58880  vl-patient
+ 17301456  vl-patient-pulse
+    36872  vl-pump
+    39112  vl-t1d
+
+# file(1) of each binary:
+vl-arm	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=a02bba2d405375355d81e6f7cc310f94, with debug_info, not stripped
+vl-armctl	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=f696df65969065463c33b83d859c68d8, with debug_info, not stripped
+vl-bedctl	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=a1f8a222c9c1f959ce016162d2d94b11, with debug_info, not stripped
+vl-controller	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=9e7b116a5b7e79f3a5ab5d672bd279cb, with debug_info, not stripped
+vl-guardian	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=08751533f6f85cecba94a061b39ce3a2, with debug_info, not stripped
+vl-hostlink	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=223bccbcbe9a2be47cd0e0b36f8e7d33, with debug_info, not stripped
+vl-knee	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=47109eabde302812a6d52e07ea3a1964, with debug_info, not stripped
+vl-kneectl	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=3984dff8c0eaa87031ec3c3418b1fd7b, with debug_info, not stripped
+vl-monitor	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=fcc1dd3aa4da13ba96cff023325b5d3e, with debug_info, not stripped
+vl-patient	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=25e7a164756be015dca1cb5278a551ce, with debug_info, not stripped
+vl-patient-pulse	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=a22b95b3520b3ca1b1aecd5290735d99, with debug_info, not stripped
+vl-pump	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=043427d143e37112c748406937878568, with debug_info, not stripped
+vl-t1d	ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=2a91bf24cccc5230d19d34e2c69b9c1b, with debug_info, not stripped

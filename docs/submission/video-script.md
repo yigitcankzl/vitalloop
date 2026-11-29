@@ -15,7 +15,7 @@ show the operating room, and end on "check it yourself".
 - Replays carry a corner tag "Recorded on QNX 8.0 (QEMU), replayed" (shots 1, 4-7) so they don't read as mock-ups;
   sped-up parts are labelled ("8x").
 - Every number spoken is in a committed recording and has a `tests/claims_check.py` row. No kernel latency, jitter,
-  boot-time or reaction-time figures (QDL 4.6(i) is still with QNX): outcomes for the patient only. No numbers over
+  boot-time or reaction-time figures (QDL 4.6(i): no performance evaluation of QNX software): outcomes for the patient only. No numbers over
   the live part of shot 3.
 - The repository must be public before submission (it is private today).
 

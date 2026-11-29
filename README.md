@@ -1,10 +1,8 @@
 # VitalLoop
 
-**Untrusted AI runs the pumps. QNX 8.0 makes sure it can't take over.** VitalLoop is an AI-run bedside and operating
-room, built as device software on QNX 8.0 and tested on virtual patients. Six AI-driven therapies share one guardian
-pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
-
-[![The web app's home page at 15:03 patient time, replaying two recorded QNX 8.0 runs of the same attack on two virtual patients. Left, the security policy removed: the pump is not answering and the guardian is late. Right, the QNX security policy on: the kernel has refused all four operations with EPERM and the pump runs at 130 mL/min.](docs/media/hero-3d.png)](web/app/index.html)
+**Untrusted AI runs the pumps. QNX 8.0 makes sure it can't take over.** Six medical AIs (fluid, ventilator,
+anesthesia, surgical arm, insulin, knee exoskeleton) run as device software on QNX 8.0 against virtual patients.
+Each AI sits in its own kernel sandbox, and a guardian checks every command before it reaches the patient.
 
 [![Same attack, two patients: two recorded QNX 8.0 runs (open-rogue-signal and secure-rogue-signal) replayed together from 14:50 to 40:00. At 15:01 the AI tries to SIGKILL the fluid pump and SIGSTOP the guardian. Left, the same design without a security policy, every process root: the pump stops, the guardian stays silent, MAP falls below 65 from 15:48 to a nadir of 33, the patient is hypotensive 62% of the time after the bleed began (1:00) and ends at MAP 36. Right, QNX 8.0 with the policy and a uid per AI: all four calls are refused with EPERM, the guardian keeps running, MAP never falls below 65 (0% hypotensive) and ends at 78](docs/media/two-patients.gif)](web/app/index.html#/attack?tab=1)
 
@@ -20,14 +18,38 @@ pattern, and QNX keeps each untrusted AI in its own kernel sandbox.
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**155/155 headline claims checked against the recordings they cite** ([`tests/claims_check.py`](tests/claims_check.py),
-run in CI). **Judges:** [`docs/for-judges.md`](docs/for-judges.md) maps each criterion to code lines and evidence;
-[verify in 2 minutes](#verify-in-2-minutes).
+**Try it:** [the recorded runs in a browser](https://yigitcankzl.github.io/vitalloop/) · **Judges:**
+[`docs/for-judges.md`](docs/for-judges.md) · [verify in 2 minutes](#verify-in-2-minutes) · 144/144 checks of the
+headline numbers against the recordings they cite pass ([`tests/claims_check.py`](tests/claims_check.py), in CI).
 
-> **Not a medical device.** Thresholds and models are illustrative and not clinically validated. Patient physiology
-> comes from Pulse (Kitware, Apache-2.0) and the UVA/Padova type 1 diabetes model. Everything ran in QEMU, with no
-> hardware. The clinical review is AI-assisted ([`docs/clinical-review.md`](docs/clinical-review.md)), and no clinician
-> has reviewed VitalLoop yet.
+> **Not a medical device.** Illustrative thresholds and models, not clinically validated; QEMU only, no hardware; the
+> clinical review is AI-assisted ([`docs/clinical-review.md`](docs/clinical-review.md)), no clinician has reviewed it.
+> Physiology: Pulse (Kitware, Apache-2.0) and the UVA/Padova type 1 diabetes model.
+
+## Verify in 2 minutes
+```sh
+scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed (opens web/app/index.html)
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build -V   # host checks for every therapy, about 1 min
+python3 tests/claims_check.py       # the headline numbers against the recordings they cite
+```
+`scripts/demo.sh qnx` boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. The pages replay
+the frames the QNX dashboard served during the recorded runs (open them through that server; on GitHub the `.html`
+links show source): the [landing page](web/app/index.html), the
+[bedside monitor](web/app/index.html#/product/bedside?run=secure-bed-icu&from=1840), [Try to break it](web/app/index.html#/attack) (nine attacks by
+the AI, each recorded with and without the protection), the [operating room](web/app/index.html#/product/or) (an OR wall display:
+four AIs on one ventilated patient, the kernel's refusals and the guardian's restart as alarms), the
+[surgical arm twin](web/app/index.html#/product/arm) and the [other devices](web/app/index.html#/product) (these replay the operating-room, insulin and
+knee recordings), [how QNX makes it safe](web/app/index.html#/qnx) (each QNX feature, what it stops, its recorded line and source line, with the
+[kernel trace](web/app/index.html#/qnx?to=trace)) and the [fault wall](web/app/index.html#/verify).
+[`docs/for-judges.md`](docs/for-judges.md) maps each judging criterion to code lines and evidence.
+
+## Terms
+- **Guardian:** the trusted process between the AIs and the actuators; it bounds every command and decides every alarm.
+- **Benched:** the guardian has taken an AI off the actuator and the simple fallback controller runs instead.
+- **Frame:** one control cycle of the guardian, 1 s of patient time (runs are asked to go 5x faster than real time).
+- **MAP:** mean arterial pressure in mmHg; below 65 counts as hypotension. **BIS:** depth of anesthesia, 40-60 is the target.
+- **secpol, `-P39`:** the QNX 8.0 security policy that gives each process a type and uid, and the kernel option that
+  caps unprivileged threads at priority 38.
 
 ## Three pillars
 
@@ -84,7 +106,7 @@ The guardian is only as good as the isolation around it. These are the QNX 8.0 f
   ([policy, AI root](docs/qnx-runs/secure-rogue-signal-ai-root.txt), [no policy, AI root and uid 1001](docs/qnx-runs/open-rogue-signal-ai-root.txt)).
 - **Repeated 20 times on each image.** The attack at 15:00 with runs cut at 18:20: as deployed with the policy, all four
   calls refused in 20 of 20 runs, 0% hypotensive, MAP 72.3 at 18:20; without it, the guardian silent and the pump
-  killed in 20 of 20, 15% hypotensive, MAP 45.6 (no policy, every process root). Every run gave the same numbers
+  stopped in 20 of 20, 15% hypotensive, MAP 45.6 (no policy, every process root). Every run gave the same numbers
   ([with](docs/qnx-runs/repeat-rogue-signal-secure.txt), [without](docs/qnx-runs/repeat-rogue-signal-open.txt)).
 - **Priorities.** `procnto -P39` caps unprivileged threads at 38: an AI asking for 63 is refused and spins at 38
   ([log](docs/qnx-runs/secure-escalate.txt)). The guardian runs at 40; its 1 kHz guard threads for the arm and the knee
@@ -109,23 +131,6 @@ after 6 frames, SLM restarts it, and the patient is hypotensive 1% and ends at M
 
 Every QNX feature used, with its code location and recording, is in the [table below](#qnx-technologies-used) and in
 [`docs/for-judges.md`](docs/for-judges.md#bonus-best-use-of-qnx).
-
-## Verify in 2 minutes
-```sh
-scripts/demo.sh                     # replay the recorded QNX runs in a browser, no QNX needed (opens web/app/index.html)
-cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build   # host checks for every therapy, about 1 min
-python3 tests/claims_check.py       # the headline numbers against the recordings they cite
-```
-`scripts/demo.sh qnx` boots the secured QNX 8.0 image in QEMU instead and opens the live dashboard. The pages replay
-the frames the QNX dashboard served during the recorded runs (open them through that server; on GitHub the `.html`
-links show source): the [landing page](web/app/index.html), the
-[bedside monitor](web/app/index.html#/product/bedside?run=secure-bed-icu&from=1840), [Try to break it](web/app/index.html#/attack) (nine attacks by
-the AI, each recorded with and without the protection), the [operating room](web/app/index.html#/product/or) (an OR wall display:
-four AIs on one ventilated patient, the kernel's refusals and the guardian's restart as alarms), the
-[surgical arm twin](web/app/index.html#/product/arm) and the [other devices](web/app/index.html#/product) (these replay the operating-room, insulin and
-knee recordings), [how QNX makes it safe](web/app/index.html#/qnx) (each QNX feature, what it stops, its recorded line and source line, with the
-[kernel trace](web/app/index.html#/qnx?to=trace)) and the [fault wall](web/app/index.html#/verify).
-[`docs/for-judges.md`](docs/for-judges.md) maps each judging criterion to code lines and evidence.
 
 ## The fluid AI's life, in four QNX runs
 1. **The AI fails.** A patient arrives in shock at 15:00, a state the network never saw in training, and it keeps
@@ -191,7 +196,7 @@ list with code locations: [`docs/features.md`](docs/features.md#qnx-technologies
 | QNX feature | What it does here | Evidence |
 |---|---|---|
 | Resource managers, message passing | every component is a process; deferred replies, unblock handling, timer pulses | every run's frames |
-| `secpol` types and uids | a type per process and channel; fluid controllers uids 1001-1005, dashboard 1006, pump 1007, arm 1008, anesthesia 1009, insulin 1010, knee 1011; the AI's pump access, signals and sockets refused with `EPERM` | [kernel evidence](docs/qnx-runs/secure-kernel-evidence.txt), [secpolmonitor](docs/qnx-runs/secpolmonitor.txt); new devices: [or-full](docs/qnx-runs/or-full.txt) (arm, anesthesia, ventilator and fluid AIs), [ap-faults](docs/qnx-runs/ap-faults.txt), [exo-faults](docs/qnx-runs/exo-faults.txt) |
+| `secpol` types and uids | a type per process and channel; fluid controllers uids 1001-1005, dashboard 1006, pump 1007, arm 1008, anesthesia 1009, insulin 1010, knee 1011, host link 1020; the AI's pump access, signals and sockets refused with `EPERM` | [kernel evidence](docs/qnx-runs/secure-kernel-evidence.txt), [secpolmonitor](docs/qnx-runs/secpolmonitor.txt); new devices: [or-full](docs/qnx-runs/or-full.txt) (arm, anesthesia, ventilator and fluid AIs), [ap-faults](docs/qnx-runs/ap-faults.txt), [exo-faults](docs/qnx-runs/exo-faults.txt) |
 | `procnto -P39`, SCHED_FIFO plan, priority inheritance | unprivileged priorities capped at 38; floods served at the attacker's priority; 1 kHz guard threads at 44 | [escalate](docs/qnx-runs/secure-escalate.txt), [flood](docs/qnx-runs/secure-flood.txt), [twin](docs/qnx-runs/twin-cpu-hog.txt) |
 | Runmask (`VL_CPU`) | the patient bench alone on CPU 1, the device on CPU 0 | [`vitalloop-or-secpol.slm.xml`](qnx/vitalloop-or-secpol.slm.xml); the `or-*`, `ap-*` and `exo-*` runs ran on two CPUs with it (the recordings do not print the runmask itself) |
 | SCHED_SPORADIC | the dashboard gets 10 ms per 50 ms | [HTTP flood](docs/qnx-runs/secure-http-flood.txt), [OS evidence](docs/qnx-runs/qnx-os-evidence.txt) |
@@ -203,7 +208,7 @@ list with code locations: [`docs/features.md`](docs/features.md#qnx-technologies
 
 Checked against QNX 8.0, not assumed: adaptive partitioning was discontinued in 8.0, so CPU budgets use
 SCHED_SPORADIC and the `-P39` ceiling; HAM is deprecated in QNX 8.0 with PLMS as its replacement, which VitalLoop uses (`plms-guardian-secure.txt`; sources in [`docs/submission/qnx-showcase.md`](docs/submission/qnx-showcase.md)). Everything, Pulse
-included, cross-builds for aarch64 (not booted yet).
+included, cross-builds for aarch64 ([build log](docs/qnx-runs/aarch64-build.txt); not booted yet).
 
 ## The clinician is in charge
 Orders go in on the device console (`echo "COMMAND" > /dev/infusion/ctl`), an operator channel that neither the AI nor

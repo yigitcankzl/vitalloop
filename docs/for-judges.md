@@ -49,7 +49,7 @@ The four criteria are weighted equally; a tie goes to Technological Implementati
 | QNX feature | Code | Evidence |
 |---|---|---|
 | Resource managers, pulses | [`common.hpp#L148`](../qnx/common.hpp#L148), [`vl_guardian.cpp#L2103`](../qnx/vl_guardian.cpp#L2103) | every run |
-| `secpol` types and uids | [`vl_controller.cpp#L64`](../qnx/vl_controller.cpp#L64) | [`secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt), [`secpolmonitor.txt`](qnx-runs/secpolmonitor.txt) |
+| `secpol` types and uids | [`vl_controller.cpp#L60`](../qnx/vl_controller.cpp#L60) | [`secure-kernel-evidence.txt`](qnx-runs/secure-kernel-evidence.txt), [`secpolmonitor.txt`](qnx-runs/secpolmonitor.txt) |
 | `procnto -P39`, priority inheritance | [`build-image.sh#L33`](../scripts/build-image.sh#L33) | [`secure-escalate.txt`](qnx-runs/secure-escalate.txt), [`secure-flood.txt`](qnx-runs/secure-flood.txt) |
 | Fixed-priority channel: the pump keeps 45 after dropping root; each command slot belongs to its AI's uid | [`common.hpp`](../qnx/common.hpp#L1) (`Server`), [`vl_pump.cpp`](../qnx/vl_pump.cpp#L1) | [`pump-priority-check.txt`](qnx-runs/pump-priority-check.txt) (38 while serving before, 45 after), [`secure-escalate.txt`](qnx-runs/secure-escalate.txt) (25 Nov: no pump outage while the AI spins at 38), [`open-rogue-signal-ai-root.txt`](qnx-runs/open-rogue-signal-ai-root.txt) (uid 1001, no policy: the fallback slot refused) |
 | SCHED_SPORADIC | [`vl_monitor.cpp#L199`](../qnx/vl_monitor.cpp#L199) | [`secure-http-flood.txt`](qnx-runs/secure-http-flood.txt) |

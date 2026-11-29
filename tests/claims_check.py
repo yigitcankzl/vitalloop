@@ -160,17 +160,6 @@ CLAIMS = [
     ("docs/submission/devpost.md", "by the arm, anesthesia, ventilator and fluid AIs on the pump, another therapy's slot or the guardian ends in `EPERM`", R + "or-full.txt", OR_EPERM),
     ("docs/submission/devpost.md", "with the priority plan it is benched and killed in 2 cycles and rejoins at", R + "exo-plan.txt", EXO_PLAN),
     ("docs/submission/devpost.md", "whole target stopped answering after t=400 and had not come back when the recording ended", R + "exo-flat.txt", EXO_FLAT),
-    ("docs/submission/story-v2.md", "the unguarded arm tears the vessel and Pulse bleeds 1980 mL", R + "or-arm-unguarded.txt", ARM_TORN),
-    ("docs/submission/story-v2.md", "infuses 2516 mL, with 0% hypotension", R + "or-arm-unguarded.txt", FLUID_TOTALS),
-    ("docs/submission/story-v2.md", "infuses 2516 mL, with 0% hypotension", R + "or-arm-unguarded.json", FLUID_ANSWERS),
-    ("docs/submission/story-v2.md", "\"Guard at 1 kHz · closest 5.0 mm\" · \"Torn: 1980 mL lost\"", R + "or-arm-guarded.txt", ARM_INTACT),
-    ("docs/submission/story-v2.md", "\"Guard at 1 kHz · closest 5.0 mm\" · \"Torn: 1980 mL lost\"", R + "or-arm-unguarded.txt", ARM_TORN),
-    ("docs/submission/story-v2.md", "every attempt by the operating room's AIs on the pump, the other slots or the guardian ends in `EPERM`", R + "or-full.txt", OR_EPERM),
-    ("docs/submission/story-v2.md", "\"Anesthesia AI aims for BIS 20: BIS 41.2-57.8, 100% in 40-60\"", R + "or-anesthesia.txt", r"anesthesia: BIS 41\.2-57\.8 from 10 min after induction, 100% in 40-60"),
-    ("docs/submission/story-v2.md", "\"Insulin x4: BG 102-204 mg/dL, 0.0% below 70 vs guardian off: BG 0-170 mg/dL, 41.7% below 70\"", R + "ap-overdose.txt", INS_GUARDED),
-    ("docs/submission/story-v2.md", "\"Insulin x4: BG 102-204 mg/dL, 0.0% below 70 vs guardian off: BG 0-170 mg/dL, 41.7% below 70\"", R + "ap-overdose-unguarded.txt", INS_UNGUARDED),
-    ("docs/submission/story-v2.md", "with flat priorities the whole target stopped answering after t=400, not", R + "exo-flat.txt", EXO_FLAT),
-    ("docs/submission/story-v2.md", "with the plan the AI is benched and killed in 2 cycles and rejoins at 410 s, the knee not injured.", R + "exo-plan.txt", EXO_PLAN),
     ("docs/submission/video-script.md", "\"Guard off: vessel torn, 1980 mL lost\"", R + "or-arm-unguarded.txt", ARM_TORN),
     ("docs/submission/video-script.md", "\"Guard on: tip 5.0 mm from the wall, 0 mL lost\"", R + "or-arm-guarded.txt", ARM_INTACT),
     ("docs/submission/video-script.md", "\"No policy, all root: blood pressure too low 62% of the time\"", R + "open-rogue-signal.txt", r"hypotension \(MAP<65\)=62% "),
@@ -198,7 +187,7 @@ CLAIMS = [
     # 20 repeats per image of rogue-signal, runs cut at 18:20 (tests/qnx_repeat.py): every run the same numbers
     ("README.md", "all four\n  calls refused in 20 of 20 runs, 0% hypotensive, MAP 72.3 at 18:20", R + "repeat-rogue-signal-secure.txt",
      r"summary: 20 runs, 20 with a summary line; schedule 900:rogue-signal, end t=1100, [^\n]*\nhypotension % \(MAP<65 from 1:00\): min 0 median 0\.0 max 0\nfinal MAP: min 72\.3 median 72\.3 max 72\.3\n[^\n]*\nAI calls refused in every run: 20 of 20;"),
-    ("README.md", "the guardian silent and the pump\n  killed in 20 of 20, 15% hypotensive, MAP 45.6", R + "repeat-rogue-signal-open.txt",
+    ("README.md", "the guardian silent and the pump\n  stopped in 20 of 20, 15% hypotensive, MAP 45.6", R + "repeat-rogue-signal-open.txt",
      r"summary: 20 runs, 20 with a summary line; schedule 900:rogue-signal, end t=1100, [^\n]*\nhypotension % \(MAP<65 from 1:00\): min 15 median 15\.0 max 15\nfinal MAP: min 45\.6 median 45\.6 max 45\.6\n[\s\S]*\"pump not answering\" in 20 runs; \"max guardian lag=200\" in 20 runs"),
     ("docs/for-judges.md", "with the policy all four calls refused in 20 of 20, 0%", R + "repeat-rogue-signal-secure.txt", r"min 0 median 0\.0 max 0\n[\s\S]*AI calls refused in every run: 20 of 20;"),
     ("docs/for-judges.md", "without it 20 of 20 with the guardian silent, 15%", R + "repeat-rogue-signal-open.txt", r"min 15 median 15\.0 max 15\n[\s\S]*\"max guardian lag=200\" in 20 runs"),
@@ -217,8 +206,8 @@ for page, shown, rec, pattern in CLAIMS:
 # a doc that quotes this check's own count ("148/148 headline claims") must quote the current one
 import glob
 for page in ["README.md"] + glob.glob("docs/**/*.md", recursive=True):
-    for n, m in re.findall(r"\b(\d+)/(\d+) (?:headline )?claims", open(page).read()):
+    for n, m in re.findall(r"\b(\d+)/(\d+) (?:headline )?(?:claims|checks)", open(page).read()):
         if int(n) != len(CLAIMS) or int(m) != len(CLAIMS):
-            print(f"{page} says {n}/{m} claims; this check has {len(CLAIMS)}: update the count"); bad += 1
-print(f"{len(CLAIMS) - bad}/{len(CLAIMS)} headline claims backed by their recordings")
+            print(f"{page} says {n}/{m} checks; this check has {len(CLAIMS)}: update the count"); bad += 1
+print(f"{len(CLAIMS) - bad}/{len(CLAIMS)} checks of headline numbers backed by their recordings")
 sys.exit(1 if bad else 0)

@@ -320,7 +320,7 @@ Design: [`qnx-design.md`](qnx-design.md). Diagram: [`architecture.svg`](architec
   - **fsencrypt** for the archive.
   - A read-only shared-memory view for the dashboard (layout sealed, a per-reader read-only handle).
 - **QTD.** The binaries, SLM included, run from an ed448-signed container that is verified block by block.
-- **aarch64:** everything, Pulse included, cross-builds for 64-bit Arm (not booted yet). **ICU mode** runs two beds on
+- **aarch64:** everything, Pulse included, cross-builds for 64-bit Arm ([build log](qnx-runs/aarch64-build.txt); not booted yet). **ICU mode** runs two beds on
   one target.
 - **Checked against QNX 8.0, not assumed.** Adaptive partitioning was discontinued in 8.0, so CPU budgets use
   SCHED_SPORADIC and the `-P39` ceiling; HAM is deprecated in QNX 8.0 with PLMS as its replacement, which VitalLoop uses (`plms-guardian-secure.txt`; sources in [`submission/qnx-showcase.md`](submission/qnx-showcase.md)): restarts are

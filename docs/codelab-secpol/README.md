@@ -8,8 +8,8 @@ the policy language catch almost everyone who drops root from a resource manager
 1. the abilities in an `allow` rule apply **only while the process is root**, so a process that drops root loses them
    unless they are in a `nonroot` block;
 2. `secpolcompile` refuses a `nonroot` block if a non-root process of *another* type could switch into yours and
-   gain it (the **superset rule** of `settypeid`). The compiler's own suggestion for fixing that error can open your
-   device to the network-facing ssh daemon.
+   gain it (the **superset rule** of `settypeid`). In our policy, applying the compiler's suggested fix as written
+   opened our device to the network-facing ssh daemon's type.
 
 You write a tiny resource manager and client, write their policy from scratch, hit both rules, and fix them four ways.
 Each step shows the real output of the command, errors included, from QNX SDP 8.0 on a Linux host.

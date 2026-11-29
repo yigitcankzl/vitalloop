@@ -94,7 +94,7 @@ falsification search for harm that gets past the guardian.
   confirmation, dose confirmation, handover and more
   ([console commands](https://github.com/yigitcankzl/vitalloop/blob/main/docs/ifu.md#console-commands)).
 - **Numbers tied to recordings.** CI checks the headline numbers on the README, the landing page, the device and
-  judges' docs and this text against the QNX recordings they cite: 155/155 headline claims backed
+  judges' docs and this text against the QNX recordings they cite: 144/144 checks pass
   (`tests/claims_check.py`). Every run replays in a browser, and a one-hour
   [codelab](https://github.com/yigitcankzl/vitalloop/blob/main/docs/codelab.md) boots, breaks and updates it.
 
@@ -145,8 +145,8 @@ All in [findings](https://github.com/yigitcankzl/vitalloop/blob/main/docs/findin
 - **AIs interfere through the patient.** Under propofol the fluid AI treated the anesthetic's vasodilation with
   volume, and gave a patient who was not bleeding its whole volume cap. Under general anesthesia without tachycardia,
   fluid is now capped after a fluid challenge.
-- **A priority inversion through the disk** froze the secured target once: the guardian's black-box write blocked on a
-  disk driver running below the runaway; the writer now has its own thread.
+- **Our black-box write froze the guardian** once on the secured target: the guardian wrote it from its judge loop, and
+  our policy keeps the disk driver from rising to the guardian's priority; the writer now has its own thread.
 - **Restarts waited for SLM's repair backoff;** with `backoff="0"` for the guardian they are within budget.
 - **Our own falsification search found a hole in the guardian:** a primary sending 0 in a third to a half of the
   frames was never benched, and MAP fell to 47.1 on the simplified model. A mean-gap rule now closes it (63.2)
@@ -223,9 +223,7 @@ ships.
 ## Demo video
 YouTube, public or unlisted: `vitalloop-demo.mp4` (1:58), captions from `vitalloop-demo.srt`.
 
-## Additional info (judges and organizers only)
-
-**Submitter type:** individual. **Country of residence:** Turkey. **Organization:** none.
+## Additional info
 
 **New, or existed before November 2, 2026?** New: the first commit is from November 5, 2026. N/A.
 
