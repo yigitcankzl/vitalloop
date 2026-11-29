@@ -2921,6 +2921,15 @@
  ],
  "excluded": [
   {
+   "run": "aarch64-build",
+   "rows": 0,
+   "over": 0,
+   "fail": 0,
+   "faults": [],
+   "series": [],
+   "why": "no reaction rows"
+  },
+  {
    "run": "hardening",
    "rows": 0,
    "over": 0,
@@ -3134,6 +3143,7 @@
   }
  ],
  "runsRead": [
+  "aarch64-build",
   "ap-day",
   "ap-faults",
   "ap-overdose-unguarded",
