@@ -7,7 +7,7 @@ refusal, then the recordings. The shot table below is the earlier plan; the rend
 Patched 2026-11-29 to 2:02: the FDA card names no product (no third-party trademark on screen); the live shot was
 re-recorded with the pump running (rogue-signal injected from the dashboard's bench call, a zoom on the kernel's refusal,
 then 4 silent seconds on the pump still running and "kernel refusals 4"); the ward replays to its outcome card
-("Unsecured 62%, Secured 0%"); the checker shot and end card read 144/144 checks.
+("Unsecured 62%, Secured 0%"); the checker shot and end card read 144/144 checks; the line over the attack, re-voiced (same TTS voice), says "I inject the attack" (it is the bench's fault injection, not an AI).
 
 One story for engineers who aren't doctors: the AI is never trusted, a small safety checker (the guardian) checks every
 command, a backup takes over on any fault, and QNX makes sure the AI can't go around either. Then we break it twice,
@@ -61,7 +61,7 @@ cards (no captions burned over them); the .srt carries every line.
 >
 > This is VitalLoop. Every AI runs as its own untrusted process on QNX 8.0. A small guardian checks every dose, and QNX decides what each AI is allowed to touch.
 >
-> Watch. This is QNX, running live. I tell the AI to attack the pump and the guardian. QNX refuses every call.
+> Watch. This is QNX, running live. I inject the attack on the pump and the guardian. QNX refuses every call.
 >
 > Here's that attack, recorded on two targets with a simulated patient. No security policy: the guardian freezes, the pump stops, and blood pressure is too low 62% of the time. With QNX's policy and a user ID per AI: zero.
 >
