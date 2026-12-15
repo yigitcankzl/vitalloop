@@ -18,7 +18,7 @@ Each AI sits in its own kernel sandbox, and a guardian checks every command befo
   rejected in shadow after 5 frames, and the fix goes live only when a clinician confirms it
   ([log](docs/qnx-runs/secure-model-update.txt)).
 
-**Try it:** [the recorded runs in a browser](https://yigitcankzl.github.io/vitalloop/) · **Judges:**
+**Video:** [2-minute demo](https://youtu.be/fFCYOCrytVg) · **Try it:** [the recorded runs in a browser](https://yigitcankzl.github.io/vitalloop/) · **Judges:**
 [`docs/for-judges.md`](docs/for-judges.md) · [verify in 2 minutes](#verify-in-2-minutes) · 144/144 checks of the
 headline numbers against the recordings they cite pass ([`tests/claims_check.py`](tests/claims_check.py), in CI).
 
