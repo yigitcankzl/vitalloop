@@ -15,7 +15,7 @@ AI will keep making mistakes. VitalLoop puts QNX 8.0 between six medical AIs and
 ## About the project
 
 ### Inspiration
-On July 31, 2015 the FDA told hospitals to stop using an infusion pump, the Hospira Symbiq: someone on the
+On July 31, 2015 the FDA told hospitals to stop using an infusion pump: someone on the
 hospital network could reach it and change the dose. No patient harm was reported
 ([FDA cybersecurity page](https://www.fda.gov/MedicalDevices/DigitalHealth/ucm373213.htm)). Now AI is starting to run
 pumps, ventilators and surgical arms, and AI is wrong, crashes or is attacked. When it goes wrong, what stops it from
