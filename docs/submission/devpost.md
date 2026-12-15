@@ -221,7 +221,7 @@ ships.
 (16:9; Devpost letterboxes them in its 3:2 frame).
 
 ## Demo video
-YouTube, public (the rules ask for a publicly visible video): `vitalloop-demo.mp4` (2:02), captions from `vitalloop-demo.srt`.
+https://youtu.be/fFCYOCrytVg (YouTube, public): `vitalloop-demo.mp4` (2:02), captions from `vitalloop-demo.srt`.
 
 ## Additional info
 
